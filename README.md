@@ -2,6 +2,8 @@
 
 RustyFur2D — движок на Rust с редактором 2D-сцен. В демоигре лис движется по плоской арене среди спрайтов. Положение и масштаб задаются по XY, поворот — в плоскости сцены. Глубина определяет порядок отображения.
 
+[Как восстановить папку проекта со всеми сборками и базами данных](#восстановление-проекта-на-windows)
+
 ## Первый запуск на Windows
 
 Нужны Rust stable с Cargo, инструменты C++ MSVC, Windows SDK и графический драйвер с поддержкой wgpu. Откройте PowerShell в корне проекта и выполните:
@@ -144,3 +146,102 @@ RustyFur2D — движок на Rust с редактором 2D-сцен. В д
 ## Разработка
 
 [Устройство движка и проверки](docs/ARCHITECTURE.md) · [Возможности 2D и план развития](docs/UNITY_2D_PARITY.md)
+
+## Восстановление проекта на Windows
+
+Для работы с **актуальными исходниками** достаточно клонировать ветку `main`. В ней есть движок, редактор, демоигра, ресурсы и документация. Cargo создаст файлы сборки при первом запуске.
+
+```powershell
+git clone -c core.longpaths=true https://github.com/Luteo427/RustyFur2D.git D:\RustyFur2D
+```
+
+### Полный снимок папки
+
+Чтобы восстановить папку целиком из снимка [workspace-f54433e8](https://github.com/Luteo427/RustyFur2D/releases/tag/workspace-f54433e8), используйте инструкцию ниже вместо обычного клонирования. В снимке **77 201 файл и 51 пустая папка**. Архив исходников сохраняет оригинальные окончания строк. Отдельные архивы содержат пять баз SQLite и 50 087 файлов из `target` и `output`. Git создаст новый служебный каталог `.git`. Локальные настройки Git, права доступа, даты файлов и установленные программы могут отличаться.
+
+Потребуются Git for Windows, PowerShell, `curl.exe` версии 7.71 или новее и `tar.exe` с поддержкой Zstandard. Команда `tar.exe --version` должна показывать `libzstd`. Для восстановления на одном диске оставьте около **210 ГБ свободного места**. Сама папка занимает около 139,4 ГБ, остальное нужно для загрузки и объединения архивов.
+
+**1. Скачайте и проверьте файлы релиза.** Откройте PowerShell. Если нужно, замените диск `D:\` в первой строке. Папка `RustyFur2D` ещё не должна существовать. Для загрузок выделена отдельная папка `RustyFur2D-download-f54433e8`. При обрыве связи повторите этот блок. Файлы с верной контрольной суммой будут использованы повторно.
+
+```powershell
+$disk = 'D:\'
+$ErrorActionPreference = 'Stop'
+$root = Join-Path $disk 'RustyFur2D'
+$cache = Join-Path $disk 'RustyFur2D-download-f54433e8'
+if (Test-Path -LiteralPath $root) { throw "Выберите свободный путь вместо $root" }
+if ((tar.exe --version) -notmatch 'libzstd') { throw 'Нужен tar.exe с поддержкой Zstandard' }
+[void][IO.Directory]::CreateDirectory($cache)
+$base = 'https://github.com/Luteo427/RustyFur2D/releases/download/workspace-f54433e8'
+function Get-RustyFurFile([string]$name, [string]$hash) {
+    $file = Join-Path $cache $name
+    if (Test-Path -LiteralPath $file) {
+        if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $hash) { return }
+    }
+    Write-Host "Скачивание $name"
+    curl.exe --fail --location --connect-timeout 30 --speed-limit 32768 --speed-time 90 --retry 4 --retry-all-errors --output "$file.part" "$base/$name"
+    if ($LASTEXITCODE) { throw "Не удалось скачать $name" }
+    if ((Get-FileHash -LiteralPath "$file.part" -Algorithm SHA256).Hash -ne $hash) {
+        throw "Ошибка контрольной суммы $name"
+    }
+    Move-Item -LiteralPath "$file.part" -Destination $file -Force
+}
+Get-RustyFurFile 'SHA256SUMS-full.txt' 'DE3D9AB9759E51DA2079E39116270FD72B8BD3653F675059E5848DCCB8B949FF'
+$hashes = @{}
+foreach ($line in Get-Content -LiteralPath (Join-Path $cache 'SHA256SUMS-full.txt')) {
+    $sha, $name = $line -split '  ', 2
+    $hashes[$name] = $sha
+}
+$parts = 1..19 | ForEach-Object { 'RustyFur2D-build.tar.zst.{0:D3}' -f $_ }
+$sources = 'RustyFur2D-sources.tar.zst'
+$db = 'RustyFur2D-databases.tar.zst'
+foreach ($name in (@($sources, $db, 'FILES-SHA256.txt') + $parts)) {
+    if ($hashes[$name] -notmatch '^[0-9a-f]{64}$') { throw "Нет SHA-256 для $name" }
+    Get-RustyFurFile $name $hashes[$name]
+}
+```
+
+**2. В том же окне PowerShell восстановите папку.** Команды объединяют части в двоичном режиме, получают историю Git и распаковывают архивы. До окончания проверки не запускайте редактор или Cargo, чтобы они не изменили файлы сборки.
+
+```powershell
+if (Test-Path -LiteralPath $root) { throw "Папка $root уже существует" }
+$build = Join-Path $cache 'RustyFur2D-build.tar.zst'
+$stream = [IO.File]::Open($build, 'Create', 'Write')
+try {
+    foreach ($part in $parts) {
+        $inputFile = [IO.File]::OpenRead((Join-Path $cache $part))
+        try { $inputFile.CopyTo($stream) } finally { $inputFile.Dispose() }
+    }
+} finally { $stream.Dispose() }
+
+git clone -c core.longpaths=true --no-checkout --branch workspace-f54433e8 https://github.com/Luteo427/RustyFur2D.git $root
+if ($LASTEXITCODE) { throw 'Не удалось клонировать репозиторий' }
+if ((git -C $root rev-parse HEAD) -ne 'f54433e8d66c8bdc8ea6d849a5463479212b7772') {
+    throw 'Коммит отличается от версии архивов'
+}
+git -C $root read-tree HEAD
+if ($LASTEXITCODE) { throw 'Не удалось подготовить индекс Git' }
+foreach ($archive in @((Join-Path $cache $sources), (Join-Path $cache $db), $build)) {
+    tar.exe -xf $archive -C $root
+    if ($LASTEXITCODE) { throw "Ошибка распаковки $archive" }
+}
+```
+
+**3. Проверьте результат.** Полная сверка SHA-256 читает все 139,4 ГБ и может занять время. При ошибке сохраните папку загрузки для повторной распаковки.
+
+```powershell
+$count = 0
+foreach ($line in Get-Content -Encoding UTF8 -LiteralPath (Join-Path $cache 'FILES-SHA256.txt')) {
+    $sha, $name = $line -split '  ', 2
+    $file = Join-Path $root $name
+    if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $sha) {
+        throw "Файл $name отличается от снимка"
+    }
+    $count++
+}
+if ($count -ne 77201) { throw "Проверено только $count файлов" }
+Write-Host "Готово. Проверено файлов в $root — $count"
+```
+
+После успешной проверки папку `RustyFur2D-download-f54433e8` можно удалить. Пять баз `docs/Unreal-5.8.4/*.sqlite` будут видны в `git status` как неотслеживаемые, а `target` и `output` исключены через `.gitignore`. Они входят в релиз.
+
+Снимок открывается на теге в состоянии `detached HEAD`. Исходный README в нём предшествует этой инструкции. Чтобы продолжить работу с текущей веткой и получить обновлённый README, выполните `git -C $root switch main`. Чтобы начать отдельную ветку с точной версии снимка, выполните `git -C $root switch -c restored-workspace`.
