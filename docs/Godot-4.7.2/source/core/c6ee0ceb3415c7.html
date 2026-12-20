@@ -1,0 +1,177 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/io/stream_peer_socket.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/io/stream_peer_socket.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error StreamPeerSocket::poll()</code></h2><p>Публичный контракт · <a href="../../api/type-StreamPeerSocket.html#entry-edd935a3a18edf">StreamPeerSocket.poll</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L37-L80">Строки 37–80</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><p>Выражения возврата · <code>OK</code>, <code>err</code>, <code>ERR_CONNECTION_ERROR</code></p><p>Вызовы в исходнике · <code>StreamPeerSocket::poll</code>, <code>_sock-&gt;poll</code>, <code>_sock-&gt;get_available_bytes</code>, <code>_sock-&gt;connect_to_host</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Error StreamPeerSocket::poll() {
+	if (status == STATUS_CONNECTED) {
+		Error err;
+		err = _sock-&gt;poll(NetSocket::POLL_TYPE_IN, 0);
+		if (err == OK) {
+			// FIN received
+			if (_sock-&gt;get_available_bytes() == 0) {
+				disconnect_from_host();
+				return OK;
+			}
+		}
+		// Also poll write
+		err = _sock-&gt;poll(NetSocket::POLL_TYPE_IN_OUT, 0);
+		if (err != OK &amp;&amp; err != ERR_BUSY) {
+			// Got an error
+			disconnect_from_host();
+			status = STATUS_ERROR;
+			return err;
+		}
+		return OK;
+	} else if (status != STATUS_CONNECTING) {
+		return OK;
+	}
+
+	Error err = _sock-&gt;connect_to_host(peer_address);
+
+	if (err == OK) {
+		status = STATUS_CONNECTED;
+		return OK;
+	} else if (err == ERR_BUSY) {
+		// Check for connect timeout
+		if (OS::get_singleton()-&gt;get_ticks_msec() &gt; timeout) {
+			disconnect_from_host();
+			status = STATUS_ERROR;
+			return ERR_CONNECTION_ERROR;
+		}
+		// Still trying to connect
+		return OK;
+	}
+
+	disconnect_from_host();
+	status = STATUS_ERROR;
+	return ERR_CONNECTION_ERROR;
+}</pre></details></section><section><h2 id="f1"><code>Error StreamPeerSocket::write(const uint8_t * p_data,int p_bytes,int &amp; r_sent,bool p_block)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L82-L125">Строки 82–125</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(_sock.is_null(), ERR_UNAVAILABLE);</code></p><p>Выражения возврата · <code>FAILED</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>StreamPeerSocket::write</code>, <code>_sock.is_null</code>, <code>_sock-&gt;send</code>, <code>_sock-&gt;poll</code></p><details><summary>Текст исходника</summary><pre>Error StreamPeerSocket::write(const uint8_t *p_data, int p_bytes, int &amp;r_sent, bool p_block) {
+	ERR_FAIL_COND_V(_sock.is_null(), ERR_UNAVAILABLE);
+
+	if (status != STATUS_CONNECTED) {
+		return FAILED;
+	}
+
+	Error err;
+	int data_to_send = p_bytes;
+	const uint8_t *offset = p_data;
+	int total_sent = 0;
+
+	while (data_to_send) {
+		int sent_amount = 0;
+		err = _sock-&gt;send(offset, data_to_send, sent_amount);
+
+		if (err != OK) {
+			if (err != ERR_BUSY) {
+				disconnect_from_host();
+				return FAILED;
+			}
+
+			if (!p_block) {
+				r_sent = total_sent;
+				return OK;
+			}
+
+			// Block and wait for the socket to accept more data
+			err = _sock-&gt;poll(NetSocket::POLL_TYPE_OUT, -1);
+			if (err != OK) {
+				disconnect_from_host();
+				return FAILED;
+			}
+		} else {
+			data_to_send -= sent_amount;
+			offset += sent_amount;
+			total_sent += sent_amount;
+		}
+	}
+
+	r_sent = total_sent;
+
+	return OK;
+}</pre></details></section><section><h2 id="f2"><code>Error StreamPeerSocket::read(uint8_t * p_buffer,int p_bytes,int &amp; r_received,bool p_block)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L127-L178">Строки 127–178</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><p>Выражения возврата · <code>FAILED</code>, <code>OK</code>, <code>ERR_FILE_EOF</code></p><p>Вызовы в исходнике · <code>StreamPeerSocket::read</code>, <code>_sock-&gt;recv</code>, <code>_sock-&gt;poll</code></p><details><summary>Текст исходника</summary><pre>Error StreamPeerSocket::read(uint8_t *p_buffer, int p_bytes, int &amp;r_received, bool p_block) {
+	if (status != STATUS_CONNECTED) {
+		return FAILED;
+	}
+
+	Error err;
+	int to_read = p_bytes;
+	int total_read = 0;
+	r_received = 0;
+
+	while (to_read) {
+		int read = 0;
+		err = _sock-&gt;recv(p_buffer + total_read, to_read, read);
+
+		if (err != OK) {
+			if (err != ERR_BUSY) {
+				disconnect_from_host();
+				return FAILED;
+			}
+
+			if (!p_block) {
+				r_received = total_read;
+				return OK;
+			}
+
+			err = _sock-&gt;poll(NetSocket::POLL_TYPE_IN, -1);
+
+			if (err != OK) {
+				disconnect_from_host();
+				return FAILED;
+			}
+
+		} else if (read == 0) {
+			disconnect_from_host();
+			r_received = total_read;
+			return ERR_FILE_EOF;
+
+		} else {
+			to_read -= read;
+			total_read += read;
+
+			if (!p_block) {
+				r_received = total_read;
+				return OK;
+			}
+		}
+	}
+
+	r_received = total_read;
+
+	return OK;
+}</pre></details></section><section><h2 id="f3"><code>StreamPeerSocket::Status StreamPeerSocket::get_status() const</code></h2><p>Публичный контракт · <a href="../../api/type-StreamPeerSocket.html#entry-65ca05cb5945dd">StreamPeerSocket.get_status</a></p><p>Возвращает <code>status</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L180-L182">Строки 180–182</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><p>Выражения возврата · <code>status</code></p><p>Вызовы в исходнике · <code>StreamPeerSocket::get_status</code></p><details><summary>Текст исходника</summary><pre>StreamPeerSocket::Status StreamPeerSocket::get_status() const {
+	return status;
+}</pre></details></section><section><h2 id="f4"><code>void StreamPeerSocket::disconnect_from_host()</code></h2><p>Публичный контракт · <a href="../../api/type-StreamPeerSocket.html#entry-574b5226bafd92">StreamPeerSocket.disconnect_from_host</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L184-L192">Строки 184–192</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><p>Вызовы в исходнике · <code>StreamPeerSocket::disconnect_from_host</code>, <code>_sock.is_valid</code>, <code>_sock-&gt;is_open</code>, <code>_sock-&gt;close</code>, <code>NetSocket::Address</code></p><details><summary>Текст исходника</summary><pre>void StreamPeerSocket::disconnect_from_host() {
+	if (_sock.is_valid() &amp;&amp; _sock-&gt;is_open()) {
+		_sock-&gt;close();
+	}
+
+	timeout = 0;
+	status = STATUS_NONE;
+	peer_address = NetSocket::Address();
+}</pre></details></section><section><h2 id="f5"><code>Error StreamPeerSocket::wait(NetSocket::PollType p_type,int p_timeout)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L194-L197">Строки 194–197</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(_sock.is_null() || !_sock-&gt;is_open(), ERR_UNAVAILABLE);</code></p><p>Выражения возврата · <code>_sock-&gt;poll(p_type, p_timeout)</code></p><p>Вызовы в исходнике · <code>StreamPeerSocket::wait</code>, <code>_sock.is_null</code>, <code>_sock-&gt;is_open</code>, <code>_sock-&gt;poll</code></p><details><summary>Текст исходника</summary><pre>Error StreamPeerSocket::wait(NetSocket::PollType p_type, int p_timeout) {
+	ERR_FAIL_COND_V(_sock.is_null() || !_sock-&gt;is_open(), ERR_UNAVAILABLE);
+	return _sock-&gt;poll(p_type, p_timeout);
+}</pre></details></section><section><h2 id="f6"><code>Error StreamPeerSocket::put_data(const uint8_t * p_data,int p_bytes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L199-L202">Строки 199–202</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><p>Выражения возврата · <code>write(p_data, p_bytes, total, true)</code></p><p>Вызовы в исходнике · <code>StreamPeerSocket::put_data</code></p><details><summary>Текст исходника</summary><pre>Error StreamPeerSocket::put_data(const uint8_t *p_data, int p_bytes) {
+	int total;
+	return write(p_data, p_bytes, total, true);
+}</pre></details></section><section><h2 id="f7"><code>Error StreamPeerSocket::put_partial_data(const uint8_t * p_data,int p_bytes,int &amp; r_sent)</code></h2><p>Возвращает <code>write(p_data, p_bytes, r_sent, false)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L204-L206">Строки 204–206</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><p>Выражения возврата · <code>write(p_data, p_bytes, r_sent, false)</code></p><p>Вызовы в исходнике · <code>StreamPeerSocket::put_partial_data</code></p><details><summary>Текст исходника</summary><pre>Error StreamPeerSocket::put_partial_data(const uint8_t *p_data, int p_bytes, int &amp;r_sent) {
+	return write(p_data, p_bytes, r_sent, false);
+}</pre></details></section><section><h2 id="f8"><code>Error StreamPeerSocket::get_data(uint8_t * p_buffer,int p_bytes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L208-L211">Строки 208–211</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><p>Выражения возврата · <code>read(p_buffer, p_bytes, total, true)</code></p><p>Вызовы в исходнике · <code>StreamPeerSocket::get_data</code></p><details><summary>Текст исходника</summary><pre>Error StreamPeerSocket::get_data(uint8_t *p_buffer, int p_bytes) {
+	int total;
+	return read(p_buffer, p_bytes, total, true);
+}</pre></details></section><section><h2 id="f9"><code>Error StreamPeerSocket::get_partial_data(uint8_t * p_buffer,int p_bytes,int &amp; r_received)</code></h2><p>Возвращает <code>read(p_buffer, p_bytes, r_received, false)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L213-L215">Строки 213–215</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><p>Выражения возврата · <code>read(p_buffer, p_bytes, r_received, false)</code></p><p>Вызовы в исходнике · <code>StreamPeerSocket::get_partial_data</code></p><details><summary>Текст исходника</summary><pre>Error StreamPeerSocket::get_partial_data(uint8_t *p_buffer, int p_bytes, int &amp;r_received) {
+	return read(p_buffer, p_bytes, r_received, false);
+}</pre></details></section><section><h2 id="f10"><code>int StreamPeerSocket::get_available_bytes() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L217-L220">Строки 217–220</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(_sock.is_null(), -1);</code></p><p>Выражения возврата · <code>_sock-&gt;get_available_bytes()</code></p><p>Вызовы в исходнике · <code>StreamPeerSocket::get_available_bytes</code>, <code>_sock.is_null</code>, <code>_sock-&gt;get_available_bytes</code></p><details><summary>Текст исходника</summary><pre>int StreamPeerSocket::get_available_bytes() const {
+	ERR_FAIL_COND_V(_sock.is_null(), -1);
+	return _sock-&gt;get_available_bytes();
+}</pre></details></section><section><h2 id="f11"><code>void StreamPeerSocket::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L222-L231">Строки 222–231</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><p>Вызовы в исходнике · <code>StreamPeerSocket::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void StreamPeerSocket::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;poll&quot;), &amp;StreamPeerSocket::poll);
+	ClassDB::bind_method(D_METHOD(&quot;get_status&quot;), &amp;StreamPeerSocket::get_status);
+	ClassDB::bind_method(D_METHOD(&quot;disconnect_from_host&quot;), &amp;StreamPeerSocket::disconnect_from_host);
+
+	BIND_ENUM_CONSTANT(STATUS_NONE);
+	BIND_ENUM_CONSTANT(STATUS_CONNECTING);
+	BIND_ENUM_CONSTANT(STATUS_CONNECTED);
+	BIND_ENUM_CONSTANT(STATUS_ERROR);
+}</pre></details></section><section><h2 id="f12"><code>StreamPeerSocket::StreamPeerSocket()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L233-L235">Строки 233–235</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><p>Вызовы в исходнике · <code>StreamPeerSocket::StreamPeerSocket</code>, <code>NetSocket::create</code></p><details><summary>Текст исходника</summary><pre>StreamPeerSocket::StreamPeerSocket() :
+		_sock(NetSocket::create()) {
+}</pre></details></section><section><h2 id="f13"><code>StreamPeerSocket::~StreamPeerSocket()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/stream_peer_socket.cpp#L237-L239">Строки 237–239</a> · Объявление или определение<p><a href="../../api/type-StreamPeerSocket.html">Справка StreamPeerSocket</a></p><details><summary>Текст исходника</summary><pre>StreamPeerSocket::~StreamPeerSocket() {
+	disconnect_from_host();
+}</pre></details></section></main></html>

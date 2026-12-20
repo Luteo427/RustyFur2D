@@ -1,0 +1,223 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/io/ip_address.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/io/ip_address.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp">Файл в релизе</a><section><h2 id="f0"><code>IPAddress::operator String() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp#L37-L60">Строки 37–60</a> · Объявление или определение<p>Выражения возврата · <code>&quot;*&quot;</code>, <code>&quot;&quot;</code>, <code>itos(field8[12]) + &quot;.&quot; + itos(field8[13]) + &quot;.&quot; + itos(field8[14]) + &quot;.&quot; + itos(field8[15])</code>, <code>ret</code></p><p>Вызовы в исходнике · <code>String::num_int64</code></p><details><summary>Текст исходника</summary><pre>IPAddress::operator String() const {
+	if (wildcard) {
+		return &quot;*&quot;;
+	}
+
+	if (!valid) {
+		return &quot;&quot;;
+	}
+
+	if (is_ipv4()) {
+		// IPv4 address mapped to IPv6.
+		return itos(field8[12]) + &quot;.&quot; + itos(field8[13]) + &quot;.&quot; + itos(field8[14]) + &quot;.&quot; + itos(field8[15]);
+	}
+	String ret;
+	for (int i = 0; i &lt; 8; i++) {
+		if (i &gt; 0) {
+			ret = ret + &quot;:&quot;;
+		}
+		uint16_t num = (field8[i * 2] &lt;&lt; 8) + field8[i * 2 + 1];
+		ret = ret + String::num_int64(num, 16);
+	}
+
+	return ret;
+}</pre></details></section><section><h2 id="f1"><code>bool IPAddress::_parse_ipv6(const String &amp; p_string,IPAddress &amp; r_ip)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp#L62-L153">Строки 62–153</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>_parse_ipv4(p_string, i, &amp;r_ip.field8[12])</code>, <code>cur == 8</code>, <code>true</code></p><p>Вызовы в исходнике · <code>IPAddress::_parse_ipv6</code>, <code>p_string.length</code>, <code>p_string.ptr</code></p><details><summary>Текст исходника</summary><pre>bool IPAddress::_parse_ipv6(const String &amp;p_string, IPAddress &amp;r_ip) {
+	int len = p_string.length();
+	const char32_t *buf = p_string.ptr();
+
+	int cur = 0;
+	int shift = -1;
+	for (int i = 0; i &lt; len; i++) {
+		for (int j = i; j &lt; len; j++) {
+			char32_t c = buf[j];
+			if (c == &#x27;:&#x27;) {
+				if (j + 1 == len) {
+					return false; // Can&#x27;t end with a column (unless part of shortening).
+				}
+				if (buf[j + 1] == &#x27;:&#x27;) {
+					if (shift &gt; -1) {
+						return false; // Only one shortening allowed.
+					} else if (j == 0) {
+						shift = cur;
+					} else {
+						shift = cur + 1;
+					}
+					j++;
+				} else if (i == j) {
+					return false; // Stray column.
+				}
+				i = j;
+				break;
+			}
+			if (j - i &gt; 3) {
+				return false;
+			}
+			if (c &gt;= &#x27;0&#x27; &amp;&amp; c &lt;= &#x27;9&#x27;) {
+				r_ip.field16[cur] = r_ip.field16[cur] &lt;&lt; 4;
+				r_ip.field16[cur] |= c - &#x27;0&#x27;;
+			} else if (c &gt;= &#x27;a&#x27; &amp;&amp; c &lt;= &#x27;f&#x27;) {
+				r_ip.field16[cur] = r_ip.field16[cur] &lt;&lt; 4;
+				r_ip.field16[cur] |= 10 + (c - &#x27;a&#x27;);
+			} else if (c &gt;= &#x27;A&#x27; &amp;&amp; c &lt;= &#x27;F&#x27;) {
+				r_ip.field16[cur] = r_ip.field16[cur] &lt;&lt; 4;
+				r_ip.field16[cur] |= 10 + (c - &#x27;A&#x27;);
+			} else if (c == &#x27;.&#x27;) {
+				// IPv4 mapped IPv6 (e.g. &quot;::FFFF:127.0.0.1&quot;).
+				if (cur &lt; 1 || r_ip.field16[cur - 1] != 0xFFFF) {
+					return false; // IPv6 part must end with FFFF.
+				}
+				if (shift &lt; 0 &amp;&amp; cur != 6) {
+					return false; // Needs 5 zeros, and FFFF &quot;0:0:0:0:0:FFFF:127.0.0.1&quot;.
+				}
+				// Only empty bytes allowed before FFFF.
+				r_ip.field16[cur] = 0;
+				r_ip.field16[cur - 1] = 0;
+				while (cur &gt; 0) {
+					cur--;
+					if (r_ip.field16[cur] != 0) {
+						return false;
+					}
+				}
+				r_ip.field16[5] = 0xFFFF;
+				return _parse_ipv4(p_string, i, &amp;r_ip.field8[12]);
+			} else {
+				return false;
+			}
+			if (j + 1 == len) {
+				i = j;
+			}
+		}
+		r_ip.field16[cur] = BSWAP16(r_ip.field16[cur]);
+		cur += 1;
+		if (cur &gt; 8 || (cur == 8 &amp;&amp; i + 1 != len)) {
+			return false;
+		}
+	}
+	if (shift &lt; 0) {
+		return cur == 8; // Should have parsed 8 16-bits ints.
+	} else if (shift &gt; 7) {
+		return false; // Can&#x27;t shorten more than this.
+	} else if (shift == cur || cur == 8) {
+		return true; // Nothing to do (fields are assumed zeroized).
+	}
+	// Shift bytes.
+	int pad = 8 - cur;
+	int blank_end = shift + pad;
+	for (int i = 7; i &gt; shift; i--) {
+		if (i &lt; blank_end) {
+			r_ip.field16[i] = 0;
+		} else {
+			r_ip.field16[i] = r_ip.field16[i - pad];
+			r_ip.field16[i - pad] = 0;
+		}
+	}
+	return true;
+}</pre></details></section><section><h2 id="f2"><code>bool IPAddress::_parse_ipv4(const String &amp; p_string,int p_start,uint8_t * r_dest)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp#L155-L191">Строки 155–191</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>parsed &amp;&amp; cur == 3</code></p><p>Вызовы в исходнике · <code>IPAddress::_parse_ipv4</code>, <code>p_string.length</code>, <code>p_string.ptr</code></p><details><summary>Текст исходника</summary><pre>bool IPAddress::_parse_ipv4(const String &amp;p_string, int p_start, uint8_t *r_dest) {
+	int len = p_string.length();
+	const char32_t *buf = p_string.ptr();
+
+	int cur = 0;
+	uint16_t next = 0;
+	bool parsed = false;
+	for (int i = p_start; i &lt; len; i++) {
+		char32_t c = buf[i];
+		if (c == &#x27;.&#x27;) {
+			if (!parsed) {
+				return false;
+			}
+			parsed = false;
+			r_dest[cur] = next;
+			next = 0;
+			cur++;
+			if (cur &gt; 3) {
+				return false;
+			}
+		} else if (c &gt;= &#x27;0&#x27; &amp;&amp; c &lt;= &#x27;9&#x27;) {
+			parsed = true;
+			next *= 10;
+			next += c - &#x27;0&#x27;;
+			if (next &gt; 255) {
+				return false;
+			}
+		} else {
+			return false; // Invalid char.
+		}
+	}
+	if (!parsed) {
+		return false;
+	}
+	r_dest[cur] = next;
+	return parsed &amp;&amp; cur == 3;
+}</pre></details></section><section><h2 id="f3"><code>void IPAddress::clear()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp#L193-L197">Строки 193–197</a> · Объявление или определение<p>Вызовы в исходнике · <code>IPAddress::clear</code></p><details><summary>Текст исходника</summary><pre>void IPAddress::clear() {
+	memset(&amp;field8[0], 0, sizeof(field8));
+	valid = false;
+	wildcard = false;
+}</pre></details></section><section><h2 id="f4"><code>bool IPAddress::is_ipv4() const</code></h2><p>Возвращает <code>(field32[0] == 0 &amp;&amp; field32[1] == 0 &amp;&amp; field16[4] == 0 &amp;&amp; field16[5] == 0xffff)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp#L199-L201">Строки 199–201</a> · Объявление или определение<p>Выражения возврата · <code>(field32[0] == 0 &amp;&amp; field32[1] == 0 &amp;&amp; field16[4] == 0 &amp;&amp; field16[5] == 0xffff)</code></p><p>Вызовы в исходнике · <code>IPAddress::is_ipv4</code></p><details><summary>Текст исходника</summary><pre>bool IPAddress::is_ipv4() const {
+	return (field32[0] == 0 &amp;&amp; field32[1] == 0 &amp;&amp; field16[4] == 0 &amp;&amp; field16[5] == 0xffff);
+}</pre></details></section><section><h2 id="f5"><code>const uint8_t * IPAddress::get_ipv4() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp#L203-L206">Строки 203–206</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(!is_ipv4(), &amp;(field8[12]), &quot;IPv4 requested, but current IP is IPv6.&quot;);</code></p><p>Выражения возврата · <code>&amp;(field8[12])</code></p><p>Вызовы в исходнике · <code>IPAddress::get_ipv4</code></p><details><summary>Текст исходника</summary><pre>const uint8_t *IPAddress::get_ipv4() const {
+	ERR_FAIL_COND_V_MSG(!is_ipv4(), &amp;(field8[12]), &quot;IPv4 requested, but current IP is IPv6.&quot;); // Not the correct IPv4 (it&#x27;s an IPv6), but we don&#x27;t want to return a null pointer risking an engine crash.
+	return &amp;(field8[12]);
+}</pre></details></section><section><h2 id="f6"><code>void IPAddress::set_ipv4(const uint8_t * p_ip)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp#L208-L213">Строки 208–213</a> · Объявление или определение<p>Вызовы в исходнике · <code>IPAddress::set_ipv4</code></p><details><summary>Текст исходника</summary><pre>void IPAddress::set_ipv4(const uint8_t *p_ip) {
+	clear();
+	valid = true;
+	field16[5] = 0xffff;
+	field32[3] = *((const uint32_t *)p_ip);
+}</pre></details></section><section><h2 id="f7"><code>const uint8_t * IPAddress::get_ipv6() const</code></h2><p>Возвращает <code>field8</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp#L215-L217">Строки 215–217</a> · Объявление или определение<p>Выражения возврата · <code>field8</code></p><p>Вызовы в исходнике · <code>IPAddress::get_ipv6</code></p><details><summary>Текст исходника</summary><pre>const uint8_t *IPAddress::get_ipv6() const {
+	return field8;
+}</pre></details></section><section><h2 id="f8"><code>void IPAddress::set_ipv6(const uint8_t * p_buf)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp#L219-L225">Строки 219–225</a> · Объявление или определение<p>Вызовы в исходнике · <code>IPAddress::set_ipv6</code></p><details><summary>Текст исходника</summary><pre>void IPAddress::set_ipv6(const uint8_t *p_buf) {
+	clear();
+	valid = true;
+	for (int i = 0; i &lt; 16; i++) {
+		field8[i] = p_buf[i];
+	}
+}</pre></details></section><section><h2 id="f9"><code>bool IPAddress::is_valid_ip_address(const String &amp; p_string)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp#L227-L235">Строки 227–235</a> · Объявление или определение<p>Выражения возврата · <code>_parse_ipv6(p_string, addr)</code>, <code>_parse_ipv4(p_string, 0, &amp;addr.field8[12])</code>, <code>false</code></p><p>Вызовы в исходнике · <code>IPAddress::is_valid_ip_address</code>, <code>p_string.length</code>, <code>p_string.contains_char</code></p><details><summary>Текст исходника</summary><pre>bool IPAddress::is_valid_ip_address(const String &amp;p_string) {
+	IPAddress addr;
+	if (p_string.length() &lt; IPV6_MAX_STRING_LENGTH &amp;&amp; p_string.contains_char(&#x27;:&#x27;)) {
+		return _parse_ipv6(p_string, addr);
+	} else if (p_string.length() &lt; IPV4_MAX_STRING_LENGTH) { // Try IPv4.
+		return _parse_ipv4(p_string, 0, &amp;addr.field8[12]);
+	}
+	return false;
+}</pre></details></section><section><h2 id="f10"><code>IPAddress::IPAddress(const String &amp; p_string)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp#L237-L258">Строки 237–258</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(!valid, &quot;Invalid IPv6 address: &quot; + p_string);</code>, <code>ERR_FAIL_COND_MSG(!valid, &quot;Invalid IPv4 address: &quot; + p_string);</code></p><p>Вызовы в исходнике · <code>IPAddress::IPAddress</code>, <code>p_string.length</code>, <code>p_string.contains_char</code></p><details><summary>Текст исходника</summary><pre>IPAddress::IPAddress(const String &amp;p_string) {
+	clear();
+
+	if (p_string == &quot;*&quot;) {
+		// Wildcard (not a valid IP).
+		wildcard = true;
+
+	} else if (p_string.length() &lt; IPV6_MAX_STRING_LENGTH &amp;&amp; p_string.contains_char(&#x27;:&#x27;)) {
+		// IPv6.
+		valid = _parse_ipv6(p_string, *this);
+		ERR_FAIL_COND_MSG(!valid, &quot;Invalid IPv6 address: &quot; + p_string);
+
+	} else if (p_string.length() &lt; IPV4_MAX_STRING_LENGTH) {
+		// IPv4 (mapped to IPv6 internally).
+		field16[5] = 0xffff;
+		valid = _parse_ipv4(p_string, 0, &amp;field8[12]);
+		ERR_FAIL_COND_MSG(!valid, &quot;Invalid IPv4 address: &quot; + p_string);
+
+	} else {
+		ERR_PRINT(&quot;Invalid IP address.&quot;);
+	}
+}</pre></details></section><section><h2 id="f11"><code>_FORCE_INLINE_ void _32_to_buf(uint8_t * p_dst,uint32_t p_n)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp#L260-L265">Строки 260–265</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>_FORCE_INLINE_ static void _32_to_buf(uint8_t *p_dst, uint32_t p_n) {
+	p_dst[0] = (p_n &gt;&gt; 24) &amp; 0xff;
+	p_dst[1] = (p_n &gt;&gt; 16) &amp; 0xff;
+	p_dst[2] = (p_n &gt;&gt; 8) &amp; 0xff;
+	p_dst[3] = (p_n &gt;&gt; 0) &amp; 0xff;
+}</pre></details></section><section><h2 id="f12"><code>IPAddress::IPAddress(uint32_t p_a,uint32_t p_b,uint32_t p_c,uint32_t p_d,bool is_v6)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip_address.cpp#L267-L283">Строки 267–283</a> · Объявление или определение<p>Вызовы в исходнике · <code>IPAddress::IPAddress</code></p><details><summary>Текст исходника</summary><pre>IPAddress::IPAddress(uint32_t p_a, uint32_t p_b, uint32_t p_c, uint32_t p_d, bool is_v6) {
+	clear();
+	valid = true;
+	if (!is_v6) {
+		// Mapped to IPv6.
+		field16[5] = 0xffff;
+		field8[12] = p_a;
+		field8[13] = p_b;
+		field8[14] = p_c;
+		field8[15] = p_d;
+	} else {
+		_32_to_buf(&amp;field8[0], p_a);
+		_32_to_buf(&amp;field8[4], p_b);
+		_32_to_buf(&amp;field8[8], p_c);
+		_32_to_buf(&amp;field8[12], p_d);
+	}
+}</pre></details></section></main></html>

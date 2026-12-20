@@ -1,0 +1,127 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/rendering/renderer_rd/shaders/environment/sdfgi_debug_probes.glsl</title><link rel="stylesheet" href="../../reader/docs.css"><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30rem;overflow:auto}article{border-top:1px solid #888}</style><main><nav><a href="../../index.html">Общий поиск</a> · <a href="../index.html">Нативные функции</a> · <a href="index.html">Шейдеры</a></nav><h1>servers/rendering/renderer_rd/shaders/environment/sdfgi_debug_probes.glsl</h1><p>Требуется выбор соответствующего шейдера или включение этого файла в компилируемую стадию. Ветви внутри тела остаются видны в исходном коде.</p><article id="L35"><h2><code>get_sphere_vertex</code></h2><pre>vec3 get_sphere_vertex(uint p_vertex_id)</pre><p>Вспомогательная функция. Тип результата — vec3.</p><p>Стадия · vertex. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/sdfgi_debug_probes.glsl#L35">servers/rendering/renderer_rd/shaders/environment/sdfgi_debug_probes.glsl · 35</a><details><summary>Тело функции</summary><pre>{
+	float x_angle = float(p_vertex_id &amp; 1u) + (p_vertex_id &gt;&gt; params.band_power);
+
+	float y_angle =
+			float((p_vertex_id &amp; params.band_mask) &gt;&gt; 1) + ((p_vertex_id &gt;&gt; params.band_power) * params.sections_in_band);
+
+	x_angle *= params.section_arc * 0.5f; // remember - 180AA x rot not 360
+	y_angle *= -params.section_arc;
+
+	vec3 point = vec3(sin(x_angle) * sin(y_angle), cos(x_angle), sin(x_angle) * cos(y_angle));
+
+	return point;
+}</pre></details></article><article id="L83"><h2><code>main</code></h2><pre>void main()</pre><p>Точка входа стадии vertex. Среди записываемых величин: probe_cell.x, probe_cell.y, probe_cell.z, gl_Position, occluder_pos.x, occluder_pos.y, occluder_pos.z.</p><p>Стадия · vertex. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/sdfgi_debug_probes.glsl#L83">servers/rendering/renderer_rd/shaders/environment/sdfgi_debug_probes.glsl · 83</a><details><summary>Тело функции</summary><pre>{
+#ifdef MODE_PROBES
+	probe_index = gl_InstanceIndex;
+
+	normal_interp = get_sphere_vertex(gl_VertexIndex);
+
+	vec3 vertex = normal_interp * 0.2;
+
+	float probe_cell_size = float(params.grid_size / float(params.probe_axis_size - 1)) / cascades.data[params.cascade].to_cell;
+
+	ivec3 probe_cell;
+	probe_cell.x = int(probe_index % params.probe_axis_size);
+	probe_cell.y = int(probe_index / (params.probe_axis_size * params.probe_axis_size));
+	probe_cell.z = int((probe_index / params.probe_axis_size) % params.probe_axis_size);
+
+	vertex += (cascades.data[params.cascade].offset + vec3(probe_cell) * probe_cell_size) / vec3(1.0, params.y_mult, 1.0);
+
+	gl_Position = scene_data.projection[ViewIndex] * vec4(vertex, 1.0);
+#endif
+
+#ifdef MODE_VISIBILITY
+
+	int probe_index = int(params.probe_debug_index);
+
+	vec3 vertex = get_sphere_vertex(gl_VertexIndex) * 0.01;
+
+	float probe_cell_size = float(params.grid_size / float(params.probe_axis_size - 1)) / cascades.data[params.cascade].to_cell;
+
+	ivec3 probe_cell;
+	probe_cell.x = int(probe_index % params.probe_axis_size);
+	probe_cell.y = int((probe_index % (params.probe_axis_size * params.probe_axis_size)) / params.probe_axis_size);
+	probe_cell.z = int(probe_index / (params.probe_axis_size * params.probe_axis_size));
+
+	vertex += (cascades.data[params.cascade].offset + vec3(probe_cell) * probe_cell_size) / vec3(1.0, params.y_mult, 1.0);
+
+	int probe_voxels = int(params.grid_size.x) / int(params.probe_axis_size - 1);
+	int occluder_index = int(gl_InstanceIndex);
+
+	int diameter = probe_voxels * 2;
+	ivec3 occluder_pos;
+	occluder_pos.x = int(occluder_index % diameter);
+	occluder_pos.y = int(occluder_index / (diameter * diameter));
+	occluder_pos.z = int((occluder_index / diameter) % diameter);
+
+	float cell_size = 1.0 / cascades.data[params.cascade].to_cell;
+
+	ivec3 occluder_offset = occluder_pos - ivec3(diameter / 2);
+	vertex += ((vec3(occluder_offset) + vec3(0.5)) * cell_size) / vec3(1.0, params.y_mult, 1.0);
+
+	ivec3 global_cell = probe_cell + cascades.data[params.cascade].probe_world_offset;
+	uint occlusion_layer = 0;
+	if ((global_cell.x &amp; 1) != 0) {
+		occlusion_layer |= 1;
+	}
+	if ((global_cell.y &amp; 1) != 0) {
+		occlusion_layer |= 2;
+	}
+	if ((global_cell.z &amp; 1) != 0) {
+		occlusion_layer |= 4;
+	}
+	ivec3 tex_pos = probe_cell * probe_voxels + occluder_offset;
+
+	const vec4 layer_axis[4] = vec4[](
+			vec4(1, 0, 0, 0),
+			vec4(0, 1, 0, 0),
+			vec4(0, 0, 1, 0),
+			vec4(0, 0, 0, 1));
+
+	tex_pos.z += int(params.cascade) * int(params.grid_size);
+	if (occlusion_layer &gt;= 4) {
+		tex_pos.x += int(params.grid_size.x);
+		occlusion_layer &amp;= 3;
+	}
+
+	visibility = dot(texelFetch(sampler3D(occlusion_texture, linear_sampler), tex_pos, 0), layer_axis[occlusion_layer]);
+
+	gl_Position = scene_data.projection[ViewIndex] * vec4(vertex, 1.0);
+
+#endif
+}</pre></details></article><article id="L204"><h2><code>octahedron_wrap</code></h2><pre>vec2 octahedron_wrap(vec2 v)</pre><p>Вспомогательная функция. Тип результата — vec2. Среди записываемых величин: signVal.x, signVal.y.</p><p>Стадия · fragment. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/sdfgi_debug_probes.glsl#L204">servers/rendering/renderer_rd/shaders/environment/sdfgi_debug_probes.glsl · 204</a><details><summary>Тело функции</summary><pre>{
+	vec2 signVal;
+	signVal.x = v.x &gt;= 0.0 ? 1.0 : -1.0;
+	signVal.y = v.y &gt;= 0.0 ? 1.0 : -1.0;
+	return (1.0 - abs(v.yx)) * signVal;
+}</pre></details></article><article id="L211"><h2><code>octahedron_encode</code></h2><pre>vec2 octahedron_encode(vec3 n)</pre><p>Вспомогательная функция. Тип результата — vec2. Среди записываемых величин: n.xy.</p><p>Стадия · fragment. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/sdfgi_debug_probes.glsl#L211">servers/rendering/renderer_rd/shaders/environment/sdfgi_debug_probes.glsl · 211</a><details><summary>Тело функции</summary><pre>{
+	// https://twitter.com/Stubbesaurus/status/937994790553227264
+	n /= (abs(n.x) + abs(n.y) + abs(n.z));
+	n.xy = n.z &gt;= 0.0 ? n.xy : octahedron_wrap(n.xy);
+	n.xy = n.xy * 0.5 + 0.5;
+	return n.xy;
+}</pre></details></article><article id="L219"><h2><code>main</code></h2><pre>void main()</pre><p>Точка входа стадии fragment. Среди записываемых величин: tex_pos.x, tex_pos.y, tex_pos.z. Обращения к ресурсам или синхронизации: textureLod.</p><p>Стадия · fragment. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/sdfgi_debug_probes.glsl#L219">servers/rendering/renderer_rd/shaders/environment/sdfgi_debug_probes.glsl · 219</a><details><summary>Тело функции</summary><pre>{
+#ifdef MODE_PROBES
+
+	ivec3 tex_pos;
+	tex_pos.x = int(probe_index) % params.probe_axis_size; //x
+	tex_pos.y = int(probe_index) / (params.probe_axis_size * params.probe_axis_size);
+	tex_pos.x += params.probe_axis_size * ((int(probe_index) / params.probe_axis_size) % params.probe_axis_size); //z
+	tex_pos.z = int(params.cascade);
+
+	vec3 tex_pos_ofs = vec3(octahedron_encode(normal_interp) * float(OCT_SIZE), 0.0);
+	vec3 tex_posf = vec3(vec2(tex_pos.xy * (OCT_SIZE + 2) + ivec2(1)), float(tex_pos.z)) + tex_pos_ofs;
+
+	tex_posf.xy /= vec2(ivec2(params.probe_axis_size * params.probe_axis_size * (OCT_SIZE + 2), params.probe_axis_size * (OCT_SIZE + 2)));
+
+	vec4 indirect_light = textureLod(sampler2DArray(lightprobe_texture, linear_sampler), tex_posf, 0.0);
+
+	frag_color = indirect_light;
+
+#endif
+
+#ifdef MODE_VISIBILITY
+
+	frag_color = vec4(vec3(1, visibility, visibility), 1.0);
+#endif
+}</pre></details></article></main></html>

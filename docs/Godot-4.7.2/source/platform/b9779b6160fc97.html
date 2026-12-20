@@ -1,0 +1,264 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java">Файл в релизе</a><section><h2 id="f0"><code>ApkSigningBlockUtilsLite::ApkSigningBlockUtilsLite()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L41">Строки 41–41</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>    private ApkSigningBlockUtilsLite() {}</pre></details></section><section><h2 id="f1"><code>ApkSigningBlockUtilsLite::findSignature( DataSource apk, ZipSections zipSections, int blockId)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L55-L82">Строки 55–82</a> · Объявление или определение<p>Вызовы в исходнике · <code>ApkUtilsLite.findApkSigningBlock</code>, <code>apkSigningBlockInfo.getStartOffset</code>, <code>apkSigningBlockInfo.getContents</code>, <code>e.getMessage</code>, <code>apkSigningBlock.getByteBuffer</code>, <code>apkSigningBlock.size</code>, <code>apkSigningBlockBuf.order</code>, <code>zipSections.getZipCentralDirectoryOffset</code></p><details><summary>Текст исходника</summary><pre>    public static SignatureInfo findSignature(
+            DataSource apk, ZipSections zipSections, int blockId)
+            throws IOException, SignatureNotFoundException {
+        // Find the APK Signing Block.
+        DataSource apkSigningBlock;
+        long apkSigningBlockOffset;
+        try {
+            ApkUtilsLite.ApkSigningBlock apkSigningBlockInfo =
+                    ApkUtilsLite.findApkSigningBlock(apk, zipSections);
+            apkSigningBlockOffset = apkSigningBlockInfo.getStartOffset();
+            apkSigningBlock = apkSigningBlockInfo.getContents();
+        } catch (ApkSigningBlockNotFoundException e) {
+            throw new SignatureNotFoundException(e.getMessage(), e);
+        }
+        ByteBuffer apkSigningBlockBuf =
+                apkSigningBlock.getByteBuffer(0, (int) apkSigningBlock.size());
+        apkSigningBlockBuf.order(ByteOrder.LITTLE_ENDIAN);
+
+        // Find the APK Signature Scheme Block inside the APK Signing Block.
+        ByteBuffer apkSignatureSchemeBlock =
+                findApkSignatureSchemeBlock(apkSigningBlockBuf, blockId);
+        return new SignatureInfo(
+                apkSignatureSchemeBlock,
+                apkSigningBlockOffset,
+                zipSections.getZipCentralDirectoryOffset(),
+                zipSections.getZipEndOfCentralDirectoryOffset(),
+                zipSections.getZipEndOfCentralDirectory());
+    }</pre></details></section><section><h2 id="f2"><code>ApkSigningBlockUtilsLite::findApkSignatureSchemeBlock( ByteBuffer apkSigningBlock, int blockId)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L84-L125">Строки 84–125</a> · Объявление или определение<p>Выражения возврата · <code>getByteBuffer(pairs, len - 4)</code></p><p>Вызовы в исходнике · <code>apkSigningBlock.capacity</code>, <code>pairs.hasRemaining</code>, <code>pairs.remaining</code>, <code>pairs.getLong</code>, <code>pairs.position</code>, <code>pairs.getInt</code></p><details><summary>Текст исходника</summary><pre>    public static ByteBuffer findApkSignatureSchemeBlock(
+            ByteBuffer apkSigningBlock,
+            int blockId) throws SignatureNotFoundException {
+        checkByteOrderLittleEndian(apkSigningBlock);
+        // FORMAT:
+        // OFFSET       DATA TYPE  DESCRIPTION
+        // * @+0  bytes uint64:    size in bytes (excluding this field)
+        // * @+8  bytes pairs
+        // * @-24 bytes uint64:    size in bytes (same as the one above)
+        // * @-16 bytes uint128:   magic
+        ByteBuffer pairs = sliceFromTo(apkSigningBlock, 8, apkSigningBlock.capacity() - 24);
+
+        int entryCount = 0;
+        while (pairs.hasRemaining()) {
+            entryCount++;
+            if (pairs.remaining() &lt; 8) {
+                throw new SignatureNotFoundException(
+                        &quot;Insufficient data to read size of APK Signing Block entry #&quot; + entryCount);
+            }
+            long lenLong = pairs.getLong();
+            if ((lenLong &lt; 4) || (lenLong &gt; Integer.MAX_VALUE)) {
+                throw new SignatureNotFoundException(
+                        &quot;APK Signing Block entry #&quot; + entryCount
+                                + &quot; size out of range: &quot; + lenLong);
+            }
+            int len = (int) lenLong;
+            int nextEntryPos = pairs.position() + len;
+            if (len &gt; pairs.remaining()) {
+                throw new SignatureNotFoundException(
+                        &quot;APK Signing Block entry #&quot; + entryCount + &quot; size out of range: &quot; + len
+                                + &quot;, available: &quot; + pairs.remaining());
+            }
+            int id = pairs.getInt();
+            if (id == blockId) {
+                return getByteBuffer(pairs, len - 4);
+            }
+            pairs.position(nextEntryPos);
+        }
+
+        throw new SignatureNotFoundException(
+                &quot;No APK Signature Scheme block in APK Signing Block with ID: &quot; + blockId);
+    }</pre></details></section><section><h2 id="f3"><code>ApkSigningBlockUtilsLite::checkByteOrderLittleEndian(ByteBuffer buffer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L127-L131">Строки 127–131</a> · Объявление или определение<p>Вызовы в исходнике · <code>buffer.order</code></p><details><summary>Текст исходника</summary><pre>    public static void checkByteOrderLittleEndian(ByteBuffer buffer) {
+        if (buffer.order() != ByteOrder.LITTLE_ENDIAN) {
+            throw new IllegalArgumentException(&quot;ByteBuffer byte order must be little endian&quot;);
+        }
+    }</pre></details></section><section><h2 id="f4"><code>ApkSigningBlockUtilsLite::getSignaturesToVerify( List&lt;T&gt; signatures, int minSdkVersion, int maxSdkVersion)</code></h2><p>Возвращает <code>getSignaturesToVerify(signatures, minSdkVersion, maxSdkVersion, false)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L145-L149">Строки 145–149</a> · Объявление или определение<p>Выражения возврата · <code>getSignaturesToVerify(signatures, minSdkVersion, maxSdkVersion, false)</code></p><details><summary>Текст исходника</summary><pre>    public static &lt;T extends ApkSupportedSignature&gt; List&lt;T&gt; getSignaturesToVerify(
+            List&lt;T&gt; signatures, int minSdkVersion, int maxSdkVersion)
+            throws NoApkSupportedSignaturesException {
+        return getSignaturesToVerify(signatures, minSdkVersion, maxSdkVersion, false);
+    }</pre></details></section><section><h2 id="f5"><code>ApkSigningBlockUtilsLite::getSignaturesToVerify( List&lt;T&gt; signatures, int minSdkVersion, int maxSdkVersion, boolean onlyRequireJcaSupport)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L166-L215">Строки 166–215</a> · Объявление или определение<p>Выражения возврата · <code>signaturesToVerify</code></p><p>Вызовы в исходнике · <code>sigAlgorithm.getJcaSigAlgMinSdkVersion</code>, <code>sigAlgorithm.getMinSdkVersion</code>, <code>bestSigAlgorithmOnSdkVersion.get</code>, <code>bestSigAlgorithmOnSdkVersion.put</code>, <code>bestSigAlgorithmOnSdkVersion.isEmpty</code>, <code>bestSigAlgorithmOnSdkVersion.values</code>, <code>Collections.sort</code>, <code>Integer.compare</code></p><details><summary>Текст исходника</summary><pre>    public static &lt;T extends ApkSupportedSignature&gt; List&lt;T&gt; getSignaturesToVerify(
+            List&lt;T&gt; signatures, int minSdkVersion, int maxSdkVersion,
+            boolean onlyRequireJcaSupport) throws
+            NoApkSupportedSignaturesException {
+        // Pick the signature with the strongest algorithm at all required SDK versions, to mimic
+        // Android&#x27;s behavior on those versions.
+        //
+        // Here we assume that, once introduced, a signature algorithm continues to be supported in
+        // all future Android versions. We also assume that the better-than relationship between
+        // algorithms is exactly the same on all Android platform versions (except that older
+        // platforms might support fewer algorithms). If these assumption are no longer true, the
+        // logic here will need to change accordingly.
+        Map&lt;Integer, T&gt;
+                bestSigAlgorithmOnSdkVersion = new HashMap&lt;&gt;();
+        int minProvidedSignaturesVersion = Integer.MAX_VALUE;
+        for (T sig : signatures) {
+            SignatureAlgorithm sigAlgorithm = sig.algorithm;
+            int sigMinSdkVersion = onlyRequireJcaSupport ? sigAlgorithm.getJcaSigAlgMinSdkVersion()
+                    : sigAlgorithm.getMinSdkVersion();
+            if (sigMinSdkVersion &gt; maxSdkVersion) {
+                continue;
+            }
+            if (sigMinSdkVersion &lt; minProvidedSignaturesVersion) {
+                minProvidedSignaturesVersion = sigMinSdkVersion;
+            }
+
+            T candidate = bestSigAlgorithmOnSdkVersion.get(sigMinSdkVersion);
+            if ((candidate == null)
+                    || (compareSignatureAlgorithm(
+                    sigAlgorithm, candidate.algorithm) &gt; 0)) {
+                bestSigAlgorithmOnSdkVersion.put(sigMinSdkVersion, sig);
+            }
+        }
+
+        // Must have some supported signature algorithms for minSdkVersion.
+        if (minSdkVersion &lt; minProvidedSignaturesVersion) {
+            throw new NoApkSupportedSignaturesException(
+                    &quot;Minimum provided signature version &quot; + minProvidedSignaturesVersion +
+                            &quot; &gt; minSdkVersion &quot; + minSdkVersion);
+        }
+        if (bestSigAlgorithmOnSdkVersion.isEmpty()) {
+            throw new NoApkSupportedSignaturesException(&quot;No supported signature&quot;);
+        }
+        List&lt;T&gt; signaturesToVerify =
+                new ArrayList&lt;&gt;(bestSigAlgorithmOnSdkVersion.values());
+        Collections.sort(
+                signaturesToVerify,
+                (sig1, sig2) -&gt; Integer.compare(sig1.algorithm.getId(), sig2.algorithm.getId()));
+        return signaturesToVerify;
+    }</pre></details></section><section><h2 id="f6"><code>ApkSigningBlockUtilsLite::compareSignatureAlgorithm(SignatureAlgorithm alg1, SignatureAlgorithm alg2)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L221-L225">Строки 221–225</a> · Объявление или определение<p>Выражения возврата · <code>compareContentDigestAlgorithm(digestAlg1, digestAlg2)</code></p><p>Вызовы в исходнике · <code>alg1.getContentDigestAlgorithm</code>, <code>alg2.getContentDigestAlgorithm</code></p><details><summary>Текст исходника</summary><pre>    public static int compareSignatureAlgorithm(SignatureAlgorithm alg1, SignatureAlgorithm alg2) {
+        ContentDigestAlgorithm digestAlg1 = alg1.getContentDigestAlgorithm();
+        ContentDigestAlgorithm digestAlg2 = alg2.getContentDigestAlgorithm();
+        return compareContentDigestAlgorithm(digestAlg1, digestAlg2);
+    }</pre></details></section><section><h2 id="f7"><code>ApkSigningBlockUtilsLite::compareContentDigestAlgorithm( ContentDigestAlgorithm alg1, ContentDigestAlgorithm alg2)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L231-L269">Строки 231–269</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>-1</code>, <code>1</code></p><details><summary>Текст исходника</summary><pre>    private static int compareContentDigestAlgorithm(
+            ContentDigestAlgorithm alg1,
+            ContentDigestAlgorithm alg2) {
+        switch (alg1) {
+            case CHUNKED_SHA256:
+                switch (alg2) {
+                    case CHUNKED_SHA256:
+                        return 0;
+                    case CHUNKED_SHA512:
+                    case VERITY_CHUNKED_SHA256:
+                        return -1;
+                    default:
+                        throw new IllegalArgumentException(&quot;Unknown alg2: &quot; + alg2);
+                }
+            case CHUNKED_SHA512:
+                switch (alg2) {
+                    case CHUNKED_SHA256:
+                    case VERITY_CHUNKED_SHA256:
+                        return 1;
+                    case CHUNKED_SHA512:
+                        return 0;
+                    default:
+                        throw new IllegalArgumentException(&quot;Unknown alg2: &quot; + alg2);
+                }
+            case VERITY_CHUNKED_SHA256:
+                switch (alg2) {
+                    case CHUNKED_SHA256:
+                        return 1;
+                    case VERITY_CHUNKED_SHA256:
+                        return 0;
+                    case CHUNKED_SHA512:
+                        return -1;
+                    default:
+                        throw new IllegalArgumentException(&quot;Unknown alg2: &quot; + alg2);
+                }
+            default:
+                throw new IllegalArgumentException(&quot;Unknown alg1: &quot; + alg1);
+        }
+    }</pre></details></section><section><h2 id="f8"><code>ApkSigningBlockUtilsLite::sliceFromTo(ByteBuffer source, int start, int end)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L277-L302">Строки 277–302</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>source.capacity</code>, <code>source.limit</code>, <code>source.position</code>, <code>source.slice</code>, <code>result.order</code>, <code>source.order</code></p><details><summary>Текст исходника</summary><pre>    private static ByteBuffer sliceFromTo(ByteBuffer source, int start, int end) {
+        if (start &lt; 0) {
+            throw new IllegalArgumentException(&quot;start: &quot; + start);
+        }
+        if (end &lt; start) {
+            throw new IllegalArgumentException(&quot;end &lt; start: &quot; + end + &quot; &lt; &quot; + start);
+        }
+        int capacity = source.capacity();
+        if (end &gt; source.capacity()) {
+            throw new IllegalArgumentException(&quot;end &gt; capacity: &quot; + end + &quot; &gt; &quot; + capacity);
+        }
+        int originalLimit = source.limit();
+        int originalPosition = source.position();
+        try {
+            source.position(0);
+            source.limit(end);
+            source.position(start);
+            ByteBuffer result = source.slice();
+            result.order(source.order());
+            return result;
+        } finally {
+            source.position(0);
+            source.limit(originalLimit);
+            source.position(originalPosition);
+        }
+    }</pre></details></section><section><h2 id="f9"><code>ApkSigningBlockUtilsLite::getByteBuffer(ByteBuffer source, int size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L313-L332">Строки 313–332</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>source.limit</code>, <code>source.position</code>, <code>source.slice</code>, <code>result.order</code>, <code>source.order</code></p><details><summary>Текст исходника</summary><pre>    private static ByteBuffer getByteBuffer(ByteBuffer source, int size) {
+        if (size &lt; 0) {
+            throw new IllegalArgumentException(&quot;size: &quot; + size);
+        }
+        int originalLimit = source.limit();
+        int position = source.position();
+        int limit = position + size;
+        if ((limit &lt; position) || (limit &gt; originalLimit)) {
+            throw new BufferUnderflowException();
+        }
+        source.limit(limit);
+        try {
+            ByteBuffer result = source.slice();
+            result.order(source.order());
+            source.position(limit);
+            return result;
+        } finally {
+            source.limit(originalLimit);
+        }
+    }</pre></details></section><section><h2 id="f10"><code>ApkSigningBlockUtilsLite::toHex(byte[] value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L334-L343">Строки 334–343</a> · Объявление или определение<p>Выражения возврата · <code>sb.toString()</code></p><p>Вызовы в исходнике · <code>sb.append</code>, <code>sb.toString</code></p><details><summary>Текст исходника</summary><pre>    public static String toHex(byte[] value) {
+        StringBuilder sb = new StringBuilder(value.length * 2);
+        int len = value.length;
+        for (int i = 0; i &lt; len; i++) {
+            int hi = (value[i] &amp; 0xff) &gt;&gt;&gt; 4;
+            int lo = value[i] &amp; 0x0f;
+            sb.append(HEX_DIGITS[hi]).append(HEX_DIGITS[lo]);
+        }
+        return sb.toString();
+    }</pre></details></section><section><h2 id="f11"><code>ApkSigningBlockUtilsLite::getLengthPrefixedSlice(ByteBuffer source)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L345-L360">Строки 345–360</a> · Объявление или определение<p>Выражения возврата · <code>getByteBuffer(source, len)</code></p><p>Вызовы в исходнике · <code>source.remaining</code>, <code>source.getInt</code></p><details><summary>Текст исходника</summary><pre>    public static ByteBuffer getLengthPrefixedSlice(ByteBuffer source) throws ApkFormatException {
+        if (source.remaining() &lt; 4) {
+            throw new ApkFormatException(
+                    &quot;Remaining buffer too short to contain length of length-prefixed field&quot;
+                            + &quot;. Remaining: &quot; + source.remaining());
+        }
+        int len = source.getInt();
+        if (len &lt; 0) {
+            throw new IllegalArgumentException(&quot;Negative length&quot;);
+        } else if (len &gt; source.remaining()) {
+            throw new ApkFormatException(
+                    &quot;Length-prefixed field longer than remaining buffer&quot;
+                            + &quot;. Field length: &quot; + len + &quot;, remaining: &quot; + source.remaining());
+        }
+        return getByteBuffer(source, len);
+    }</pre></details></section><section><h2 id="f12"><code>ApkSigningBlockUtilsLite::readLengthPrefixedByteArray(ByteBuffer buf)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L362-L374">Строки 362–374</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>buf.getInt</code>, <code>buf.remaining</code>, <code>buf.get</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] readLengthPrefixedByteArray(ByteBuffer buf) throws ApkFormatException {
+        int len = buf.getInt();
+        if (len &lt; 0) {
+            throw new ApkFormatException(&quot;Negative length&quot;);
+        } else if (len &gt; buf.remaining()) {
+            throw new ApkFormatException(
+                    &quot;Underflow while reading length-prefixed value. Length: &quot; + len
+                            + &quot;, available: &quot; + buf.remaining());
+        }
+        byte[] result = new byte[len];
+        buf.get(result);
+        return result;
+    }</pre></details></section><section><h2 id="f13"><code>ApkSigningBlockUtilsLite::encodeAsSequenceOfLengthPrefixedPairsOfIntAndLengthPrefixedBytes( List&lt;Pair&lt;Integer, byte[]&gt;&gt; sequence)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtilsLite.java#L376-L392">Строки 376–392</a> · Объявление или определение<p>Выражения возврата · <code>result.array()</code></p><p>Вызовы в исходнике · <code>element.getSecond</code>, <code>ByteBuffer.allocate</code>, <code>result.order</code>, <code>result.putInt</code>, <code>element.getFirst</code>, <code>result.put</code>, <code>result.array</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] encodeAsSequenceOfLengthPrefixedPairsOfIntAndLengthPrefixedBytes(
+            List&lt;Pair&lt;Integer, byte[]&gt;&gt; sequence) {
+        int resultSize = 0;
+        for (Pair&lt;Integer, byte[]&gt; element : sequence) {
+            resultSize += 12 + element.getSecond().length;
+        }
+        ByteBuffer result = ByteBuffer.allocate(resultSize);
+        result.order(ByteOrder.LITTLE_ENDIAN);
+        for (Pair&lt;Integer, byte[]&gt; element : sequence) {
+            byte[] second = element.getSecond();
+            result.putInt(8 + second.length);
+            result.putInt(element.getFirst());
+            result.putInt(second.length);
+            result.put(second);
+        }
+        return result.array();
+    }</pre></details></section></main></html>

@@ -1,0 +1,529 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/gui/graph_edit_arranger.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/gui/graph_edit_arranger.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/graph_edit_arranger.cpp">Файл в релизе</a><section><h2 id="f0"><code>void GraphEditArranger::arrange_nodes()</code></h2><p>Сигналы в теле · <code>begin_node_move</code>, <code>end_node_move</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/graph_edit_arranger.cpp#L37-L195">Строки 37–195</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(graph_edit);</code></p><p>Вызовы в исходнике · <code>GraphEditArranger::arrange_nodes</code>, <code>graph_edit-&gt;get_child_count</code>, <code>graph_edit-&gt;get_child</code>, <code>graph_element-&gt;get_name</code>, <code>graph_element-&gt;is_selected</code>, <code>graph_edit-&gt;get_connections</code>, <code>selected_nodes.insert</code>, <code>p_from-&gt;is_selected</code></p><details><summary>Текст исходника</summary><pre>void GraphEditArranger::arrange_nodes() {
+	ERR_FAIL_NULL(graph_edit);
+
+	if (!arranging_graph) {
+		arranging_graph = true;
+	} else {
+		return;
+	}
+
+	Dictionary node_names;
+	HashSet&lt;StringName&gt; selected_nodes;
+
+	bool arrange_entire_graph = true;
+	for (int i = graph_edit-&gt;get_child_count() - 1; i &gt;= 0; i--) {
+		GraphNode *graph_element = Object::cast_to&lt;GraphNode&gt;(graph_edit-&gt;get_child(i));
+		if (!graph_element) {
+			continue;
+		}
+
+		node_names[graph_element-&gt;get_name()] = graph_element;
+
+		if (graph_element-&gt;is_selected()) {
+			arrange_entire_graph = false;
+		}
+	}
+
+	HashMap&lt;StringName, HashSet&lt;StringName&gt;&gt; upper_neighbours;
+	HashMap&lt;StringName, Pair&lt;int, int&gt;&gt; port_info;
+	Vector2 origin(FLT_MAX, FLT_MAX);
+
+	float gap_v = 100.0f;
+	float gap_h = 100.0f;
+
+	const Vector&lt;Ref&lt;GraphEdit::Connection&gt;&gt; connection_list = graph_edit-&gt;get_connections();
+
+	for (int i = graph_edit-&gt;get_child_count() - 1; i &gt;= 0; i--) {
+		GraphNode *graph_element = Object::cast_to&lt;GraphNode&gt;(graph_edit-&gt;get_child(i));
+		if (!graph_element) {
+			continue;
+		}
+
+		if (graph_element-&gt;is_selected() || arrange_entire_graph) {
+			selected_nodes.insert(graph_element-&gt;get_name());
+			HashSet&lt;StringName&gt; s;
+
+			for (const Ref&lt;GraphEdit::Connection&gt; &amp;connection : connection_list) {
+				GraphNode *p_from = Object::cast_to&lt;GraphNode&gt;(node_names[connection-&gt;from_node]);
+				if (!p_from) {
+					continue;
+				}
+				if (connection-&gt;to_node == graph_element-&gt;get_name() &amp;&amp; (p_from-&gt;is_selected() || arrange_entire_graph) &amp;&amp; connection-&gt;to_node != connection-&gt;from_node) {
+					if (!s.has(p_from-&gt;get_name())) {
+						s.insert(p_from-&gt;get_name());
+					}
+					String s_connection = String(p_from-&gt;get_name()) + &quot; &quot; + String(connection-&gt;to_node);
+					StringName _connection(s_connection);
+					Pair&lt;int, int&gt; ports(connection-&gt;from_port, connection-&gt;to_port);
+					port_info.insert(_connection, ports);
+				}
+			}
+			upper_neighbours.insert(graph_element-&gt;get_name(), s);
+		}
+	}
+
+	if (!selected_nodes.size()) {
+		arranging_graph = false;
+		return;
+	}
+
+	HashMap&lt;int, Vector&lt;StringName&gt;&gt; layers = _layering(selected_nodes, upper_neighbours);
+	_crossing_minimisation(layers, upper_neighbours);
+
+	Dictionary root, align, sink, shift;
+	_horizontal_alignment(root, align, layers, upper_neighbours, selected_nodes);
+
+	HashMap&lt;StringName, Vector2&gt; new_positions;
+	Vector2 default_position(FLT_MAX, FLT_MAX);
+	Dictionary inner_shift;
+	HashSet&lt;StringName&gt; block_heads;
+
+	for (const StringName &amp;E : selected_nodes) {
+		inner_shift[E] = 0.0f;
+		sink[E] = E;
+		shift[E] = FLT_MAX;
+		new_positions.insert(E, default_position);
+		if ((StringName)root[E] == E) {
+			block_heads.insert(E);
+		}
+	}
+
+	_calculate_inner_shifts(inner_shift, root, node_names, align, block_heads, port_info);
+
+	for (const StringName &amp;E : block_heads) {
+		_place_block(E, gap_v, layers, root, align, node_names, inner_shift, sink, shift, new_positions);
+	}
+	origin.y = Object::cast_to&lt;GraphNode&gt;(node_names[layers[0][0]])-&gt;get_position_offset().y - (new_positions[layers[0][0]].y + (float)inner_shift[layers[0][0]]);
+	origin.x = Object::cast_to&lt;GraphNode&gt;(node_names[layers[0][0]])-&gt;get_position_offset().x;
+
+	for (const StringName &amp;E : block_heads) {
+		StringName u = E;
+		float start_from = origin.y + new_positions[E].y;
+		do {
+			Vector2 cal_pos;
+			cal_pos.y = start_from + (real_t)inner_shift[u];
+			new_positions.insert(u, cal_pos);
+			u = align[u];
+		} while (u != E);
+	}
+
+	// Compute horizontal coordinates individually for layers to get uniform gap.
+	float start_from = origin.x;
+	float largest_node_size = 0.0f;
+
+	for (unsigned int i = 0; i &lt; layers.size(); i++) {
+		Vector&lt;StringName&gt; layer = layers[i];
+		for (int j = 0; j &lt; layer.size(); j++) {
+			float current_node_size = Object::cast_to&lt;GraphNode&gt;(node_names[layer[j]])-&gt;get_size().x;
+			largest_node_size = MAX(largest_node_size, current_node_size);
+		}
+
+		for (int j = 0; j &lt; layer.size(); j++) {
+			float current_node_size = Object::cast_to&lt;GraphNode&gt;(node_names[layer[j]])-&gt;get_size().x;
+			Vector2 cal_pos = new_positions[layer[j]];
+
+			if (current_node_size == largest_node_size) {
+				cal_pos.x = start_from;
+			} else {
+				float current_node_start_pos = start_from;
+				if (current_node_size &lt; largest_node_size / 2) {
+					if (!(i || j)) {
+						start_from -= (largest_node_size - current_node_size);
+					}
+					current_node_start_pos = start_from + largest_node_size - current_node_size;
+				}
+				cal_pos.x = current_node_start_pos;
+			}
+			new_positions.insert(layer[j], cal_pos);
+		}
+
+		start_from += largest_node_size + gap_h;
+		largest_node_size = 0.0f;
+	}
+
+	graph_edit-&gt;emit_signal(SNAME(&quot;begin_node_move&quot;));
+	for (const StringName &amp;E : selected_nodes) {
+		GraphNode *graph_node = Object::cast_to&lt;GraphNode&gt;(node_names[E]);
+		graph_node-&gt;set_drag(true);
+		Vector2 pos = (new_positions[E]);
+
+		if (graph_edit-&gt;is_snapping_enabled()) {
+			float snapping_distance = graph_edit-&gt;get_snapping_distance();
+			pos = pos.snappedf(snapping_distance);
+		}
+		graph_node-&gt;set_position_offset(pos);
+		graph_node-&gt;set_drag(false);
+	}
+	graph_edit-&gt;emit_signal(SNAME(&quot;end_node_move&quot;));
+	arranging_graph = false;
+}</pre></details></section><section><h2 id="f1"><code>int GraphEditArranger::_set_operations(SET_OPERATIONS p_operation,HashSet&lt;StringName&gt; &amp; r_u,const HashSet&lt;StringName&gt; &amp; r_v)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/graph_edit_arranger.cpp#L197-L242">Строки 197–242</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>r_u.size() == r_v.size()</code>, <code>1</code>, <code>r_u.size()</code></p><p>Вызовы в исходнике · <code>GraphEditArranger::_set_operations</code>, <code>r_v.has</code>, <code>r_u.size</code>, <code>r_v.size</code>, <code>common.append</code>, <code>r_u.erase</code>, <code>r_u.has</code>, <code>r_u.insert</code></p><details><summary>Текст исходника</summary><pre>int GraphEditArranger::_set_operations(SET_OPERATIONS p_operation, HashSet&lt;StringName&gt; &amp;r_u, const HashSet&lt;StringName&gt; &amp;r_v) {
+	switch (p_operation) {
+		case GraphEditArranger::IS_EQUAL: {
+			for (const StringName &amp;E : r_u) {
+				if (!r_v.has(E)) {
+					return 0;
+				}
+			}
+			return r_u.size() == r_v.size();
+		} break;
+		case GraphEditArranger::IS_SUBSET: {
+			if (r_u.size() == r_v.size() &amp;&amp; !r_u.size()) {
+				return 1;
+			}
+			for (const StringName &amp;E : r_u) {
+				if (!r_v.has(E)) {
+					return 0;
+				}
+			}
+			return 1;
+		} break;
+		case GraphEditArranger::DIFFERENCE: {
+			Vector&lt;StringName&gt; common;
+			for (const StringName &amp;E : r_u) {
+				if (r_v.has(E)) {
+					common.append(E);
+				}
+			}
+			for (const StringName &amp;E : common) {
+				r_u.erase(E);
+			}
+			return r_u.size();
+		} break;
+		case GraphEditArranger::UNION: {
+			for (const StringName &amp;E : r_v) {
+				if (!r_u.has(E)) {
+					r_u.insert(E);
+				}
+			}
+			return r_u.size();
+		} break;
+		default:
+			break;
+	}
+	return -1;
+}</pre></details></section><section><h2 id="f2"><code>HashMap&lt;int,Vector&lt;StringName&gt;&gt; GraphEditArranger::_layering(const HashSet&lt;StringName&gt; &amp; r_selected_nodes,const HashMap&lt;StringName,HashSet&lt;StringName&gt;&gt; &amp; r_upper_neighbours)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/graph_edit_arranger.cpp#L244-L291">Строки 244–291</a> · Объявление или определение<p>Выражения возврата · <code>l</code></p><p>Вызовы в исходнике · <code>GraphEditArranger::_layering</code>, <code>t.push_back</code>, <code>l.has</code>, <code>l.insert</code>, <code>t.append_array</code>, <code>u.insert</code>, <code>z.size</code></p><details><summary>Текст исходника</summary><pre>HashMap&lt;int, Vector&lt;StringName&gt;&gt; GraphEditArranger::_layering(const HashSet&lt;StringName&gt; &amp;r_selected_nodes, const HashMap&lt;StringName, HashSet&lt;StringName&gt;&gt; &amp;r_upper_neighbours) {
+	HashMap&lt;int, Vector&lt;StringName&gt;&gt; l;
+
+	HashSet&lt;StringName&gt; p(r_selected_nodes);
+	HashSet&lt;StringName&gt; q(r_selected_nodes);
+	HashSet&lt;StringName&gt; u;
+	HashSet&lt;StringName&gt; z;
+	int current_layer = 0;
+	bool selected = false;
+
+	while (!_set_operations(GraphEditArranger::IS_EQUAL, q, u)) {
+		_set_operations(GraphEditArranger::DIFFERENCE, p, u);
+		for (const StringName &amp;E : p) {
+			HashSet&lt;StringName&gt; n(r_upper_neighbours[E]);
+			if (_set_operations(GraphEditArranger::IS_SUBSET, n, z)) {
+				Vector&lt;StringName&gt; t;
+				t.push_back(E);
+				if (!l.has(current_layer)) {
+					l.insert(current_layer, Vector&lt;StringName&gt;{});
+				}
+				selected = true;
+				t.append_array(l[current_layer]);
+				l.insert(current_layer, t);
+				u.insert(E);
+			}
+		}
+		if (!selected) {
+			current_layer++;
+			uint32_t previous_size_z = z.size();
+			_set_operations(GraphEditArranger::UNION, z, u);
+			if (z.size() == previous_size_z) {
+				WARN_PRINT(&quot;Graph contains cycle(s). The cycle(s) will not be rearranged accurately.&quot;);
+				Vector&lt;StringName&gt; t;
+				if (l.has(0)) {
+					t.append_array(l[0]);
+				}
+				for (const StringName &amp;E : p) {
+					t.push_back(E);
+				}
+				l.insert(0, t);
+				break;
+			}
+		}
+		selected = false;
+	}
+
+	return l;
+}</pre></details></section><section><h2 id="f3"><code>Vector&lt;StringName&gt; GraphEditArranger::_split(const Vector&lt;StringName&gt; &amp; r_layer,const HashMap&lt;StringName,Dictionary&gt; &amp; r_crossings)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/graph_edit_arranger.cpp#L293-L318">Строки 293–318</a> · Объявление или определение<p>Выражения возврата · <code>Vector&lt;StringName&gt;()</code>, <code>left</code></p><p>Вызовы в исходнике · <code>GraphEditArranger::_split</code>, <code>r_layer.size</code>, <code>Math::random</code>, <code>left.push_back</code>, <code>right.push_back</code>, <code>left.append_array</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;StringName&gt; GraphEditArranger::_split(const Vector&lt;StringName&gt; &amp;r_layer, const HashMap&lt;StringName, Dictionary&gt; &amp;r_crossings) {
+	if (!r_layer.size()) {
+		return Vector&lt;StringName&gt;();
+	}
+
+	const StringName &amp;p = r_layer[Math::random(0, r_layer.size() - 1)];
+	Vector&lt;StringName&gt; left;
+	Vector&lt;StringName&gt; right;
+
+	for (int i = 0; i &lt; r_layer.size(); i++) {
+		if (p != r_layer[i]) {
+			const StringName &amp;q = r_layer[i];
+			int cross_pq = r_crossings[p][q];
+			int cross_qp = r_crossings[q][p];
+			if (cross_pq &gt; cross_qp) {
+				left.push_back(q);
+			} else {
+				right.push_back(q);
+			}
+		}
+	}
+
+	left.push_back(p);
+	left.append_array(right);
+	return left;
+}</pre></details></section><section><h2 id="f4"><code>void GraphEditArranger::_horizontal_alignment(Dictionary &amp; r_root,Dictionary &amp; r_align,const HashMap&lt;int,Vector&lt;StringName&gt;&gt; &amp; r_layers,const HashMap&lt;StringName,HashSet&lt;StringName&gt;&gt; &amp; r_upper_neighbours,const HashSet&lt;StringName&gt; &amp; r_selected_nodes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/graph_edit_arranger.cpp#L320-L358">Строки 320–358</a> · Объявление или определение<p>Вызовы в исходнике · <code>GraphEditArranger::_horizontal_alignment</code>, <code>r_layers.size</code>, <code>lower_layer.size</code>, <code>upper_layer.size</code>, <code>up.push_back</code>, <code>up.size</code></p><details><summary>Текст исходника</summary><pre>void GraphEditArranger::_horizontal_alignment(Dictionary &amp;r_root, Dictionary &amp;r_align, const HashMap&lt;int, Vector&lt;StringName&gt;&gt; &amp;r_layers, const HashMap&lt;StringName, HashSet&lt;StringName&gt;&gt; &amp;r_upper_neighbours, const HashSet&lt;StringName&gt; &amp;r_selected_nodes) {
+	for (const StringName &amp;E : r_selected_nodes) {
+		r_root[E] = E;
+		r_align[E] = E;
+	}
+
+	if (r_layers.size() == 1) {
+		return;
+	}
+
+	for (unsigned int i = 1; i &lt; r_layers.size(); i++) {
+		Vector&lt;StringName&gt; lower_layer = r_layers[i];
+		Vector&lt;StringName&gt; upper_layer = r_layers[i - 1];
+		int r = -1;
+
+		for (int j = 0; j &lt; lower_layer.size(); j++) {
+			Vector&lt;Pair&lt;int, StringName&gt;&gt; up;
+			const StringName &amp;current_node = lower_layer[j];
+			for (int k = 0; k &lt; upper_layer.size(); k++) {
+				const StringName &amp;adjacent_neighbour = upper_layer[k];
+				if (r_upper_neighbours[current_node].has(adjacent_neighbour)) {
+					up.push_back(Pair&lt;int, StringName&gt;(k, adjacent_neighbour));
+				}
+			}
+
+			int start = (up.size() - 1) / 2;
+			int end = (up.size() - 1) % 2 ? start + 1 : start;
+			for (int p = start; p &lt;= end; p++) {
+				StringName Align = r_align[current_node];
+				if (Align == current_node &amp;&amp; r &lt; up[p].first) {
+					r_align[up[p].second] = lower_layer[j];
+					r_root[current_node] = r_root[up[p].second];
+					r_align[current_node] = r_root[up[p].second];
+					r = up[p].first;
+				}
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f5"><code>void GraphEditArranger::_crossing_minimisation(HashMap&lt;int,Vector&lt;StringName&gt;&gt; &amp; r_layers,const HashMap&lt;StringName,HashSet&lt;StringName&gt;&gt; &amp; r_upper_neighbours)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/graph_edit_arranger.cpp#L360-L396">Строки 360–396</a> · Объявление или определение<p>Вызовы в исходнике · <code>GraphEditArranger::_crossing_minimisation</code>, <code>r_layers.size</code>, <code>lower_layer.size</code>, <code>upper_layer.size</code>, <code>c.insert</code>, <code>r_layers.insert</code></p><details><summary>Текст исходника</summary><pre>void GraphEditArranger::_crossing_minimisation(HashMap&lt;int, Vector&lt;StringName&gt;&gt; &amp;r_layers, const HashMap&lt;StringName, HashSet&lt;StringName&gt;&gt; &amp;r_upper_neighbours) {
+	if (r_layers.size() == 1) {
+		return;
+	}
+
+	for (unsigned int i = 1; i &lt; r_layers.size(); i++) {
+		Vector&lt;StringName&gt; upper_layer = r_layers[i - 1];
+		Vector&lt;StringName&gt; lower_layer = r_layers[i];
+		HashMap&lt;StringName, Dictionary&gt; c;
+
+		for (int j = 0; j &lt; lower_layer.size(); j++) {
+			const StringName &amp;p = lower_layer[j];
+			Dictionary d;
+
+			for (int k = 0; k &lt; lower_layer.size(); k++) {
+				unsigned int crossings = 0;
+				const StringName &amp;q = lower_layer[k];
+
+				if (j != k) {
+					for (int h = 1; h &lt; upper_layer.size(); h++) {
+						if (r_upper_neighbours[p].has(upper_layer[h])) {
+							for (int g = 0; g &lt; h; g++) {
+								if (r_upper_neighbours[q].has(upper_layer[g])) {
+									crossings++;
+								}
+							}
+						}
+					}
+				}
+				d[q] = crossings;
+			}
+			c.insert(p, d);
+		}
+
+		r_layers.insert(i, _split(lower_layer, c));
+	}
+}</pre></details></section><section><h2 id="f6"><code>void GraphEditArranger::_calculate_inner_shifts(Dictionary &amp; r_inner_shifts,const Dictionary &amp; r_root,const Dictionary &amp; r_node_names,const Dictionary &amp; r_align,const HashSet&lt;StringName&gt; &amp; r_block_heads,const HashMap&lt;StringName,Pair&lt;int,int&gt;&gt; &amp; r_port_info)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/graph_edit_arranger.cpp#L398-L430">Строки 398–430</a> · Объявление или определение<p>Вызовы в исходнике · <code>GraphEditArranger::_calculate_inner_shifts</code>, <code>gnode_from-&gt;get_output_port_position</code>, <code>graph_edit-&gt;get_zoom</code>, <code>gnode_to-&gt;get_input_port_position</code></p><details><summary>Текст исходника</summary><pre>void GraphEditArranger::_calculate_inner_shifts(Dictionary &amp;r_inner_shifts, const Dictionary &amp;r_root, const Dictionary &amp;r_node_names, const Dictionary &amp;r_align, const HashSet&lt;StringName&gt; &amp;r_block_heads, const HashMap&lt;StringName, Pair&lt;int, int&gt;&gt; &amp;r_port_info) {
+	for (const StringName &amp;E : r_block_heads) {
+		real_t left = 0;
+		StringName u = E;
+		StringName v = r_align[u];
+		while (u != v &amp;&amp; (StringName)r_root[u] != v) {
+			String _connection = String(u) + &quot; &quot; + String(v);
+
+			GraphNode *gnode_from = Object::cast_to&lt;GraphNode&gt;(r_node_names[u]);
+			GraphNode *gnode_to = Object::cast_to&lt;GraphNode&gt;(r_node_names[v]);
+
+			Pair&lt;int, int&gt; ports = r_port_info[_connection];
+			int port_from = ports.first;
+			int port_to = ports.second;
+
+			Vector2 pos_from = gnode_from-&gt;get_output_port_position(port_from) * graph_edit-&gt;get_zoom();
+			Vector2 pos_to = gnode_to-&gt;get_input_port_position(port_to) * graph_edit-&gt;get_zoom();
+
+			real_t s = (real_t)r_inner_shifts[u] + (pos_from.y - pos_to.y) / graph_edit-&gt;get_zoom();
+			r_inner_shifts[v] = s;
+			left = MIN(left, s);
+
+			u = v;
+			v = (StringName)r_align[v];
+		}
+
+		u = E;
+		do {
+			r_inner_shifts[u] = (real_t)r_inner_shifts[u] - left;
+			u = (StringName)r_align[u];
+		} while (u != E);
+	}
+}</pre></details></section><section><h2 id="f7"><code>float GraphEditArranger::_calculate_threshold(const StringName &amp; p_v,const StringName &amp; p_w,const Dictionary &amp; r_node_names,const HashMap&lt;int,Vector&lt;StringName&gt;&gt; &amp; r_layers,const Dictionary &amp; r_root,const Dictionary &amp; r_align,const Dictionary &amp; r_inner_shift,real_t p_current_threshold,const HashMap&lt;StringName,Vector2&gt; &amp; r_node_positions)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/graph_edit_arranger.cpp#L432-L510">Строки 432–510</a> · Объявление или определение<p>Выражения возврата · <code>threshold</code></p><p>Вызовы в исходнике · <code>GraphEditArranger::_calculate_threshold</code>, <code>layers.size</code>, <code>graph_edit-&gt;get_connections</code>, <code>incoming.is_valid</code>, <code>gnode_from-&gt;get_output_port_position</code>, <code>graph_edit-&gt;get_zoom</code>, <code>gnode_to-&gt;get_input_port_position</code>, <code>gnode_from-&gt;is_selected</code></p><details><summary>Текст исходника</summary><pre>float GraphEditArranger::_calculate_threshold(const StringName &amp;p_v, const StringName &amp;p_w, const Dictionary &amp;r_node_names, const HashMap&lt;int, Vector&lt;StringName&gt;&gt; &amp;r_layers, const Dictionary &amp;r_root, const Dictionary &amp;r_align, const Dictionary &amp;r_inner_shift, real_t p_current_threshold, const HashMap&lt;StringName, Vector2&gt; &amp;r_node_positions) {
+#define MAX_ORDER 2147483647
+#define ORDER(node, layers) \
+	for (unsigned int i = 0; i &lt; layers.size(); i++) { \
+		int index = layers[i].find(node); \
+		if (index &gt; 0) { \
+			order = index; \
+			break; \
+		} \
+		order = MAX_ORDER; \
+	}
+
+	int order = MAX_ORDER;
+	float threshold = p_current_threshold;
+	if (p_v == p_w) {
+		int min_order = MAX_ORDER;
+		Ref&lt;GraphEdit::Connection&gt; incoming;
+		const Vector&lt;Ref&lt;GraphEdit::Connection&gt;&gt; connection_list = graph_edit-&gt;get_connections();
+		for (const Ref&lt;GraphEdit::Connection&gt; &amp;connection : connection_list) {
+			if (connection-&gt;to_node == p_w) {
+				ORDER(connection-&gt;from_node, r_layers);
+				if (min_order &gt; order) {
+					min_order = order;
+					incoming = connection;
+				}
+			}
+		}
+
+		if (incoming.is_valid()) {
+			GraphNode *gnode_from = Object::cast_to&lt;GraphNode&gt;(r_node_names[incoming-&gt;from_node]);
+			GraphNode *gnode_to = Object::cast_to&lt;GraphNode&gt;(r_node_names[p_w]);
+			Vector2 pos_from = gnode_from-&gt;get_output_port_position(incoming-&gt;from_port) * graph_edit-&gt;get_zoom();
+			Vector2 pos_to = gnode_to-&gt;get_input_port_position(incoming-&gt;to_port) * graph_edit-&gt;get_zoom();
+
+			// If connected block node is selected, calculate threshold or add current block to list.
+			if (gnode_from-&gt;is_selected()) {
+				Vector2 connected_block_pos = r_node_positions[r_root[incoming-&gt;from_node]];
+				if (connected_block_pos.y != FLT_MAX) {
+					//Connected block is placed, calculate threshold.
+					threshold = connected_block_pos.y + (real_t)r_inner_shift[incoming-&gt;from_node] - (real_t)r_inner_shift[p_w] + pos_from.y - pos_to.y;
+				}
+			}
+		}
+	}
+	if (threshold == FLT_MIN &amp;&amp; (StringName)r_align[p_w] == p_v) {
+		// This time, pick an outgoing edge and repeat as above!
+		int min_order = MAX_ORDER;
+		Ref&lt;GraphEdit::Connection&gt; outgoing;
+		const Vector&lt;Ref&lt;GraphEdit::Connection&gt;&gt; connection_list = graph_edit-&gt;get_connections();
+		for (const Ref&lt;GraphEdit::Connection&gt; &amp;connection : connection_list) {
+			if (connection-&gt;from_node == p_w) {
+				ORDER(connection-&gt;to_node, r_layers);
+				if (min_order &gt; order) {
+					min_order = order;
+					outgoing = connection;
+				}
+			}
+		}
+
+		if (outgoing.is_valid()) {
+			GraphNode *gnode_from = Object::cast_to&lt;GraphNode&gt;(r_node_names[p_w]);
+			GraphNode *gnode_to = Object::cast_to&lt;GraphNode&gt;(r_node_names[outgoing-&gt;to_node]);
+			Vector2 pos_from = gnode_from-&gt;get_output_port_position(outgoing-&gt;from_port) * graph_edit-&gt;get_zoom();
+			Vector2 pos_to = gnode_to-&gt;get_input_port_position(outgoing-&gt;to_port) * graph_edit-&gt;get_zoom();
+
+			// If connected block node is selected, calculate threshold or add current block to list.
+			if (gnode_to-&gt;is_selected()) {
+				Vector2 connected_block_pos = r_node_positions[r_root[outgoing-&gt;to_node]];
+				if (connected_block_pos.y != FLT_MAX) {
+					//Connected block is placed. Calculate threshold
+					threshold = connected_block_pos.y + (real_t)r_inner_shift[outgoing-&gt;to_node] - (real_t)r_inner_shift[p_w] + pos_from.y - pos_to.y;
+				}
+			}
+		}
+	}
+#undef MAX_ORDER
+#undef ORDER
+	return threshold;
+}</pre></details></section><section><h2 id="f8"><code>ORDER(node,layers)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/graph_edit_arranger.cpp#L434-L442">Строки 434–442</a> · Функциональный макрос<p>Вызовы в исходнике · <code>layers.size</code></p><details><summary>Текст исходника</summary><pre>#define ORDER(node, layers) \
+	for (unsigned int i = 0; i &lt; layers.size(); i++) { \
+		int index = layers[i].find(node); \
+		if (index &gt; 0) { \
+			order = index; \
+			break; \
+		} \
+		order = MAX_ORDER; \
+	}</pre></details></section><section><h2 id="f9"><code>void GraphEditArranger::_place_block(const StringName &amp; p_v,float p_delta,const HashMap&lt;int,Vector&lt;StringName&gt;&gt; &amp; r_layers,const Dictionary &amp; r_root,const Dictionary &amp; r_align,const Dictionary &amp; r_node_name,const Dictionary &amp; r_inner_shift,Dictionary &amp; r_sink,Dictionary &amp; r_shift,HashMap&lt;StringName,Vector2&gt; &amp; r_node_positions)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/graph_edit_arranger.cpp#L512-L565">Строки 512–565</a> · Объявление или определение<p>Вызовы в исходнике · <code>GraphEditArranger::_place_block</code>, <code>layers.size</code>, <code>r_node_positions.insert</code></p><details><summary>Текст исходника</summary><pre>void GraphEditArranger::_place_block(const StringName &amp;p_v, float p_delta, const HashMap&lt;int, Vector&lt;StringName&gt;&gt; &amp;r_layers, const Dictionary &amp;r_root, const Dictionary &amp;r_align, const Dictionary &amp;r_node_name, const Dictionary &amp;r_inner_shift, Dictionary &amp;r_sink, Dictionary &amp;r_shift, HashMap&lt;StringName, Vector2&gt; &amp;r_node_positions) {
+#define PRED(node, layers) \
+	for (unsigned int i = 0; i &lt; layers.size(); i++) { \
+		int index = layers[i].find(node); \
+		if (index &gt; 0) { \
+			predecessor = layers[i][index - 1]; \
+			break; \
+		} \
+		predecessor = StringName(); \
+	}
+
+	StringName predecessor;
+	StringName successor;
+	Vector2 pos = r_node_positions[p_v];
+
+	if (pos.y == FLT_MAX) {
+		pos.y = 0;
+		bool initial = false;
+		StringName w = p_v;
+		real_t threshold = FLT_MIN;
+		do {
+			PRED(w, r_layers);
+			if (predecessor != StringName()) {
+				StringName u = r_root[predecessor];
+				_place_block(u, p_delta, r_layers, r_root, r_align, r_node_name, r_inner_shift, r_sink, r_shift, r_node_positions);
+				threshold = _calculate_threshold(p_v, w, r_node_name, r_layers, r_root, r_align, r_inner_shift, threshold, r_node_positions);
+				if ((StringName)r_sink[p_v] == p_v) {
+					r_sink[p_v] = r_sink[u];
+				}
+
+				Vector2 predecessor_root_pos = r_node_positions[u];
+				Vector2 predecessor_node_size = Object::cast_to&lt;GraphNode&gt;(r_node_name[predecessor])-&gt;get_size();
+				if (r_sink[p_v] != r_sink[u]) {
+					real_t sc = pos.y + (real_t)r_inner_shift[w] - predecessor_root_pos.y - (real_t)r_inner_shift[predecessor] - predecessor_node_size.y - p_delta;
+					r_shift[r_sink[u]] = MIN(sc, (real_t)r_shift[r_sink[u]]);
+				} else {
+					real_t sb = predecessor_root_pos.y + (real_t)r_inner_shift[predecessor] + predecessor_node_size.y - (real_t)r_inner_shift[w] + p_delta;
+					sb = MAX(sb, threshold);
+					if (initial) {
+						pos.y = sb;
+					} else {
+						pos.y = MAX(pos.y, sb);
+					}
+					initial = false;
+				}
+			}
+			threshold = _calculate_threshold(p_v, w, r_node_name, r_layers, r_root, r_align, r_inner_shift, threshold, r_node_positions);
+			w = r_align[w];
+		} while (w != p_v);
+		r_node_positions.insert(p_v, pos);
+	}
+
+#undef PRED
+}</pre></details></section><section><h2 id="f10"><code>PRED(node,layers)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/graph_edit_arranger.cpp#L513-L521">Строки 513–521</a> · Функциональный макрос<p>Вызовы в исходнике · <code>layers.size</code></p><details><summary>Текст исходника</summary><pre>#define PRED(node, layers) \
+	for (unsigned int i = 0; i &lt; layers.size(); i++) { \
+		int index = layers[i].find(node); \
+		if (index &gt; 0) { \
+			predecessor = layers[i][index - 1]; \
+			break; \
+		} \
+		predecessor = StringName(); \
+	}</pre></details></section></main></html>

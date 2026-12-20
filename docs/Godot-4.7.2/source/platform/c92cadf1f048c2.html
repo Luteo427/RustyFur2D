@@ -1,0 +1,230 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/windows/tts_driver_onecore.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/windows/tts_driver_onecore.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp">Файл в релизе</a><section><h2 id="f0"><code>void TTSDriverOneCore::_speech_index_mark(int p_msg_id,int p_index_mark)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L38-L40">Строки 38–40</a> · Объявление или определение<p>Вызовы в исходнике · <code>TTSDriverOneCore::_speech_index_mark</code>, <code>DisplayServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverOneCore::_speech_index_mark(int p_msg_id, int p_index_mark) {
+	DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_BOUNDARY, p_msg_id, p_index_mark);
+}</pre></details></section><section><h2 id="f1"><code>void TTSDriverOneCore::_speech_cancel(int p_msg_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L42-L44">Строки 42–44</a> · Объявление или определение<p>Вызовы в исходнике · <code>TTSDriverOneCore::_speech_cancel</code>, <code>DisplayServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverOneCore::_speech_cancel(int p_msg_id) {
+	DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_CANCELED, p_msg_id);
+}</pre></details></section><section><h2 id="f2"><code>void TTSDriverOneCore::_speech_end(int p_msg_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L46-L48">Строки 46–48</a> · Объявление или определение<p>Вызовы в исходнике · <code>TTSDriverOneCore::_speech_end</code>, <code>DisplayServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverOneCore::_speech_end(int p_msg_id) {
+	DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_ENDED, p_msg_id);
+}</pre></details></section><section><h2 id="f3"><code>void TTSDriverOneCore::_dispose_current(bool p_silent,bool p_canceled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L50-L77">Строки 50–77</a> · Объявление или определение<p>Вызовы в исходнике · <code>TTSDriverOneCore::_dispose_current</code>, <code>media.get</code>, <code>track.CueEntered</code>, <code>tracks.clear</code>, <code>media-&gt;MediaFailed</code>, <code>media-&gt;MediaEnded</code>, <code>ApiInformation::IsApiContractPresent</code>, <code>media-&gt;PlaybackMediaMarkerReached</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverOneCore::_dispose_current(bool p_silent, bool p_canceled) {
+	if (media.get() != nullptr) {
+		for (const TrackData &amp;T : tracks) {
+			T.track.CueEntered(T.token);
+		}
+		tracks.clear();
+		media-&gt;MediaFailed(singleton-&gt;token_f);
+		media-&gt;MediaEnded(singleton-&gt;token_e);
+		if (!ApiInformation::IsApiContractPresent(L&quot;Windows.Foundation.UniversalApiContract&quot;, 4)) {
+			media-&gt;PlaybackMediaMarkerReached(singleton-&gt;token_s);
+		}
+		media-&gt;Close();
+		media.reset();
+
+		if (!p_silent) {
+			if (p_canceled) {
+				callable_mp(this, &amp;TTSDriverOneCore::_speech_cancel).call_deferred(id);
+			} else {
+				callable_mp(this, &amp;TTSDriverOneCore::_speech_end).call_deferred(id);
+			}
+		}
+		id = -1;
+		string = Char16String();
+		playing = false;
+		paused = false;
+		offset = 0;
+	}
+}</pre></details></section><section><h2 id="f4"><code>void TTSDriverOneCore::process_events()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L79-L170">Строки 79–170</a> · Объявление или определение<p>Вызовы в исходнике · <code>TTSDriverOneCore::process_events</code>, <code>queue.size</code>, <code>queue.front</code>, <code>ApiInformation::IsApiContractPresent</code>, <code>synth.Options</code>, <code>winrt::hstring</code>, <code>voice.utf16</code>, <code>SpeechSynthesizer::AllVoices</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverOneCore::process_events() {
+	if (update_requested &amp;&amp; !paused &amp;&amp; queue.size() &gt; 0 &amp;&amp; !is_speaking()) {
+		TTSUtterance &amp;message = queue.front()-&gt;get();
+		_dispose_current(true);
+		playing = true;
+
+		SpeechSynthesizer synth = SpeechSynthesizer();
+
+		if (ApiInformation::IsApiContractPresent(L&quot;Windows.Foundation.UniversalApiContract&quot;, 4)) {
+			synth.Options().IncludeWordBoundaryMetadata(true);
+		}
+		if (ApiInformation::IsApiContractPresent(L&quot;Windows.Foundation.UniversalApiContract&quot;, 5)) {
+			synth.Options().SpeakingRate(CLAMP(message.rate, 0.5, 6.0));
+			synth.Options().AudioPitch(CLAMP(message.pitch, 0.0, 2.0));
+			synth.Options().AudioVolume(CLAMP((double)message.volume / 100.0, 0.0, 1.0));
+		}
+
+		winrt::hstring name = winrt::hstring((const wchar_t *)message.voice.utf16().get_data());
+		IVectorView&lt;VoiceInformation&gt; voices = SpeechSynthesizer::AllVoices();
+		for (uint32_t i = 0; i &lt; voices.Size(); i++) {
+			VoiceInformation voice = voices.GetAt(i);
+			if (voice.Id() == name) {
+				synth.Voice(voice);
+				break;
+			}
+		}
+
+		string = message.text.utf16();
+		winrt::hstring text = winrt::hstring((const wchar_t *)string.get_data());
+
+		SpeechSynthesisStream stream = synth.SynthesizeTextToStreamAsync(text).get();
+
+		media = std::make_shared&lt;MediaPlayer&gt;();
+		token_f = media-&gt;MediaFailed([=, this](const MediaPlayer &amp;p_sender, const MediaPlayerFailedEventArgs &amp;p_args) {
+			_dispose_current(false, true);
+		});
+		token_e = media-&gt;MediaEnded([=, this](const MediaPlayer &amp;p_sender, const IInspectable &amp;p_args) {
+			_dispose_current(false, false);
+		});
+		if (ApiInformation::IsApiContractPresent(L&quot;Windows.Foundation.UniversalApiContract&quot;, 4)) {
+			MediaPlaybackItem mitem = MediaPlaybackItem(MediaSource::CreateFromStream(stream, stream.ContentType()));
+			media-&gt;Source(mitem);
+			MediaPlaybackTimedMetadataTrackList list = mitem.TimedMetadataTracks();
+
+			for (uint32_t i = 0; i &lt; list.Size(); i++) {
+				TimedMetadataTrack track = list.GetAt(i);
+				if (track.TimedMetadataKind() == TimedMetadataKind::Speech) {
+					winrt::event_token token = track.CueEntered([=, this](const TimedMetadataTrack &amp;p_sender, const MediaCueEventArgs &amp;p_args) {
+						SpeechCue sq;
+						p_args.Cue().as(sq);
+						int32_t pos16 = sq.StartPositionInInput().Value();
+						int pos = 0;
+						for (int j = 0; j &lt; MIN(pos16, string.length()); j++) {
+							char16_t c = string[j];
+							if ((c &amp; 0xfffffc00) == 0xd800) {
+								j++;
+							}
+							pos++;
+						}
+						callable_mp(singleton, &amp;TTSDriverOneCore::_speech_index_mark).call_deferred(id, pos);
+					});
+					tracks.push_back({ track, token });
+					list.SetPresentationMode(i, TimedMetadataTrackPresentationMode::ApplicationPresented);
+				}
+			}
+		} else {
+			media-&gt;Source(MediaSource::CreateFromStream(stream, stream.ContentType()));
+			token_s = media-&gt;PlaybackMediaMarkerReached([=, this](const MediaPlayer &amp;p_sender, const PlaybackMediaMarkerReachedEventArgs &amp;p_args) {
+				offset += p_args.PlaybackMediaMarker().Text().size() + 1;
+				int pos = 0;
+				for (int j = 0; j &lt; MIN(offset, string.length()); j++) {
+					char16_t c = string[j];
+					if ((c &amp; 0xfffffc00) == 0xd800) {
+						j++;
+					}
+					pos++;
+				}
+				callable_mp(singleton, &amp;TTSDriverOneCore::_speech_index_mark).call_deferred(id, pos);
+			});
+		}
+		media-&gt;AutoPlay(true);
+
+		id = message.id;
+		update_requested = false;
+		paused = false;
+
+		media-&gt;Play();
+
+		DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_STARTED, message.id);
+		queue.pop_front();
+	}
+}</pre></details></section><section><h2 id="f5"><code>TTSDriverOneCore::process_events::__anon638378710102(const MediaPlayer &amp;p_sender, const MediaPlayerFailedEventArgs &amp;p_args) </code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L112-L114">Строки 112–114</a> · Объявление или определение<p>Вызовы в исходнике · <code>media-&gt;MediaFailed</code></p><details><summary>Текст исходника</summary><pre>		token_f = media-&gt;MediaFailed([=, this](const MediaPlayer &amp;p_sender, const MediaPlayerFailedEventArgs &amp;p_args) {
+			_dispose_current(false, true);
+		});</pre></details></section><section><h2 id="f6"><code>TTSDriverOneCore::process_events::__anon638378710202(const MediaPlayer &amp;p_sender, const IInspectable &amp;p_args) </code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L115-L117">Строки 115–117</a> · Объявление или определение<p>Вызовы в исходнике · <code>media-&gt;MediaEnded</code></p><details><summary>Текст исходника</summary><pre>		token_e = media-&gt;MediaEnded([=, this](const MediaPlayer &amp;p_sender, const IInspectable &amp;p_args) {
+			_dispose_current(false, false);
+		});</pre></details></section><section><h2 id="f7"><code>TTSDriverOneCore::process_events::__anon638378710302(const TimedMetadataTrack &amp;p_sender, const MediaCueEventArgs &amp;p_args) </code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L126-L139">Строки 126–139</a> · Объявление или определение<p>Вызовы в исходнике · <code>track.CueEntered</code>, <code>p_args.Cue</code>, <code>sq.StartPositionInInput</code>, <code>string.length</code></p><details><summary>Текст исходника</summary><pre>					winrt::event_token token = track.CueEntered([=, this](const TimedMetadataTrack &amp;p_sender, const MediaCueEventArgs &amp;p_args) {
+						SpeechCue sq;
+						p_args.Cue().as(sq);
+						int32_t pos16 = sq.StartPositionInInput().Value();
+						int pos = 0;
+						for (int j = 0; j &lt; MIN(pos16, string.length()); j++) {
+							char16_t c = string[j];
+							if ((c &amp; 0xfffffc00) == 0xd800) {
+								j++;
+							}
+							pos++;
+						}
+						callable_mp(singleton, &amp;TTSDriverOneCore::_speech_index_mark).call_deferred(id, pos);
+					});</pre></details></section><section><h2 id="f8"><code>TTSDriverOneCore::process_events::__anon638378710402(const MediaPlayer &amp;p_sender, const PlaybackMediaMarkerReachedEventArgs &amp;p_args) </code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L146-L157">Строки 146–157</a> · Объявление или определение<p>Вызовы в исходнике · <code>media-&gt;PlaybackMediaMarkerReached</code>, <code>p_args.PlaybackMediaMarker</code>, <code>string.length</code></p><details><summary>Текст исходника</summary><pre>			token_s = media-&gt;PlaybackMediaMarkerReached([=, this](const MediaPlayer &amp;p_sender, const PlaybackMediaMarkerReachedEventArgs &amp;p_args) {
+				offset += p_args.PlaybackMediaMarker().Text().size() + 1;
+				int pos = 0;
+				for (int j = 0; j &lt; MIN(offset, string.length()); j++) {
+					char16_t c = string[j];
+					if ((c &amp; 0xfffffc00) == 0xd800) {
+						j++;
+					}
+					pos++;
+				}
+				callable_mp(singleton, &amp;TTSDriverOneCore::_speech_index_mark).call_deferred(id, pos);
+			});</pre></details></section><section><h2 id="f9"><code>bool TTSDriverOneCore::is_speaking() const</code></h2><p>Возвращает <code>playing</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L172-L174">Строки 172–174</a> · Объявление или определение<p>Выражения возврата · <code>playing</code></p><p>Вызовы в исходнике · <code>TTSDriverOneCore::is_speaking</code></p><details><summary>Текст исходника</summary><pre>bool TTSDriverOneCore::is_speaking() const {
+	return playing;
+}</pre></details></section><section><h2 id="f10"><code>bool TTSDriverOneCore::is_paused() const</code></h2><p>Возвращает <code>paused</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L176-L178">Строки 176–178</a> · Объявление или определение<p>Выражения возврата · <code>paused</code></p><p>Вызовы в исходнике · <code>TTSDriverOneCore::is_paused</code></p><details><summary>Текст исходника</summary><pre>bool TTSDriverOneCore::is_paused() const {
+	return paused;
+}</pre></details></section><section><h2 id="f11"><code>Array TTSDriverOneCore::get_voices() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L180-L197">Строки 180–197</a> · Объявление или определение<p>Выражения возврата · <code>list</code></p><p>Вызовы в исходнике · <code>TTSDriverOneCore::get_voices</code>, <code>SpeechSynthesizer::AllVoices</code>, <code>voices.Size</code>, <code>voices.GetAt</code>, <code>voice.DisplayName</code>, <code>voice.Id</code>, <code>voice.Language</code>, <code>String::utf16</code></p><details><summary>Текст исходника</summary><pre>Array TTSDriverOneCore::get_voices() const {
+	Array list;
+
+	IVectorView&lt;VoiceInformation&gt; voices = SpeechSynthesizer::AllVoices();
+	for (uint32_t i = 0; i &lt; voices.Size(); i++) {
+		VoiceInformation voice = voices.GetAt(i);
+		winrt::hstring vname = voice.DisplayName();
+		winrt::hstring vid = voice.Id();
+		winrt::hstring vlang = voice.Language();
+
+		Dictionary voice_d;
+		voice_d[&quot;id&quot;] = String::utf16((const char16_t *)vid.c_str(), vid.size());
+		voice_d[&quot;name&quot;] = String::utf16((const char16_t *)vname.c_str(), vname.size());
+		voice_d[&quot;language&quot;] = String::utf16((const char16_t *)vlang.c_str(), vlang.size()).replace_char(&#x27;-&#x27;, &#x27;_&#x27;);
+		list.push_back(voice_d);
+	}
+	return list;
+}</pre></details></section><section><h2 id="f12"><code>void TTSDriverOneCore::speak(const String &amp; p_text,const String &amp; p_voice,int p_volume,float p_pitch,float p_rate,int64_t p_utterance_id,bool p_interrupt)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L199-L223">Строки 199–223</a> · Объявление или определение<p>Вызовы в исходнике · <code>TTSDriverOneCore::speak</code>, <code>p_text.is_empty</code>, <code>DisplayServer::get_singleton</code>, <code>queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverOneCore::speak(const String &amp;p_text, const String &amp;p_voice, int p_volume, float p_pitch, float p_rate, int64_t p_utterance_id, bool p_interrupt) {
+	if (p_interrupt) {
+		stop();
+	}
+
+	if (p_text.is_empty()) {
+		DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_CANCELED, p_utterance_id);
+		return;
+	}
+
+	TTSUtterance message;
+	message.text = p_text;
+	message.voice = p_voice;
+	message.volume = CLAMP(p_volume, 0, 100);
+	message.pitch = CLAMP(p_pitch, 0.f, 2.f);
+	message.rate = CLAMP(p_rate, 0.1f, 10.f);
+	message.id = p_utterance_id;
+	queue.push_back(message);
+
+	if (is_paused()) {
+		resume();
+	} else {
+		update_requested = true;
+	}
+}</pre></details></section><section><h2 id="f13"><code>void TTSDriverOneCore::pause()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L225-L230">Строки 225–230</a> · Объявление или определение<p>Вызовы в исходнике · <code>TTSDriverOneCore::pause</code>, <code>media-&gt;Pause</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverOneCore::pause() {
+	if (!paused &amp;&amp; playing) {
+		media-&gt;Pause();
+		paused = true;
+	}
+}</pre></details></section><section><h2 id="f14"><code>void TTSDriverOneCore::resume()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L232-L237">Строки 232–237</a> · Объявление или определение<p>Вызовы в исходнике · <code>TTSDriverOneCore::resume</code>, <code>media-&gt;Play</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverOneCore::resume() {
+	if (paused &amp;&amp; playing) {
+		media-&gt;Play();
+		paused = false;
+	}
+}</pre></details></section><section><h2 id="f15"><code>void TTSDriverOneCore::stop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L239-L245">Строки 239–245</a> · Объявление или определение<p>Вызовы в исходнике · <code>TTSDriverOneCore::stop</code>, <code>DisplayServer::get_singleton</code>, <code>queue.clear</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverOneCore::stop() {
+	for (TTSUtterance &amp;message : queue) {
+		DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_CANCELED, message.id);
+	}
+	queue.clear();
+	_dispose_current(false, true);
+}</pre></details></section><section><h2 id="f16"><code>bool TTSDriverOneCore::init()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L247-L258">Строки 247–258</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>TTSDriverOneCore::init</code>, <code>ApiInformation::IsApiContractPresent</code>, <code>SpeechSynthesizer::AllVoices</code></p><details><summary>Текст исходника</summary><pre>bool TTSDriverOneCore::init() {
+	if (!ApiInformation::IsApiContractPresent(L&quot;Windows.Foundation.UniversalApiContract&quot;, 1)) {
+		print_verbose(&quot;Text-to-Speech: Cannot initialize OneCore driver, API contract not present!&quot;);
+		return false;
+	}
+	if (SpeechSynthesizer::AllVoices().Size() == 0) {
+		print_verbose(&quot;Text-to-Speech: Cannot initialize OneCore driver, no voices found!&quot;);
+		return false;
+	}
+	print_verbose(&quot;Text-to-Speech: OneCore initialized.&quot;);
+	return true;
+}</pre></details></section><section><h2 id="f17"><code>TTSDriverOneCore::TTSDriverOneCore()</code></h2><p>Записывает <code>this</code> в <code>singleton</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L260-L262">Строки 260–262</a> · Объявление или определение<p>Вызовы в исходнике · <code>TTSDriverOneCore::TTSDriverOneCore</code></p><details><summary>Текст исходника</summary><pre>TTSDriverOneCore::TTSDriverOneCore() {
+	singleton = this;
+}</pre></details></section><section><h2 id="f18"><code>TTSDriverOneCore::~TTSDriverOneCore()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_onecore.cpp#L264-L267">Строки 264–267</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>TTSDriverOneCore::~TTSDriverOneCore() {
+	_dispose_current(false, true);
+	singleton = nullptr;
+}</pre></details></section></main></html>

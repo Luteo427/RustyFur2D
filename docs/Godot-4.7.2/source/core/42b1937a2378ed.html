@@ -1,0 +1,279 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/string/optimized_translation.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/string/optimized_translation.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/optimized_translation.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool OptimizedTranslation::generate(const Ref&lt;Translation&gt; &amp; p_from)</code></h2><p>Публичный контракт · <a href="../../api/type-OptimizedTranslation.html#entry-650f11d6bb92a7">OptimizedTranslation.generate</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/optimized_translation.cpp#L47-L200">Строки 47–200</a> · Объявление или определение<p><a href="../../api/type-OptimizedTranslation.html">Справка OptimizedTranslation</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(p_from.is_null(), false);</code>, <code>ERR_FAIL_COND_V(bucket_table_size == 0, false);</code>, <code>ERR_FAIL_COND_V(btindex != bucket_table_size, false);</code></p><p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>OptimizedTranslation::generate</code>, <code>p_from.is_null</code>, <code>p_from-&gt;get_message_list</code>, <code>key_str.find_char</code>, <code>keys.push_back</code>, <code>key_str.substr</code>, <code>Math::larger_prime</code>, <code>keys.size</code></p><details><summary>Текст исходника</summary><pre>bool OptimizedTranslation::generate(const Ref&lt;Translation&gt; &amp;p_from) {
+	// This method compresses a Translation instance.
+	// Right now, it doesn&#x27;t handle context or plurals.
+#ifdef TOOLS_ENABLED
+	ERR_FAIL_COND_V(p_from.is_null(), false);
+
+	List&lt;StringName&gt; keys;
+	{
+		List&lt;StringName&gt; raw_keys;
+		p_from-&gt;get_message_list(&amp;raw_keys);
+
+		for (const StringName &amp;key : raw_keys) {
+			const String key_str = key.operator String();
+			int p = key_str.find_char(0x04);
+			if (p == -1) {
+				keys.push_back(key);
+			} else {
+				const String &amp;msgctxt = key_str.substr(0, p);
+				const String &amp;msgid = key_str.substr(p + 1);
+				WARN_PRINT(vformat(&quot;OptimizedTranslation does not support context, ignoring message &#x27;%s&#x27; with context &#x27;%s&#x27;.&quot;, msgid, msgctxt));
+			}
+		}
+	}
+
+	int size = Math::larger_prime(keys.size());
+
+	Vector&lt;Vector&lt;Pair&lt;int, CharString&gt;&gt;&gt; buckets;
+	Vector&lt;HashMap&lt;uint32_t, int&gt;&gt; table;
+	Vector&lt;uint32_t&gt; hfunc_table;
+	Vector&lt;CompressedString&gt; compressed;
+
+	table.resize(size);
+	hfunc_table.resize(size);
+	buckets.resize(size);
+	compressed.resize(keys.size());
+
+	int idx = 0;
+	int total_compression_size = 0;
+
+	for (const StringName &amp;E : keys) {
+		//hash string
+		CharString cs = E.operator String().utf8();
+		uint32_t h = hash(0, cs.get_data());
+		Pair&lt;int, CharString&gt; p;
+		p.first = idx;
+		p.second = cs;
+		buckets.write[h % size].push_back(p);
+
+		//compress string
+		CharString src_s = p_from-&gt;get_message(E).operator String().utf8();
+		CompressedString ps;
+		ps.orig_len = src_s.size();
+		ps.offset = total_compression_size;
+
+		if (ps.orig_len != 0) {
+			CharString dst_s;
+			dst_s.resize_uninitialized(src_s.size());
+			int ret = smaz_compress(src_s.get_data(), src_s.size(), dst_s.ptrw(), src_s.size());
+			if (ret &gt;= src_s.size()) {
+				//if compressed is larger than original, just use original
+				ps.orig_len = src_s.size();
+				ps.compressed = src_s;
+			} else {
+				dst_s.resize_uninitialized(ret);
+				//ps.orig_len=;
+				ps.compressed = dst_s;
+			}
+		} else {
+			ps.orig_len = 1;
+			ps.compressed.resize_uninitialized(1);
+			ps.compressed[0] = 0;
+		}
+
+		compressed.write[idx] = ps;
+		total_compression_size += ps.compressed.size();
+		idx++;
+	}
+
+	int bucket_table_size = 0;
+
+	for (int i = 0; i &lt; size; i++) {
+		const Vector&lt;Pair&lt;int, CharString&gt;&gt; &amp;b = buckets[i];
+		HashMap&lt;uint32_t, int&gt; &amp;t = table.write[i];
+
+		if (b.is_empty()) {
+			continue;
+		}
+
+		int d = 1;
+		int item = 0;
+
+		while (item &lt; b.size()) {
+			uint32_t slot = hash(d, b[item].second.get_data());
+			if (t.has(slot)) {
+				item = 0;
+				d++;
+				t.clear();
+			} else {
+				t[slot] = b[item].first;
+				item++;
+			}
+		}
+
+		hfunc_table.write[i] = d;
+		bucket_table_size += 2 + b.size() * 4;
+	}
+
+	ERR_FAIL_COND_V(bucket_table_size == 0, false);
+
+	hash_table.resize(size);
+	bucket_table.resize(bucket_table_size);
+
+	int *htwb = hash_table.ptrw();
+	int *btwb = bucket_table.ptrw();
+
+	uint32_t *htw = (uint32_t *)&amp;htwb[0];
+	uint32_t *btw = (uint32_t *)&amp;btwb[0];
+
+	int btindex = 0;
+
+	for (int i = 0; i &lt; size; i++) {
+		const HashMap&lt;uint32_t, int&gt; &amp;t = table[i];
+		if (t.is_empty()) {
+			htw[i] = 0xFFFFFFFF; //nothing
+			continue;
+		}
+
+		htw[i] = btindex;
+		btw[btindex++] = t.size();
+		btw[btindex++] = hfunc_table[i];
+
+		for (const KeyValue&lt;uint32_t, int&gt; &amp;E : t) {
+			btw[btindex++] = E.key;
+			btw[btindex++] = compressed[E.value].offset;
+			btw[btindex++] = compressed[E.value].compressed.size();
+			btw[btindex++] = compressed[E.value].orig_len;
+		}
+	}
+
+	strings.resize(total_compression_size);
+	uint8_t *cw = strings.ptrw();
+
+	for (int i = 0; i &lt; compressed.size(); i++) {
+		memcpy(&amp;cw[compressed[i].offset], compressed[i].compressed.get_data(), compressed[i].compressed.size());
+	}
+
+	ERR_FAIL_COND_V(btindex != bucket_table_size, false);
+	set_locale(p_from-&gt;get_locale());
+
+	return true;
+#else
+	return false;
+#endif
+}</pre></details></section><section><h2 id="f1"><code>bool OptimizedTranslation::_set(const StringName &amp; p_name,const Variant &amp; p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/optimized_translation.cpp#L202-L217">Строки 202–217</a> · Объявление или определение<p><a href="../../api/type-OptimizedTranslation.html">Справка OptimizedTranslation</a></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>OptimizedTranslation::_set</code></p><details><summary>Текст исходника</summary><pre>bool OptimizedTranslation::_set(const StringName &amp;p_name, const Variant &amp;p_value) {
+	String prop_name = p_name.operator String();
+	if (prop_name == &quot;hash_table&quot;) {
+		hash_table = p_value;
+	} else if (prop_name == &quot;bucket_table&quot;) {
+		bucket_table = p_value;
+	} else if (prop_name == &quot;strings&quot;) {
+		strings = p_value;
+	} else if (prop_name == &quot;load_from&quot;) {
+		generate(p_value);
+	} else {
+		return false;
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f2"><code>bool OptimizedTranslation::_get(const StringName &amp; p_name,Variant &amp; r_ret) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/optimized_translation.cpp#L219-L232">Строки 219–232</a> · Объявление или определение<p><a href="../../api/type-OptimizedTranslation.html">Справка OptimizedTranslation</a></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>OptimizedTranslation::_get</code></p><details><summary>Текст исходника</summary><pre>bool OptimizedTranslation::_get(const StringName &amp;p_name, Variant &amp;r_ret) const {
+	String prop_name = p_name.operator String();
+	if (prop_name == &quot;hash_table&quot;) {
+		r_ret = hash_table;
+	} else if (prop_name == &quot;bucket_table&quot;) {
+		r_ret = bucket_table;
+	} else if (prop_name == &quot;strings&quot;) {
+		r_ret = strings;
+	} else {
+		return false;
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f3"><code>StringName OptimizedTranslation::get_message(const StringName &amp; p_src_text,const StringName &amp; p_context) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/optimized_translation.cpp#L234-L284">Строки 234–284</a> · Объявление или определение<p><a href="../../api/type-OptimizedTranslation.html">Справка OptimizedTranslation</a></p><p>Выражения возврата · <code>StringName()</code>, <code>String::utf8(&amp;sptr[bucket.elem[idx].str_offset], bucket.elem[idx].uncomp_size)</code>, <code>String::utf8(uncomp.get_data())</code></p><p>Вызовы в исходнике · <code>OptimizedTranslation::get_message</code>, <code>hash_table.size</code>, <code>str.get_data</code>, <code>hash_table.ptr</code>, <code>bucket_table.ptr</code>, <code>strings.ptr</code>, <code>String::utf8</code>, <code>uncomp.resize_uninitialized</code></p><details><summary>Текст исходника</summary><pre>StringName OptimizedTranslation::get_message(const StringName &amp;p_src_text, const StringName &amp;p_context) const {
+	// p_context passed in is ignore. The use of context is not yet supported in OptimizedTranslation.
+
+	int htsize = hash_table.size();
+
+	if (htsize == 0) {
+		return StringName();
+	}
+
+	CharString str = p_src_text.operator String().utf8();
+	uint32_t h = hash(0, str.get_data());
+
+	const int *htr = hash_table.ptr();
+	const uint32_t *htptr = (const uint32_t *)&amp;htr[0];
+	const int *btr = bucket_table.ptr();
+	const uint32_t *btptr = (const uint32_t *)&amp;btr[0];
+	const uint8_t *sr = strings.ptr();
+	const char *sptr = (const char *)&amp;sr[0];
+
+	uint32_t p = htptr[h % htsize];
+
+	if (p == 0xFFFFFFFF) {
+		return StringName(); //nothing
+	}
+
+	const Bucket &amp;bucket = *(const Bucket *)&amp;btptr[p];
+
+	h = hash(bucket.func, str.get_data());
+
+	int idx = -1;
+
+	for (int i = 0; i &lt; bucket.size; i++) {
+		if (bucket.elem[i].key == h) {
+			idx = i;
+			break;
+		}
+	}
+
+	if (idx == -1) {
+		return StringName();
+	}
+
+	if (bucket.elem[idx].comp_size == bucket.elem[idx].uncomp_size) {
+		return String::utf8(&amp;sptr[bucket.elem[idx].str_offset], bucket.elem[idx].uncomp_size);
+	} else {
+		CharString uncomp;
+		uncomp.resize_uninitialized(bucket.elem[idx].uncomp_size + 1);
+		smaz_decompress(&amp;sptr[bucket.elem[idx].str_offset], bucket.elem[idx].comp_size, uncomp.ptrw(), bucket.elem[idx].uncomp_size);
+		return String::utf8(uncomp.get_data());
+	}
+}</pre></details></section><section><h2 id="f4"><code>Vector&lt;String&gt; OptimizedTranslation::get_translated_message_list() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/optimized_translation.cpp#L286-L315">Строки 286–315</a> · Объявление или определение<p><a href="../../api/type-OptimizedTranslation.html">Справка OptimizedTranslation</a></p><p>Выражения возврата · <code>msgs</code></p><p>Вызовы в исходнике · <code>OptimizedTranslation::get_translated_message_list</code>, <code>hash_table.ptr</code>, <code>bucket_table.ptr</code>, <code>strings.ptr</code>, <code>hash_table.size</code>, <code>String::utf8</code>, <code>msgs.push_back</code>, <code>uncomp.resize_uninitialized</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; OptimizedTranslation::get_translated_message_list() const {
+	Vector&lt;String&gt; msgs;
+
+	const int *htr = hash_table.ptr();
+	const uint32_t *htptr = (const uint32_t *)&amp;htr[0];
+	const int *btr = bucket_table.ptr();
+	const uint32_t *btptr = (const uint32_t *)&amp;btr[0];
+	const uint8_t *sr = strings.ptr();
+	const char *sptr = (const char *)&amp;sr[0];
+
+	for (int i = 0; i &lt; hash_table.size(); i++) {
+		uint32_t p = htptr[i];
+		if (p != 0xFFFFFFFF) {
+			const Bucket &amp;bucket = *(const Bucket *)&amp;btptr[p];
+			for (int j = 0; j &lt; bucket.size; j++) {
+				if (bucket.elem[j].comp_size == bucket.elem[j].uncomp_size) {
+					String rstr = String::utf8(&amp;sptr[bucket.elem[j].str_offset], bucket.elem[j].uncomp_size);
+					msgs.push_back(rstr);
+				} else {
+					CharString uncomp;
+					uncomp.resize_uninitialized(bucket.elem[j].uncomp_size + 1);
+					smaz_decompress(&amp;sptr[bucket.elem[j].str_offset], bucket.elem[j].comp_size, uncomp.ptrw(), bucket.elem[j].uncomp_size);
+					String rstr = String::utf8(uncomp.get_data());
+					msgs.push_back(rstr);
+				}
+			}
+		}
+	}
+	return msgs;
+}</pre></details></section><section><h2 id="f5"><code>StringName OptimizedTranslation::get_plural_message(const StringName &amp; p_src_text,const StringName &amp; p_plural_text,int p_n,const StringName &amp; p_context) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/optimized_translation.cpp#L317-L320">Строки 317–320</a> · Объявление или определение<p><a href="../../api/type-OptimizedTranslation.html">Справка OptimizedTranslation</a></p><p>Выражения возврата · <code>get_message(p_src_text, p_context)</code></p><p>Вызовы в исходнике · <code>OptimizedTranslation::get_plural_message</code></p><details><summary>Текст исходника</summary><pre>StringName OptimizedTranslation::get_plural_message(const StringName &amp;p_src_text, const StringName &amp;p_plural_text, int p_n, const StringName &amp;p_context) const {
+	// The use of plurals translation is not yet supported in OptimizedTranslation.
+	return get_message(p_src_text, p_context);
+}</pre></details></section><section><h2 id="f6"><code>Vector&lt;String&gt; OptimizedTranslation::_get_message_list() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/optimized_translation.cpp#L322-L325">Строки 322–325</a> · Объявление или определение<p><a href="../../api/type-OptimizedTranslation.html">Справка OptimizedTranslation</a></p><p>Выражения возврата · <code>{}</code></p><p>Вызовы в исходнике · <code>OptimizedTranslation::_get_message_list</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; OptimizedTranslation::_get_message_list() const {
+	WARN_PRINT_ONCE(&quot;OptimizedTranslation does not store the message texts to be translated.&quot;);
+	return {};
+}</pre></details></section><section><h2 id="f7"><code>void OptimizedTranslation::get_message_list(List&lt;StringName&gt; * r_messages) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/optimized_translation.cpp#L327-L329">Строки 327–329</a> · Объявление или определение<p><a href="../../api/type-OptimizedTranslation.html">Справка OptimizedTranslation</a></p><p>Вызовы в исходнике · <code>OptimizedTranslation::get_message_list</code></p><details><summary>Текст исходника</summary><pre>void OptimizedTranslation::get_message_list(List&lt;StringName&gt; *r_messages) const {
+	WARN_PRINT_ONCE(&quot;OptimizedTranslation does not store the message texts to be translated.&quot;);
+}</pre></details></section><section><h2 id="f8"><code>int OptimizedTranslation::get_message_count() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/optimized_translation.cpp#L331-L334">Строки 331–334</a> · Объявление или определение<p><a href="../../api/type-OptimizedTranslation.html">Справка OptimizedTranslation</a></p><p>Выражения возврата · <code>0</code></p><p>Вызовы в исходнике · <code>OptimizedTranslation::get_message_count</code></p><details><summary>Текст исходника</summary><pre>int OptimizedTranslation::get_message_count() const {
+	WARN_PRINT_ONCE(&quot;OptimizedTranslation does not store the message texts to be translated.&quot;);
+	return 0;
+}</pre></details></section><section><h2 id="f9"><code>void OptimizedTranslation::_get_property_list(List&lt;PropertyInfo&gt; * p_list) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/optimized_translation.cpp#L336-L341">Строки 336–341</a> · Объявление или определение<p><a href="../../api/type-OptimizedTranslation.html">Справка OptimizedTranslation</a></p><p>Вызовы в исходнике · <code>OptimizedTranslation::_get_property_list</code>, <code>p_list-&gt;push_back</code>, <code>Translation::get_class_static</code></p><details><summary>Текст исходника</summary><pre>void OptimizedTranslation::_get_property_list(List&lt;PropertyInfo&gt; *p_list) const {
+	p_list-&gt;push_back(PropertyInfo(Variant::PACKED_INT32_ARRAY, &quot;hash_table&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR));
+	p_list-&gt;push_back(PropertyInfo(Variant::PACKED_INT32_ARRAY, &quot;bucket_table&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR));
+	p_list-&gt;push_back(PropertyInfo(Variant::PACKED_BYTE_ARRAY, &quot;strings&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR));
+	p_list-&gt;push_back(PropertyInfo(Variant::OBJECT, &quot;load_from&quot;, PROPERTY_HINT_RESOURCE_TYPE, Translation::get_class_static(), PROPERTY_USAGE_EDITOR));
+}</pre></details></section><section><h2 id="f10"><code>void OptimizedTranslation::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/optimized_translation.cpp#L343-L345">Строки 343–345</a> · Объявление или определение<p><a href="../../api/type-OptimizedTranslation.html">Справка OptimizedTranslation</a></p><p>Вызовы в исходнике · <code>OptimizedTranslation::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void OptimizedTranslation::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;generate&quot;, &quot;from&quot;), &amp;OptimizedTranslation::generate);
+}</pre></details></section></main></html>

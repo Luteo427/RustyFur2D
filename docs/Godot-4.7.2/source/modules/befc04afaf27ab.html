@@ -1,0 +1,778 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/gltf/skin_tool.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/gltf/skin_tool.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp">Файл в релизе</a><section><h2 id="f0"><code>SkinNodeIndex SkinTool::_find_highest_node(Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; r_nodes,const Vector&lt;GLTFNodeIndex&gt; &amp; p_subset)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L35-L50">Строки 35–50</a> · Объявление или определение<p>Выражения возврата · <code>best_node</code></p><p>Вызовы в исходнике · <code>SkinTool::_find_highest_node</code>, <code>p_subset.size</code></p><details><summary>Текст исходника</summary><pre>SkinNodeIndex SkinTool::_find_highest_node(Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;r_nodes, const Vector&lt;GLTFNodeIndex&gt; &amp;p_subset) {
+	int highest = -1;
+	SkinNodeIndex best_node = -1;
+
+	for (int i = 0; i &lt; p_subset.size(); ++i) {
+		const SkinNodeIndex node_i = p_subset[i];
+		const Ref&lt;GLTFNode&gt; node = r_nodes[node_i];
+
+		if (highest == -1 || node-&gt;height &lt; highest) {
+			highest = node-&gt;height;
+			best_node = node_i;
+		}
+	}
+
+	return best_node;
+}</pre></details></section><section><h2 id="f1"><code>bool SkinTool::_capture_nodes_in_skin(const Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; nodes,Ref&lt;GLTFSkin&gt; p_skin,const SkinNodeIndex p_node_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L52-L74">Строки 52–74</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>SkinTool::_capture_nodes_in_skin</code>, <code>children.size</code>, <code>joints.has</code>, <code>joints.push_back</code>, <code>non_joints.has</code>, <code>non_joints.push_back</code>, <code>joints.find</code></p><details><summary>Текст исходника</summary><pre>bool SkinTool::_capture_nodes_in_skin(const Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;nodes, Ref&lt;GLTFSkin&gt; p_skin, const SkinNodeIndex p_node_index) {
+	bool found_joint = false;
+	Ref&lt;GLTFNode&gt; current_node = nodes[p_node_index];
+
+	for (int i = 0; i &lt; current_node-&gt;children.size(); ++i) {
+		found_joint |= _capture_nodes_in_skin(nodes, p_skin, current_node-&gt;children[i]);
+	}
+
+	if (found_joint) {
+		// Mark it if we happen to find another skins joint...
+		if (current_node-&gt;joint &amp;&amp; !p_skin-&gt;joints.has(p_node_index)) {
+			p_skin-&gt;joints.push_back(p_node_index);
+		} else if (!p_skin-&gt;non_joints.has(p_node_index)) {
+			p_skin-&gt;non_joints.push_back(p_node_index);
+		}
+	}
+
+	if (p_skin-&gt;joints.find(p_node_index) &gt; 0) {
+		return true;
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f2"><code>void SkinTool::_capture_nodes_for_multirooted_skin(Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; r_nodes,Ref&lt;GLTFSkin&gt; p_skin)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L76-L154">Строки 76–154</a> · Объявление или определение<p>Вызовы в исходнике · <code>SkinTool::_capture_nodes_for_multirooted_skin</code>, <code>joints.size</code>, <code>disjoint_set.insert</code>, <code>joints.has</code>, <code>disjoint_set.create_union</code>, <code>disjoint_set.get_representatives</code>, <code>roots.size</code>, <code>joints.push_back</code></p><details><summary>Текст исходника</summary><pre>void SkinTool::_capture_nodes_for_multirooted_skin(Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;r_nodes, Ref&lt;GLTFSkin&gt; p_skin) {
+	DisjointSet&lt;SkinNodeIndex&gt; disjoint_set;
+
+	for (int i = 0; i &lt; p_skin-&gt;joints.size(); ++i) {
+		const SkinNodeIndex node_index = p_skin-&gt;joints[i];
+		const SkinNodeIndex parent = r_nodes[node_index]-&gt;parent;
+		disjoint_set.insert(node_index);
+
+		if (p_skin-&gt;joints.has(parent)) {
+			disjoint_set.create_union(parent, node_index);
+		}
+	}
+
+	Vector&lt;SkinNodeIndex&gt; roots;
+	disjoint_set.get_representatives(roots);
+
+	if (roots.size() &lt;= 1) {
+		return;
+	}
+
+	int maxHeight = -1;
+
+	// Determine the max height rooted tree
+	for (int i = 0; i &lt; roots.size(); ++i) {
+		const SkinNodeIndex root = roots[i];
+
+		if (maxHeight == -1 || r_nodes[root]-&gt;height &lt; maxHeight) {
+			maxHeight = r_nodes[root]-&gt;height;
+		}
+	}
+
+	// Go up the tree till all of the multiple roots of the skin are at the same hierarchy level.
+	// This sucks, but 99% of all game engines (not just Godot) would have this same issue.
+	for (int i = 0; i &lt; roots.size(); ++i) {
+		SkinNodeIndex current_node = roots[i];
+		while (r_nodes[current_node]-&gt;height &gt; maxHeight) {
+			SkinNodeIndex parent = r_nodes[current_node]-&gt;parent;
+
+			if (r_nodes[parent]-&gt;joint &amp;&amp; !p_skin-&gt;joints.has(parent)) {
+				p_skin-&gt;joints.push_back(parent);
+			} else if (!p_skin-&gt;non_joints.has(parent)) {
+				p_skin-&gt;non_joints.push_back(parent);
+			}
+
+			current_node = parent;
+		}
+
+		// replace the roots
+		roots.write[i] = current_node;
+	}
+
+	// Climb up the tree until they all have the same parent
+	bool all_same;
+
+	do {
+		all_same = true;
+		const SkinNodeIndex first_parent = r_nodes[roots[0]]-&gt;parent;
+
+		for (int i = 1; i &lt; roots.size(); ++i) {
+			all_same &amp;= (first_parent == r_nodes[roots[i]]-&gt;parent);
+		}
+
+		if (!all_same) {
+			for (int i = 0; i &lt; roots.size(); ++i) {
+				const SkinNodeIndex current_node = roots[i];
+				const SkinNodeIndex parent = r_nodes[current_node]-&gt;parent;
+
+				if (r_nodes[parent]-&gt;joint &amp;&amp; !p_skin-&gt;joints.has(parent)) {
+					p_skin-&gt;joints.push_back(parent);
+				} else if (!p_skin-&gt;non_joints.has(parent)) {
+					p_skin-&gt;non_joints.push_back(parent);
+				}
+
+				roots.write[i] = parent;
+			}
+		}
+
+	} while (!all_same);
+}</pre></details></section><section><h2 id="f3"><code>Error SkinTool::_expand_skin(Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; r_nodes,Ref&lt;GLTFSkin&gt; p_skin)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L156-L199">Строки 156–199</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(root &lt; 0, FAILED);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SkinTool::_expand_skin</code>, <code>all_skin_nodes.append_array</code>, <code>all_skin_nodes.size</code>, <code>disjoint_set.insert</code>, <code>all_skin_nodes.has</code>, <code>disjoint_set.create_union</code>, <code>disjoint_set.get_representatives</code>, <code>out_owners.size</code></p><details><summary>Текст исходника</summary><pre>Error SkinTool::_expand_skin(Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;r_nodes, Ref&lt;GLTFSkin&gt; p_skin) {
+	_capture_nodes_for_multirooted_skin(r_nodes, p_skin);
+
+	// Grab all nodes that lay in between skin joints/nodes
+	DisjointSet&lt;GLTFNodeIndex&gt; disjoint_set;
+
+	Vector&lt;SkinNodeIndex&gt; all_skin_nodes;
+	all_skin_nodes.append_array(p_skin-&gt;joints);
+	all_skin_nodes.append_array(p_skin-&gt;non_joints);
+
+	for (int i = 0; i &lt; all_skin_nodes.size(); ++i) {
+		const SkinNodeIndex node_index = all_skin_nodes[i];
+		const SkinNodeIndex parent = r_nodes[node_index]-&gt;parent;
+		disjoint_set.insert(node_index);
+
+		if (all_skin_nodes.has(parent)) {
+			disjoint_set.create_union(parent, node_index);
+		}
+	}
+
+	Vector&lt;SkinNodeIndex&gt; out_owners;
+	disjoint_set.get_representatives(out_owners);
+
+	Vector&lt;SkinNodeIndex&gt; out_roots;
+
+	for (int i = 0; i &lt; out_owners.size(); ++i) {
+		Vector&lt;SkinNodeIndex&gt; set;
+		disjoint_set.get_members(set, out_owners[i]);
+
+		const SkinNodeIndex root = _find_highest_node(r_nodes, set);
+		ERR_FAIL_COND_V(root &lt; 0, FAILED);
+		out_roots.push_back(root);
+	}
+
+	out_roots.sort();
+
+	for (int i = 0; i &lt; out_roots.size(); ++i) {
+		_capture_nodes_in_skin(r_nodes, p_skin, out_roots[i]);
+	}
+
+	p_skin-&gt;roots = out_roots;
+
+	return OK;
+}</pre></details></section><section><h2 id="f4"><code>Error SkinTool::_verify_skin(Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; r_nodes,Ref&lt;GLTFSkin&gt; p_skin)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L201-L264">Строки 201–264</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(root &lt; 0, FAILED);</code>, <code>ERR_FAIL_COND_V(out_roots.is_empty(), FAILED);</code>, <code>ERR_FAIL_COND_V(out_roots.size() != p_skin-&gt;roots.size(), FAILED);</code>, <code>ERR_FAIL_COND_V(out_roots[i] != p_skin-&gt;roots[i], FAILED);</code></p><p>Выражения возврата · <code>OK</code>, <code>FAILED</code></p><p>Вызовы в исходнике · <code>SkinTool::_verify_skin</code>, <code>all_skin_nodes.append_array</code>, <code>all_skin_nodes.size</code>, <code>disjoint_set.insert</code>, <code>all_skin_nodes.has</code>, <code>disjoint_set.create_union</code>, <code>disjoint_set.get_representatives</code>, <code>out_owners.size</code></p><details><summary>Текст исходника</summary><pre>Error SkinTool::_verify_skin(Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;r_nodes, Ref&lt;GLTFSkin&gt; p_skin) {
+	// This may seem duplicated from expand_skins, but this is really a sanity check! (so it kinda is)
+	// In case additional interpolating logic is added to the skins, this will help ensure that you
+	// do not cause it to self implode into a fiery blaze
+
+	// We are going to re-calculate the root nodes and compare them to the ones saved in the skin,
+	// then ensure the multiple trees (if they exist) are on the same sublevel
+
+	// Grab all nodes that lay in between skin joints/nodes
+	DisjointSet&lt;GLTFNodeIndex&gt; disjoint_set;
+
+	Vector&lt;SkinNodeIndex&gt; all_skin_nodes;
+	all_skin_nodes.append_array(p_skin-&gt;joints);
+	all_skin_nodes.append_array(p_skin-&gt;non_joints);
+
+	for (int i = 0; i &lt; all_skin_nodes.size(); ++i) {
+		const SkinNodeIndex node_index = all_skin_nodes[i];
+		const SkinNodeIndex parent = r_nodes[node_index]-&gt;parent;
+		disjoint_set.insert(node_index);
+
+		if (all_skin_nodes.has(parent)) {
+			disjoint_set.create_union(parent, node_index);
+		}
+	}
+
+	Vector&lt;SkinNodeIndex&gt; out_owners;
+	disjoint_set.get_representatives(out_owners);
+
+	Vector&lt;SkinNodeIndex&gt; out_roots;
+
+	for (int i = 0; i &lt; out_owners.size(); ++i) {
+		Vector&lt;SkinNodeIndex&gt; set;
+		disjoint_set.get_members(set, out_owners[i]);
+
+		const SkinNodeIndex root = _find_highest_node(r_nodes, set);
+		ERR_FAIL_COND_V(root &lt; 0, FAILED);
+		out_roots.push_back(root);
+	}
+
+	out_roots.sort();
+
+	ERR_FAIL_COND_V(out_roots.is_empty(), FAILED);
+
+	// Make sure the roots are the exact same (they better be)
+	ERR_FAIL_COND_V(out_roots.size() != p_skin-&gt;roots.size(), FAILED);
+	for (int i = 0; i &lt; out_roots.size(); ++i) {
+		ERR_FAIL_COND_V(out_roots[i] != p_skin-&gt;roots[i], FAILED);
+	}
+
+	// Single rooted skin? Perfectly ok!
+	if (out_roots.size() == 1) {
+		return OK;
+	}
+
+	// Make sure all parents of a multi-rooted skin are the SAME
+	const SkinNodeIndex parent = r_nodes[out_roots[0]]-&gt;parent;
+	for (int i = 1; i &lt; out_roots.size(); ++i) {
+		if (r_nodes[out_roots[i]]-&gt;parent != parent) {
+			return FAILED;
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f5"><code>void SkinTool::_recurse_children(Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; nodes,const SkinNodeIndex p_node_index,RBSet&lt;GLTFNodeIndex&gt; &amp; p_all_skin_nodes,HashSet&lt;GLTFNodeIndex&gt; &amp; p_child_visited_set)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L266-L285">Строки 266–285</a> · Объявление или определение<p>Вызовы в исходнике · <code>SkinTool::_recurse_children</code>, <code>p_child_visited_set.has</code>, <code>p_child_visited_set.insert</code>, <code>children.size</code>, <code>children.is_empty</code>, <code>p_all_skin_nodes.insert</code></p><details><summary>Текст исходника</summary><pre>void SkinTool::_recurse_children(
+		Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;nodes,
+		const SkinNodeIndex p_node_index,
+		RBSet&lt;GLTFNodeIndex&gt; &amp;p_all_skin_nodes,
+		HashSet&lt;GLTFNodeIndex&gt; &amp;p_child_visited_set) {
+	if (p_child_visited_set.has(p_node_index)) {
+		return;
+	}
+	p_child_visited_set.insert(p_node_index);
+
+	Ref&lt;GLTFNode&gt; current_node = nodes[p_node_index];
+	for (int i = 0; i &lt; current_node-&gt;children.size(); ++i) {
+		_recurse_children(nodes, current_node-&gt;children[i], p_all_skin_nodes, p_child_visited_set);
+	}
+
+	// Continue to use &#x27;current_node&#x27; for clarity and direct access.
+	if (current_node-&gt;skin &lt; 0 || current_node-&gt;mesh &lt; 0 || !current_node-&gt;children.is_empty()) {
+		p_all_skin_nodes.insert(p_node_index);
+	}
+}</pre></details></section><section><h2 id="f6"><code>void SkinTool::_check_if_parent_needs_to_become_joint(const Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; p_all_nodes,const Vector&lt;GLTFNodeIndex&gt; &amp; p_skeleton_node_indices,const Ref&lt;GLTFNode&gt; &amp; p_gltf_node,Vector&lt;GLTFNodeIndex&gt; &amp; r_non_joint_indices)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L287-L296">Строки 287–296</a> · Объявление или определение<p>Вызовы в исходнике · <code>SkinTool::_check_if_parent_needs_to_become_joint</code>, <code>p_skeleton_node_indices.has</code>, <code>r_non_joint_indices.has</code>, <code>r_non_joint_indices.push_back</code></p><details><summary>Текст исходника</summary><pre>void SkinTool::_check_if_parent_needs_to_become_joint(const Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;p_all_nodes, const Vector&lt;GLTFNodeIndex&gt; &amp;p_skeleton_node_indices, const Ref&lt;GLTFNode&gt; &amp;p_gltf_node, Vector&lt;GLTFNodeIndex&gt; &amp;r_non_joint_indices) {
+	const GLTFNodeIndex parent_index = p_gltf_node-&gt;parent;
+	if (parent_index &gt;= 0) {
+		const Ref&lt;GLTFNode&gt; &amp;parent = p_all_nodes[parent_index];
+		if (!parent-&gt;joint &amp;&amp; p_skeleton_node_indices.has(parent_index) &amp;&amp; !r_non_joint_indices.has(parent_index)) {
+			_check_if_parent_needs_to_become_joint(p_all_nodes, p_skeleton_node_indices, parent, r_non_joint_indices);
+			r_non_joint_indices.push_back(parent_index);
+		}
+	}
+}</pre></details></section><section><h2 id="f7"><code>Error SkinTool::_determine_skeletons(Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp; skins,Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; nodes,Vector&lt;Ref&lt;GLTFSkeleton&gt;&gt; &amp; skeletons,const Vector&lt;GLTFNodeIndex&gt; &amp; p_single_skeleton_roots,bool p_turn_non_joint_descendants_into_bones)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L298-L457">Строки 298–457</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!node-&gt;joint, ERR_PARSE_ERROR);</code>, <code>ERR_FAIL_COND_V(node-&gt;skeleton &gt;= 0, ERR_PARSE_ERROR);</code>, <code>ERR_FAIL_COND_V(SkinTool::_determine_skeleton_roots(nodes, skeletons, skel_i), ERR_PARSE_ERROR);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SkinTool::_determine_skeletons</code>, <code>p_single_skeleton_roots.is_empty</code>, <code>skin.instantiate</code>, <code>skin-&gt;set_name</code>, <code>p_single_skeleton_roots.size</code>, <code>joints.push_back</code>, <code>skins.push_back</code>, <code>skins.size</code></p><details><summary>Текст исходника</summary><pre>Error SkinTool::_determine_skeletons(
+		Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp;skins,
+		Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;nodes,
+		Vector&lt;Ref&lt;GLTFSkeleton&gt;&gt; &amp;skeletons,
+		const Vector&lt;GLTFNodeIndex&gt; &amp;p_single_skeleton_roots,
+		bool p_turn_non_joint_descendants_into_bones) {
+	if (!p_single_skeleton_roots.is_empty()) {
+		Ref&lt;GLTFSkin&gt; skin;
+		skin.instantiate();
+		skin-&gt;set_name(&quot;godot_single_skeleton_root&quot;);
+		for (GLTFNodeIndex i = 0; i &lt; p_single_skeleton_roots.size(); i++) {
+			skin-&gt;joints.push_back(p_single_skeleton_roots[i]);
+		}
+		skins.push_back(skin);
+	}
+
+	// Using a disjoint set, we are going to potentially combine all skins that are actually branches
+	// of a main skeleton, or treat skins defining the same set of nodes as ONE skeleton.
+	// This is another unclear issue caused by the current glTF specification.
+
+	DisjointSet&lt;GLTFNodeIndex&gt; skeleton_sets;
+
+	for (GLTFSkinIndex skin_i = 0; skin_i &lt; skins.size(); ++skin_i) {
+		const Ref&lt;GLTFSkin&gt; skin = skins[skin_i];
+		ERR_CONTINUE(skin.is_null());
+
+		HashSet&lt;GLTFNodeIndex&gt; child_visited_set;
+		RBSet&lt;GLTFNodeIndex&gt; all_skin_nodes;
+		for (int i = 0; i &lt; skin-&gt;joints.size(); ++i) {
+			all_skin_nodes.insert(skin-&gt;joints[i]);
+			SkinTool::_recurse_children(nodes, skin-&gt;joints[i], all_skin_nodes, child_visited_set);
+		}
+		for (int i = 0; i &lt; skin-&gt;non_joints.size(); ++i) {
+			all_skin_nodes.insert(skin-&gt;non_joints[i]);
+			SkinTool::_recurse_children(nodes, skin-&gt;non_joints[i], all_skin_nodes, child_visited_set);
+		}
+		for (GLTFNodeIndex node_index : all_skin_nodes) {
+			const GLTFNodeIndex parent = nodes[node_index]-&gt;parent;
+			skeleton_sets.insert(node_index);
+
+			if (all_skin_nodes.has(parent)) {
+				skeleton_sets.create_union(parent, node_index);
+			}
+		}
+
+		// We are going to connect the separate skin subtrees in each skin together
+		// so that the final roots are entire sets of valid skin trees
+		for (int i = 1; i &lt; skin-&gt;roots.size(); ++i) {
+			skeleton_sets.create_union(skin-&gt;roots[0], skin-&gt;roots[i]);
+		}
+	}
+
+	{ // attempt to joint all touching subsets (siblings/parent are part of another skin)
+		Vector&lt;SkinNodeIndex&gt; groups_representatives;
+		skeleton_sets.get_representatives(groups_representatives);
+
+		Vector&lt;SkinNodeIndex&gt; highest_group_members;
+		Vector&lt;Vector&lt;SkinNodeIndex&gt;&gt; groups;
+		for (int i = 0; i &lt; groups_representatives.size(); ++i) {
+			Vector&lt;SkinNodeIndex&gt; group;
+			skeleton_sets.get_members(group, groups_representatives[i]);
+			highest_group_members.push_back(SkinTool::_find_highest_node(nodes, group));
+			groups.push_back(group);
+		}
+
+		for (int i = 0; i &lt; highest_group_members.size(); ++i) {
+			const SkinNodeIndex node_i = highest_group_members[i];
+
+			// Attach any siblings together (this needs to be done n^2/2 times)
+			for (int j = i + 1; j &lt; highest_group_members.size(); ++j) {
+				const SkinNodeIndex node_j = highest_group_members[j];
+
+				// Even if they are siblings under the root! :)
+				if (nodes[node_i]-&gt;parent == nodes[node_j]-&gt;parent) {
+					skeleton_sets.create_union(node_i, node_j);
+				}
+			}
+
+			// Attach any parenting going on together (we need to do this n^2 times)
+			const SkinNodeIndex node_i_parent = nodes[node_i]-&gt;parent;
+			if (node_i_parent &gt;= 0) {
+				for (int j = 0; j &lt; groups.size() &amp;&amp; i != j; ++j) {
+					const Vector&lt;SkinNodeIndex&gt; &amp;group = groups[j];
+
+					if (group.has(node_i_parent)) {
+						const SkinNodeIndex node_j = highest_group_members[j];
+						skeleton_sets.create_union(node_i, node_j);
+					}
+				}
+			}
+		}
+	}
+
+	// At this point, the skeleton groups should be finalized
+	Vector&lt;SkinNodeIndex&gt; skeleton_owners;
+	skeleton_sets.get_representatives(skeleton_owners);
+
+	// Mark all the skins actual skeletons, after we have merged them
+	for (SkinSkeletonIndex skel_i = 0; skel_i &lt; skeleton_owners.size(); ++skel_i) {
+		const SkinNodeIndex skeleton_owner = skeleton_owners[skel_i];
+		Ref&lt;GLTFSkeleton&gt; skeleton;
+		skeleton.instantiate();
+
+		Vector&lt;SkinNodeIndex&gt; skeleton_nodes;
+		skeleton_sets.get_members(skeleton_nodes, skeleton_owner);
+
+		for (GLTFSkinIndex skin_i = 0; skin_i &lt; skins.size(); ++skin_i) {
+			Ref&lt;GLTFSkin&gt; skin = skins.write[skin_i];
+
+			// If any of the skeletons nodes exist in a skin, that skin now maps to the skeleton
+			for (int i = 0; i &lt; skeleton_nodes.size(); ++i) {
+				SkinNodeIndex skel_node_i = skeleton_nodes[i];
+				if (skin-&gt;joints.has(skel_node_i) || skin-&gt;non_joints.has(skel_node_i)) {
+					skin-&gt;skeleton = skel_i;
+					continue;
+				}
+			}
+		}
+		// The nodes placed into `non_joints` will be passed to `_reparent_non_joint_skeleton_subtrees`
+		// which will add them to the skeleton and set `node-&gt;joint` to true.
+		Vector&lt;SkinNodeIndex&gt; non_joints;
+		for (int i = 0; i &lt; skeleton_nodes.size(); ++i) {
+			const SkinNodeIndex node_i = skeleton_nodes[i];
+			Ref&lt;GLTFNode&gt; node = nodes[node_i];
+			if (node-&gt;joint) {
+				if (!p_turn_non_joint_descendants_into_bones) {
+					// If a joint node has non-joint parents, we need to make them joints as well.
+					// For example, if A/B/C/D, and A/B and D are joints, then we need to make C a joint as well.
+					// This is required to handle the &quot;skinD&quot; example in `Animation_Skin_09.gltf` from the glTF-Asset-Generator:
+					// https://github.com/KhronosGroup/glTF-Asset-Generator/blob/master/Output/Positive/Animation_Skin
+					_check_if_parent_needs_to_become_joint(nodes, skeleton_nodes, node, non_joints);
+				}
+				skeleton-&gt;joints.push_back(node_i);
+			} else if (p_turn_non_joint_descendants_into_bones) {
+				non_joints.push_back(node_i);
+			}
+		}
+
+		skeletons.push_back(skeleton);
+
+		SkinTool::_reparent_non_joint_skeleton_subtrees(nodes, skeletons.write[skel_i], non_joints);
+	}
+
+	for (SkinSkeletonIndex skel_i = 0; skel_i &lt; skeletons.size(); ++skel_i) {
+		Ref&lt;GLTFSkeleton&gt; skeleton = skeletons.write[skel_i];
+
+		for (int i = 0; i &lt; skeleton-&gt;joints.size(); ++i) {
+			const SkinNodeIndex node_i = skeleton-&gt;joints[i];
+			Ref&lt;GLTFNode&gt; node = nodes[node_i];
+
+			ERR_FAIL_COND_V(!node-&gt;joint, ERR_PARSE_ERROR);
+			ERR_FAIL_COND_V(node-&gt;skeleton &gt;= 0, ERR_PARSE_ERROR);
+			node-&gt;skeleton = skel_i;
+		}
+
+		ERR_FAIL_COND_V(SkinTool::_determine_skeleton_roots(nodes, skeletons, skel_i), ERR_PARSE_ERROR);
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f8"><code>Error SkinTool::_reparent_non_joint_skeleton_subtrees(Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; nodes,Ref&lt;GLTFSkeleton&gt; p_skeleton,const Vector&lt;SkinNodeIndex&gt; &amp; p_non_joints)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L459-L504">Строки 459–504</a> · Объявление или определение<p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SkinTool::_reparent_non_joint_skeleton_subtrees</code>, <code>p_non_joints.size</code>, <code>subtree_set.insert</code>, <code>p_non_joints.has</code>, <code>subtree_set.create_union</code>, <code>subtree_set.get_representatives</code>, <code>non_joint_subtree_roots.size</code>, <code>subtree_set.get_members</code></p><details><summary>Текст исходника</summary><pre>Error SkinTool::_reparent_non_joint_skeleton_subtrees(
+		Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;nodes,
+		Ref&lt;GLTFSkeleton&gt; p_skeleton,
+		const Vector&lt;SkinNodeIndex&gt; &amp;p_non_joints) {
+	DisjointSet&lt;GLTFNodeIndex&gt; subtree_set;
+
+	// Populate the disjoint set with ONLY non joints that are in the skeleton hierarchy (non_joints vector)
+	// This way we can find any joints that lie in between joints, as the current glTF specification
+	// mentions nothing about non-joints being in between joints of the same skin. Hopefully one day we
+	// can remove this code.
+
+	// skinD depicted here explains this issue:
+	// https://github.com/KhronosGroup/glTF-Asset-Generator/blob/master/Output/Positive/Animation_Skin
+
+	for (int i = 0; i &lt; p_non_joints.size(); ++i) {
+		const SkinNodeIndex node_i = p_non_joints[i];
+
+		subtree_set.insert(node_i);
+
+		const SkinNodeIndex parent_i = nodes[node_i]-&gt;parent;
+		if (parent_i &gt;= 0 &amp;&amp; p_non_joints.has(parent_i) &amp;&amp; !nodes[parent_i]-&gt;joint) {
+			subtree_set.create_union(parent_i, node_i);
+		}
+	}
+
+	// Find all the non joint subtrees and re-parent them to a new &quot;fake&quot; joint
+
+	Vector&lt;SkinNodeIndex&gt; non_joint_subtree_roots;
+	subtree_set.get_representatives(non_joint_subtree_roots);
+
+	for (int root_i = 0; root_i &lt; non_joint_subtree_roots.size(); ++root_i) {
+		const SkinNodeIndex subtree_root = non_joint_subtree_roots[root_i];
+
+		Vector&lt;SkinNodeIndex&gt; subtree_nodes;
+		subtree_set.get_members(subtree_nodes, subtree_root);
+
+		for (int subtree_i = 0; subtree_i &lt; subtree_nodes.size(); ++subtree_i) {
+			Ref&lt;GLTFNode&gt; node = nodes[subtree_nodes[subtree_i]];
+			node-&gt;joint = true;
+			// Add the joint to the skeletons joints
+			p_skeleton-&gt;joints.push_back(subtree_nodes[subtree_i]);
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f9"><code>Error SkinTool::_determine_skeleton_roots(Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; nodes,Vector&lt;Ref&lt;GLTFSkeleton&gt;&gt; &amp; skeletons,const SkinSkeletonIndex p_skel_i)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L506-L560">Строки 506–560</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(root &lt; 0, FAILED);</code></p><p>Выражения возврата · <code>FAILED</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>SkinTool::_determine_skeleton_roots</code>, <code>nodes.size</code>, <code>disjoint_set.insert</code>, <code>disjoint_set.create_union</code>, <code>disjoint_set.get_representatives</code>, <code>representatives.size</code>, <code>disjoint_set.get_members</code>, <code>roots.push_back</code></p><details><summary>Текст исходника</summary><pre>Error SkinTool::_determine_skeleton_roots(
+		Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;nodes,
+		Vector&lt;Ref&lt;GLTFSkeleton&gt;&gt; &amp;skeletons,
+		const SkinSkeletonIndex p_skel_i) {
+	DisjointSet&lt;GLTFNodeIndex&gt; disjoint_set;
+
+	for (SkinNodeIndex i = 0; i &lt; nodes.size(); ++i) {
+		const Ref&lt;GLTFNode&gt; node = nodes[i];
+
+		if (node-&gt;skeleton != p_skel_i) {
+			continue;
+		}
+
+		disjoint_set.insert(i);
+
+		if (node-&gt;parent &gt;= 0 &amp;&amp; nodes[node-&gt;parent]-&gt;skeleton == p_skel_i) {
+			disjoint_set.create_union(node-&gt;parent, i);
+		}
+	}
+
+	Ref&lt;GLTFSkeleton&gt; skeleton = skeletons.write[p_skel_i];
+
+	Vector&lt;SkinNodeIndex&gt; representatives;
+	disjoint_set.get_representatives(representatives);
+
+	Vector&lt;SkinNodeIndex&gt; roots;
+
+	for (int i = 0; i &lt; representatives.size(); ++i) {
+		Vector&lt;SkinNodeIndex&gt; set;
+		disjoint_set.get_members(set, representatives[i]);
+		const SkinNodeIndex root = _find_highest_node(nodes, set);
+		ERR_FAIL_COND_V(root &lt; 0, FAILED);
+		roots.push_back(root);
+	}
+
+	roots.sort();
+
+	skeleton-&gt;roots = roots;
+
+	if (roots.is_empty()) {
+		return FAILED;
+	} else if (roots.size() == 1) {
+		return OK;
+	}
+
+	// Check that the subtrees have the same parent root
+	const SkinNodeIndex parent = nodes[roots[0]]-&gt;parent;
+	for (int i = 1; i &lt; roots.size(); ++i) {
+		if (nodes[roots[i]]-&gt;parent != parent) {
+			return FAILED;
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f10"><code>Error SkinTool::_create_skeletons(HashSet&lt;String&gt; &amp; unique_names,Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp; skins,Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; nodes,HashMap&lt;ObjectID,GLTFSkeletonIndex&gt; &amp; skeleton3d_to_gltf_skeleton,Vector&lt;Ref&lt;GLTFSkeleton&gt;&gt; &amp; skeletons,HashMap&lt;GLTFNodeIndex,Node * &gt; &amp; scene_nodes,int p_naming_version)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L562-L658">Строки 562–658</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(node-&gt;skeleton != skel_i, FAILED);</code>, <code>ERR_FAIL_COND_V(bone_parent &lt; 0, FAILED);</code>, <code>ERR_FAIL_COND_V(_map_skin_joints_indices_to_skeleton_bone_indices(skins, skeletons, nodes), ERR_PARSE_ERROR);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SkinTool::_create_skeletons</code>, <code>skeletons.size</code>, <code>skeleton-&gt;get_instance_id</code>, <code>skeleton-&gt;set_name</code>, <code>roots.size</code>, <code>bones.push_back</code>, <code>bones.sort</code>, <code>bones.is_empty</code></p><details><summary>Текст исходника</summary><pre>Error SkinTool::_create_skeletons(
+		HashSet&lt;String&gt; &amp;unique_names,
+		Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp;skins,
+		Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;nodes,
+		HashMap&lt;ObjectID, GLTFSkeletonIndex&gt; &amp;skeleton3d_to_gltf_skeleton,
+		Vector&lt;Ref&lt;GLTFSkeleton&gt;&gt; &amp;skeletons,
+		HashMap&lt;GLTFNodeIndex, Node *&gt; &amp;scene_nodes,
+		int p_naming_version) {
+	// This is the syntax to duplicate a Godot HashSet.
+	HashSet&lt;String&gt; unique_node_names(unique_names);
+	for (SkinSkeletonIndex skel_i = 0; skel_i &lt; skeletons.size(); ++skel_i) {
+		Ref&lt;GLTFSkeleton&gt; gltf_skeleton = skeletons.write[skel_i];
+		HashSet&lt;String&gt; skel_unique_names(unique_node_names);
+
+		Skeleton3D *skeleton = memnew(Skeleton3D);
+		gltf_skeleton-&gt;godot_skeleton = skeleton;
+		skeleton3d_to_gltf_skeleton[skeleton-&gt;get_instance_id()] = skel_i;
+
+		// Make a unique name, no gltf node represents this skeleton
+		skeleton-&gt;set_name(&quot;Skeleton3D&quot;);
+
+		List&lt;GLTFNodeIndex&gt; bones;
+
+		for (int i = 0; i &lt; gltf_skeleton-&gt;roots.size(); ++i) {
+			bones.push_back(gltf_skeleton-&gt;roots[i]);
+		}
+
+		// Make the skeleton creation deterministic by going through the roots in
+		// a sorted order, and DEPTH FIRST
+		bones.sort();
+
+		while (!bones.is_empty()) {
+			const SkinNodeIndex node_i = bones.front()-&gt;get();
+			bones.pop_front();
+
+			Ref&lt;GLTFNode&gt; node = nodes[node_i];
+			ERR_FAIL_COND_V(node-&gt;skeleton != skel_i, FAILED);
+
+			{ // Add all child nodes to the stack (deterministically)
+				Vector&lt;SkinNodeIndex&gt; child_nodes;
+				for (int i = 0; i &lt; node-&gt;children.size(); ++i) {
+					const SkinNodeIndex child_i = node-&gt;children[i];
+					if (nodes[child_i]-&gt;skeleton == skel_i) {
+						child_nodes.push_back(child_i);
+					}
+				}
+
+				// Depth first insertion
+				child_nodes.sort();
+				for (int i = child_nodes.size() - 1; i &gt;= 0; --i) {
+					bones.push_front(child_nodes[i]);
+				}
+			}
+
+			const int bone_index = skeleton-&gt;get_bone_count();
+
+			if (node-&gt;get_name().is_empty()) {
+				node-&gt;set_name(&quot;bone&quot;);
+			}
+
+			if (p_naming_version &lt; 2) {
+				node-&gt;set_name(_gen_unique_bone_name(unique_names, node-&gt;get_name()));
+			} else {
+				// Make sure the bone name is unique in the skeleton and unique compared
+				// to scene nodes, but bone names may be duplicated between skeletons.
+				// Example: Two skeletons with a &quot;Head&quot; bone should not have one become &quot;Head_2&quot;.
+				const String unique_bone_name = _gen_unique_bone_name(skel_unique_names, node-&gt;get_name());
+				unique_names.insert(unique_bone_name);
+				node-&gt;set_name(unique_bone_name);
+			}
+
+			skeleton-&gt;add_bone(node-&gt;get_name());
+			Transform3D rest_transform = node-&gt;get_additional_data(&quot;GODOT_rest_transform&quot;);
+			skeleton-&gt;set_bone_rest(bone_index, rest_transform);
+			skeleton-&gt;set_bone_pose_position(bone_index, node-&gt;transform.origin);
+			skeleton-&gt;set_bone_pose_rotation(bone_index, node-&gt;transform.basis.get_rotation_quaternion());
+			skeleton-&gt;set_bone_pose_scale(bone_index, node-&gt;transform.basis.get_scale());
+
+			// Store bone-level GLTF extras in skeleton per bone meta.
+			if (node-&gt;has_meta(&quot;extras&quot;)) {
+				skeleton-&gt;set_bone_meta(bone_index, &quot;extras&quot;, node-&gt;get_meta(&quot;extras&quot;));
+			}
+
+			if (node-&gt;parent &gt;= 0 &amp;&amp; nodes[node-&gt;parent]-&gt;skeleton == skel_i) {
+				const int bone_parent = skeleton-&gt;find_bone(nodes[node-&gt;parent]-&gt;get_name());
+				ERR_FAIL_COND_V(bone_parent &lt; 0, FAILED);
+				skeleton-&gt;set_bone_parent(bone_index, skeleton-&gt;find_bone(nodes[node-&gt;parent]-&gt;get_name()));
+			}
+
+			scene_nodes.insert(node_i, skeleton);
+		}
+	}
+
+	ERR_FAIL_COND_V(_map_skin_joints_indices_to_skeleton_bone_indices(skins, skeletons, nodes), ERR_PARSE_ERROR);
+
+	return OK;
+}</pre></details></section><section><h2 id="f11"><code>Error SkinTool::_map_skin_joints_indices_to_skeleton_bone_indices(Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp; skins,Vector&lt;Ref&lt;GLTFSkeleton&gt;&gt; &amp; skeletons,Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; nodes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L660-L682">Строки 660–682</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(bone_index &lt; 0, FAILED);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SkinTool::_map_skin_joints_indices_to_skeleton_bone_indices</code>, <code>skins.size</code>, <code>skin.is_null</code>, <code>joints_original.size</code>, <code>godot_skeleton-&gt;find_bone</code>, <code>node-&gt;get_name</code>, <code>joint_i_to_bone_i.insert</code></p><details><summary>Текст исходника</summary><pre>Error SkinTool::_map_skin_joints_indices_to_skeleton_bone_indices(
+		Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp;skins,
+		Vector&lt;Ref&lt;GLTFSkeleton&gt;&gt; &amp;skeletons,
+		Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;nodes) {
+	for (GLTFSkinIndex skin_i = 0; skin_i &lt; skins.size(); ++skin_i) {
+		Ref&lt;GLTFSkin&gt; skin = skins.write[skin_i];
+		ERR_CONTINUE(skin.is_null());
+
+		Ref&lt;GLTFSkeleton&gt; skeleton = skeletons[skin-&gt;skeleton];
+
+		for (int joint_index = 0; joint_index &lt; skin-&gt;joints_original.size(); ++joint_index) {
+			const SkinNodeIndex node_i = skin-&gt;joints_original[joint_index];
+			const Ref&lt;GLTFNode&gt; node = nodes[node_i];
+
+			const int bone_index = skeleton-&gt;godot_skeleton-&gt;find_bone(node-&gt;get_name());
+			ERR_FAIL_COND_V(bone_index &lt; 0, FAILED);
+
+			skin-&gt;joint_i_to_bone_i.insert(joint_index, bone_index);
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f12"><code>Error SkinTool::_create_skins(Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp; skins,Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; nodes,bool use_named_skin_binds,HashSet&lt;String&gt; &amp; unique_names)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L684-L730">Строки 684–730</a> · Объявление или определение<p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SkinTool::_create_skins</code>, <code>skins.size</code>, <code>gltf_skin.is_null</code>, <code>skin.instantiate</code>, <code>inverse_binds.is_empty</code>, <code>joints_original.size</code>, <code>skin-&gt;add_named_bind</code>, <code>skin-&gt;add_bind</code></p><details><summary>Текст исходника</summary><pre>Error SkinTool::_create_skins(Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp;skins, Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;nodes, bool use_named_skin_binds, HashSet&lt;String&gt; &amp;unique_names) {
+	for (GLTFSkinIndex skin_i = 0; skin_i &lt; skins.size(); ++skin_i) {
+		Ref&lt;GLTFSkin&gt; gltf_skin = skins.write[skin_i];
+		ERR_CONTINUE(gltf_skin.is_null());
+
+		Ref&lt;Skin&gt; skin;
+		skin.instantiate();
+
+		// Some skins don&#x27;t have IBM&#x27;s! What absolute monsters!
+		const bool has_ibms = !gltf_skin-&gt;inverse_binds.is_empty();
+
+		for (int joint_i = 0; joint_i &lt; gltf_skin-&gt;joints_original.size(); ++joint_i) {
+			SkinNodeIndex node = gltf_skin-&gt;joints_original[joint_i];
+			String bone_name = nodes[node]-&gt;get_name();
+
+			Transform3D xform;
+			if (has_ibms) {
+				xform = gltf_skin-&gt;inverse_binds[joint_i];
+			}
+
+			if (use_named_skin_binds) {
+				skin-&gt;add_named_bind(bone_name, xform);
+			} else {
+				int32_t bone_i = gltf_skin-&gt;joint_i_to_bone_i[joint_i];
+				skin-&gt;add_bind(bone_i, xform);
+			}
+		}
+
+		gltf_skin-&gt;godot_skin = skin;
+	}
+
+	// Purge the duplicates!
+	_remove_duplicate_skins(skins);
+
+	// Create unique names now, after removing duplicates
+	for (GLTFSkinIndex skin_i = 0; skin_i &lt; skins.size(); ++skin_i) {
+		ERR_CONTINUE(skins.get(skin_i).is_null());
+		Ref&lt;Skin&gt; skin = skins.write[skin_i]-&gt;godot_skin;
+		ERR_CONTINUE(skin.is_null());
+		if (skin-&gt;get_name().is_empty()) {
+			// Make a unique name, no node represents this skin
+			skin-&gt;set_name(_gen_unique_name(unique_names, &quot;Skin&quot;));
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f13"><code>String SkinTool::_gen_unique_name(HashSet&lt;String&gt; &amp; unique_names,const String &amp; p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L734-L754">Строки 734–754</a> · Объявление или определение<p>Выражения возврата · <code>u_name</code></p><p>Вызовы в исходнике · <code>SkinTool::_gen_unique_name</code>, <code>p_name.validate_node_name</code>, <code>unique_names.has</code>, <code>unique_names.insert</code></p><details><summary>Текст исходника</summary><pre>String SkinTool::_gen_unique_name(HashSet&lt;String&gt; &amp;unique_names, const String &amp;p_name) {
+	const String s_name = p_name.validate_node_name();
+
+	String u_name;
+	int index = 1;
+	while (true) {
+		u_name = s_name;
+
+		if (index &gt; 1) {
+			u_name += itos(index);
+		}
+		if (!unique_names.has(u_name)) {
+			break;
+		}
+		index++;
+	}
+
+	unique_names.insert(u_name);
+
+	return u_name;
+}</pre></details></section><section><h2 id="f14"><code>bool SkinTool::_skins_are_same(const Ref&lt;Skin&gt; p_skin_a,const Ref&lt;Skin&gt; p_skin_b)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L756-L778">Строки 756–778</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>SkinTool::_skins_are_same</code>, <code>p_skin_a-&gt;get_bind_count</code>, <code>p_skin_b-&gt;get_bind_count</code>, <code>p_skin_a-&gt;get_bind_bone</code>, <code>p_skin_b-&gt;get_bind_bone</code>, <code>p_skin_a-&gt;get_bind_name</code>, <code>p_skin_b-&gt;get_bind_name</code>, <code>p_skin_a-&gt;get_bind_pose</code></p><details><summary>Текст исходника</summary><pre>bool SkinTool::_skins_are_same(const Ref&lt;Skin&gt; p_skin_a, const Ref&lt;Skin&gt; p_skin_b) {
+	if (p_skin_a-&gt;get_bind_count() != p_skin_b-&gt;get_bind_count()) {
+		return false;
+	}
+
+	for (int i = 0; i &lt; p_skin_a-&gt;get_bind_count(); ++i) {
+		if (p_skin_a-&gt;get_bind_bone(i) != p_skin_b-&gt;get_bind_bone(i)) {
+			return false;
+		}
+		if (p_skin_a-&gt;get_bind_name(i) != p_skin_b-&gt;get_bind_name(i)) {
+			return false;
+		}
+
+		Transform3D a_xform = p_skin_a-&gt;get_bind_pose(i);
+		Transform3D b_xform = p_skin_b-&gt;get_bind_pose(i);
+
+		if (a_xform != b_xform) {
+			return false;
+		}
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f15"><code>void SkinTool::_remove_duplicate_skins(Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp; r_skins)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L780-L792">Строки 780–792</a> · Объявление или определение<p>Вызовы в исходнике · <code>SkinTool::_remove_duplicate_skins</code>, <code>r_skins.size</code></p><details><summary>Текст исходника</summary><pre>void SkinTool::_remove_duplicate_skins(Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp;r_skins) {
+	for (int i = 0; i &lt; r_skins.size(); ++i) {
+		for (int j = i + 1; j &lt; r_skins.size(); ++j) {
+			const Ref&lt;Skin&gt; skin_i = r_skins[i]-&gt;godot_skin;
+			const Ref&lt;Skin&gt; skin_j = r_skins[j]-&gt;godot_skin;
+
+			if (_skins_are_same(skin_i, skin_j)) {
+				// replace it and delete the old
+				r_skins.write[j]-&gt;godot_skin = skin_i;
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f16"><code>String SkinTool::_gen_unique_bone_name(HashSet&lt;String&gt; &amp; r_unique_names,const String &amp; p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L794-L816">Строки 794–816</a> · Объявление или определение<p>Выражения возврата · <code>u_name</code></p><p>Вызовы в исходнике · <code>SkinTool::_gen_unique_bone_name</code>, <code>s_name.is_empty</code>, <code>r_unique_names.has</code>, <code>r_unique_names.insert</code></p><details><summary>Текст исходника</summary><pre>String SkinTool::_gen_unique_bone_name(HashSet&lt;String&gt; &amp;r_unique_names, const String &amp;p_name) {
+	String s_name = _sanitize_bone_name(p_name);
+	if (s_name.is_empty()) {
+		s_name = &quot;bone&quot;;
+	}
+	String u_name;
+	int index = 1;
+	while (true) {
+		u_name = s_name;
+
+		if (index &gt; 1) {
+			u_name += &quot;_&quot; + itos(index);
+		}
+		if (!r_unique_names.has(u_name)) {
+			break;
+		}
+		index++;
+	}
+
+	r_unique_names.insert(u_name);
+
+	return u_name;
+}</pre></details></section><section><h2 id="f17"><code>Error SkinTool::_asset_parse_skins(const Vector&lt;SkinNodeIndex&gt; &amp; input_skin_indices,const Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp; input_skins,const Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp; input_nodes,Vector&lt;SkinNodeIndex&gt; &amp; output_skin_indices,Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp; output_skins,HashMap&lt;GLTFNodeIndex,bool&gt; &amp; joint_mapping)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L818-L844">Строки 818–844</a> · Объявление или определение<p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SkinTool::_asset_parse_skins</code>, <code>output_skin_indices.clear</code>, <code>output_skins.clear</code>, <code>joint_mapping.clear</code>, <code>input_skin_indices.size</code>, <code>input_skins.size</code>, <code>output_skin_indices.push_back</code>, <code>output_skins.push_back</code></p><details><summary>Текст исходника</summary><pre>Error SkinTool::_asset_parse_skins(
+		const Vector&lt;SkinNodeIndex&gt; &amp;input_skin_indices,
+		const Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp;input_skins,
+		const Vector&lt;Ref&lt;GLTFNode&gt;&gt; &amp;input_nodes,
+		Vector&lt;SkinNodeIndex&gt; &amp;output_skin_indices,
+		Vector&lt;Ref&lt;GLTFSkin&gt;&gt; &amp;output_skins,
+		HashMap&lt;GLTFNodeIndex, bool&gt; &amp;joint_mapping) {
+	output_skin_indices.clear();
+	output_skins.clear();
+	joint_mapping.clear();
+
+	for (int i = 0; i &lt; input_skin_indices.size(); ++i) {
+		SkinNodeIndex skin_index = input_skin_indices[i];
+		if (skin_index &gt;= 0 &amp;&amp; skin_index &lt; input_skins.size()) {
+			output_skin_indices.push_back(skin_index);
+			output_skins.push_back(input_skins[skin_index]);
+			Ref&lt;GLTFSkin&gt; skin = input_skins[skin_index];
+			Vector&lt;SkinNodeIndex&gt; skin_joints = skin-&gt;get_joints();
+			for (int j = 0; j &lt; skin_joints.size(); ++j) {
+				SkinNodeIndex joint_index = skin_joints[j];
+				joint_mapping[joint_index] = true;
+			}
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f18"><code>String SkinTool::_sanitize_bone_name(const String &amp; p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gltf/skin_tool.cpp#L846-L850">Строки 846–850</a> · Объявление или определение<p>Выражения возврата · <code>bone_name</code></p><p>Вызовы в исходнике · <code>SkinTool::_sanitize_bone_name</code>, <code>bone_name.replace_chars</code></p><details><summary>Текст исходника</summary><pre>String SkinTool::_sanitize_bone_name(const String &amp;p_name) {
+	String bone_name = p_name;
+	bone_name = bone_name.replace_chars(&quot;:/&quot;, &#x27;_&#x27;);
+	return bone_name;
+}</pre></details></section></main></html>

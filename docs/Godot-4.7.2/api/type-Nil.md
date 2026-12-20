@@ -1,0 +1,106 @@
+# Nil
+
+[Указатель типов](README.md)
+
+В дампе Variant этот тип представляет пустое значение. В GDScript ему соответствует `null`.
+
+## Операции бинарного интерфейса Variant
+
+Отдельный деструктор · нет. Доступ по ключу · нет.
+
+- `Nil == Variant → bool`
+- `Nil != Variant → bool`
+- `Nil or Variant → bool`
+- `Nil not  → bool`
+- `Nil == bool → bool`
+- `Nil != bool → bool`
+- `Nil and bool → bool`
+- `Nil or bool → bool`
+- `Nil xor bool → bool`
+- `Nil == int → bool`
+- `Nil != int → bool`
+- `Nil and int → bool`
+- `Nil or int → bool`
+- `Nil xor int → bool`
+- `Nil == float → bool`
+- `Nil != float → bool`
+- `Nil and float → bool`
+- `Nil or float → bool`
+- `Nil xor float → bool`
+- `Nil == String → bool`
+- `Nil != String → bool`
+- `Nil == Vector2 → bool`
+- `Nil != Vector2 → bool`
+- `Nil == Vector2i → bool`
+- `Nil != Vector2i → bool`
+- `Nil == Rect2 → bool`
+- `Nil != Rect2 → bool`
+- `Nil == Rect2i → bool`
+- `Nil != Rect2i → bool`
+- `Nil == Vector3 → bool`
+- `Nil != Vector3 → bool`
+- `Nil == Vector3i → bool`
+- `Nil != Vector3i → bool`
+- `Nil == Transform2D → bool`
+- `Nil != Transform2D → bool`
+- `Nil == Vector4 → bool`
+- `Nil != Vector4 → bool`
+- `Nil == Vector4i → bool`
+- `Nil != Vector4i → bool`
+- `Nil == Plane → bool`
+- `Nil != Plane → bool`
+- `Nil == Quaternion → bool`
+- `Nil != Quaternion → bool`
+- `Nil == AABB → bool`
+- `Nil != AABB → bool`
+- `Nil == Basis → bool`
+- `Nil != Basis → bool`
+- `Nil == Transform3D → bool`
+- `Nil != Transform3D → bool`
+- `Nil == Projection → bool`
+- `Nil != Projection → bool`
+- `Nil == Color → bool`
+- `Nil != Color → bool`
+- `Nil == StringName → bool`
+- `Nil != StringName → bool`
+- `Nil == NodePath → bool`
+- `Nil != NodePath → bool`
+- `Nil == RID → bool`
+- `Nil != RID → bool`
+- `Nil == Object → bool`
+- `Nil != Object → bool`
+- `Nil and Object → bool`
+- `Nil or Object → bool`
+- `Nil xor Object → bool`
+- `Nil == Callable → bool`
+- `Nil != Callable → bool`
+- `Nil == Signal → bool`
+- `Nil != Signal → bool`
+- `Nil == Dictionary → bool`
+- `Nil != Dictionary → bool`
+- `Nil in Dictionary → bool`
+- `Nil == Array → bool`
+- `Nil != Array → bool`
+- `Nil in Array → bool`
+- `Nil == PackedByteArray → bool`
+- `Nil != PackedByteArray → bool`
+- `Nil == PackedInt32Array → bool`
+- `Nil != PackedInt32Array → bool`
+- `Nil == PackedInt64Array → bool`
+- `Nil != PackedInt64Array → bool`
+- `Nil == PackedFloat32Array → bool`
+- `Nil != PackedFloat32Array → bool`
+- `Nil == PackedFloat64Array → bool`
+- `Nil != PackedFloat64Array → bool`
+- `Nil == PackedStringArray → bool`
+- `Nil != PackedStringArray → bool`
+- `Nil == PackedVector2Array → bool`
+- `Nil != PackedVector2Array → bool`
+- `Nil == PackedVector3Array → bool`
+- `Nil != PackedVector3Array → bool`
+- `Nil == PackedColorArray → bool`
+- `Nil != PackedColorArray → bool`
+- `Nil == PackedVector4Array → bool`
+- `Nil != PackedVector4Array → bool`
+- Конструктор ABI №0 · `Nil()`
+- Конструктор ABI №1 · `Nil(from: Variant)`

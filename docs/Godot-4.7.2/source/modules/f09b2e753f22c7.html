@@ -1,0 +1,120 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/godot_physics_3d/joints/godot_pin_joint_3d.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/godot_physics_3d/joints/godot_pin_joint_3d.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_pin_joint_3d.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool GodotPinJoint3D::setup(real_t p_step)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_pin_joint_3d.cpp#L52-L82">Строки 52–82</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>GodotPinJoint3D::setup</code>, <code>A-&gt;get_mode</code>, <code>B-&gt;get_mode</code>, <code>A-&gt;get_principal_inertia_axes</code>, <code>B-&gt;get_principal_inertia_axes</code>, <code>A-&gt;get_transform</code>, <code>A-&gt;get_center_of_mass</code>, <code>B-&gt;get_transform</code></p><details><summary>Текст исходника</summary><pre>bool GodotPinJoint3D::setup(real_t p_step) {
+	dynamic_A = (A-&gt;get_mode() &gt; PhysicsServer3D::BODY_MODE_KINEMATIC);
+	dynamic_B = (B-&gt;get_mode() &gt; PhysicsServer3D::BODY_MODE_KINEMATIC);
+
+	if (!dynamic_A &amp;&amp; !dynamic_B) {
+		return false;
+	}
+
+	m_appliedImpulse = real_t(0.);
+
+	Vector3 normal(0, 0, 0);
+
+	for (int i = 0; i &lt; 3; i++) {
+		normal[i] = 1;
+		memnew_placement(
+				&amp;m_jac[i],
+				GodotJacobianEntry3D(
+						A-&gt;get_principal_inertia_axes().transposed(),
+						B-&gt;get_principal_inertia_axes().transposed(),
+						A-&gt;get_transform().xform(m_pivotInA) - A-&gt;get_transform().origin - A-&gt;get_center_of_mass(),
+						B-&gt;get_transform().xform(m_pivotInB) - B-&gt;get_transform().origin - B-&gt;get_center_of_mass(),
+						normal,
+						A-&gt;get_inv_inertia(),
+						A-&gt;get_inv_mass(),
+						B-&gt;get_inv_inertia(),
+						B-&gt;get_inv_mass()));
+		normal[i] = 0;
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f1"><code>void GodotPinJoint3D::solve(real_t p_step)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_pin_joint_3d.cpp#L84-L140">Строки 84–140</a> · Объявление или определение<p>Вызовы в исходнике · <code>GodotPinJoint3D::solve</code>, <code>A-&gt;get_transform</code>, <code>B-&gt;get_transform</code>, <code>origin.getBasis</code>, <code>A-&gt;getAngularVelocity</code>, <code>B-&gt;getAngularVelocity</code>, <code>A-&gt;get_velocity_in_local_point</code>, <code>B-&gt;get_velocity_in_local_point</code></p><details><summary>Текст исходника</summary><pre>void GodotPinJoint3D::solve(real_t p_step) {
+	Vector3 pivotAInW = A-&gt;get_transform().xform(m_pivotInA);
+	Vector3 pivotBInW = B-&gt;get_transform().xform(m_pivotInB);
+
+	Vector3 normal(0, 0, 0);
+
+	//Vector3 angvelA = A-&gt;get_transform().origin.getBasis().transpose() * A-&gt;getAngularVelocity();
+	//Vector3 angvelB = B-&gt;get_transform().origin.getBasis().transpose() * B-&gt;getAngularVelocity();
+
+	for (int i = 0; i &lt; 3; i++) {
+		normal[i] = 1;
+		real_t jacDiagABInv = real_t(1.) / m_jac[i].getDiagonal();
+
+		Vector3 rel_pos1 = pivotAInW - A-&gt;get_transform().origin;
+		Vector3 rel_pos2 = pivotBInW - B-&gt;get_transform().origin;
+		//this jacobian entry could be reused for all iterations
+
+		Vector3 vel1 = A-&gt;get_velocity_in_local_point(rel_pos1);
+		Vector3 vel2 = B-&gt;get_velocity_in_local_point(rel_pos2);
+		Vector3 vel = vel1 - vel2;
+
+		real_t rel_vel;
+		rel_vel = normal.dot(vel);
+
+		/*
+		//velocity error (first order error)
+		real_t rel_vel = m_jac[i].getRelativeVelocity(A-&gt;getLinearVelocity(),angvelA,
+														B-&gt;getLinearVelocity(),angvelB);
+	*/
+
+		//positional error (zeroth order error)
+		real_t depth = -(pivotAInW - pivotBInW).dot(normal); //this is the error projected on the normal
+
+		real_t impulse = depth * m_tau / p_step * jacDiagABInv - m_damping * rel_vel * jacDiagABInv;
+
+		real_t impulseClamp = m_impulseClamp;
+		if (impulseClamp &gt; 0) {
+			if (impulse &lt; -impulseClamp) {
+				impulse = -impulseClamp;
+			}
+			if (impulse &gt; impulseClamp) {
+				impulse = impulseClamp;
+			}
+		}
+
+		m_appliedImpulse += impulse;
+		Vector3 impulse_vector = normal * impulse;
+		if (dynamic_A) {
+			A-&gt;apply_impulse(impulse_vector, pivotAInW - A-&gt;get_transform().origin);
+		}
+		if (dynamic_B) {
+			B-&gt;apply_impulse(-impulse_vector, pivotBInW - B-&gt;get_transform().origin);
+		}
+
+		normal[i] = 0;
+	}
+}</pre></details></section><section><h2 id="f2"><code>void GodotPinJoint3D::set_param(PhysicsServer3D::PinJointParam p_param,real_t p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_pin_joint_3d.cpp#L142-L154">Строки 142–154</a> · Объявление или определение<p>Вызовы в исходнике · <code>GodotPinJoint3D::set_param</code></p><details><summary>Текст исходника</summary><pre>void GodotPinJoint3D::set_param(PhysicsServer3D::PinJointParam p_param, real_t p_value) {
+	switch (p_param) {
+		case PhysicsServer3D::PIN_JOINT_BIAS:
+			m_tau = p_value;
+			break;
+		case PhysicsServer3D::PIN_JOINT_DAMPING:
+			m_damping = p_value;
+			break;
+		case PhysicsServer3D::PIN_JOINT_IMPULSE_CLAMP:
+			m_impulseClamp = p_value;
+			break;
+	}
+}</pre></details></section><section><h2 id="f3"><code>real_t GodotPinJoint3D::get_param(PhysicsServer3D::PinJointParam p_param) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_pin_joint_3d.cpp#L156-L167">Строки 156–167</a> · Объявление или определение<p>Выражения возврата · <code>m_tau</code>, <code>m_damping</code>, <code>m_impulseClamp</code>, <code>0</code></p><p>Вызовы в исходнике · <code>GodotPinJoint3D::get_param</code></p><details><summary>Текст исходника</summary><pre>real_t GodotPinJoint3D::get_param(PhysicsServer3D::PinJointParam p_param) const {
+	switch (p_param) {
+		case PhysicsServer3D::PIN_JOINT_BIAS:
+			return m_tau;
+		case PhysicsServer3D::PIN_JOINT_DAMPING:
+			return m_damping;
+		case PhysicsServer3D::PIN_JOINT_IMPULSE_CLAMP:
+			return m_impulseClamp;
+	}
+
+	return 0;
+}</pre></details></section><section><h2 id="f4"><code>GodotPinJoint3D::GodotPinJoint3D(GodotBody3D * p_body_a,const Vector3 &amp; p_pos_a,GodotBody3D * p_body_b,const Vector3 &amp; p_pos_b)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_pin_joint_3d.cpp#L169-L178">Строки 169–178</a> · Объявление или определение<p>Вызовы в исходнике · <code>GodotPinJoint3D::GodotPinJoint3D</code>, <code>A-&gt;add_constraint</code>, <code>B-&gt;add_constraint</code></p><details><summary>Текст исходника</summary><pre>GodotPinJoint3D::GodotPinJoint3D(GodotBody3D *p_body_a, const Vector3 &amp;p_pos_a, GodotBody3D *p_body_b, const Vector3 &amp;p_pos_b) :
+		GodotJoint3D(_arr, 2) {
+	A = p_body_a;
+	B = p_body_b;
+	m_pivotInA = p_pos_a;
+	m_pivotInB = p_pos_b;
+
+	A-&gt;add_constraint(this, 0);
+	B-&gt;add_constraint(this, 1);
+}</pre></details></section><section><h2 id="f5"><code>GodotPinJoint3D::~GodotPinJoint3D()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_pin_joint_3d.cpp#L180-L181">Строки 180–181</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>GodotPinJoint3D::~GodotPinJoint3D() {
+}</pre></details></section></main></html>

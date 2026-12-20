@@ -1,0 +1,132 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/java/editor/src/main/java/org/godotengine/editor/utils/ApkSignerUtil.kt</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/java/editor/src/main/java/org/godotengine/editor/utils/ApkSignerUtil.kt</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/org/godotengine/editor/utils/ApkSignerUtil.kt">Файл в релизе</a><section><h2 id="f0"><code>org.godotengine.editor.utils::validateBouncyCastleProvider</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/org/godotengine/editor/utils/ApkSignerUtil.kt#L59-L73">Строки 59–73</a> · Объявление или определение<p>Вызовы в исходнике · <code>Security.getProvider</code>, <code>Log.v</code>, <code>Security.removeProvider</code>, <code>Security.addProvider</code>, <code>Log.e</code></p><details><summary>Текст исходника</summary><pre>private fun validateBouncyCastleProvider() {
+	val bcProvider = Security.getProvider(BouncyCastleProvider.PROVIDER_NAME)
+	if (bcProvider !is BouncyCastleProvider) {
+		Log.v(TAG, &quot;Removing BouncyCastleProvider $bcProvider (${bcProvider::class.java.name})&quot;)
+		Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
+
+		val updatedBcProvider = BouncyCastleProvider()
+		val addResult = Security.addProvider(updatedBcProvider)
+		if (addResult == -1) {
+			Log.e(TAG, &quot;Unable to add BouncyCastleProvider ${updatedBcProvider::class.java.name}&quot;)
+		} else {
+			Log.v(TAG, &quot;Updated BouncyCastleProvider to $updatedBcProvider (${updatedBcProvider::class.java.name})&quot;)
+		}
+	}
+}</pre></details></section><section><h2 id="f1"><code>org.godotengine.editor.utils::verifyApk</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/org/godotengine/editor/utils/ApkSignerUtil.kt#L80-L102">Строки 80–102</a> · Объявление или определение<p>Вызовы в исходнике · <code>fileAccessHandler.fileExists</code>, <code>Log.e</code>, <code>ApkVerifier.Builder</code>, <code>Log.v</code>, <code>apkVerifier.verify</code></p><details><summary>Текст исходника</summary><pre>internal fun verifyApk(fileAccessHandler: FileAccessHandler, apkPath: String): Error {
+	if (!fileAccessHandler.fileExists(apkPath)) {
+		Log.e(TAG, &quot;Unable to access apk $apkPath&quot;)
+		return Error.ERR_FILE_NOT_FOUND
+	}
+
+	try {
+		val apkVerifier = ApkVerifier.Builder(File(apkPath)).build()
+
+		Log.v(TAG, &quot;Verifying apk $apkPath&quot;)
+		val result = apkVerifier.verify()
+
+		Log.v(TAG, &quot;Verification result: ${result.isVerified}&quot;)
+		return if (result.isVerified) {
+			Error.OK
+		} else {
+			Error.FAILED
+		}
+	} catch (e: Exception) {
+		Log.e(TAG, &quot;Error occurred during verification for $apkPath&quot;, e)
+		return Error.ERR_INVALID_DATA
+	}
+}</pre></details></section><section><h2 id="f2"><code>org.godotengine.editor.utils::signApk</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/org/godotengine/editor/utils/ApkSignerUtil.kt#L109-L204">Строки 109–204</a> · Объявление или определение<p>Вызовы в исходнике · <code>fileAccessHandler.fileExists</code>, <code>Log.e</code>, <code>fileAccessHandler.canAccess</code>, <code>keystoreUser.isBlank</code>, <code>keystorePassword.isBlank</code>, <code>KeyStore.getInstance</code>, <code>fileAccessHandler.getInputStream</code>, <code>Log.v</code></p><details><summary>Текст исходника</summary><pre>internal fun signApk(fileAccessHandler: FileAccessHandler,
+					 inputPath: String,
+					 outputPath: String,
+					 keystorePath: String,
+					 keystoreUser: String,
+					 keystorePassword: String,
+					 keystoreType: String = DEFAULT_KEYSTORE_TYPE): Error {
+	if (!fileAccessHandler.fileExists(inputPath)) {
+		Log.e(TAG, &quot;Unable to access input path $inputPath&quot;)
+		return Error.ERR_FILE_NOT_FOUND
+	}
+
+	val tmpOutputPath = if (outputPath != inputPath) { outputPath } else { &quot;$outputPath.signed&quot; }
+	if (!fileAccessHandler.canAccess(tmpOutputPath)) {
+		Log.e(TAG, &quot;Unable to access output path $tmpOutputPath&quot;)
+		return Error.ERR_FILE_NO_PERMISSION
+	}
+
+	if (!fileAccessHandler.fileExists(keystorePath) ||
+		keystoreUser.isBlank() ||
+		keystorePassword.isBlank()) {
+		Log.e(TAG, &quot;Invalid keystore credentials&quot;)
+		return Error.ERR_INVALID_PARAMETER
+	}
+
+	validateBouncyCastleProvider()
+
+	// 1. Obtain a KeyStore implementation
+	val keyStore = KeyStore.getInstance(keystoreType)
+
+	// 2. Load the keystore
+	val inputStream = fileAccessHandler.getInputStream(keystorePath)
+	if (inputStream == null) {
+		Log.e(TAG, &quot;Unable to retrieve input stream from $keystorePath&quot;)
+		return Error.ERR_FILE_CANT_READ
+	}
+	try {
+		inputStream.use {
+			Log.v(TAG, &quot;Loading keystore $keystorePath with type $keystoreType&quot;)
+			keyStore.load(it, keystorePassword.toCharArray())
+		}
+	} catch (e: Exception) {
+		Log.e(TAG, &quot;Unable to load the keystore from $keystorePath&quot;, e)
+		return Error.ERR_FILE_CANT_READ
+	}
+
+	// 3. Load the private key and cert chain from the keystore
+	if (!keyStore.isKeyEntry(keystoreUser)) {
+		Log.e(TAG, &quot;Key alias $keystoreUser is invalid&quot;)
+		return Error.ERR_INVALID_PARAMETER
+	}
+
+	val keyStoreKey = try {
+		keyStore.getKey(keystoreUser, keystorePassword.toCharArray())
+	} catch (e: Exception) {
+		Log.e(TAG, &quot;Unable to recover keystore alias $keystoreUser&quot;)
+		return Error.ERR_CANT_ACQUIRE_RESOURCE
+	}
+
+	if (keyStoreKey !is PrivateKey) {
+		Log.e(TAG, &quot;Unable to recover keystore alias $keystoreUser&quot;)
+		return Error.ERR_CANT_ACQUIRE_RESOURCE
+	}
+
+	val certChain = keyStore.getCertificateChain(keystoreUser)
+	if (certChain.isNullOrEmpty()) {
+		Log.e(TAG, &quot;Keystore alias $keystoreUser does not contain certificates&quot;)
+		return Error.ERR_INVALID_DATA
+	}
+	val certs = ArrayList&lt;X509Certificate&gt;(certChain.size)
+	for (cert in certChain) {
+		certs.add(cert as X509Certificate)
+	}
+
+	val signerConfig = ApkSigner.SignerConfig.Builder(keystoreUser, keyStoreKey, certs).build()
+
+	val apkSigner = ApkSigner.Builder(listOf(signerConfig))
+		.setInputApk(File(inputPath))
+		.setOutputApk(File(tmpOutputPath))
+		.build()
+
+	try {
+		apkSigner.sign()
+	} catch (e: Exception) {
+		Log.e(TAG, &quot;Unable to sign $inputPath&quot;, e)
+		return Error.FAILED
+	}
+
+	if (outputPath != tmpOutputPath &amp;&amp; !fileAccessHandler.renameFile(tmpOutputPath, outputPath)) {
+		Log.e(TAG, &quot;Unable to rename temp output file $tmpOutputPath to $outputPath&quot;)
+		return Error.ERR_FILE_CANT_WRITE
+	}
+
+	Log.v(TAG, &quot;Signed $inputPath&quot;)
+	return Error.OK
+}</pre></details></section><section><h2 id="f3"><code>org.godotengine.editor.utils.signApk::&lt;lambda&gt;</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/org/godotengine/editor/utils/ApkSignerUtil.kt#L146">Строки 146–146</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		inputStream.use {</pre></details></section></main></html>

@@ -1,0 +1,211 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/translations/packed_scene_translation_parser_plugin.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/translations/packed_scene_translation_parser_plugin.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/translations/packed_scene_translation_parser_plugin.cpp">Файл в релизе</a><section><h2 id="f0"><code>void PackedSceneEditorTranslationParserPlugin::get_recognized_extensions(List&lt;String&gt; * r_extensions) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/translations/packed_scene_translation_parser_plugin.cpp#L38-L40">Строки 38–40</a> · Объявление или определение<p>Вызовы в исходнике · <code>PackedSceneEditorTranslationParserPlugin::get_recognized_extensions</code>, <code>ResourceLoader::get_recognized_extensions_for_type</code></p><details><summary>Текст исходника</summary><pre>void PackedSceneEditorTranslationParserPlugin::get_recognized_extensions(List&lt;String&gt; *r_extensions) const {
+	ResourceLoader::get_recognized_extensions_for_type(&quot;PackedScene&quot;, r_extensions);
+}</pre></details></section><section><h2 id="f1"><code>Error PackedSceneEditorTranslationParserPlugin::parse_file(const String &amp; p_path,Vector&lt;Vector&lt;String&gt;&gt; * r_translations)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/translations/packed_scene_translation_parser_plugin.cpp#L42-L215">Строки 42–215</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(packed_scene.is_null(), ERR_FILE_UNRECOGNIZED, vformat(&quot;&#x27;%s&#x27; is not a valid PackedScene resource.&quot;, p_path));</code></p><p>Выражения возврата · <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>PackedSceneEditorTranslationParserPlugin::parse_file</code>, <code>ResourceLoader::load</code>, <code>packed_scene.is_null</code>, <code>packed_scene-&gt;get_state</code>, <code>state-&gt;get_node_count</code>, <code>state-&gt;get_node_type</code>, <code>state-&gt;get_node_path</code>, <code>node_type.is_empty</code></p><details><summary>Текст исходника</summary><pre>Error PackedSceneEditorTranslationParserPlugin::parse_file(const String &amp;p_path, Vector&lt;Vector&lt;String&gt;&gt; *r_translations) {
+	// Parse specific scene Node&#x27;s properties (see in constructor) that are auto-translated by the engine when set. E.g Label&#x27;s text property.
+	// These properties are translated with the tr() function in the C++ code when being set or updated.
+
+	Error err;
+	Ref&lt;Resource&gt; loaded_res = ResourceLoader::load(p_path, &quot;PackedScene&quot;, ResourceFormatLoader::CACHE_MODE_REUSE, &amp;err);
+	if (err) {
+		ERR_PRINT(&quot;Failed to load &quot; + p_path);
+		return err;
+	}
+	Ref&lt;PackedScene&gt; packed_scene = loaded_res;
+	ERR_FAIL_COND_V_MSG(packed_scene.is_null(), ERR_FILE_UNRECOGNIZED, vformat(&quot;&#x27;%s&#x27; is not a valid PackedScene resource.&quot;, p_path));
+	Ref&lt;SceneState&gt; state = packed_scene-&gt;get_state();
+
+	Vector&lt;Pair&lt;NodePath, bool&gt;&gt; atr_owners;
+	Vector&lt;String&gt; tabcontainer_paths;
+
+	for (int i = 0; i &lt; state-&gt;get_node_count(); i++) {
+		String node_type = state-&gt;get_node_type(i);
+		String parent_path = String(state-&gt;get_node_path(i, true));
+
+		// Handle instanced scenes.
+		if (node_type.is_empty()) {
+			Ref&lt;PackedScene&gt; instance = state-&gt;get_node_instance(i);
+			if (instance.is_valid()) {
+				Ref&lt;SceneState&gt; _state = instance-&gt;get_state();
+				node_type = _state-&gt;get_node_type(0);
+			}
+		}
+
+		// Find the `auto_translate_mode` property.
+		bool auto_translating = true;
+		bool auto_translate_mode_found = false;
+		for (int j = 0; j &lt; state-&gt;get_node_property_count(i); j++) {
+			String property = state-&gt;get_node_property_name(i, j);
+			// If an old scene wasn&#x27;t saved in the new version, the `auto_translate` property won&#x27;t be converted into `auto_translate_mode`,
+			// so the deprecated property still needs to be checked as well.
+			// TODO: Remove the check for &quot;auto_translate&quot; once the property if fully removed.
+			if (property != &quot;auto_translate_mode&quot; &amp;&amp; property != &quot;auto_translate&quot;) {
+				continue;
+			}
+
+			auto_translate_mode_found = true;
+
+			int idx_last = atr_owners.size() - 1;
+			if (idx_last &gt; 0 &amp;&amp; !parent_path.begins_with(String(atr_owners[idx_last].first))) {
+				// Exit from the current owner nesting into the previous one.
+				atr_owners.remove_at(idx_last);
+			}
+
+			if (property == &quot;auto_translate_mode&quot;) {
+				int auto_translate_mode = (int)state-&gt;get_node_property_value(i, j);
+				if (auto_translate_mode == Node::AUTO_TRANSLATE_MODE_DISABLED) {
+					auto_translating = false;
+				}
+			} else {
+				// TODO: Remove this once `auto_translate` is fully removed.
+				auto_translating = (bool)state-&gt;get_node_property_value(i, j);
+			}
+
+			atr_owners.push_back(Pair(state-&gt;get_node_path(i), auto_translating));
+
+			break;
+		}
+
+		// If `auto_translate_mode` wasn&#x27;t found, that means it is set to its default value (`AUTO_TRANSLATE_MODE_INHERIT`).
+		if (!auto_translate_mode_found) {
+			int idx_last = atr_owners.size() - 1;
+			if (idx_last &gt;= 0 &amp;&amp; parent_path.begins_with(String(atr_owners[idx_last].first))) {
+				auto_translating = atr_owners[idx_last].second;
+			} else {
+				atr_owners.push_back(Pair(state-&gt;get_node_path(i), true));
+			}
+		}
+
+		// Handle the `tooltip_auto_translate_mode` property separately.
+		String tooltip_text;
+		bool tooltip_auto_translating = auto_translating;
+		for (int j = 0; j &lt; state-&gt;get_node_property_count(i); j++) {
+			String property = state-&gt;get_node_property_name(i, j);
+			if (property == &quot;tooltip_text&quot;) {
+				tooltip_text = (String)state-&gt;get_node_property_value(i, j);
+				continue;
+			}
+			if (property == &quot;tooltip_auto_translate_mode&quot;) {
+				int mode = (int)state-&gt;get_node_property_value(i, j);
+				switch (mode) {
+					case Node::AUTO_TRANSLATE_MODE_ALWAYS: {
+						tooltip_auto_translating = true;
+					} break;
+					case Node::AUTO_TRANSLATE_MODE_DISABLED: {
+						tooltip_auto_translating = false;
+					} break;
+				}
+				continue;
+			}
+		}
+		if (!tooltip_text.is_empty() &amp;&amp; tooltip_auto_translating) {
+			r_translations-&gt;push_back({ tooltip_text });
+		}
+
+		// Parse the names of children of `TabContainer`s, as they are used for tab titles.
+		if (!tabcontainer_paths.is_empty()) {
+			if (!parent_path.begins_with(tabcontainer_paths[tabcontainer_paths.size() - 1])) {
+				// Switch to the previous `TabContainer` this was nested in, if that was the case.
+				tabcontainer_paths.remove_at(tabcontainer_paths.size() - 1);
+			}
+
+			if (auto_translating &amp;&amp; !tabcontainer_paths.is_empty() &amp;&amp; ClassDB::is_parent_class(node_type, &quot;Control&quot;) &amp;&amp;
+					parent_path == tabcontainer_paths[tabcontainer_paths.size() - 1]) {
+				r_translations-&gt;push_back({ state-&gt;get_node_name(i) });
+			}
+		}
+		if (!auto_translating) {
+			continue;
+		}
+
+		// Handle translation context
+		String translation_context;
+		if (ClassDB::is_parent_class(node_type, &quot;Control&quot;)) {
+			for (int j = 0; j &lt; state-&gt;get_node_property_count(i); j++) {
+				String property_name = state-&gt;get_node_property_name(i, j);
+
+				if (property_name == &quot;translation_context&quot;) {
+					translation_context = String(state-&gt;get_node_property_value(i, j));
+					break;
+				}
+			}
+		}
+
+		if (node_type == &quot;TabContainer&quot;) {
+			tabcontainer_paths.push_back(String(state-&gt;get_node_path(i)));
+		}
+
+		for (int j = 0; j &lt; state-&gt;get_node_property_count(i); j++) {
+			String property_name = state-&gt;get_node_property_name(i, j);
+
+			if (!match_property(property_name, node_type)) {
+				continue;
+			}
+
+			Variant property_value = state-&gt;get_node_property_value(i, j);
+			if (property_name == &quot;script&quot; &amp;&amp; property_value.get_type() == Variant::OBJECT &amp;&amp; !property_value.is_null()) {
+				// Parse built-in script.
+				Ref&lt;Script&gt; s = Object::cast_to&lt;Script&gt;(property_value);
+				if (s.is_null() || !s-&gt;is_built_in()) {
+					continue;
+				}
+
+				String extension = s-&gt;get_language()-&gt;get_extension();
+				if (EditorTranslationParser::get_singleton()-&gt;can_parse(extension)) {
+					EditorTranslationParser::get_singleton()-&gt;get_parser(extension)-&gt;parse_file(s-&gt;get_path(), r_translations);
+				}
+			} else if ((node_type == &quot;FileDialog&quot; || node_type == &quot;EditorFileDialog&quot;) &amp;&amp; property_name == &quot;filters&quot;) {
+				// Extract FileDialog&#x27;s filters property with values in format &quot;*.png ; PNG Images&quot;,&quot;*.gd ; GDScript Files&quot;.
+				Vector&lt;String&gt; str_values = property_value;
+				for (int k = 0; k &lt; str_values.size(); k++) {
+					String desc = str_values[k].get_slicec(&#x27;;&#x27;, 1).strip_edges();
+					if (!desc.is_empty()) {
+						r_translations-&gt;push_back({ desc });
+					}
+				}
+			} else if (property_value.get_type() == Variant::STRING) {
+				String str_value = String(property_value);
+				// Prevent reading text containing only spaces.
+				if (!str_value.strip_edges().is_empty()) {
+					r_translations-&gt;push_back({ str_value, translation_context });
+				}
+			}
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f2"><code>bool PackedSceneEditorTranslationParserPlugin::match_property(const String &amp; p_property_name,const String &amp; p_node_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/translations/packed_scene_translation_parser_plugin.cpp#L217-L235">Строки 217–235</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>PackedSceneEditorTranslationParserPlugin::match_property</code>, <code>ClassDB::is_parent_class</code>, <code>p_property_name.match</code></p><details><summary>Текст исходника</summary><pre>bool PackedSceneEditorTranslationParserPlugin::match_property(const String &amp;p_property_name, const String &amp;p_node_type) {
+	for (const KeyValue&lt;String, Vector&lt;String&gt;&gt; &amp;exception : exception_list) {
+		const String &amp;exception_node_type = exception.key;
+		if (ClassDB::is_parent_class(p_node_type, exception_node_type)) {
+			const Vector&lt;String&gt; &amp;exception_properties = exception.value;
+			for (const String &amp;exception_property : exception_properties) {
+				if (p_property_name.match(exception_property)) {
+					return false;
+				}
+			}
+		}
+	}
+	for (const String &amp;lookup_property : lookup_properties) {
+		if (p_property_name.match(lookup_property)) {
+			return true;
+		}
+	}
+	return false;
+}</pre></details></section><section><h2 id="f3"><code>PackedSceneEditorTranslationParserPlugin::PackedSceneEditorTranslationParserPlugin()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/translations/packed_scene_translation_parser_plugin.cpp#L237-L254">Строки 237–254</a> · Объявление или определение<p>Вызовы в исходнике · <code>PackedSceneEditorTranslationParserPlugin::PackedSceneEditorTranslationParserPlugin</code>, <code>lookup_properties.insert</code>, <code>exception_list.insert</code></p><details><summary>Текст исходника</summary><pre>PackedSceneEditorTranslationParserPlugin::PackedSceneEditorTranslationParserPlugin() {
+	// Scene Node&#x27;s properties containing strings that will be fetched for translation.
+	lookup_properties.insert(&quot;text&quot;);
+	lookup_properties.insert(&quot;*_text&quot;);
+	lookup_properties.insert(&quot;popup/*/text&quot;);
+	lookup_properties.insert(&quot;title&quot;);
+	lookup_properties.insert(&quot;filters&quot;);
+	lookup_properties.insert(&quot;script&quot;);
+	lookup_properties.insert(&quot;item_*/text&quot;);
+	lookup_properties.insert(&quot;accessibility_name&quot;);
+	lookup_properties.insert(&quot;accessibility_description&quot;);
+
+	// Exception list (to prevent false positives).
+	exception_list.insert(&quot;LineEdit&quot;, { &quot;text&quot; });
+	exception_list.insert(&quot;TextEdit&quot;, { &quot;text&quot; });
+	exception_list.insert(&quot;CodeEdit&quot;, { &quot;text&quot; });
+	exception_list.insert(&quot;Control&quot;, { &quot;tooltip_text&quot; });
+}</pre></details></section></main></html>

@@ -1,0 +1,195 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/audio/effects/audio_effect_spectrum_analyzer.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/audio/effects/audio_effect_spectrum_analyzer.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_spectrum_analyzer.cpp">Файл в релизе</a><section><h2 id="f0"><code>void smbFft(float * fftBuffer,long fftFrameSize,long sign)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_spectrum_analyzer.cpp#L37-L103">Строки 37–103</a> · Объявление или определение<p>Вызовы в исходнике · <code>Math::log</code>, <code>std::cos</code>, <code>std::sin</code></p><details><summary>Текст исходника</summary><pre>static void smbFft(float *fftBuffer, long fftFrameSize, long sign)
+/*
+	FFT routine, (C)1996 S.M.Bernsee. Sign = -1 is FFT, 1 is iFFT (inverse)
+	Fills fftBuffer[0...2*fftFrameSize-1] with the Fourier transform of the
+	time domain data in fftBuffer[0...2*fftFrameSize-1]. The FFT array takes
+	and returns the cosine and sine parts in an interleaved manner, ie.
+	fftBuffer[0] = cosPart[0], fftBuffer[1] = sinPart[0], asf. fftFrameSize
+	must be a power of 2. It expects a complex input signal (see footnote 2),
+	ie. when working with &#x27;common&#x27; audio signals our input signal has to be
+	passed as {in[0],0.,in[1],0.,in[2],0.,...} asf. In that case, the transform
+	of the frequencies of interest is in fftBuffer[0...fftFrameSize].
+*/
+{
+	float wr, wi, arg, *p1, *p2, temp;
+	float tr, ti, ur, ui, *p1r, *p1i, *p2r, *p2i;
+	long i, bitm, j, le, le2, k, logN;
+	logN = (long)(Math::log((double)fftFrameSize) / Math::log(2.) + .5);
+
+	for (i = 2; i &lt; 2 * fftFrameSize - 2; i += 2) {
+		for (bitm = 2, j = 0; bitm &lt; 2 * fftFrameSize; bitm &lt;&lt;= 1) {
+			if (i &amp; bitm) {
+				j++;
+			}
+			j &lt;&lt;= 1;
+		}
+		if (i &lt; j) {
+			p1 = fftBuffer + i;
+			p2 = fftBuffer + j;
+			temp = *p1;
+			*(p1++) = *p2;
+			*(p2++) = temp;
+			temp = *p1;
+			*p1 = *p2;
+			*p2 = temp;
+		}
+	}
+	for (k = 0, le = 2; k &lt; logN; k++) {
+		le &lt;&lt;= 1;
+		le2 = le &gt;&gt; 1;
+		ur = 1.0;
+		ui = 0.0;
+		arg = Math::PI / (le2 &gt;&gt; 1);
+		wr = std::cos(arg);
+		wi = sign * std::sin(arg);
+		for (j = 0; j &lt; le2; j += 2) {
+			p1r = fftBuffer + j;
+			p1i = p1r + 1;
+			p2r = p1r + le2;
+			p2i = p2r + 1;
+			for (i = j; i &lt; 2 * fftFrameSize; i += le) {
+				tr = *p2r * ur - *p2i * ui;
+				ti = *p2r * ui + *p2i * ur;
+				*p2r = *p1r - tr;
+				*p2i = *p1i - ti;
+				*p1r += tr;
+				*p1i += ti;
+				p1r += le;
+				p1i += le;
+				p2r += le;
+				p2i += le;
+			}
+			tr = ur * wr - ui * wi;
+			ui = ur * wi + ui * wr;
+			ur = tr;
+		}
+	}
+}</pre></details></section><section><h2 id="f1"><code>void AudioEffectSpectrumAnalyzerInstance::process(const AudioFrame * p_src_frames,AudioFrame * p_dst_frames,int p_frame_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_spectrum_analyzer.cpp#L105-L148">Строки 105–148</a> · Объявление или определение<p><a href="../../api/type-AudioEffectSpectrumAnalyzerInstance.html">Справка AudioEffectSpectrumAnalyzerInstance</a></p><p>Вызовы в исходнике · <code>AudioEffectSpectrumAnalyzerInstance::process</code>, <code>temporal_fft.ptrw</code>, <code>Math::cos</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectSpectrumAnalyzerInstance::process(const AudioFrame *p_src_frames, AudioFrame *p_dst_frames, int p_frame_count) {
+	//copy everything over first, since this only really does capture
+	for (int i = 0; i &lt; p_frame_count; i++) {
+		p_dst_frames[i] = p_src_frames[i];
+	}
+
+	//capture spectrum
+	while (p_frame_count) {
+		int to_fill = fft_size * 2 - temporal_fft_pos;
+		to_fill = MIN(to_fill, p_frame_count);
+		const double to_fill_step = Math::TAU / (double)(fft_size * 2);
+
+		float *fftw = temporal_fft.ptrw();
+		for (int i = 0; i &lt; to_fill; i++) { //left and right buffers
+			float window = -0.5 * Math::cos(to_fill_step * (double)temporal_fft_pos) + 0.5;
+			fftw[temporal_fft_pos * 2] = window * p_src_frames-&gt;left;
+			fftw[temporal_fft_pos * 2 + 1] = 0;
+			fftw[(temporal_fft_pos + fft_size * 2) * 2] = window * p_src_frames-&gt;right;
+			fftw[(temporal_fft_pos + fft_size * 2) * 2 + 1] = 0;
+			++p_src_frames;
+			++temporal_fft_pos;
+		}
+
+		p_frame_count -= to_fill;
+
+		if (temporal_fft_pos == fft_size * 2) {
+			//time to do a FFT
+			smbFft(fftw, fft_size * 2, -1);
+			smbFft(fftw + fft_size * 4, fft_size * 2, -1);
+			int next = (fft_pos + 1) % fft_count;
+
+			AudioFrame *hw = (AudioFrame *)fft_history[next].ptr(); //do not use write, avoid cow
+
+			for (int i = 0; i &lt; fft_size; i++) {
+				//abs(vec)/fft_size normalizes each frequency
+				hw[i].left = Vector2(fftw[i * 2], fftw[i * 2 + 1]).length() / float(fft_size);
+				hw[i].right = Vector2(fftw[fft_size * 4 + i * 2], fftw[fft_size * 4 + i * 2 + 1]).length() / float(fft_size);
+			}
+
+			fft_pos = next; //swap
+			temporal_fft_pos = 0;
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>void AudioEffectSpectrumAnalyzerInstance::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_spectrum_analyzer.cpp#L150-L154">Строки 150–154</a> · Объявление или определение<p><a href="../../api/type-AudioEffectSpectrumAnalyzerInstance.html">Справка AudioEffectSpectrumAnalyzerInstance</a></p><p>Вызовы в исходнике · <code>AudioEffectSpectrumAnalyzerInstance::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectSpectrumAnalyzerInstance::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;get_magnitude_for_frequency_range&quot;, &quot;from_hz&quot;, &quot;to_hz&quot;, &quot;mode&quot;), &amp;AudioEffectSpectrumAnalyzerInstance::get_magnitude_for_frequency_range, DEFVAL(MAGNITUDE_MAX));
+	BIND_ENUM_CONSTANT(MAGNITUDE_AVERAGE);
+	BIND_ENUM_CONSTANT(MAGNITUDE_MAX);
+}</pre></details></section><section><h2 id="f3"><code>Vector2 AudioEffectSpectrumAnalyzerInstance::get_magnitude_for_frequency_range(float p_begin,float p_end,MagnitudeMode p_mode) const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectSpectrumAnalyzerInstance.html#entry-0209095defe823">AudioEffectSpectrumAnalyzerInstance.get_magnitude_for_frequency_range</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_spectrum_analyzer.cpp#L156-L190">Строки 156–190</a> · Объявление или определение<p><a href="../../api/type-AudioEffectSpectrumAnalyzerInstance.html">Справка AudioEffectSpectrumAnalyzerInstance</a></p><p>Выражения возврата · <code>avg</code>, <code>max</code></p><p>Вызовы в исходнике · <code>AudioEffectSpectrumAnalyzerInstance::get_magnitude_for_frequency_range</code></p><details><summary>Текст исходника</summary><pre>Vector2 AudioEffectSpectrumAnalyzerInstance::get_magnitude_for_frequency_range(float p_begin, float p_end, MagnitudeMode p_mode) const {
+	int fft_index = fft_pos;
+
+	int begin_pos = p_begin * fft_size / (mix_rate * 0.5);
+	int end_pos = p_end * fft_size / (mix_rate * 0.5);
+
+	begin_pos = CLAMP(begin_pos, 0, fft_size - 1);
+	end_pos = CLAMP(end_pos, 0, fft_size - 1);
+
+	if (begin_pos &gt; end_pos) {
+		SWAP(begin_pos, end_pos);
+	}
+	const AudioFrame *r = fft_history[fft_index].ptr();
+
+	if (p_mode == MAGNITUDE_AVERAGE) {
+		Vector2 avg;
+
+		for (int i = begin_pos; i &lt;= end_pos; i++) {
+			avg += Vector2(r[i]);
+		}
+
+		avg /= float(end_pos - begin_pos + 1);
+
+		return avg;
+	} else {
+		Vector2 max;
+
+		for (int i = begin_pos; i &lt;= end_pos; i++) {
+			max.x = MAX(max.x, r[i].left);
+			max.y = MAX(max.y, r[i].right);
+		}
+
+		return max;
+	}
+}</pre></details></section><section><h2 id="f4"><code>Ref&lt;AudioEffectInstance&gt; AudioEffectSpectrumAnalyzer::instantiate()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_spectrum_analyzer.cpp#L192-L211">Строки 192–211</a> · Объявление или определение<p><a href="../../api/type-AudioEffectSpectrumAnalyzer.html">Справка AudioEffectSpectrumAnalyzer</a></p><p>Выражения возврата · <code>ins</code></p><p>Вызовы в исходнике · <code>AudioEffectSpectrumAnalyzer::instantiate</code>, <code>ins.instantiate</code>, <code>AudioServer::get_singleton</code>, <code>fft_history.resize</code>, <code>temporal_fft.resize</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioEffectInstance&gt; AudioEffectSpectrumAnalyzer::instantiate() {
+	Ref&lt;AudioEffectSpectrumAnalyzerInstance&gt; ins;
+	ins.instantiate();
+	ins-&gt;base = Ref&lt;AudioEffectSpectrumAnalyzer&gt;(this);
+	static const int fft_sizes[FFT_SIZE_MAX] = { 256, 512, 1024, 2048, 4096 };
+	ins-&gt;fft_size = fft_sizes[fft_size];
+	ins-&gt;mix_rate = AudioServer::get_singleton()-&gt;get_mix_rate();
+	ins-&gt;fft_count = (buffer_length / (float(ins-&gt;fft_size) / ins-&gt;mix_rate)) + 1;
+	ins-&gt;fft_pos = 0;
+	ins-&gt;fft_history.resize(ins-&gt;fft_count);
+	ins-&gt;temporal_fft.resize(ins-&gt;fft_size * 8); //x2 stereo, x2 amount of samples for freqs, x2 for input
+	ins-&gt;temporal_fft_pos = 0;
+	for (int i = 0; i &lt; ins-&gt;fft_count; i++) {
+		ins-&gt;fft_history.write[i].resize(ins-&gt;fft_size); //only magnitude matters
+		for (int j = 0; j &lt; ins-&gt;fft_size; j++) {
+			ins-&gt;fft_history.write[i].write[j] = AudioFrame(0, 0);
+		}
+	}
+	return ins;
+}</pre></details></section><section><h2 id="f5"><code>void AudioEffectSpectrumAnalyzer::set_buffer_length(float p_seconds)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectSpectrumAnalyzer.html#entry-c4d44d771657e9">AudioEffectSpectrumAnalyzer.set_buffer_length</a></p><p>Записывает <code>p_seconds</code> в <code>buffer_length</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_spectrum_analyzer.cpp#L213-L215">Строки 213–215</a> · Объявление или определение<p><a href="../../api/type-AudioEffectSpectrumAnalyzer.html">Справка AudioEffectSpectrumAnalyzer</a></p><p>Вызовы в исходнике · <code>AudioEffectSpectrumAnalyzer::set_buffer_length</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectSpectrumAnalyzer::set_buffer_length(float p_seconds) {
+	buffer_length = p_seconds;
+}</pre></details></section><section><h2 id="f6"><code>float AudioEffectSpectrumAnalyzer::get_buffer_length() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectSpectrumAnalyzer.html#entry-98458dd3ae0ea9">AudioEffectSpectrumAnalyzer.get_buffer_length</a></p><p>Возвращает <code>buffer_length</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_spectrum_analyzer.cpp#L217-L219">Строки 217–219</a> · Объявление или определение<p><a href="../../api/type-AudioEffectSpectrumAnalyzer.html">Справка AudioEffectSpectrumAnalyzer</a></p><p>Выражения возврата · <code>buffer_length</code></p><p>Вызовы в исходнике · <code>AudioEffectSpectrumAnalyzer::get_buffer_length</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectSpectrumAnalyzer::get_buffer_length() const {
+	return buffer_length;
+}</pre></details></section><section><h2 id="f7"><code>void AudioEffectSpectrumAnalyzer::set_fft_size(FFTSize p_fft_size)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectSpectrumAnalyzer.html#entry-9458c0164e061d">AudioEffectSpectrumAnalyzer.set_fft_size</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_spectrum_analyzer.cpp#L221-L224">Строки 221–224</a> · Объявление или определение<p><a href="../../api/type-AudioEffectSpectrumAnalyzer.html">Справка AudioEffectSpectrumAnalyzer</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_fft_size, FFT_SIZE_MAX);</code></p><p>Вызовы в исходнике · <code>AudioEffectSpectrumAnalyzer::set_fft_size</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectSpectrumAnalyzer::set_fft_size(FFTSize p_fft_size) {
+	ERR_FAIL_INDEX(p_fft_size, FFT_SIZE_MAX);
+	fft_size = p_fft_size;
+}</pre></details></section><section><h2 id="f8"><code>AudioEffectSpectrumAnalyzer::FFTSize AudioEffectSpectrumAnalyzer::get_fft_size() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectSpectrumAnalyzer.html#entry-ca4040d8815798">AudioEffectSpectrumAnalyzer.get_fft_size</a></p><p>Возвращает <code>fft_size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_spectrum_analyzer.cpp#L226-L228">Строки 226–228</a> · Объявление или определение<p><a href="../../api/type-AudioEffectSpectrumAnalyzer.html">Справка AudioEffectSpectrumAnalyzer</a></p><p>Выражения возврата · <code>fft_size</code></p><p>Вызовы в исходнике · <code>AudioEffectSpectrumAnalyzer::get_fft_size</code></p><details><summary>Текст исходника</summary><pre>AudioEffectSpectrumAnalyzer::FFTSize AudioEffectSpectrumAnalyzer::get_fft_size() const {
+	return fft_size;
+}</pre></details></section><section><h2 id="f9"><code>void AudioEffectSpectrumAnalyzer::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_spectrum_analyzer.cpp#L230-L246">Строки 230–246</a> · Объявление или определение<p><a href="../../api/type-AudioEffectSpectrumAnalyzer.html">Справка AudioEffectSpectrumAnalyzer</a></p><p>Вызовы в исходнике · <code>AudioEffectSpectrumAnalyzer::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectSpectrumAnalyzer::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_buffer_length&quot;, &quot;seconds&quot;), &amp;AudioEffectSpectrumAnalyzer::set_buffer_length);
+	ClassDB::bind_method(D_METHOD(&quot;get_buffer_length&quot;), &amp;AudioEffectSpectrumAnalyzer::get_buffer_length);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_fft_size&quot;, &quot;size&quot;), &amp;AudioEffectSpectrumAnalyzer::set_fft_size);
+	ClassDB::bind_method(D_METHOD(&quot;get_fft_size&quot;), &amp;AudioEffectSpectrumAnalyzer::get_fft_size);
+
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;buffer_length&quot;, PROPERTY_HINT_RANGE, &quot;0.1,4,0.1,suffix:s&quot;), &quot;set_buffer_length&quot;, &quot;get_buffer_length&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;fft_size&quot;, PROPERTY_HINT_ENUM, &quot;256,512,1024,2048,4096&quot;), &quot;set_fft_size&quot;, &quot;get_fft_size&quot;);
+
+	BIND_ENUM_CONSTANT(FFT_SIZE_256);
+	BIND_ENUM_CONSTANT(FFT_SIZE_512);
+	BIND_ENUM_CONSTANT(FFT_SIZE_1024);
+	BIND_ENUM_CONSTANT(FFT_SIZE_2048);
+	BIND_ENUM_CONSTANT(FFT_SIZE_4096);
+	BIND_ENUM_CONSTANT(FFT_SIZE_MAX);
+}</pre></details></section><section><h2 id="f10"><code>AudioEffectSpectrumAnalyzer::AudioEffectSpectrumAnalyzer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_spectrum_analyzer.cpp#L248-L251">Строки 248–251</a> · Объявление или определение<p><a href="../../api/type-AudioEffectSpectrumAnalyzer.html">Справка AudioEffectSpectrumAnalyzer</a></p><p>Вызовы в исходнике · <code>AudioEffectSpectrumAnalyzer::AudioEffectSpectrumAnalyzer</code></p><details><summary>Текст исходника</summary><pre>AudioEffectSpectrumAnalyzer::AudioEffectSpectrumAnalyzer() {
+	buffer_length = 2;
+	fft_size = FFT_SIZE_1024;
+}</pre></details></section></main></html>

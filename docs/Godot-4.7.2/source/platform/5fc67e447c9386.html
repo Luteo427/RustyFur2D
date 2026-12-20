@@ -1,0 +1,838 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/web/export/export_plugin.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/web/export/export_plugin.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error EditorExportPlatformWeb::_extract_template(const String &amp; p_template,const String &amp; p_dir,const String &amp; p_name,bool pwa)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L51-L105">Строки 51–105</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>ERR_FILE_NOT_FOUND</code>, <code>ERR_FILE_CORRUPT</code>, <code>ERR_FILE_CANT_WRITE</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::_extract_template</code>, <code>p_template.utf8</code>, <code>String::utf8</code>, <code>file.ends_with</code>, <code>data.resize</code>, <code>data.ptrw</code>, <code>data.size</code>, <code>p_dir.path_join</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformWeb::_extract_template(const String &amp;p_template, const String &amp;p_dir, const String &amp;p_name, bool pwa) {
+	Ref&lt;FileAccess&gt; io_fa;
+	zlib_filefunc_def io = zipio_create_io(&amp;io_fa);
+	unzFile pkg = unzOpen2(p_template.utf8().get_data(), &amp;io);
+
+	if (!pkg) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Prepare Templates&quot;), vformat(TTR(&quot;Could not open template for export: \&quot;%s\&quot;.&quot;), p_template));
+		return ERR_FILE_NOT_FOUND;
+	}
+
+	if (unzGoToFirstFile(pkg) != UNZ_OK) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Prepare Templates&quot;), vformat(TTR(&quot;Invalid export template: \&quot;%s\&quot;.&quot;), p_template));
+		unzClose(pkg);
+		return ERR_FILE_CORRUPT;
+	}
+
+	do {
+		//get filename
+		unz_file_info info;
+		char fname[16384];
+		unzGetCurrentFileInfo(pkg, &amp;info, fname, 16384, nullptr, 0, nullptr, 0);
+
+		String file = String::utf8(fname);
+
+		// Skip folders.
+		if (file.ends_with(&quot;/&quot;)) {
+			continue;
+		}
+
+		// Skip service worker and offline page if not exporting pwa.
+		if (!pwa &amp;&amp; (file == &quot;godot.service.worker.js&quot; || file == &quot;godot.offline.html&quot;)) {
+			continue;
+		}
+		Vector&lt;uint8_t&gt; data;
+		data.resize(info.uncompressed_size);
+
+		//read
+		unzOpenCurrentFile(pkg);
+		unzReadCurrentFile(pkg, data.ptrw(), data.size());
+		unzCloseCurrentFile(pkg);
+
+		//write
+		String dst = p_dir.path_join(file.replace(&quot;godot&quot;, p_name));
+		Ref&lt;FileAccess&gt; f = FileAccess::open(dst, FileAccess::WRITE);
+		if (f.is_null()) {
+			add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Prepare Templates&quot;), vformat(TTR(&quot;Could not write file: \&quot;%s\&quot;.&quot;), dst));
+			unzClose(pkg);
+			return ERR_FILE_CANT_WRITE;
+		}
+		f-&gt;store_buffer(data.ptr(), data.size());
+
+	} while (unzGoToNextFile(pkg) == UNZ_OK);
+	unzClose(pkg);
+	return OK;
+}</pre></details></section><section><h2 id="f1"><code>Error EditorExportPlatformWeb::_write_or_error(const uint8_t * p_content,int p_size,String p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L107-L115">Строки 107–115</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>ERR_FILE_CANT_WRITE</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::_write_or_error</code>, <code>FileAccess::open</code>, <code>f.is_null</code>, <code>f-&gt;store_buffer</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformWeb::_write_or_error(const uint8_t *p_content, int p_size, String p_path) {
+	Ref&lt;FileAccess&gt; f = FileAccess::open(p_path, FileAccess::WRITE);
+	if (f.is_null()) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Export&quot;), vformat(TTR(&quot;Could not write file: \&quot;%s\&quot;.&quot;), p_path));
+		return ERR_FILE_CANT_WRITE;
+	}
+	f-&gt;store_buffer(p_content, p_size);
+	return OK;
+}</pre></details></section><section><h2 id="f2"><code>void EditorExportPlatformWeb::_replace_strings(const HashMap&lt;String,String&gt; &amp; p_replaces,Vector&lt;uint8_t&gt; &amp; r_template)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L117-L133">Строки 117–133</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::_replace_strings</code>, <code>String::utf8</code>, <code>r_template.ptr</code>, <code>r_template.size</code>, <code>str_template.split</code>, <code>lines.size</code>, <code>current_line.replace</code>, <code>out.utf8</code></p><details><summary>Текст исходника</summary><pre>void EditorExportPlatformWeb::_replace_strings(const HashMap&lt;String, String&gt; &amp;p_replaces, Vector&lt;uint8_t&gt; &amp;r_template) {
+	String str_template = String::utf8(reinterpret_cast&lt;const char *&gt;(r_template.ptr()), r_template.size());
+	String out;
+	Vector&lt;String&gt; lines = str_template.split(&quot;\n&quot;);
+	for (int i = 0; i &lt; lines.size(); i++) {
+		String current_line = lines[i];
+		for (const KeyValue&lt;String, String&gt; &amp;E : p_replaces) {
+			current_line = current_line.replace(E.key, E.value);
+		}
+		out += current_line + &quot;\n&quot;;
+	}
+	CharString cs = out.utf8();
+	r_template.resize(cs.length());
+	for (int i = 0; i &lt; cs.length(); i++) {
+		r_template.write[i] = cs[i];
+	}
+}</pre></details></section><section><h2 id="f3"><code>void EditorExportPlatformWeb::_fix_html(Vector&lt;uint8_t&gt; &amp; p_html,const Ref&lt;EditorExportPreset&gt; &amp; p_preset,const String &amp; p_name,bool p_debug,BitField&lt;EditorExportPlatform::DebugFlags&gt; p_flags,const Vector&lt;SharedObject&gt; p_shared_objects,const Dictionary &amp; p_file_sizes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L135-L194">Строки 135–194</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::_fix_html</code>, <code>p_shared_objects.size</code>, <code>libs.push_back</code>, <code>path.get_file</code>, <code>flags.size</code>, <code>args.push_back</code>, <code>p_preset-&gt;get</code>, <code>godot_splash_classes.push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorExportPlatformWeb::_fix_html(Vector&lt;uint8_t&gt; &amp;p_html, const Ref&lt;EditorExportPreset&gt; &amp;p_preset, const String &amp;p_name, bool p_debug, BitField&lt;EditorExportPlatform::DebugFlags&gt; p_flags, const Vector&lt;SharedObject&gt; p_shared_objects, const Dictionary &amp;p_file_sizes) {
+	// Engine.js config
+	Dictionary config;
+	Array libs;
+	for (int i = 0; i &lt; p_shared_objects.size(); i++) {
+		libs.push_back(p_shared_objects[i].path.get_file());
+	}
+	Vector&lt;String&gt; flags = gen_export_flags(p_flags &amp; (~DEBUG_FLAG_DUMB_CLIENT));
+	Array args;
+	for (int i = 0; i &lt; flags.size(); i++) {
+		args.push_back(flags[i]);
+	}
+	config[&quot;canvasResizePolicy&quot;] = p_preset-&gt;get(&quot;html/canvas_resize_policy&quot;);
+	config[&quot;experimentalVK&quot;] = p_preset-&gt;get(&quot;html/experimental_virtual_keyboard&quot;);
+	config[&quot;focusCanvas&quot;] = p_preset-&gt;get(&quot;html/focus_canvas_on_start&quot;);
+	config[&quot;gdextensionLibs&quot;] = libs;
+	config[&quot;executable&quot;] = p_name;
+	config[&quot;args&quot;] = args;
+	config[&quot;fileSizes&quot;] = p_file_sizes;
+	config[&quot;ensureCrossOriginIsolationHeaders&quot;] = (bool)p_preset-&gt;get(&quot;progressive_web_app/ensure_cross_origin_isolation_headers&quot;);
+
+	config[&quot;godotPoolSize&quot;] = p_preset-&gt;get(&quot;threads/godot_pool_size&quot;);
+	config[&quot;emscriptenPoolSize&quot;] = p_preset-&gt;get(&quot;threads/emscripten_pool_size&quot;);
+
+	String head_include;
+	if (p_preset-&gt;get(&quot;html/export_icon&quot;)) {
+		head_include += &quot;&lt;link id=\&quot;-gd-engine-icon\&quot; rel=\&quot;icon\&quot; type=\&quot;image/png\&quot; href=\&quot;&quot; + p_name + &quot;.icon.png\&quot; /&gt;\n&quot;;
+		head_include += &quot;&lt;link rel=\&quot;apple-touch-icon\&quot; href=\&quot;&quot; + p_name + &quot;.apple-touch-icon.png\&quot;/&gt;\n&quot;;
+	}
+	if (p_preset-&gt;get(&quot;progressive_web_app/enabled&quot;)) {
+		head_include += &quot;&lt;link rel=\&quot;manifest\&quot; href=\&quot;&quot; + p_name + &quot;.manifest.json\&quot;&gt;\n&quot;;
+		config[&quot;serviceWorker&quot;] = p_name + &quot;.service.worker.js&quot;;
+	}
+
+	// Replaces HTML string
+	const String str_config = Variant(config).to_json_string();
+	const String custom_head_include = p_preset-&gt;get(&quot;html/head_include&quot;);
+	HashMap&lt;String, String&gt; replaces;
+	replaces[&quot;$GODOT_URL&quot;] = p_name + &quot;.js&quot;;
+	replaces[&quot;$GODOT_PROJECT_NAME&quot;] = get_project_setting(p_preset, &quot;application/config/name&quot;);
+	replaces[&quot;$GODOT_HEAD_INCLUDE&quot;] = head_include + custom_head_include;
+	replaces[&quot;$GODOT_CONFIG&quot;] = str_config;
+	replaces[&quot;$GODOT_SPLASH_COLOR&quot;] = &quot;#&quot; + Color(get_project_setting(p_preset, &quot;application/boot_splash/bg_color&quot;)).to_html(false);
+
+	Vector&lt;String&gt; godot_splash_classes;
+	godot_splash_classes.push_back(&quot;show-image--&quot; + String(get_project_setting(p_preset, &quot;application/boot_splash/show_image&quot;)));
+	RSE::SplashStretchMode boot_splash_stretch_mode = get_project_setting(p_preset, &quot;application/boot_splash/stretch_mode&quot;);
+	godot_splash_classes.push_back(&quot;fullsize--&quot; + String(((boot_splash_stretch_mode != RSE::SplashStretchMode::SPLASH_STRETCH_MODE_DISABLED) ? &quot;true&quot; : &quot;false&quot;)));
+	godot_splash_classes.push_back(&quot;use-filter--&quot; + String(get_project_setting(p_preset, &quot;application/boot_splash/use_filter&quot;)));
+	replaces[&quot;$GODOT_SPLASH_CLASSES&quot;] = String(&quot; &quot;).join(godot_splash_classes);
+	replaces[&quot;$GODOT_SPLASH&quot;] = p_name + &quot;.png&quot;;
+
+	if (p_preset-&gt;get(&quot;variant/thread_support&quot;)) {
+		replaces[&quot;$GODOT_THREADS_ENABLED&quot;] = &quot;true&quot;;
+	} else {
+		replaces[&quot;$GODOT_THREADS_ENABLED&quot;] = &quot;false&quot;;
+	}
+
+	_replace_strings(replaces, p_html);
+}</pre></details></section><section><h2 id="f4"><code>Error EditorExportPlatformWeb::_add_manifest_icon(const Ref&lt;EditorExportPreset&gt; &amp; p_preset,const String &amp; p_path,const String &amp; p_icon,int p_size,Array &amp; r_arr)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L196-L227">Строки 196–227</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>err</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::_add_manifest_icon</code>, <code>p_path.get_file</code>, <code>p_path.get_base_dir</code>, <code>p_icon.is_empty</code>, <code>icon.is_null</code>, <code>icon-&gt;is_empty</code>, <code>icon-&gt;get_width</code>, <code>icon-&gt;get_height</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformWeb::_add_manifest_icon(const Ref&lt;EditorExportPreset&gt; &amp;p_preset, const String &amp;p_path, const String &amp;p_icon, int p_size, Array &amp;r_arr) {
+	const String name = p_path.get_file().get_basename();
+	const String icon_name = vformat(&quot;%s.%dx%d.png&quot;, name, p_size, p_size);
+	const String icon_dest = p_path.get_base_dir().path_join(icon_name);
+
+	Ref&lt;Image&gt; icon;
+	if (!p_icon.is_empty()) {
+		Error err = OK;
+		icon = _load_icon_or_splash_image(p_icon, &amp;err);
+		if (err != OK || icon.is_null() || icon-&gt;is_empty()) {
+			add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Icon Creation&quot;), vformat(TTR(&quot;Could not read file: \&quot;%s\&quot;.&quot;), p_icon));
+			return err;
+		}
+		if (icon-&gt;get_width() != p_size || icon-&gt;get_height() != p_size) {
+			icon-&gt;resize(p_size, p_size);
+		}
+	} else {
+		icon = _get_project_icon(p_preset);
+		icon-&gt;resize(p_size, p_size);
+	}
+	const Error err = icon-&gt;save_png(icon_dest);
+	if (err != OK) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Icon Creation&quot;), vformat(TTR(&quot;Could not write file: \&quot;%s\&quot;.&quot;), icon_dest));
+		return err;
+	}
+	Dictionary icon_dict;
+	icon_dict[&quot;sizes&quot;] = vformat(&quot;%dx%d&quot;, p_size, p_size);
+	icon_dict[&quot;type&quot;] = &quot;image/png&quot;;
+	icon_dict[&quot;src&quot;] = icon_name;
+	r_arr.push_back(icon_dict);
+	return err;
+}</pre></details></section><section><h2 id="f5"><code>Error EditorExportPlatformWeb::_build_pwa(const Ref&lt;EditorExportPreset&gt; &amp; p_preset,const String p_path,const Vector&lt;SharedObject&gt; &amp; p_shared_objects)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L229-L346">Строки 229–346</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>ERR_FILE_CANT_READ</code>, <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::_build_pwa</code>, <code>proj_name.is_empty</code>, <code>p_path.get_base_dir</code>, <code>p_path.get_file</code>, <code>p_preset-&gt;get</code>, <code>String::num_int64</code>, <code>OS::get_singleton</code>, <code>proj_name.substr</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformWeb::_build_pwa(const Ref&lt;EditorExportPreset&gt; &amp;p_preset, const String p_path, const Vector&lt;SharedObject&gt; &amp;p_shared_objects) {
+	String proj_name = get_project_setting(p_preset, &quot;application/config/name&quot;);
+	if (proj_name.is_empty()) {
+		proj_name = &quot;Godot Game&quot;;
+	}
+
+	// Service worker
+	const String dir = p_path.get_base_dir();
+	const String name = p_path.get_file().get_basename();
+	bool extensions = (bool)p_preset-&gt;get(&quot;variant/extensions_support&quot;);
+	bool ensure_crossorigin_isolation_headers = (bool)p_preset-&gt;get(&quot;progressive_web_app/ensure_cross_origin_isolation_headers&quot;);
+	HashMap&lt;String, String&gt; replaces;
+	replaces[&quot;___GODOT_VERSION___&quot;] = String::num_int64(OS::get_singleton()-&gt;get_unix_time()) + &quot;|&quot; + String::num_int64(OS::get_singleton()-&gt;get_ticks_usec());
+	replaces[&quot;___GODOT_NAME___&quot;] = proj_name.substr(0, 16);
+	replaces[&quot;___GODOT_OFFLINE_PAGE___&quot;] = name + &quot;.offline.html&quot;;
+	replaces[&quot;___GODOT_ENSURE_CROSSORIGIN_ISOLATION_HEADERS___&quot;] = ensure_crossorigin_isolation_headers ? &quot;true&quot; : &quot;false&quot;;
+
+	// Files cached during worker install.
+	Array cache_files = {
+		name + &quot;.html&quot;,
+		name + &quot;.js&quot;,
+		name + &quot;.offline.html&quot;
+	};
+	if (p_preset-&gt;get(&quot;html/export_icon&quot;)) {
+		cache_files.push_back(name + &quot;.icon.png&quot;);
+		cache_files.push_back(name + &quot;.apple-touch-icon.png&quot;);
+	}
+
+	cache_files.push_back(name + &quot;.audio.worklet.js&quot;);
+	cache_files.push_back(name + &quot;.audio.position.worklet.js&quot;);
+	replaces[&quot;___GODOT_CACHE___&quot;] = Variant(cache_files).to_json_string();
+
+	// Heavy files that are cached on demand.
+	Array opt_cache_files = {
+		name + &quot;.wasm&quot;,
+		name + &quot;.pck&quot;
+	};
+	if (extensions) {
+		opt_cache_files.push_back(name + &quot;.side.wasm&quot;);
+		for (int i = 0; i &lt; p_shared_objects.size(); i++) {
+			opt_cache_files.push_back(p_shared_objects[i].path.get_file());
+		}
+	}
+	replaces[&quot;___GODOT_OPT_CACHE___&quot;] = Variant(opt_cache_files).to_json_string();
+
+	const String sw_path = dir.path_join(name + &quot;.service.worker.js&quot;);
+	Vector&lt;uint8_t&gt; sw;
+	{
+		Ref&lt;FileAccess&gt; f = FileAccess::open(sw_path, FileAccess::READ);
+		if (f.is_null()) {
+			add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;PWA&quot;), vformat(TTR(&quot;Could not read file: \&quot;%s\&quot;.&quot;), sw_path));
+			return ERR_FILE_CANT_READ;
+		}
+		sw.resize(f-&gt;get_length());
+		f-&gt;get_buffer(sw.ptrw(), sw.size());
+	}
+	_replace_strings(replaces, sw);
+	Error err = _write_or_error(sw.ptr(), sw.size(), dir.path_join(name + &quot;.service.worker.js&quot;));
+	if (err != OK) {
+		// Message is supplied by the subroutine method.
+		return err;
+	}
+
+	// Custom offline page
+	const String offline_page = p_preset-&gt;get(&quot;progressive_web_app/offline_page&quot;);
+	if (!offline_page.is_empty()) {
+		Ref&lt;DirAccess&gt; da = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
+		const String offline_dest = dir.path_join(name + &quot;.offline.html&quot;);
+		err = da-&gt;copy(ProjectSettings::get_singleton()-&gt;globalize_path(offline_page), offline_dest);
+		if (err != OK) {
+			add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;PWA&quot;), vformat(TTR(&quot;Could not read file: \&quot;%s\&quot;.&quot;), offline_dest));
+			return err;
+		}
+	}
+
+	// Manifest
+	const char *modes[4] = { &quot;fullscreen&quot;, &quot;standalone&quot;, &quot;minimal-ui&quot;, &quot;browser&quot; };
+	const char *orientations[3] = { &quot;any&quot;, &quot;landscape&quot;, &quot;portrait&quot; };
+	const int display = CLAMP(int(p_preset-&gt;get(&quot;progressive_web_app/display&quot;)), 0, 4);
+	const int orientation = CLAMP(int(p_preset-&gt;get(&quot;progressive_web_app/orientation&quot;)), 0, 3);
+
+	Dictionary manifest;
+	manifest[&quot;name&quot;] = proj_name;
+	manifest[&quot;start_url&quot;] = &quot;./&quot; + name + &quot;.html&quot;;
+	manifest[&quot;display&quot;] = String::utf8(modes[display]);
+	manifest[&quot;orientation&quot;] = String::utf8(orientations[orientation]);
+	manifest[&quot;background_color&quot;] = &quot;#&quot; + p_preset-&gt;get(&quot;progressive_web_app/background_color&quot;).operator Color().to_html(false);
+
+	Array icons_arr;
+	const String icon144_path = p_preset-&gt;get(&quot;progressive_web_app/icon_144x144&quot;);
+	err = _add_manifest_icon(p_preset, p_path, icon144_path, 144, icons_arr);
+	if (err != OK) {
+		// Message is supplied by the subroutine method.
+		return err;
+	}
+	const String icon180_path = p_preset-&gt;get(&quot;progressive_web_app/icon_180x180&quot;);
+	err = _add_manifest_icon(p_preset, p_path, icon180_path, 180, icons_arr);
+	if (err != OK) {
+		// Message is supplied by the subroutine method.
+		return err;
+	}
+	const String icon512_path = p_preset-&gt;get(&quot;progressive_web_app/icon_512x512&quot;);
+	err = _add_manifest_icon(p_preset, p_path, icon512_path, 512, icons_arr);
+	if (err != OK) {
+		// Message is supplied by the subroutine method.
+		return err;
+	}
+	manifest[&quot;icons&quot;] = icons_arr;
+
+	CharString cs = Variant(manifest).to_json_string().utf8();
+	err = _write_or_error((const uint8_t *)cs.get_data(), cs.length(), dir.path_join(name + &quot;.manifest.json&quot;));
+	if (err != OK) {
+		// Message is supplied by the subroutine method.
+		return err;
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f6"><code>void EditorExportPlatformWeb::get_preset_features(const Ref&lt;EditorExportPreset&gt; &amp; p_preset,List&lt;String&gt; * r_features) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L348-L368">Строки 348–368</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::get_preset_features</code>, <code>p_preset-&gt;get</code>, <code>r_features-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorExportPlatformWeb::get_preset_features(const Ref&lt;EditorExportPreset&gt; &amp;p_preset, List&lt;String&gt; *r_features) const {
+	if (p_preset-&gt;get(&quot;vram_texture_compression/for_desktop&quot;)) {
+		r_features-&gt;push_back(&quot;s3tc&quot;);
+		r_features-&gt;push_back(&quot;bptc&quot;);
+	}
+	if (p_preset-&gt;get(&quot;vram_texture_compression/for_mobile&quot;)) {
+		r_features-&gt;push_back(&quot;etc2&quot;);
+		r_features-&gt;push_back(&quot;astc&quot;);
+	}
+	if (p_preset-&gt;get(&quot;variant/thread_support&quot;).operator bool()) {
+		r_features-&gt;push_back(&quot;threads&quot;);
+	} else {
+		r_features-&gt;push_back(&quot;nothreads&quot;);
+	}
+	if (p_preset-&gt;get(&quot;variant/extensions_support&quot;).operator bool()) {
+		r_features-&gt;push_back(&quot;web_extensions&quot;);
+	} else {
+		r_features-&gt;push_back(&quot;web_noextensions&quot;);
+	}
+	r_features-&gt;push_back(&quot;wasm32&quot;);
+}</pre></details></section><section><h2 id="f7"><code>void EditorExportPlatformWeb::get_export_options(List&lt;ExportOption&gt; * r_options) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L370-L397">Строки 370–397</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::get_export_options</code>, <code>r_options-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorExportPlatformWeb::get_export_options(List&lt;ExportOption&gt; *r_options) const {
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;custom_template/debug&quot;, PROPERTY_HINT_GLOBAL_FILE, &quot;*.zip&quot;), &quot;&quot;));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;custom_template/release&quot;, PROPERTY_HINT_GLOBAL_FILE, &quot;*.zip&quot;), &quot;&quot;));
+
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::BOOL, &quot;variant/extensions_support&quot;), false)); // GDExtension support.
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::BOOL, &quot;variant/thread_support&quot;), false, true)); // Thread support (i.e. run with or without COEP/COOP headers).
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::BOOL, &quot;vram_texture_compression/for_desktop&quot;), true)); // S3TC
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::BOOL, &quot;vram_texture_compression/for_mobile&quot;), false)); // ETC or ETC2, depending on renderer
+
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::BOOL, &quot;html/export_icon&quot;), true));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;html/custom_html_shell&quot;, PROPERTY_HINT_FILE, &quot;*.html&quot;), &quot;&quot;));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;html/head_include&quot;, PROPERTY_HINT_MULTILINE_TEXT, &quot;monospace,no_wrap&quot;), &quot;&quot;));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::INT, &quot;html/canvas_resize_policy&quot;, PROPERTY_HINT_ENUM, &quot;None,Project,Adaptive&quot;), 2));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::BOOL, &quot;html/focus_canvas_on_start&quot;), true));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::BOOL, &quot;html/experimental_virtual_keyboard&quot;), false));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::BOOL, &quot;progressive_web_app/enabled&quot;), false));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::BOOL, &quot;progressive_web_app/ensure_cross_origin_isolation_headers&quot;), true));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;progressive_web_app/offline_page&quot;, PROPERTY_HINT_FILE, &quot;*.html&quot;), &quot;&quot;));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::INT, &quot;progressive_web_app/display&quot;, PROPERTY_HINT_ENUM, &quot;Fullscreen,Standalone,Minimal UI,Browser&quot;), 1));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::INT, &quot;progressive_web_app/orientation&quot;, PROPERTY_HINT_ENUM, &quot;Any,Landscape,Portrait&quot;), 0));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;progressive_web_app/icon_144x144&quot;, PROPERTY_HINT_FILE, &quot;*.png,*.webp,*.svg&quot;), &quot;&quot;));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;progressive_web_app/icon_180x180&quot;, PROPERTY_HINT_FILE, &quot;*.png,*.webp,*.svg&quot;), &quot;&quot;));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;progressive_web_app/icon_512x512&quot;, PROPERTY_HINT_FILE, &quot;*.png,*.webp,*.svg&quot;), &quot;&quot;));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::COLOR, &quot;progressive_web_app/background_color&quot;, PROPERTY_HINT_COLOR_NO_ALPHA), Color()));
+
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::INT, &quot;threads/emscripten_pool_size&quot;), 8));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::INT, &quot;threads/godot_pool_size&quot;), 4));
+}</pre></details></section><section><h2 id="f8"><code>bool EditorExportPlatformWeb::get_export_option_visibility(const EditorExportPreset * p_preset,const String &amp; p_option) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L399-L410">Строки 399–410</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>advanced_options_enabled</code>, <code>p_preset-&gt;get(&quot;variant/thread_support&quot;).operator bool()</code>, <code>true</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::get_export_option_visibility</code>, <code>p_preset-&gt;are_advanced_options_enabled</code>, <code>p_preset-&gt;get</code></p><details><summary>Текст исходника</summary><pre>bool EditorExportPlatformWeb::get_export_option_visibility(const EditorExportPreset *p_preset, const String &amp;p_option) const {
+	bool advanced_options_enabled = p_preset-&gt;are_advanced_options_enabled();
+	if (p_option == &quot;custom_template/debug&quot; || p_option == &quot;custom_template/release&quot;) {
+		return advanced_options_enabled;
+	}
+
+	if (p_option == &quot;threads/godot_pool_size&quot; || p_option == &quot;threads/emscripten_pool_size&quot;) {
+		return p_preset-&gt;get(&quot;variant/thread_support&quot;).operator bool();
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f9"><code>String EditorExportPlatformWeb::get_name() const</code></h2><p>Возвращает <code>&quot;Web&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L412-L414">Строки 412–414</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>&quot;Web&quot;</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::get_name</code></p><details><summary>Текст исходника</summary><pre>String EditorExportPlatformWeb::get_name() const {
+	return &quot;Web&quot;;
+}</pre></details></section><section><h2 id="f10"><code>String EditorExportPlatformWeb::get_os_name() const</code></h2><p>Возвращает <code>&quot;Web&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L416-L418">Строки 416–418</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>&quot;Web&quot;</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::get_os_name</code></p><details><summary>Текст исходника</summary><pre>String EditorExportPlatformWeb::get_os_name() const {
+	return &quot;Web&quot;;
+}</pre></details></section><section><h2 id="f11"><code>Ref&lt;Texture2D&gt; EditorExportPlatformWeb::get_logo() const</code></h2><p>Возвращает <code>logo</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L420-L422">Строки 420–422</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>logo</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::get_logo</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Texture2D&gt; EditorExportPlatformWeb::get_logo() const {
+	return logo;
+}</pre></details></section><section><h2 id="f12"><code>bool EditorExportPlatformWeb::has_valid_export_configuration(const Ref&lt;EditorExportPreset&gt; &amp; p_preset,String &amp; r_error,bool &amp; r_missing_templates,bool p_debug) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L424-L463">Строки 424–463</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>false</code>, <code>valid</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::has_valid_export_configuration</code>, <code>p_preset-&gt;get</code>, <code>FileAccess::exists</code>, <code>err.is_empty</code></p><details><summary>Текст исходника</summary><pre>bool EditorExportPlatformWeb::has_valid_export_configuration(const Ref&lt;EditorExportPreset&gt; &amp;p_preset, String &amp;r_error, bool &amp;r_missing_templates, bool p_debug) const {
+#ifdef MODULE_MONO_ENABLED
+	// Don&#x27;t check for additional errors, as this particular error cannot be resolved.
+	r_error += TTR(&quot;Exporting to Web is currently not supported in Godot 4 when using C#/.NET. Use Godot 3 to target Web with C#/Mono instead.&quot;) + &quot;\n&quot;;
+	r_error += TTR(&quot;If this project does not use C#, use a non-C# editor build to export the project.&quot;) + &quot;\n&quot;;
+	return false;
+#else
+
+	String err;
+	bool valid = false;
+	bool extensions = (bool)p_preset-&gt;get(&quot;variant/extensions_support&quot;);
+	bool thread_support = (bool)p_preset-&gt;get(&quot;variant/thread_support&quot;);
+
+	// Look for export templates (first official, and if defined custom templates).
+	bool dvalid = exists_export_template(_get_template_name(extensions, thread_support, true), &amp;err);
+	bool rvalid = exists_export_template(_get_template_name(extensions, thread_support, false), &amp;err);
+
+	if (p_preset-&gt;get(&quot;custom_template/debug&quot;) != &quot;&quot;) {
+		dvalid = FileAccess::exists(p_preset-&gt;get(&quot;custom_template/debug&quot;));
+		if (!dvalid) {
+			err += TTR(&quot;Custom debug template not found.&quot;) + &quot;\n&quot;;
+		}
+	}
+	if (p_preset-&gt;get(&quot;custom_template/release&quot;) != &quot;&quot;) {
+		rvalid = FileAccess::exists(p_preset-&gt;get(&quot;custom_template/release&quot;));
+		if (!rvalid) {
+			err += TTR(&quot;Custom release template not found.&quot;) + &quot;\n&quot;;
+		}
+	}
+
+	valid = dvalid || rvalid;
+	r_missing_templates = !valid;
+
+	if (!err.is_empty()) {
+		r_error = err;
+	}
+
+	return valid;
+#endif // !MODULE_MONO_ENABLED
+}</pre></details></section><section><h2 id="f13"><code>bool EditorExportPlatformWeb::has_valid_project_configuration(const Ref&lt;EditorExportPreset&gt; &amp; p_preset,String &amp; r_error) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L465-L482">Строки 465–482</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>valid</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::has_valid_project_configuration</code>, <code>p_preset-&gt;get</code>, <code>ResourceImporterTextureSettings::should_import_etc2_astc</code>, <code>err.is_empty</code></p><details><summary>Текст исходника</summary><pre>bool EditorExportPlatformWeb::has_valid_project_configuration(const Ref&lt;EditorExportPreset&gt; &amp;p_preset, String &amp;r_error) const {
+	String err;
+	bool valid = true;
+
+	// Validate the project configuration.
+
+	if (p_preset-&gt;get(&quot;vram_texture_compression/for_mobile&quot;)) {
+		if (!ResourceImporterTextureSettings::should_import_etc2_astc()) {
+			valid = false;
+		}
+	}
+
+	if (!err.is_empty()) {
+		r_error = err;
+	}
+
+	return valid;
+}</pre></details></section><section><h2 id="f14"><code>List&lt;String&gt; EditorExportPlatformWeb::get_binary_extensions(const Ref&lt;EditorExportPreset&gt; &amp; p_preset) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L484-L488">Строки 484–488</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>list</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::get_binary_extensions</code>, <code>list.push_back</code></p><details><summary>Текст исходника</summary><pre>List&lt;String&gt; EditorExportPlatformWeb::get_binary_extensions(const Ref&lt;EditorExportPreset&gt; &amp;p_preset) const {
+	List&lt;String&gt; list;
+	list.push_back(&quot;html&quot;);
+	return list;
+}</pre></details></section><section><h2 id="f15"><code>Error EditorExportPlatformWeb::export_project(const Ref&lt;EditorExportPreset&gt; &amp; p_preset,bool p_debug,const String &amp; p_path,BitField&lt;EditorExportPlatform::DebugFlags&gt; p_flags,bool p_notify)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L490-L617">Строки 490–617</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>ERR_FILE_BAD_PATH</code>, <code>ERR_FILE_NOT_FOUND</code>, <code>error</code>, <code>ERR_FILE_CANT_READ</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::export_project</code>, <code>p_preset-&gt;get</code>, <code>p_path.get_base_dir</code>, <code>p_path.get_basename</code>, <code>p_path.get_file</code>, <code>DirAccess::exists</code>, <code>template_path.strip_edges</code>, <code>template_path.is_empty</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformWeb::export_project(const Ref&lt;EditorExportPreset&gt; &amp;p_preset, bool p_debug, const String &amp;p_path, BitField&lt;EditorExportPlatform::DebugFlags&gt; p_flags, bool p_notify) {
+	ExportNotifier notifier(*this, p_preset, p_debug, p_path, p_flags, p_notify);
+
+	const String custom_debug = p_preset-&gt;get(&quot;custom_template/debug&quot;);
+	const String custom_release = p_preset-&gt;get(&quot;custom_template/release&quot;);
+	const String custom_html = p_preset-&gt;get(&quot;html/custom_html_shell&quot;);
+	const bool export_icon = p_preset-&gt;get(&quot;html/export_icon&quot;);
+	const bool pwa = p_preset-&gt;get(&quot;progressive_web_app/enabled&quot;);
+
+	const String base_dir = p_path.get_base_dir();
+	const String base_path = p_path.get_basename();
+	const String base_name = p_path.get_file().get_basename();
+
+	if (!DirAccess::exists(base_dir)) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Export&quot;), vformat(TTR(&quot;Target folder does not exist or is inaccessible: \&quot;%s\&quot;&quot;), base_dir));
+		return ERR_FILE_BAD_PATH;
+	}
+
+	// Find the correct template
+	String template_path = p_debug ? custom_debug : custom_release;
+	template_path = template_path.strip_edges();
+	if (template_path.is_empty()) {
+		bool extensions = (bool)p_preset-&gt;get(&quot;variant/extensions_support&quot;);
+		bool thread_support = (bool)p_preset-&gt;get(&quot;variant/thread_support&quot;);
+		template_path = find_export_template(_get_template_name(extensions, thread_support, p_debug));
+	}
+
+	if (!template_path.is_empty() &amp;&amp; !FileAccess::exists(template_path)) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Prepare Templates&quot;), vformat(TTR(&quot;Template file not found: \&quot;%s\&quot;.&quot;), template_path));
+		return ERR_FILE_NOT_FOUND;
+	}
+
+	// Export pck and shared objects
+	Vector&lt;SharedObject&gt; shared_objects;
+	String pck_path = base_path + &quot;.pck&quot;;
+	Error error = save_pack(p_preset, p_debug, pck_path, &amp;shared_objects);
+	if (error != OK) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Export&quot;), vformat(TTR(&quot;Could not write file: \&quot;%s\&quot;.&quot;), pck_path));
+		return error;
+	}
+
+	{
+		Ref&lt;DirAccess&gt; da = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
+		for (int i = 0; i &lt; shared_objects.size(); i++) {
+			String dst = base_dir.path_join(shared_objects[i].path.get_file());
+			error = da-&gt;copy(shared_objects[i].path, dst);
+			if (error != OK) {
+				add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Export&quot;), vformat(TTR(&quot;Could not write file: \&quot;%s\&quot;.&quot;), shared_objects[i].path.get_file()));
+				return error;
+			}
+		}
+	}
+
+	// Extract templates.
+	error = _extract_template(template_path, base_dir, base_name, pwa);
+	if (error) {
+		// Message is supplied by the subroutine method.
+		return error;
+	}
+
+	// Parse generated file sizes (pck and wasm, to help show a meaningful loading bar).
+	Dictionary file_sizes;
+	Ref&lt;FileAccess&gt; f = FileAccess::open(pck_path, FileAccess::READ);
+	if (f.is_valid()) {
+		file_sizes[pck_path.get_file()] = (uint64_t)f-&gt;get_length();
+	}
+	f = FileAccess::open(base_path + &quot;.wasm&quot;, FileAccess::READ);
+	if (f.is_valid()) {
+		file_sizes[base_name + &quot;.wasm&quot;] = (uint64_t)f-&gt;get_length();
+	}
+
+	// Read the HTML shell file (custom or from template).
+	const String html_path = custom_html.is_empty() ? base_path + &quot;.html&quot; : custom_html;
+	Vector&lt;uint8_t&gt; html;
+	f = FileAccess::open(html_path, FileAccess::READ);
+	if (f.is_null()) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Export&quot;), vformat(TTR(&quot;Could not read HTML shell: \&quot;%s\&quot;.&quot;), html_path));
+		return ERR_FILE_CANT_READ;
+	}
+	html.resize(f-&gt;get_length());
+	f-&gt;get_buffer(html.ptrw(), html.size());
+	f.unref(); // close file.
+
+	// Generate HTML file with replaced strings.
+	_fix_html(html, p_preset, base_name, p_debug, p_flags, shared_objects, file_sizes);
+	Error err = _write_or_error(html.ptr(), html.size(), p_path);
+	if (err != OK) {
+		// Message is supplied by the subroutine method.
+		return err;
+	}
+	html.resize(0);
+
+	// Export splash (why?)
+	Ref&lt;Image&gt; splash = _get_project_splash(p_preset);
+	const String splash_png_path = base_path + &quot;.png&quot;;
+	if (splash-&gt;save_png(splash_png_path) != OK) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Export&quot;), vformat(TTR(&quot;Could not write file: \&quot;%s\&quot;.&quot;), splash_png_path));
+		return ERR_FILE_CANT_WRITE;
+	}
+
+	// Save a favicon that can be accessed without waiting for the project to finish loading.
+	// This way, the favicon can be displayed immediately when loading the page.
+	if (export_icon) {
+		Ref&lt;Image&gt; favicon = _get_project_icon(p_preset);
+		const String favicon_png_path = base_path + &quot;.icon.png&quot;;
+		if (favicon-&gt;save_png(favicon_png_path) != OK) {
+			add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Export&quot;), vformat(TTR(&quot;Could not write file: \&quot;%s\&quot;.&quot;), favicon_png_path));
+			return ERR_FILE_CANT_WRITE;
+		}
+		favicon-&gt;resize(180, 180);
+		const String apple_icon_png_path = base_path + &quot;.apple-touch-icon.png&quot;;
+		if (favicon-&gt;save_png(apple_icon_png_path) != OK) {
+			add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Export&quot;), vformat(TTR(&quot;Could not write file: \&quot;%s\&quot;.&quot;), apple_icon_png_path));
+			return ERR_FILE_CANT_WRITE;
+		}
+	}
+
+	// Generate the PWA worker and manifest
+	if (pwa) {
+		err = _build_pwa(p_preset, p_path, shared_objects);
+		if (err != OK) {
+			// Message is supplied by the subroutine method.
+			return err;
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f16"><code>bool EditorExportPlatformWeb::poll_export()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L619-L648">Строки 619–648</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>remote_debug_state != prev_remote_debug_state</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::poll_export</code>, <code>EditorExport::get_singleton</code>, <code>preset.is_valid</code>, <code>server-&gt;is_listening</code>, <code>server-&gt;stop</code></p><details><summary>Текст исходника</summary><pre>bool EditorExportPlatformWeb::poll_export() {
+	Ref&lt;EditorExportPreset&gt; preset = EditorExport::get_singleton()-&gt;get_runnable_preset_for_platform(this);
+
+	RemoteDebugState prev_remote_debug_state = remote_debug_state;
+	remote_debug_state = REMOTE_DEBUG_STATE_UNAVAILABLE;
+
+	if (preset.is_valid()) {
+		const bool debug = true;
+		// Throwaway variables to pass to validation functions.
+		String err;
+		bool missing_templates;
+
+		bool valid = has_valid_export_configuration(preset, err, missing_templates, debug) &amp;&amp;
+				has_valid_project_configuration(preset, err);
+
+		if (valid) {
+			if (server-&gt;is_listening()) {
+				remote_debug_state = REMOTE_DEBUG_STATE_SERVING;
+			} else {
+				remote_debug_state = REMOTE_DEBUG_STATE_AVAILABLE;
+			}
+		}
+	}
+
+	if (remote_debug_state != REMOTE_DEBUG_STATE_SERVING &amp;&amp; server-&gt;is_listening()) {
+		server-&gt;stop();
+	}
+
+	return remote_debug_state != prev_remote_debug_state;
+}</pre></details></section><section><h2 id="f17"><code>Ref&lt;Texture2D&gt; EditorExportPlatformWeb::get_option_icon(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L650-L683">Строки 650–683</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Проверки в теле · <code>ERR_FAIL_V(nullptr);</code></p><p>Выражения возврата · <code>nullptr</code>, <code>play_icon</code>, <code>restart_icon</code>, <code>stop_icon</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::get_option_icon</code>, <code>EditorExportPlatform::get_option_icon</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Texture2D&gt; EditorExportPlatformWeb::get_option_icon(int p_index) const {
+	Ref&lt;Texture2D&gt; play_icon = EditorExportPlatform::get_option_icon(p_index);
+
+	switch (remote_debug_state) {
+		case REMOTE_DEBUG_STATE_UNAVAILABLE: {
+			return nullptr;
+		} break;
+
+		case REMOTE_DEBUG_STATE_AVAILABLE: {
+			switch (p_index) {
+				case 0:
+				case 1:
+					return play_icon;
+				default:
+					ERR_FAIL_V(nullptr);
+			}
+		} break;
+
+		case REMOTE_DEBUG_STATE_SERVING: {
+			switch (p_index) {
+				case 0:
+					return play_icon;
+				case 1:
+					return restart_icon;
+				case 2:
+					return stop_icon;
+				default:
+					ERR_FAIL_V(nullptr);
+			}
+		} break;
+	}
+
+	return nullptr;
+}</pre></details></section><section><h2 id="f18"><code>int EditorExportPlatformWeb::get_options_count() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L685-L701">Строки 685–701</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>0</code>, <code>2</code>, <code>3</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::get_options_count</code></p><details><summary>Текст исходника</summary><pre>int EditorExportPlatformWeb::get_options_count() const {
+	switch (remote_debug_state) {
+		case REMOTE_DEBUG_STATE_UNAVAILABLE: {
+			return 0;
+		} break;
+
+		case REMOTE_DEBUG_STATE_AVAILABLE: {
+			return 2;
+		} break;
+
+		case REMOTE_DEBUG_STATE_SERVING: {
+			return 3;
+		} break;
+	}
+
+	return 0;
+}</pre></details></section><section><h2 id="f19"><code>String EditorExportPlatformWeb::get_option_label(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L703-L739">Строки 703–739</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Проверки в теле · <code>ERR_FAIL_V(&quot;&quot;);</code></p><p>Выражения возврата · <code>&quot;&quot;</code>, <code>run_in_browser</code>, <code>start_http_server</code>, <code>reexport_project</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::get_option_label</code></p><details><summary>Текст исходника</summary><pre>String EditorExportPlatformWeb::get_option_label(int p_index) const {
+	String run_in_browser = TTR(&quot;Run in Browser&quot;);
+	String start_http_server = TTR(&quot;Start HTTP Server&quot;);
+	String reexport_project = TTR(&quot;Re-export Project&quot;);
+	String stop_http_server = TTR(&quot;Stop HTTP Server&quot;);
+
+	switch (remote_debug_state) {
+		case REMOTE_DEBUG_STATE_UNAVAILABLE:
+			return &quot;&quot;;
+
+		case REMOTE_DEBUG_STATE_AVAILABLE: {
+			switch (p_index) {
+				case 0:
+					return run_in_browser;
+				case 1:
+					return start_http_server;
+				default:
+					ERR_FAIL_V(&quot;&quot;);
+			}
+		} break;
+
+		case REMOTE_DEBUG_STATE_SERVING: {
+			switch (p_index) {
+				case 0:
+					return run_in_browser;
+				case 1:
+					return reexport_project;
+				case 2:
+					return stop_http_server;
+				default:
+					ERR_FAIL_V(&quot;&quot;);
+			}
+		} break;
+	}
+
+	return &quot;&quot;;
+}</pre></details></section><section><h2 id="f20"><code>String EditorExportPlatformWeb::get_option_tooltip(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L741-L777">Строки 741–777</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Проверки в теле · <code>ERR_FAIL_V(&quot;&quot;);</code></p><p>Выражения возврата · <code>&quot;&quot;</code>, <code>run_in_browser</code>, <code>start_http_server</code>, <code>reexport_project</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::get_option_tooltip</code></p><details><summary>Текст исходника</summary><pre>String EditorExportPlatformWeb::get_option_tooltip(int p_index) const {
+	String run_in_browser = TTR(&quot;Run exported HTML in the system&#x27;s default browser.&quot;);
+	String start_http_server = TTR(&quot;Start the HTTP server.&quot;);
+	String reexport_project = TTR(&quot;Export project again to account for updates.&quot;);
+	String stop_http_server = TTR(&quot;Stop the HTTP server.&quot;);
+
+	switch (remote_debug_state) {
+		case REMOTE_DEBUG_STATE_UNAVAILABLE:
+			return &quot;&quot;;
+
+		case REMOTE_DEBUG_STATE_AVAILABLE: {
+			switch (p_index) {
+				case 0:
+					return run_in_browser;
+				case 1:
+					return start_http_server;
+				default:
+					ERR_FAIL_V(&quot;&quot;);
+			}
+		} break;
+
+		case REMOTE_DEBUG_STATE_SERVING: {
+			switch (p_index) {
+				case 0:
+					return run_in_browser;
+				case 1:
+					return reexport_project;
+				case 2:
+					return stop_http_server;
+				default:
+					ERR_FAIL_V(&quot;&quot;);
+			}
+		} break;
+	}
+
+	return &quot;&quot;;
+}</pre></details></section><section><h2 id="f21"><code>Error EditorExportPlatformWeb::run(const Ref&lt;EditorExportPreset&gt; &amp; p_preset,int p_option,BitField&lt;EditorExportPlatform::DebugFlags&gt; p_debug_flags)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L779-L849">Строки 779–849</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Проверки в теле · <code>ERR_FAIL_V_MSG(FAILED, vformat(R&quot;(Invalid option &quot;%s&quot; for the current state.)&quot;, p_option));</code></p><p>Выражения возврата · <code>FAILED</code>, <code>err</code>, <code>_launch_browser(bind_host, bind_port, use_tls)</code>, <code>_start_server(bind_host, bind_port, use_tls)</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::run</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformWeb::run(const Ref&lt;EditorExportPreset&gt; &amp;p_preset, int p_option, BitField&lt;EditorExportPlatform::DebugFlags&gt; p_debug_flags) {
+	const uint16_t bind_port = EDITOR_GET(&quot;export/web/http_port&quot;);
+	// Resolve host if needed.
+	const String bind_host = EDITOR_GET(&quot;export/web/http_host&quot;);
+	const bool use_tls = EDITOR_GET(&quot;export/web/use_tls&quot;);
+
+	switch (remote_debug_state) {
+		case REMOTE_DEBUG_STATE_UNAVAILABLE: {
+			return FAILED;
+		} break;
+
+		case REMOTE_DEBUG_STATE_AVAILABLE: {
+			switch (p_option) {
+				// Run in Browser.
+				case 0: {
+					Error err = _export_project(p_preset, p_debug_flags);
+					if (err != OK) {
+						return err;
+					}
+					err = _start_server(bind_host, bind_port, use_tls);
+					if (err != OK) {
+						return err;
+					}
+					return _launch_browser(bind_host, bind_port, use_tls);
+				} break;
+
+				// Start HTTP Server.
+				case 1: {
+					Error err = _export_project(p_preset, p_debug_flags);
+					if (err != OK) {
+						return err;
+					}
+					return _start_server(bind_host, bind_port, use_tls);
+				} break;
+
+				default: {
+					ERR_FAIL_V_MSG(FAILED, vformat(R&quot;(Invalid option &quot;%s&quot; for the current state.)&quot;, p_option));
+				}
+			}
+		} break;
+
+		case REMOTE_DEBUG_STATE_SERVING: {
+			switch (p_option) {
+				// Run in Browser.
+				case 0: {
+					Error err = _export_project(p_preset, p_debug_flags);
+					if (err != OK) {
+						return err;
+					}
+					return _launch_browser(bind_host, bind_port, use_tls);
+				} break;
+
+				// Re-export Project.
+				case 1: {
+					return _export_project(p_preset, p_debug_flags);
+				} break;
+
+				// Stop HTTP Server.
+				case 2: {
+					return _stop_server();
+				} break;
+
+				default: {
+					ERR_FAIL_V_MSG(FAILED, vformat(R&quot;(Invalid option &quot;%s&quot; for the current state.)&quot;, p_option));
+				}
+			}
+		} break;
+	}
+
+	return FAILED;
+}</pre></details></section><section><h2 id="f22"><code>Error EditorExportPlatformWeb::_export_project(const Ref&lt;EditorExportPreset&gt; &amp; p_preset,int p_debug_flags)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L851-L880">Строки 851–880</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>err</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::_export_project</code>, <code>EditorPaths::get_singleton</code>, <code>DirAccess::create</code>, <code>da-&gt;dir_exists</code>, <code>da-&gt;make_dir_recursive</code>, <code>dest.path_join</code>, <code>DirAccess::remove_file_or_error</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformWeb::_export_project(const Ref&lt;EditorExportPreset&gt; &amp;p_preset, int p_debug_flags) {
+	const String dest = EditorPaths::get_singleton()-&gt;get_temp_dir().path_join(&quot;web&quot;);
+	Ref&lt;DirAccess&gt; da = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
+	if (!da-&gt;dir_exists(dest)) {
+		Error err = da-&gt;make_dir_recursive(dest);
+		if (err != OK) {
+			add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Run&quot;), vformat(TTR(&quot;Could not create HTTP server directory: %s.&quot;), dest));
+			return err;
+		}
+	}
+
+	const String basepath = dest.path_join(&quot;tmp_js_export&quot;);
+	Error err = export_project(p_preset, true, basepath + &quot;.html&quot;, p_debug_flags);
+	if (err != OK) {
+		// Export generates several files, clean them up on failure.
+		DirAccess::remove_file_or_error(basepath + &quot;.html&quot;);
+		DirAccess::remove_file_or_error(basepath + &quot;.offline.html&quot;);
+		DirAccess::remove_file_or_error(basepath + &quot;.js&quot;);
+		DirAccess::remove_file_or_error(basepath + &quot;.audio.worklet.js&quot;);
+		DirAccess::remove_file_or_error(basepath + &quot;.audio.position.worklet.js&quot;);
+		DirAccess::remove_file_or_error(basepath + &quot;.service.worker.js&quot;);
+		DirAccess::remove_file_or_error(basepath + &quot;.pck&quot;);
+		DirAccess::remove_file_or_error(basepath + &quot;.png&quot;);
+		DirAccess::remove_file_or_error(basepath + &quot;.side.wasm&quot;);
+		DirAccess::remove_file_or_error(basepath + &quot;.wasm&quot;);
+		DirAccess::remove_file_or_error(basepath + &quot;.icon.png&quot;);
+		DirAccess::remove_file_or_error(basepath + &quot;.apple-touch-icon.png&quot;);
+	}
+	return err;
+}</pre></details></section><section><h2 id="f23"><code>Error EditorExportPlatformWeb::_launch_browser(const String &amp; p_bind_host,const uint16_t p_bind_port,const bool p_use_tls)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L882-L887">Строки 882–887</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::_launch_browser</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformWeb::_launch_browser(const String &amp;p_bind_host, const uint16_t p_bind_port, const bool p_use_tls) {
+	OS::get_singleton()-&gt;shell_open(String((p_use_tls ? &quot;https://&quot; : &quot;http://&quot;) + p_bind_host + &quot;:&quot; + itos(p_bind_port) + &quot;/tmp_js_export.html&quot;));
+	// FIXME: Find out how to clean up export files after running the successfully
+	// exported game. Might not be trivial.
+	return OK;
+}</pre></details></section><section><h2 id="f24"><code>Error EditorExportPlatformWeb::_start_server(const String &amp; p_bind_host,const uint16_t p_bind_port,const bool p_use_tls)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L889-L908">Строки 889–908</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(!bind_ip.is_valid(), ERR_INVALID_PARAMETER, &quot;Invalid editor setting &#x27;export/web/http_host&#x27;: &#x27;&quot; + p_bind_host + &quot;&#x27;. Try using &#x27;127.0.0.1&#x27;.&quot;);</code></p><p>Выражения возврата · <code>err</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::_start_server</code>, <code>p_bind_host.is_valid_ip_address</code>, <code>IP::get_singleton</code>, <code>bind_ip.is_valid</code>, <code>server-&gt;stop</code>, <code>server-&gt;listen</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformWeb::_start_server(const String &amp;p_bind_host, const uint16_t p_bind_port, const bool p_use_tls) {
+	IPAddress bind_ip;
+	if (p_bind_host.is_valid_ip_address()) {
+		bind_ip = p_bind_host;
+	} else {
+		bind_ip = IP::get_singleton()-&gt;resolve_hostname(p_bind_host);
+	}
+	ERR_FAIL_COND_V_MSG(!bind_ip.is_valid(), ERR_INVALID_PARAMETER, &quot;Invalid editor setting &#x27;export/web/http_host&#x27;: &#x27;&quot; + p_bind_host + &quot;&#x27;. Try using &#x27;127.0.0.1&#x27;.&quot;);
+
+	const String tls_key = EDITOR_GET(&quot;export/web/tls_key&quot;);
+	const String tls_cert = EDITOR_GET(&quot;export/web/tls_certificate&quot;);
+
+	// Restart server.
+	server-&gt;stop();
+	Error err = server-&gt;listen(p_bind_port, bind_ip, p_use_tls, tls_key, tls_cert);
+	if (err != OK) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Run&quot;), vformat(TTR(&quot;Error starting HTTP server: %d.&quot;), err));
+	}
+	return err;
+}</pre></details></section><section><h2 id="f25"><code>Error EditorExportPlatformWeb::_stop_server()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L910-L913">Строки 910–913</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::_stop_server</code>, <code>server-&gt;stop</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformWeb::_stop_server() {
+	server-&gt;stop();
+	return OK;
+}</pre></details></section><section><h2 id="f26"><code>Ref&lt;Texture2D&gt; EditorExportPlatformWeb::get_run_icon() const</code></h2><p>Возвращает <code>run_icon</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L915-L917">Строки 915–917</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Выражения возврата · <code>run_icon</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::get_run_icon</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Texture2D&gt; EditorExportPlatformWeb::get_run_icon() const {
+	return run_icon;
+}</pre></details></section><section><h2 id="f27"><code>void EditorExportPlatformWeb::initialize()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L919-L941">Строки 919–941</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><p>Вызовы в исходнике · <code>EditorExportPlatformWeb::initialize</code>, <code>EditorNode::get_singleton</code>, <code>server.instantiate</code>, <code>Math::is_equal_approx</code>, <code>Math::round</code>, <code>ImageLoaderSVG::create_image_from_string</code>, <code>ImageTexture::create_from_image</code>, <code>theme.is_valid</code></p><details><summary>Текст исходника</summary><pre>void EditorExportPlatformWeb::initialize() {
+	if (EditorNode::get_singleton()) {
+		server.instantiate();
+
+		Ref&lt;Image&gt; img = memnew(Image);
+		const bool upsample = !Math::is_equal_approx(Math::round(EDSCALE), EDSCALE);
+
+		ImageLoaderSVG::create_image_from_string(img, _web_logo_svg, EDSCALE, upsample, false);
+		logo = ImageTexture::create_from_image(img);
+
+		ImageLoaderSVG::create_image_from_string(img, _web_run_icon_svg, EDSCALE, upsample, false);
+		run_icon = ImageTexture::create_from_image(img);
+
+		Ref&lt;Theme&gt; theme = EditorNode::get_singleton()-&gt;get_editor_theme();
+		if (theme.is_valid()) {
+			stop_icon = theme-&gt;get_icon(SNAME(&quot;Stop&quot;), EditorStringName(EditorIcons));
+			restart_icon = theme-&gt;get_icon(SNAME(&quot;Reload&quot;), EditorStringName(EditorIcons));
+		} else {
+			stop_icon.instantiate();
+			restart_icon.instantiate();
+		}
+	}
+}</pre></details></section><section><h2 id="f28"><code>EditorExportPlatformWeb::~EditorExportPlatformWeb()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/export_plugin.cpp#L943-L944">Строки 943–944</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformWeb.html">Справка EditorExportPlatformWeb</a></p><details><summary>Текст исходника</summary><pre>EditorExportPlatformWeb::~EditorExportPlatformWeb() {
+}</pre></details></section></main></html>

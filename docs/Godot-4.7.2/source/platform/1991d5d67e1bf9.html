@@ -1,0 +1,293 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/audio_driver_opensl.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/audio_driver_opensl.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp">Файл в релизе</a><section><h2 id="f0"><code>void AudioDriverOpenSL::_buffer_callback(SLAndroidSimpleBufferQueueItf queueItf)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L40-L73">Строки 40–73</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverOpenSL::_buffer_callback</code>, <code>mutex.try_lock</code>, <code>mutex.unlock</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverOpenSL::_buffer_callback(
+		SLAndroidSimpleBufferQueueItf queueItf) {
+	bool mix = true;
+
+	if (pause) {
+		mix = false;
+	} else {
+		mix = mutex.try_lock();
+	}
+
+	if (mix) {
+		audio_server_process(buffer_size, mixdown_buffer);
+	} else {
+		int32_t *src_buff = mixdown_buffer;
+		for (unsigned int i = 0; i &lt; buffer_size * 2; i++) {
+			src_buff[i] = 0;
+		}
+	}
+
+	if (mix) {
+		mutex.unlock();
+	}
+
+	const int32_t *src_buff = mixdown_buffer;
+
+	int16_t *ptr = (int16_t *)buffers[last_free];
+	last_free = (last_free + 1) % BUFFER_COUNT;
+
+	for (unsigned int i = 0; i &lt; buffer_size * 2; i++) {
+		ptr[i] = src_buff[i] &gt;&gt; 16;
+	}
+
+	(*queueItf)-&gt;Enqueue(queueItf, ptr, 4 * buffer_size);
+}</pre></details></section><section><h2 id="f1"><code>void AudioDriverOpenSL::_buffer_callbacks(SLAndroidSimpleBufferQueueItf queueItf,void * pContext)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L75-L81">Строки 75–81</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverOpenSL::_buffer_callbacks</code>, <code>ad-&gt;_buffer_callback</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverOpenSL::_buffer_callbacks(
+		SLAndroidSimpleBufferQueueItf queueItf,
+		void *pContext) {
+	AudioDriverOpenSL *ad = static_cast&lt;AudioDriverOpenSL *&gt;(pContext);
+
+	ad-&gt;_buffer_callback(queueItf);
+}</pre></details></section><section><h2 id="f2"><code>Error AudioDriverOpenSL::init()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L83-L95">Строки 83–95</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(res != SL_RESULT_SUCCESS, ERR_INVALID_PARAMETER, &quot;Could not initialize OpenSL.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(res != SL_RESULT_SUCCESS, ERR_INVALID_PARAMETER, &quot;Could not realize OpenSL.&quot;);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>AudioDriverOpenSL::init</code></p><details><summary>Текст исходника</summary><pre>Error AudioDriverOpenSL::init() {
+	SLresult res;
+	SLEngineOption EngineOption[] = {
+		{ (SLuint32)SL_ENGINEOPTION_THREADSAFE, (SLuint32)SL_BOOLEAN_TRUE }
+	};
+	res = slCreateEngine(&amp;sl, 1, EngineOption, 0, nullptr, nullptr);
+	ERR_FAIL_COND_V_MSG(res != SL_RESULT_SUCCESS, ERR_INVALID_PARAMETER, &quot;Could not initialize OpenSL.&quot;);
+
+	res = (*sl)-&gt;Realize(sl, SL_BOOLEAN_FALSE);
+	ERR_FAIL_COND_V_MSG(res != SL_RESULT_SUCCESS, ERR_INVALID_PARAMETER, &quot;Could not realize OpenSL.&quot;);
+
+	return OK;
+}</pre></details></section><section><h2 id="f3"><code>void AudioDriverOpenSL::start()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L97-L181">Строки 97–181</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(res != SL_RESULT_SUCCESS);</code></p><p>Вызовы в исходнике · <code>AudioDriverOpenSL::start</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverOpenSL::start() {
+	active = false;
+
+	SLresult res;
+
+	buffer_size = 1024;
+
+	for (int i = 0; i &lt; BUFFER_COUNT; i++) {
+		buffers[i] = memnew_arr(int16_t, buffer_size * 2);
+		memset(buffers[i], 0, buffer_size * 4);
+	}
+
+	mixdown_buffer = memnew_arr(int32_t, buffer_size * 2);
+
+	/* Callback context for the buffer queue callback function */
+
+	/* Get the SL Engine Interface which is implicit */
+	res = (*sl)-&gt;GetInterface(sl, SL_IID_ENGINE, (void *)&amp;EngineItf);
+
+	ERR_FAIL_COND(res != SL_RESULT_SUCCESS);
+
+	{
+		const SLInterfaceID ids[1] = { SL_IID_ENVIRONMENTALREVERB };
+		const SLboolean req[1] = { SL_BOOLEAN_FALSE };
+		res = (*EngineItf)-&gt;CreateOutputMix(EngineItf, &amp;OutputMix, 0, ids, req);
+	}
+
+	ERR_FAIL_COND(res != SL_RESULT_SUCCESS);
+	// Realizing the Output Mix object in synchronous mode.
+	res = (*OutputMix)-&gt;Realize(OutputMix, SL_BOOLEAN_FALSE);
+	ERR_FAIL_COND(res != SL_RESULT_SUCCESS);
+
+	SLDataLocator_AndroidSimpleBufferQueue loc_bufq = { SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE, BUFFER_COUNT };
+	/* Setup the format of the content in the buffer queue */
+	pcm.formatType = SL_DATAFORMAT_PCM;
+	pcm.numChannels = 2;
+	pcm.samplesPerSec = SL_SAMPLINGRATE_44_1;
+	pcm.bitsPerSample = SL_PCMSAMPLEFORMAT_FIXED_16;
+	pcm.containerSize = SL_PCMSAMPLEFORMAT_FIXED_16;
+	pcm.channelMask = SL_SPEAKER_FRONT_LEFT | SL_SPEAKER_FRONT_RIGHT;
+	pcm.endianness = SL_BYTEORDER_LITTLEENDIAN;
+
+	audioSource.pFormat = (void *)&amp;pcm;
+	audioSource.pLocator = (void *)&amp;loc_bufq;
+
+	/* Setup the data sink structure */
+	locator_outputmix.locatorType = SL_DATALOCATOR_OUTPUTMIX;
+	locator_outputmix.outputMix = OutputMix;
+	audioSink.pLocator = (void *)&amp;locator_outputmix;
+	audioSink.pFormat = nullptr;
+
+	/* Create the music player */
+	{
+		const SLInterfaceID ids[2] = { SL_IID_BUFFERQUEUE, SL_IID_EFFECTSEND };
+		const SLboolean req[2] = { SL_BOOLEAN_TRUE, SL_BOOLEAN_TRUE };
+
+		res = (*EngineItf)-&gt;CreateAudioPlayer(EngineItf, &amp;player, &amp;audioSource, &amp;audioSink, 1, ids, req);
+		ERR_FAIL_COND(res != SL_RESULT_SUCCESS);
+	}
+	/* Realizing the player in synchronous mode. */
+	res = (*player)-&gt;Realize(player, SL_BOOLEAN_FALSE);
+	ERR_FAIL_COND(res != SL_RESULT_SUCCESS);
+	/* Get seek and play interfaces */
+	res = (*player)-&gt;GetInterface(player, SL_IID_PLAY, (void *)&amp;playItf);
+	ERR_FAIL_COND(res != SL_RESULT_SUCCESS);
+	res = (*player)-&gt;GetInterface(player, SL_IID_BUFFERQUEUE,
+			(void *)&amp;bufferQueueItf);
+	ERR_FAIL_COND(res != SL_RESULT_SUCCESS);
+	/* Setup to receive buffer queue event callbacks */
+	res = (*bufferQueueItf)-&gt;RegisterCallback(bufferQueueItf, _buffer_callbacks, this);
+	ERR_FAIL_COND(res != SL_RESULT_SUCCESS);
+
+	last_free = 0;
+
+	//fill up buffers
+	for (int i = 0; i &lt; BUFFER_COUNT; i++) {
+		/* Enqueue a few buffers to get the ball rolling */
+		res = (*bufferQueueItf)-&gt;Enqueue(bufferQueueItf, buffers[i], 4 * buffer_size); /* Size given in */
+	}
+
+	res = (*playItf)-&gt;SetPlayState(playItf, SL_PLAYSTATE_PLAYING);
+	ERR_FAIL_COND(res != SL_RESULT_SUCCESS);
+
+	active = true;
+}</pre></details></section><section><h2 id="f4"><code>void AudioDriverOpenSL::_record_buffer_callback(SLAndroidSimpleBufferQueueItf queueItf)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L183-L192">Строки 183–192</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(res != SL_RESULT_SUCCESS);</code></p><p>Вызовы в исходнике · <code>AudioDriverOpenSL::_record_buffer_callback</code>, <code>rec_buffer.size</code>, <code>rec_buffer.ptrw</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverOpenSL::_record_buffer_callback(SLAndroidSimpleBufferQueueItf queueItf) {
+	for (int i = 0; i &lt; rec_buffer.size(); i++) {
+		int32_t sample = rec_buffer[i] &lt;&lt; 16;
+		input_buffer_write(sample);
+		input_buffer_write(sample); // call twice to convert to Stereo
+	}
+
+	SLresult res = (*recordBufferQueueItf)-&gt;Enqueue(recordBufferQueueItf, rec_buffer.ptrw(), rec_buffer.size() * sizeof(int16_t));
+	ERR_FAIL_COND(res != SL_RESULT_SUCCESS);
+}</pre></details></section><section><h2 id="f5"><code>void AudioDriverOpenSL::_record_buffer_callbacks(SLAndroidSimpleBufferQueueItf queueItf,void * pContext)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L194-L198">Строки 194–198</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverOpenSL::_record_buffer_callbacks</code>, <code>ad-&gt;_record_buffer_callback</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverOpenSL::_record_buffer_callbacks(SLAndroidSimpleBufferQueueItf queueItf, void *pContext) {
+	AudioDriverOpenSL *ad = static_cast&lt;AudioDriverOpenSL *&gt;(pContext);
+
+	ad-&gt;_record_buffer_callback(queueItf);
+}</pre></details></section><section><h2 id="f6"><code>Error AudioDriverOpenSL::init_input_device()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L200-L265">Строки 200–265</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>AudioDriverOpenSL::init_input_device</code>, <code>rec_buffer.resize</code>, <code>rec_buffer.ptrw</code>, <code>rec_buffer.size</code></p><details><summary>Текст исходника</summary><pre>Error AudioDriverOpenSL::init_input_device() {
+	SLDataLocator_IODevice loc_dev = {
+		SL_DATALOCATOR_IODEVICE,
+		SL_IODEVICE_AUDIOINPUT,
+		SL_DEFAULTDEVICEID_AUDIOINPUT,
+		nullptr
+	};
+	SLDataSource recSource = { &amp;loc_dev, nullptr };
+
+	SLDataLocator_AndroidSimpleBufferQueue loc_bq = {
+		SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE,
+		2
+	};
+	SLDataFormat_PCM format_pcm = {
+		SL_DATAFORMAT_PCM,
+		1,
+		SL_SAMPLINGRATE_44_1,
+		SL_PCMSAMPLEFORMAT_FIXED_16,
+		SL_PCMSAMPLEFORMAT_FIXED_16,
+		SL_SPEAKER_FRONT_CENTER,
+		SL_BYTEORDER_LITTLEENDIAN
+	};
+	SLDataSink recSnk = { &amp;loc_bq, &amp;format_pcm };
+
+	const SLInterfaceID ids[2] = { SL_IID_ANDROIDSIMPLEBUFFERQUEUE, SL_IID_ANDROIDCONFIGURATION };
+	const SLboolean req[2] = { SL_BOOLEAN_TRUE, SL_BOOLEAN_TRUE };
+
+	SLresult res = (*EngineItf)-&gt;CreateAudioRecorder(EngineItf, &amp;recorder, &amp;recSource, &amp;recSnk, 2, ids, req);
+	ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+
+	res = (*recorder)-&gt;Realize(recorder, SL_BOOLEAN_FALSE);
+	ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+
+	res = (*recorder)-&gt;GetInterface(recorder, SL_IID_RECORD, (void *)&amp;recordItf);
+	ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+
+	res = (*recorder)-&gt;GetInterface(recorder, SL_IID_ANDROIDSIMPLEBUFFERQUEUE, (void *)&amp;recordBufferQueueItf);
+	ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+
+	res = (*recordBufferQueueItf)-&gt;RegisterCallback(recordBufferQueueItf, _record_buffer_callbacks, this);
+	ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+
+	SLuint32 state;
+	res = (*recordItf)-&gt;GetRecordState(recordItf, &amp;state);
+	ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+
+	if (state != SL_RECORDSTATE_STOPPED) {
+		res = (*recordItf)-&gt;SetRecordState(recordItf, SL_RECORDSTATE_STOPPED);
+		ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+
+		res = (*recordBufferQueueItf)-&gt;Clear(recordBufferQueueItf);
+		ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+	}
+
+	const int rec_buffer_frames = 2048;
+	rec_buffer.resize(rec_buffer_frames);
+	input_buffer_init(rec_buffer_frames);
+
+	res = (*recordBufferQueueItf)-&gt;Enqueue(recordBufferQueueItf, rec_buffer.ptrw(), rec_buffer.size() * sizeof(int16_t));
+	ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+
+	res = (*recordItf)-&gt;SetRecordState(recordItf, SL_RECORDSTATE_RECORDING);
+	ERR_FAIL_COND_V(res != SL_RESULT_SUCCESS, ERR_CANT_OPEN);
+
+	return OK;
+}</pre></details></section><section><h2 id="f7"><code>Error AudioDriverOpenSL::input_start()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L267-L282">Строки 267–282</a> · Объявление или определение<p>Выражения возврата · <code>ERR_ALREADY_IN_USE</code>, <code>err</code>, <code>ERR_UNAUTHORIZED</code></p><p>Вызовы в исходнике · <code>AudioDriverOpenSL::input_start</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Error AudioDriverOpenSL::input_start() {
+	if (recordItf || recordBufferQueueItf) {
+		return ERR_ALREADY_IN_USE;
+	}
+
+	if (OS::get_singleton()-&gt;request_permission(&quot;RECORD_AUDIO&quot;)) {
+		Error err = init_input_device();
+		if (err != OK) {
+			input_stop();
+		}
+		return err;
+	}
+
+	WARN_PRINT(&quot;Unable to start audio capture - No RECORD_AUDIO permission&quot;);
+	return ERR_UNAUTHORIZED;
+}</pre></details></section><section><h2 id="f8"><code>Error AudioDriverOpenSL::input_stop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L284-L300">Строки 284–300</a> · Объявление или определение<p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>AudioDriverOpenSL::input_stop</code></p><details><summary>Текст исходника</summary><pre>Error AudioDriverOpenSL::input_stop() {
+	if (recordItf) {
+		(*recordItf)-&gt;SetRecordState(recordItf, SL_RECORDSTATE_STOPPED);
+		recordItf = nullptr;
+	}
+
+	if (recordBufferQueueItf) {
+		(*recordBufferQueueItf)-&gt;Clear(recordBufferQueueItf);
+		recordBufferQueueItf = nullptr;
+	}
+	if (recorder) {
+		(*recorder)-&gt;Destroy(recorder);
+		recorder = nullptr;
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f9"><code>int AudioDriverOpenSL::get_mix_rate() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L302-L304">Строки 302–304</a> · Объявление или определение<p>Выражения возврата · <code>44100</code></p><p>Вызовы в исходнике · <code>AudioDriverOpenSL::get_mix_rate</code></p><details><summary>Текст исходника</summary><pre>int AudioDriverOpenSL::get_mix_rate() const {
+	return 44100; // hardcoded for Android, as selected by SL_SAMPLINGRATE_44_1
+}</pre></details></section><section><h2 id="f10"><code>AudioDriver::SpeakerMode AudioDriverOpenSL::get_speaker_mode() const</code></h2><p>Возвращает <code>SPEAKER_MODE_STEREO</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L306-L308">Строки 306–308</a> · Объявление или определение<p>Выражения возврата · <code>SPEAKER_MODE_STEREO</code></p><p>Вызовы в исходнике · <code>AudioDriverOpenSL::get_speaker_mode</code></p><details><summary>Текст исходника</summary><pre>AudioDriver::SpeakerMode AudioDriverOpenSL::get_speaker_mode() const {
+	return SPEAKER_MODE_STEREO;
+}</pre></details></section><section><h2 id="f11"><code>void AudioDriverOpenSL::lock()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L310-L314">Строки 310–314</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverOpenSL::lock</code>, <code>mutex.lock</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverOpenSL::lock() {
+	if (active) {
+		mutex.lock();
+	}
+}</pre></details></section><section><h2 id="f12"><code>void AudioDriverOpenSL::unlock()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L316-L320">Строки 316–320</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverOpenSL::unlock</code>, <code>mutex.unlock</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverOpenSL::unlock() {
+	if (active) {
+		mutex.unlock();
+	}
+}</pre></details></section><section><h2 id="f13"><code>void AudioDriverOpenSL::finish()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L322-L347">Строки 322–347</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverOpenSL::finish</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverOpenSL::finish() {
+	if (recordItf) {
+		(*recordItf)-&gt;SetRecordState(recordItf, SL_RECORDSTATE_STOPPED);
+		recordItf = nullptr;
+	}
+	if (recorder) {
+		(*recorder)-&gt;Destroy(recorder);
+		recorder = nullptr;
+	}
+	if (playItf) {
+		(*playItf)-&gt;SetPlayState(playItf, SL_PLAYSTATE_STOPPED);
+		playItf = nullptr;
+	}
+	if (player) {
+		(*player)-&gt;Destroy(player);
+		player = nullptr;
+	}
+	if (OutputMix) {
+		(*OutputMix)-&gt;Destroy(OutputMix);
+		OutputMix = nullptr;
+	}
+	if (sl) {
+		(*sl)-&gt;Destroy(sl);
+		sl = nullptr;
+	}
+}</pre></details></section><section><h2 id="f14"><code>void AudioDriverOpenSL::set_pause(bool p_pause)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L349-L359">Строки 349–359</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverOpenSL::set_pause</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverOpenSL::set_pause(bool p_pause) {
+	pause = p_pause;
+
+	if (active &amp;&amp; playItf) {
+		if (pause) {
+			(*playItf)-&gt;SetPlayState(playItf, SL_PLAYSTATE_PAUSED);
+		} else {
+			(*playItf)-&gt;SetPlayState(playItf, SL_PLAYSTATE_PLAYING);
+		}
+	}
+}</pre></details></section><section><h2 id="f15"><code>AudioDriverOpenSL::AudioDriverOpenSL()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/audio_driver_opensl.cpp#L361-L362">Строки 361–362</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverOpenSL::AudioDriverOpenSL</code></p><details><summary>Текст исходника</summary><pre>AudioDriverOpenSL::AudioDriverOpenSL() {
+}</pre></details></section></main></html>

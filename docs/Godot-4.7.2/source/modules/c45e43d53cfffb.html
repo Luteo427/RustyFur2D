@@ -1,0 +1,459 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPropertyDefValGenerator.cs</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPropertyDefValGenerator.cs</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPropertyDefValGenerator.cs">Файл в релизе</a><section><h2 id="f0"><code>Godot.SourceGenerators.ScriptPropertyDefValGenerator::Initialize(GeneratorInitializationContext context)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPropertyDefValGenerator.cs#L14-L16">Строки 14–16</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public void Initialize(GeneratorInitializationContext context)
+        {
+        }</pre></details></section><section><h2 id="f1"><code>Godot.SourceGenerators.ScriptPropertyDefValGenerator::Execute(GeneratorExecutionContext context)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPropertyDefValGenerator.cs#L18-L58">Строки 18–58</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>context.IsGodotSourceGeneratorDisabled</code>, <code>tree.GetRoot</code>, <code>cds.IsPartial</code>, <code>cds.IsNested</code>, <code>cds.AreAllOuterTypesPartial</code>, <code>MarshalUtils.TypeCache</code></p><details><summary>Текст исходника</summary><pre>        public void Execute(GeneratorExecutionContext context)
+        {
+            if (context.IsGodotSourceGeneratorDisabled(&quot;ScriptPropertyDefVal&quot;))
+                return;
+
+            INamedTypeSymbol[] godotClasses = context
+                .Compilation.SyntaxTrees
+                .SelectMany(tree =&gt;
+                    tree.GetRoot().DescendantNodes()
+                        .OfType&lt;ClassDeclarationSyntax&gt;()
+                        .SelectGodotScriptClasses(context.Compilation)
+                        // Report and skip non-partial classes
+                        .Where(x =&gt;
+                        {
+                            if (x.cds.IsPartial())
+                            {
+                                if (x.cds.IsNested() &amp;&amp; !x.cds.AreAllOuterTypesPartial(out _))
+                                {
+                                    return false;
+                                }
+
+                                return true;
+                            }
+
+                            return false;
+                        })
+                        .Select(x =&gt; x.symbol)
+                )
+                .Distinct&lt;INamedTypeSymbol&gt;(SymbolEqualityComparer.Default)
+                .ToArray();
+
+            if (godotClasses.Length &gt; 0)
+            {
+                var typeCache = new MarshalUtils.TypeCache(context.Compilation);
+
+                foreach (var godotClass in godotClasses)
+                {
+                    VisitGodotScriptClass(context, typeCache, godotClass);
+                }
+            }
+        }</pre></details></section><section><h2 id="f2"><code>Godot.SourceGenerators.ScriptPropertyDefValGenerator::VisitGodotScriptClass( GeneratorExecutionContext context, MarshalUtils.TypeCache typeCache, INamedTypeSymbol symbol )</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPropertyDefValGenerator.cs#L60-L427">Строки 60–427</a> · Объявление или определение<p>Вызовы в исходнике · <code>namespaceSymbol.FullQualifiedNameOmitGlobal</code>, <code>symbol.InheritsFrom</code>, <code>symbol.FullQualifiedNameOmitGlobal</code>, <code>source.Append</code>, <code>containingType.GetDeclarationKeyword</code>, <code>containingType.ToDisplayString</code>, <code>symbol.ToDisplayString</code>, <code>symbol.GetMembers</code></p><details><summary>Текст исходника</summary><pre>        private static void VisitGodotScriptClass(
+            GeneratorExecutionContext context,
+            MarshalUtils.TypeCache typeCache,
+            INamedTypeSymbol symbol
+        )
+        {
+            INamespaceSymbol namespaceSymbol = symbol.ContainingNamespace;
+            string classNs = namespaceSymbol is { IsGlobalNamespace: false }
+                ? namespaceSymbol.FullQualifiedNameOmitGlobal()
+                : string.Empty;
+            bool hasNamespace = classNs.Length != 0;
+
+            bool isNode = symbol.InheritsFrom(&quot;GodotSharp&quot;, GodotClasses.Node);
+
+            bool isInnerClass = symbol.ContainingType != null;
+
+            string uniqueHint = symbol.FullQualifiedNameOmitGlobal().SanitizeQualifiedNameForUniqueHint()
+                                + &quot;_ScriptPropertyDefVal.generated&quot;;
+
+            var source = new StringBuilder();
+
+            if (hasNamespace)
+            {
+                source.Append(&quot;namespace &quot;);
+                source.Append(classNs);
+                source.Append(&quot; {\n\n&quot;);
+            }
+
+            if (isInnerClass)
+            {
+                var containingType = symbol.ContainingType;
+                AppendPartialContainingTypeDeclarations(containingType);
+
+                void AppendPartialContainingTypeDeclarations(INamedTypeSymbol? containingType)
+                {
+                    if (containingType == null)
+                        return;
+
+                    AppendPartialContainingTypeDeclarations(containingType.ContainingType);
+
+                    source.Append(&quot;partial &quot;);
+                    source.Append(containingType.GetDeclarationKeyword());
+                    source.Append(&quot; &quot;);
+                    source.Append(containingType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
+                    source.Append(&quot;\n{\n&quot;);
+                }
+            }
+
+            source.Append(&quot;partial class &quot;);
+            source.Append(symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
+            source.Append(&quot;\n{\n&quot;);
+
+            var exportedMembers = new List&lt;ExportedPropertyMetadata&gt;();
+
+            var members = symbol.GetMembers();
+
+            var exportedProperties = members
+                .Where(s =&gt; s.Kind == SymbolKind.Property)
+                .Cast&lt;IPropertySymbol&gt;()
+                .Where(s =&gt; s.GetAttributes()
+                    .Any(a =&gt; a.AttributeClass?.IsGodotExportAttribute() ?? false))
+                .ToArray();
+
+            var exportedFields = members
+                .Where(s =&gt; s.Kind == SymbolKind.Field &amp;&amp; !s.IsImplicitlyDeclared)
+                .Cast&lt;IFieldSymbol&gt;()
+                .Where(s =&gt; s.GetAttributes()
+                    .Any(a =&gt; a.AttributeClass?.IsGodotExportAttribute() ?? false))
+                .ToArray();
+
+            foreach (var property in exportedProperties)
+            {
+                if (property.IsStatic)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Common.ExportedMemberIsStaticRule,
+                        property.Locations.FirstLocationWithSourceTreeOrDefault(),
+                        property.ToDisplayString()
+                    ));
+                    continue;
+                }
+
+                if (property.IsIndexer)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Common.ExportedMemberIsIndexerRule,
+                        property.Locations.FirstLocationWithSourceTreeOrDefault(),
+                        property.ToDisplayString()
+                    ));
+                    continue;
+                }
+
+                // TODO: We should still restore read-only properties after reloading assembly.
+                // Two possible ways: reflection or turn RestoreGodotObjectData into a constructor overload.
+                // Ignore properties without a getter, without a setter or with an init-only setter.
+                // Godot properties must be both readable and writable.
+                if (property.IsWriteOnly)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Common.ExportedPropertyIsWriteOnlyRule,
+                        property.Locations.FirstLocationWithSourceTreeOrDefault(),
+                        property.ToDisplayString()
+                    ));
+                    continue;
+                }
+
+                if (property.IsReadOnly || property.SetMethod!.IsInitOnly)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Common.ExportedMemberIsReadOnlyRule,
+                        property.Locations.FirstLocationWithSourceTreeOrDefault(),
+                        property.ToDisplayString()
+                    ));
+                    continue;
+                }
+
+                if (property.ExplicitInterfaceImplementations.Length &gt; 0)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Common.ExportedMemberIsExplicitInterfaceImplementationRule,
+                        property.Locations.FirstLocationWithSourceTreeOrDefault(),
+                        property.ToDisplayString()
+                    ));
+                    continue;
+                }
+
+                var propertyType = property.Type;
+                var marshalType = MarshalUtils.ConvertManagedTypeToMarshalType(propertyType, typeCache);
+
+                if (marshalType == null)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Common.ExportedMemberTypeIsNotSupportedRule,
+                        property.Locations.FirstLocationWithSourceTreeOrDefault(),
+                        property.ToDisplayString()
+                    ));
+                    continue;
+                }
+
+                if (!isNode &amp;&amp; MemberHasNodeType(propertyType, marshalType.Value))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Common.OnlyNodesShouldExportNodesRule,
+                        property.Locations.FirstLocationWithSourceTreeOrDefault()
+                    ));
+                    continue;
+                }
+
+                var propertyDeclarationSyntax = property.DeclaringSyntaxReferences
+                    .Select(r =&gt; r.GetSyntax() as PropertyDeclarationSyntax).FirstOrDefault();
+
+                // Fully qualify the value to avoid issues with namespaces.
+                string? value = null;
+                if (propertyDeclarationSyntax != null)
+                {
+                    if (propertyDeclarationSyntax.Initializer != null)
+                    {
+                        var sm = context.Compilation.GetSemanticModel(propertyDeclarationSyntax.Initializer.SyntaxTree);
+                        var initializerValue = propertyDeclarationSyntax.Initializer.Value;
+                        if (!IsStaticallyResolvable(initializerValue, sm))
+                            value = &quot;default&quot;;
+                        else
+                            value = propertyDeclarationSyntax.Initializer.Value.FullQualifiedSyntax(sm);
+                    }
+                    else
+                    {
+                        var propertyGet = propertyDeclarationSyntax.AccessorList?.Accessors
+                            .FirstOrDefault(a =&gt; a.Keyword.IsKind(SyntaxKind.GetKeyword));
+                        if (propertyGet != null)
+                        {
+                            if (propertyGet.ExpressionBody != null)
+                            {
+                                if (propertyGet.ExpressionBody.Expression is IdentifierNameSyntax identifierNameSyntax)
+                                {
+                                    var sm = context.Compilation.GetSemanticModel(identifierNameSyntax.SyntaxTree);
+                                    var fieldSymbol = sm.GetSymbolInfo(identifierNameSyntax).Symbol as IFieldSymbol;
+                                    EqualsValueClauseSyntax? initializer = fieldSymbol?.DeclaringSyntaxReferences
+                                        .Select(r =&gt; r.GetSyntax())
+                                        .OfType&lt;VariableDeclaratorSyntax&gt;()
+                                        .Select(s =&gt; s.Initializer)
+                                        .FirstOrDefault(i =&gt; i != null);
+
+                                    if (initializer != null)
+                                    {
+                                        sm = context.Compilation.GetSemanticModel(initializer.SyntaxTree);
+                                        value = initializer.Value.FullQualifiedSyntax(sm);
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                var returns = propertyGet.DescendantNodes().OfType&lt;ReturnStatementSyntax&gt;();
+                                if (returns.Count() == 1)
+                                {
+                                    // Generate only single return
+                                    var returnStatementSyntax = returns.Single();
+                                    if (returnStatementSyntax.Expression is IdentifierNameSyntax identifierNameSyntax)
+                                    {
+                                        var sm = context.Compilation.GetSemanticModel(identifierNameSyntax.SyntaxTree);
+                                        var fieldSymbol = sm.GetSymbolInfo(identifierNameSyntax).Symbol as IFieldSymbol;
+                                        EqualsValueClauseSyntax? initializer = fieldSymbol?.DeclaringSyntaxReferences
+                                            .Select(r =&gt; r.GetSyntax())
+                                            .OfType&lt;VariableDeclaratorSyntax&gt;()
+                                            .Select(s =&gt; s.Initializer)
+                                            .FirstOrDefault(i =&gt; i != null);
+
+                                        if (initializer != null)
+                                        {
+                                            sm = context.Compilation.GetSemanticModel(initializer.SyntaxTree);
+                                            value = initializer.Value.FullQualifiedSyntax(sm);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                exportedMembers.Add(new ExportedPropertyMetadata(
+                    property.Name, marshalType.Value, propertyType, value));
+            }
+
+            foreach (var field in exportedFields)
+            {
+                if (field.IsStatic)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Common.ExportedMemberIsStaticRule,
+                        field.Locations.FirstLocationWithSourceTreeOrDefault(),
+                        field.ToDisplayString()
+                    ));
+                    continue;
+                }
+
+                // TODO: We should still restore read-only fields after reloading assembly. Two possible ways: reflection or turn RestoreGodotObjectData into a constructor overload.
+                // Ignore properties without a getter or without a setter. Godot properties must be both readable and writable.
+                if (field.IsReadOnly)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Common.ExportedMemberIsReadOnlyRule,
+                        field.Locations.FirstLocationWithSourceTreeOrDefault(),
+                        field.ToDisplayString()
+                    ));
+                    continue;
+                }
+
+                var fieldType = field.Type;
+                var marshalType = MarshalUtils.ConvertManagedTypeToMarshalType(fieldType, typeCache);
+
+                if (marshalType == null)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Common.ExportedMemberTypeIsNotSupportedRule,
+                        field.Locations.FirstLocationWithSourceTreeOrDefault(),
+                        field.ToDisplayString()
+                    ));
+                    continue;
+                }
+
+                if (!isNode &amp;&amp; MemberHasNodeType(fieldType, marshalType.Value))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Common.OnlyNodesShouldExportNodesRule,
+                        field.Locations.FirstLocationWithSourceTreeOrDefault()
+                    ));
+                    continue;
+                }
+
+                EqualsValueClauseSyntax? initializer = field.DeclaringSyntaxReferences
+                    .Select(r =&gt; r.GetSyntax())
+                    .OfType&lt;VariableDeclaratorSyntax&gt;()
+                    .Select(s =&gt; s.Initializer)
+                    .FirstOrDefault(i =&gt; i != null);
+
+                // This needs to be fully qualified to avoid issues with namespaces.
+                string? value = null;
+                if (initializer != null)
+                {
+                    var sm = context.Compilation.GetSemanticModel(initializer.SyntaxTree);
+                    var initializerValue = initializer.Value;
+                    if (!IsStaticallyResolvable(initializerValue, sm))
+                        value = &quot;default&quot;;
+                    else
+                        value = initializer.Value.FullQualifiedSyntax(sm);
+                }
+
+                exportedMembers.Add(new ExportedPropertyMetadata(
+                    field.Name, marshalType.Value, fieldType, value));
+            }
+
+            // Generate GetGodotExportedProperties
+
+            if (exportedMembers.Count &gt; 0)
+            {
+                source.Append(&quot;#pragma warning disable CS0109 // Disable warning about redundant &#x27;new&#x27; keyword\n&quot;);
+
+                const string DictionaryType =
+                    &quot;global::System.Collections.Generic.Dictionary&lt;global::Godot.StringName, global::Godot.Variant&gt;&quot;;
+
+                source.Append(&quot;#if TOOLS\n&quot;);
+
+                source.Append(&quot;    /// &lt;summary&gt;\n&quot;)
+                    .Append(&quot;    /// Get the default values for all properties declared in this class.\n&quot;)
+                    .Append(&quot;    /// This method is used by Godot to determine the value that will be\n&quot;)
+                    .Append(&quot;    /// used by the inspector when resetting properties.\n&quot;)
+                    .Append(&quot;    /// Do not call this method.\n&quot;)
+                    .Append(&quot;    /// &lt;/summary&gt;\n&quot;);
+
+                source.Append(&quot;    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]\n&quot;);
+
+                source.Append(&quot;    internal new static &quot;);
+                source.Append(DictionaryType);
+                source.Append(&quot; GetGodotPropertyDefaultValues()\n    {\n&quot;);
+
+                source.Append(&quot;        var values = new &quot;);
+                source.Append(DictionaryType);
+                source.Append(&quot;(&quot;);
+                source.Append(exportedMembers.Count);
+                source.Append(&quot;);\n&quot;);
+
+                foreach (var exportedMember in exportedMembers)
+                {
+                    string defaultValueLocalName = string.Concat(&quot;__&quot;, exportedMember.Name, &quot;_default_value&quot;);
+
+                    source.Append(&quot;        &quot;);
+                    source.Append(exportedMember.TypeSymbol.FullQualifiedNameIncludeGlobal());
+                    source.Append(&quot; &quot;);
+                    source.Append(defaultValueLocalName);
+                    source.Append(&quot; = &quot;);
+                    source.Append(exportedMember.Value ?? &quot;default&quot;);
+                    source.Append(&quot;;\n&quot;);
+                    source.Append(&quot;        values.Add(PropertyName.@&quot;);
+                    source.Append(exportedMember.Name);
+                    source.Append(&quot;, &quot;);
+                    source.AppendManagedToVariantExpr(defaultValueLocalName,
+                        exportedMember.TypeSymbol, exportedMember.Type);
+                    source.Append(&quot;);\n&quot;);
+                }
+
+                source.Append(&quot;        return values;\n&quot;);
+                source.Append(&quot;    }\n&quot;);
+
+                source.Append(&quot;#endif // TOOLS\n&quot;);
+
+                source.Append(&quot;#pragma warning restore CS0109\n&quot;);
+            }
+
+            source.Append(&quot;}\n&quot;); // partial class
+
+            if (isInnerClass)
+            {
+                var containingType = symbol.ContainingType;
+
+                while (containingType != null)
+                {
+                    source.Append(&quot;}\n&quot;); // outer class
+
+                    containingType = containingType.ContainingType;
+                }
+            }
+
+            if (hasNamespace)
+            {
+                source.Append(&quot;\n}\n&quot;);
+            }
+
+            context.AddSource(uniqueHint, SourceText.From(source.ToString(), Encoding.UTF8));
+        }</pre></details></section><section><h2 id="f3"><code>Godot.SourceGenerators.ScriptPropertyDefValGenerator::IsStaticallyResolvable(ExpressionSyntax expression, SemanticModel semanticModel)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPropertyDefValGenerator.cs#L429-L453">Строки 429–453</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>expression.DescendantNodesAndSelf</code>, <code>semanticModel.GetConstantValue</code>, <code>semanticModel.GetSymbolInfo</code></p><details><summary>Текст исходника</summary><pre>        private static bool IsStaticallyResolvable(ExpressionSyntax expression, SemanticModel semanticModel)
+        {
+            // Find non-static node in expression
+            foreach (SyntaxNode descendant in expression.DescendantNodesAndSelf())
+            {
+                // Constant nodes are static
+                if (semanticModel.GetConstantValue(descendant).HasValue)
+                {
+                    continue;
+                }
+
+                // Check non-static symbol
+                SymbolInfo symbolInfo = semanticModel.GetSymbolInfo(descendant);
+                if (symbolInfo.Symbol is ISymbol symbol)
+                {
+                    if (symbol.Kind is SymbolKind.Local or SymbolKind.Parameter)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            // No non-static nodes found
+            return true;
+        }</pre></details></section><section><h2 id="f4"><code>Godot.SourceGenerators.ScriptPropertyDefValGenerator::MemberHasNodeType(ITypeSymbol memberType, MarshalType marshalType)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPropertyDefValGenerator.cs#L455-L474">Строки 455–474</a> · Объявление или определение<p>Выражения возврата · <code>memberType.InheritsFrom(&quot;GodotSharp&quot;, GodotClasses.Node)</code>, <code>elementType.InheritsFrom(&quot;GodotSharp&quot;, GodotClasses.Node)</code>, <code>false</code></p><p>Вызовы в исходнике · <code>memberType.InheritsFrom</code>, <code>elementType.InheritsFrom</code>, <code>typeArgument.InheritsFrom</code></p><details><summary>Текст исходника</summary><pre>        private static bool MemberHasNodeType(ITypeSymbol memberType, MarshalType marshalType)
+        {
+            if (marshalType == MarshalType.GodotObjectOrDerived)
+            {
+                return memberType.InheritsFrom(&quot;GodotSharp&quot;, GodotClasses.Node);
+            }
+            if (marshalType == MarshalType.GodotObjectOrDerivedArray)
+            {
+                var elementType = ((IArrayTypeSymbol)memberType).ElementType;
+                return elementType.InheritsFrom(&quot;GodotSharp&quot;, GodotClasses.Node);
+            }
+            if (memberType is INamedTypeSymbol { IsGenericType: true } genericType)
+            {
+                return genericType.TypeArguments
+                    .Any(static typeArgument
+                        =&gt; typeArgument.InheritsFrom(&quot;GodotSharp&quot;, GodotClasses.Node));
+            }
+
+            return false;
+        }</pre></details></section><section><h2 id="f5"><code>Godot.SourceGenerators.ScriptPropertyDefValGenerator.ExportedPropertyMetadata::ExportedPropertyMetadata(string name, MarshalType type, ITypeSymbol typeSymbol, string? value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPropertyDefValGenerator.cs#L478-L484">Строки 478–484</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>            public ExportedPropertyMetadata(string name, MarshalType type, ITypeSymbol typeSymbol, string? value)
+            {
+                Name = name;
+                Type = type;
+                TypeSymbol = typeSymbol;
+                Value = value;
+            }</pre></details></section></main></html>

@@ -1,0 +1,259 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/io/file_access_encrypted.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/io/file_access_encrypted.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp">Файл в релизе</a><section><h2 id="f0"><code>void FileAccessEncrypted::deinitialize()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L37-L42">Строки 37–42</a> · Объявление или определение<p>Вызовы в исходнике · <code>FileAccessEncrypted::deinitialize</code></p><details><summary>Текст исходника</summary><pre>void FileAccessEncrypted::deinitialize() {
+	if (_fae_static_rng) {
+		memdelete(_fae_static_rng);
+		_fae_static_rng = nullptr;
+	}
+}</pre></details></section><section><h2 id="f1"><code>Error FileAccessEncrypted::open_and_parse(Ref&lt;FileAccess&gt; p_base,const Vector&lt;uint8_t&gt; &amp; p_key,Mode p_mode,bool p_with_magic,const Vector&lt;uint8_t&gt; &amp; p_iv)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L44-L119">Строки 44–119</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(file.is_valid(), ERR_ALREADY_IN_USE, vformat(&quot;Can&#x27;t open file while another file from path &#x27;%s&#x27; is open.&quot;, file-&gt;get_path_absolute()));</code>, <code>ERR_FAIL_COND_V(p_key.size() != 32, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_V_MSG(FAILED, &quot;Failed to initialize random number generator.&quot;);</code>, <code>ERR_FAIL_COND_V(err != OK, err);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::open_and_parse</code>, <code>file.is_valid</code>, <code>file-&gt;get_path_absolute</code>, <code>p_key.size</code>, <code>data.clear</code>, <code>p_iv.is_empty</code>, <code>iv.resize</code>, <code>_fae_static_rng-&gt;init</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessEncrypted::open_and_parse(Ref&lt;FileAccess&gt; p_base, const Vector&lt;uint8_t&gt; &amp;p_key, Mode p_mode, bool p_with_magic, const Vector&lt;uint8_t&gt; &amp;p_iv) {
+	ERR_FAIL_COND_V_MSG(file.is_valid(), ERR_ALREADY_IN_USE, vformat(&quot;Can&#x27;t open file while another file from path &#x27;%s&#x27; is open.&quot;, file-&gt;get_path_absolute()));
+	ERR_FAIL_COND_V(p_key.size() != 32, ERR_INVALID_PARAMETER);
+
+	pos = 0;
+	eofed = false;
+	use_magic = p_with_magic;
+
+	if (p_mode == MODE_WRITE_AES256) {
+		data.clear();
+		writing = true;
+		file = p_base;
+		key = p_key;
+		if (p_iv.is_empty()) {
+			iv.resize(16);
+			if (unlikely(!_fae_static_rng)) {
+				_fae_static_rng = memnew(CryptoCore::RandomGenerator);
+				if (_fae_static_rng-&gt;init() != OK) {
+					memdelete(_fae_static_rng);
+					_fae_static_rng = nullptr;
+					ERR_FAIL_V_MSG(FAILED, &quot;Failed to initialize random number generator.&quot;);
+				}
+			}
+			Error err = _fae_static_rng-&gt;get_random_bytes(iv.ptrw(), 16);
+			ERR_FAIL_COND_V(err != OK, err);
+		} else {
+			ERR_FAIL_COND_V(p_iv.size() != 16, ERR_INVALID_PARAMETER);
+			iv = p_iv;
+		}
+
+	} else if (p_mode == MODE_READ) {
+		writing = false;
+		key = p_key;
+
+		if (use_magic) {
+			uint32_t magic = p_base-&gt;get_32();
+			ERR_FAIL_COND_V(magic != ENCRYPTED_HEADER_MAGIC, ERR_FILE_UNRECOGNIZED);
+		}
+
+		unsigned char md5d[16];
+		p_base-&gt;get_buffer(md5d, 16);
+		length = p_base-&gt;get_64();
+
+		iv.resize(16);
+		p_base-&gt;get_buffer(iv.ptrw(), 16);
+
+		base = p_base-&gt;get_position();
+		ERR_FAIL_COND_V(p_base-&gt;get_length() &lt; base + length, ERR_FILE_CORRUPT);
+		uint64_t ds = length;
+		if (ds % 16) {
+			ds += 16 - (ds % 16);
+		}
+		data.resize(ds);
+
+		uint64_t blen = p_base-&gt;get_buffer(data.ptrw(), ds);
+		ERR_FAIL_COND_V(blen != ds, ERR_FILE_CORRUPT);
+
+		{
+			CryptoCore::AESContext ctx;
+
+			ctx.set_encode_key(key.ptrw(), 256); // Due to the nature of CFB, same key schedule is used for both encryption and decryption!
+			ctx.decrypt_cfb(ds, iv.ptrw(), data.ptrw(), data.ptrw());
+		}
+
+		data.resize(length);
+
+		unsigned char hash[16];
+		ERR_FAIL_COND_V(CryptoCore::md5(data.ptr(), data.size(), hash) != OK, ERR_BUG);
+
+		ERR_FAIL_COND_V_MSG(String::md5(hash) != String::md5(md5d), ERR_FILE_CORRUPT, &quot;The MD5 sum of the decrypted file does not match the expected value. It could be that the file is corrupt, or that the provided decryption key is invalid.&quot;);
+
+		file = p_base;
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f2"><code>Error FileAccessEncrypted::open_and_parse_password(Ref&lt;FileAccess&gt; p_base,const String &amp; p_key,Mode p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L121-L131">Строки 121–131</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(cs.length() != 32, ERR_INVALID_PARAMETER);</code></p><p>Выражения возврата · <code>open_and_parse(p_base, key_md5, p_mode)</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::open_and_parse_password</code>, <code>p_key.md5_text</code>, <code>cs.length</code>, <code>key_md5.resize</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessEncrypted::open_and_parse_password(Ref&lt;FileAccess&gt; p_base, const String &amp;p_key, Mode p_mode) {
+	String cs = p_key.md5_text();
+	ERR_FAIL_COND_V(cs.length() != 32, ERR_INVALID_PARAMETER);
+	Vector&lt;uint8_t&gt; key_md5;
+	key_md5.resize(32);
+	for (int i = 0; i &lt; 32; i++) {
+		key_md5.write[i] = cs[i];
+	}
+
+	return open_and_parse(p_base, key_md5, p_mode);
+}</pre></details></section><section><h2 id="f3"><code>Error FileAccessEncrypted::open_internal(const String &amp; p_path,int p_mode_flags)</code></h2><p>Возвращает <code>OK</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L133-L135">Строки 133–135</a> · Объявление или определение<p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::open_internal</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessEncrypted::open_internal(const String &amp;p_path, int p_mode_flags) {
+	return OK;
+}</pre></details></section><section><h2 id="f4"><code>void FileAccessEncrypted::_close()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L137-L174">Строки 137–174</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(CryptoCore::md5(data.ptr(), data.size(), hash) != OK);</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::_close</code>, <code>file.is_null</code>, <code>data.size</code>, <code>CryptoCore::md5</code>, <code>data.ptr</code>, <code>compressed.resize</code>, <code>compressed.ptr</code>, <code>ctx.set_encode_key</code></p><details><summary>Текст исходника</summary><pre>void FileAccessEncrypted::_close() {
+	if (file.is_null()) {
+		return;
+	}
+
+	if (writing) {
+		LocalVector&lt;uint8_t&gt; compressed;
+		uint64_t len = data.size();
+		if (len % 16) {
+			len += 16 - (len % 16);
+		}
+
+		unsigned char hash[16];
+		ERR_FAIL_COND(CryptoCore::md5(data.ptr(), data.size(), hash) != OK); // Bug?
+
+		compressed.resize(len);
+		memcpy(compressed.ptr(), data.ptr(), data.size());
+		memset(compressed.ptr() + data.size(), 0, len - data.size());
+
+		CryptoCore::AESContext ctx;
+		ctx.set_encode_key(key.ptrw(), 256);
+
+		if (use_magic) {
+			file-&gt;store_32(ENCRYPTED_HEADER_MAGIC);
+		}
+
+		file-&gt;store_buffer(hash, 16);
+		file-&gt;store_64(data.size());
+		file-&gt;store_buffer(iv.ptr(), 16);
+
+		ctx.encrypt_cfb(len, iv.ptrw(), compressed.ptr(), compressed.ptr());
+
+		file-&gt;store_buffer(compressed.ptr(), compressed.size());
+		data.clear();
+	}
+
+	file.unref();
+}</pre></details></section><section><h2 id="f5"><code>bool FileAccessEncrypted::is_open() const</code></h2><p>Возвращает <code>file.is_valid()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L176-L178">Строки 176–178</a> · Объявление или определение<p>Выражения возврата · <code>file.is_valid()</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::is_open</code>, <code>file.is_valid</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessEncrypted::is_open() const {
+	return file.is_valid();
+}</pre></details></section><section><h2 id="f6"><code>String FileAccessEncrypted::get_path() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L180-L186">Строки 180–186</a> · Объявление или определение<p>Выражения возврата · <code>file-&gt;get_path()</code>, <code>&quot;&quot;</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::get_path</code>, <code>file.is_valid</code>, <code>file-&gt;get_path</code></p><details><summary>Текст исходника</summary><pre>String FileAccessEncrypted::get_path() const {
+	if (file.is_valid()) {
+		return file-&gt;get_path();
+	} else {
+		return &quot;&quot;;
+	}
+}</pre></details></section><section><h2 id="f7"><code>String FileAccessEncrypted::get_path_absolute() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L188-L194">Строки 188–194</a> · Объявление или определение<p>Выражения возврата · <code>file-&gt;get_path_absolute()</code>, <code>&quot;&quot;</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::get_path_absolute</code>, <code>file.is_valid</code>, <code>file-&gt;get_path_absolute</code></p><details><summary>Текст исходника</summary><pre>String FileAccessEncrypted::get_path_absolute() const {
+	if (file.is_valid()) {
+		return file-&gt;get_path_absolute();
+	} else {
+		return &quot;&quot;;
+	}
+}</pre></details></section><section><h2 id="f8"><code>void FileAccessEncrypted::seek(uint64_t p_position)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L196-L203">Строки 196–203</a> · Объявление или определение<p>Вызовы в исходнике · <code>FileAccessEncrypted::seek</code></p><details><summary>Текст исходника</summary><pre>void FileAccessEncrypted::seek(uint64_t p_position) {
+	if (p_position &gt; get_length()) {
+		p_position = get_length();
+	}
+
+	pos = p_position;
+	eofed = false;
+}</pre></details></section><section><h2 id="f9"><code>void FileAccessEncrypted::seek_end(int64_t p_position)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L205-L207">Строки 205–207</a> · Объявление или определение<p>Вызовы в исходнике · <code>FileAccessEncrypted::seek_end</code></p><details><summary>Текст исходника</summary><pre>void FileAccessEncrypted::seek_end(int64_t p_position) {
+	seek(get_length() + p_position);
+}</pre></details></section><section><h2 id="f10"><code>uint64_t FileAccessEncrypted::get_position() const</code></h2><p>Возвращает <code>pos</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L209-L211">Строки 209–211</a> · Объявление или определение<p>Выражения возврата · <code>pos</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::get_position</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessEncrypted::get_position() const {
+	return pos;
+}</pre></details></section><section><h2 id="f11"><code>uint64_t FileAccessEncrypted::get_length() const</code></h2><p>Возвращает <code>data.size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L213-L215">Строки 213–215</a> · Объявление или определение<p>Выражения возврата · <code>data.size()</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::get_length</code>, <code>data.size</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessEncrypted::get_length() const {
+	return data.size();
+}</pre></details></section><section><h2 id="f12"><code>bool FileAccessEncrypted::eof_reached() const</code></h2><p>Возвращает <code>eofed</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L217-L219">Строки 217–219</a> · Объявление или определение<p>Выражения возврата · <code>eofed</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::eof_reached</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessEncrypted::eof_reached() const {
+	return eofed;
+}</pre></details></section><section><h2 id="f13"><code>uint64_t FileAccessEncrypted::get_buffer(uint8_t * p_dst,uint64_t p_length) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L221-L240">Строки 221–240</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(writing, -1, &quot;File has not been opened in read mode.&quot;);</code>, <code>ERR_FAIL_NULL_V(p_dst, -1);</code></p><p>Выражения возврата · <code>0</code>, <code>to_copy</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::get_buffer</code>, <code>data.ptr</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessEncrypted::get_buffer(uint8_t *p_dst, uint64_t p_length) const {
+	ERR_FAIL_COND_V_MSG(writing, -1, &quot;File has not been opened in read mode.&quot;);
+
+	if (!p_length) {
+		return 0;
+	}
+
+	ERR_FAIL_NULL_V(p_dst, -1);
+
+	uint64_t to_copy = MIN(p_length, get_length() - pos);
+
+	memcpy(p_dst, data.ptr() + pos, to_copy);
+	pos += to_copy;
+
+	if (to_copy &lt; p_length) {
+		eofed = true;
+	}
+
+	return to_copy;
+}</pre></details></section><section><h2 id="f14"><code>Error FileAccessEncrypted::get_error() const</code></h2><p>Возвращает <code>eofed ? ERR_FILE_EOF : OK</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L242-L244">Строки 242–244</a> · Объявление или определение<p>Выражения возврата · <code>eofed ? ERR_FILE_EOF : OK</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::get_error</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessEncrypted::get_error() const {
+	return eofed ? ERR_FILE_EOF : OK;
+}</pre></details></section><section><h2 id="f15"><code>bool FileAccessEncrypted::store_buffer(const uint8_t * p_src,uint64_t p_length)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L246-L263">Строки 246–263</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(!writing, false, &quot;File has not been opened in write mode.&quot;);</code>, <code>ERR_FAIL_NULL_V(p_src, false);</code>, <code>ERR_FAIL_COND_V(data.resize(pos + p_length) != OK, false);</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::store_buffer</code>, <code>data.resize</code>, <code>data.ptrw</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessEncrypted::store_buffer(const uint8_t *p_src, uint64_t p_length) {
+	ERR_FAIL_COND_V_MSG(!writing, false, &quot;File has not been opened in write mode.&quot;);
+
+	if (!p_length) {
+		return true;
+	}
+
+	ERR_FAIL_NULL_V(p_src, false);
+
+	if (pos + p_length &gt;= get_length()) {
+		ERR_FAIL_COND_V(data.resize(pos + p_length) != OK, false);
+	}
+
+	memcpy(data.ptrw() + pos, p_src, p_length);
+	pos += p_length;
+
+	return true;
+}</pre></details></section><section><h2 id="f16"><code>void FileAccessEncrypted::flush()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L265-L269">Строки 265–269</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(!writing, &quot;File has not been opened in write mode.&quot;);</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::flush</code></p><details><summary>Текст исходника</summary><pre>void FileAccessEncrypted::flush() {
+	ERR_FAIL_COND_MSG(!writing, &quot;File has not been opened in write mode.&quot;);
+
+	// encrypted files keep data in memory till close()
+}</pre></details></section><section><h2 id="f17"><code>bool FileAccessEncrypted::file_exists(const String &amp; p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L271-L277">Строки 271–277</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::file_exists</code>, <code>FileAccess::open</code>, <code>fa.is_null</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessEncrypted::file_exists(const String &amp;p_name) {
+	Ref&lt;FileAccess&gt; fa = FileAccess::open(p_name, FileAccess::READ);
+	if (fa.is_null()) {
+		return false;
+	}
+	return true;
+}</pre></details></section><section><h2 id="f18"><code>uint64_t FileAccessEncrypted::_get_modified_time(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L279-L285">Строки 279–285</a> · Объявление или определение<p>Выражения возврата · <code>file-&gt;get_modified_time(p_file)</code>, <code>0</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::_get_modified_time</code>, <code>file.is_valid</code>, <code>file-&gt;get_modified_time</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessEncrypted::_get_modified_time(const String &amp;p_file) {
+	if (file.is_valid()) {
+		return file-&gt;get_modified_time(p_file);
+	} else {
+		return 0;
+	}
+}</pre></details></section><section><h2 id="f19"><code>uint64_t FileAccessEncrypted::_get_access_time(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L287-L293">Строки 287–293</a> · Объявление или определение<p>Выражения возврата · <code>file-&gt;get_access_time(p_file)</code>, <code>0</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::_get_access_time</code>, <code>file.is_valid</code>, <code>file-&gt;get_access_time</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessEncrypted::_get_access_time(const String &amp;p_file) {
+	if (file.is_valid()) {
+		return file-&gt;get_access_time(p_file);
+	} else {
+		return 0;
+	}
+}</pre></details></section><section><h2 id="f20"><code>int64_t FileAccessEncrypted::_get_size(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L295-L301">Строки 295–301</a> · Объявление или определение<p>Выражения возврата · <code>file-&gt;get_size(p_file)</code>, <code>-1</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::_get_size</code>, <code>file.is_valid</code>, <code>file-&gt;get_size</code></p><details><summary>Текст исходника</summary><pre>int64_t FileAccessEncrypted::_get_size(const String &amp;p_file) {
+	if (file.is_valid()) {
+		return file-&gt;get_size(p_file);
+	} else {
+		return -1;
+	}
+}</pre></details></section><section><h2 id="f21"><code>BitField&lt;FileAccess::UnixPermissionFlags&gt; FileAccessEncrypted::_get_unix_permissions(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L303-L308">Строки 303–308</a> · Объявление или определение<p>Выражения возврата · <code>file-&gt;_get_unix_permissions(p_file)</code>, <code>0</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::_get_unix_permissions</code>, <code>file.is_valid</code>, <code>file-&gt;_get_unix_permissions</code></p><details><summary>Текст исходника</summary><pre>BitField&lt;FileAccess::UnixPermissionFlags&gt; FileAccessEncrypted::_get_unix_permissions(const String &amp;p_file) {
+	if (file.is_valid()) {
+		return file-&gt;_get_unix_permissions(p_file);
+	}
+	return 0;
+}</pre></details></section><section><h2 id="f22"><code>Error FileAccessEncrypted::_set_unix_permissions(const String &amp; p_file,BitField&lt;FileAccess::UnixPermissionFlags&gt; p_permissions)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L310-L315">Строки 310–315</a> · Объявление или определение<p>Выражения возврата · <code>file-&gt;_set_unix_permissions(p_file, p_permissions)</code>, <code>FAILED</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::_set_unix_permissions</code>, <code>file.is_valid</code>, <code>file-&gt;_set_unix_permissions</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessEncrypted::_set_unix_permissions(const String &amp;p_file, BitField&lt;FileAccess::UnixPermissionFlags&gt; p_permissions) {
+	if (file.is_valid()) {
+		return file-&gt;_set_unix_permissions(p_file, p_permissions);
+	}
+	return FAILED;
+}</pre></details></section><section><h2 id="f23"><code>bool FileAccessEncrypted::_get_hidden_attribute(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L317-L322">Строки 317–322</a> · Объявление или определение<p>Выражения возврата · <code>file-&gt;_get_hidden_attribute(p_file)</code>, <code>false</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::_get_hidden_attribute</code>, <code>file.is_valid</code>, <code>file-&gt;_get_hidden_attribute</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessEncrypted::_get_hidden_attribute(const String &amp;p_file) {
+	if (file.is_valid()) {
+		return file-&gt;_get_hidden_attribute(p_file);
+	}
+	return false;
+}</pre></details></section><section><h2 id="f24"><code>Error FileAccessEncrypted::_set_hidden_attribute(const String &amp; p_file,bool p_hidden)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L324-L329">Строки 324–329</a> · Объявление или определение<p>Выражения возврата · <code>file-&gt;_set_hidden_attribute(p_file, p_hidden)</code>, <code>FAILED</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::_set_hidden_attribute</code>, <code>file.is_valid</code>, <code>file-&gt;_set_hidden_attribute</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessEncrypted::_set_hidden_attribute(const String &amp;p_file, bool p_hidden) {
+	if (file.is_valid()) {
+		return file-&gt;_set_hidden_attribute(p_file, p_hidden);
+	}
+	return FAILED;
+}</pre></details></section><section><h2 id="f25"><code>bool FileAccessEncrypted::_get_read_only_attribute(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L331-L336">Строки 331–336</a> · Объявление или определение<p>Выражения возврата · <code>file-&gt;_get_read_only_attribute(p_file)</code>, <code>false</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::_get_read_only_attribute</code>, <code>file.is_valid</code>, <code>file-&gt;_get_read_only_attribute</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessEncrypted::_get_read_only_attribute(const String &amp;p_file) {
+	if (file.is_valid()) {
+		return file-&gt;_get_read_only_attribute(p_file);
+	}
+	return false;
+}</pre></details></section><section><h2 id="f26"><code>Error FileAccessEncrypted::_set_read_only_attribute(const String &amp; p_file,bool p_ro)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L338-L343">Строки 338–343</a> · Объявление или определение<p>Выражения возврата · <code>file-&gt;_set_read_only_attribute(p_file, p_ro)</code>, <code>FAILED</code></p><p>Вызовы в исходнике · <code>FileAccessEncrypted::_set_read_only_attribute</code>, <code>file.is_valid</code>, <code>file-&gt;_set_read_only_attribute</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessEncrypted::_set_read_only_attribute(const String &amp;p_file, bool p_ro) {
+	if (file.is_valid()) {
+		return file-&gt;_set_read_only_attribute(p_file, p_ro);
+	}
+	return FAILED;
+}</pre></details></section><section><h2 id="f27"><code>void FileAccessEncrypted::close()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L345-L347">Строки 345–347</a> · Объявление или определение<p>Вызовы в исходнике · <code>FileAccessEncrypted::close</code></p><details><summary>Текст исходника</summary><pre>void FileAccessEncrypted::close() {
+	_close();
+}</pre></details></section><section><h2 id="f28"><code>FileAccessEncrypted::~FileAccessEncrypted()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_encrypted.cpp#L349-L351">Строки 349–351</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>FileAccessEncrypted::~FileAccessEncrypted() {
+	_close();
+}</pre></details></section></main></html>

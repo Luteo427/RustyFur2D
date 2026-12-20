@@ -1,0 +1,935 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java">Файл в релизе</a><section><h2 id="f0"><code>ApkSigningBlockUtils::compareSignatureAlgorithm(SignatureAlgorithm alg1, SignatureAlgorithm alg2)</code></h2><p>Возвращает <code>ApkSigningBlockUtilsLite.compareSignatureAlgorithm(alg1, alg2)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L114-L116">Строки 114–116</a> · Объявление или определение<p>Выражения возврата · <code>ApkSigningBlockUtilsLite.compareSignatureAlgorithm(alg1, alg2)</code></p><p>Вызовы в исходнике · <code>ApkSigningBlockUtilsLite.compareSignatureAlgorithm</code></p><details><summary>Текст исходника</summary><pre>    public static int compareSignatureAlgorithm(SignatureAlgorithm alg1, SignatureAlgorithm alg2) {
+        return ApkSigningBlockUtilsLite.compareSignatureAlgorithm(alg1, alg2);
+    }</pre></details></section><section><h2 id="f1"><code>ApkSigningBlockUtils::verifyIntegrity( RunnablesExecutor executor, DataSource beforeApkSigningBlock, DataSource centralDir, ByteBuffer eocd, Set&lt;ContentDigestAlgorithm&gt; contentDigestAlgorithms, Result result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L132-L230">Строки 132–230</a> · Объявление или определение<p>Вызовы в исходнике · <code>contentDigestAlgorithms.isEmpty</code>, <code>ByteBuffer.allocate</code>, <code>eocd.remaining</code>, <code>eocd.position</code>, <code>modifiedEocd.order</code>, <code>modifiedEocd.put</code>, <code>modifiedEocd.flip</code>, <code>ZipUtils.setZipEocdCentralDirectoryOffset</code></p><details><summary>Текст исходника</summary><pre>    public static void verifyIntegrity(
+            RunnablesExecutor executor,
+            DataSource beforeApkSigningBlock,
+            DataSource centralDir,
+            ByteBuffer eocd,
+            Set&lt;ContentDigestAlgorithm&gt; contentDigestAlgorithms,
+            Result result) throws IOException, NoSuchAlgorithmException {
+        if (contentDigestAlgorithms.isEmpty()) {
+            // This should never occur because this method is invoked once at least one signature
+            // is verified, meaning at least one content digest is known.
+            throw new RuntimeException(&quot;No content digests found&quot;);
+        }
+
+        // For the purposes of verifying integrity, ZIP End of Central Directory (EoCD) must be
+        // treated as though its Central Directory offset points to the start of APK Signing Block.
+        // We thus modify the EoCD accordingly.
+        ByteBuffer modifiedEocd = ByteBuffer.allocate(eocd.remaining());
+        int eocdSavedPos = eocd.position();
+        modifiedEocd.order(ByteOrder.LITTLE_ENDIAN);
+        modifiedEocd.put(eocd);
+        modifiedEocd.flip();
+
+        // restore eocd to position prior to modification in case it is to be used elsewhere
+        eocd.position(eocdSavedPos);
+        ZipUtils.setZipEocdCentralDirectoryOffset(modifiedEocd, beforeApkSigningBlock.size());
+        Map&lt;ContentDigestAlgorithm, byte[]&gt; actualContentDigests;
+        try {
+            actualContentDigests =
+                    computeContentDigests(
+                            executor,
+                            contentDigestAlgorithms,
+                            beforeApkSigningBlock,
+                            centralDir,
+                            new ByteBufferDataSource(modifiedEocd));
+            // Special checks for the verity algorithm requirements.
+            if (actualContentDigests.containsKey(VERITY_CHUNKED_SHA256)) {
+                if ((beforeApkSigningBlock.size() % ANDROID_COMMON_PAGE_ALIGNMENT_BYTES != 0)) {
+                    throw new RuntimeException(
+                            &quot;APK Signing Block is not aligned on 4k boundary: &quot; +
+                            beforeApkSigningBlock.size());
+                }
+
+                long centralDirOffset = ZipUtils.getZipEocdCentralDirectoryOffset(eocd);
+                long signingBlockSize = centralDirOffset - beforeApkSigningBlock.size();
+                if (signingBlockSize % ANDROID_COMMON_PAGE_ALIGNMENT_BYTES != 0) {
+                    throw new RuntimeException(
+                            &quot;APK Signing Block size is not multiple of page size: &quot; +
+                            signingBlockSize);
+                }
+            }
+        } catch (DigestException e) {
+            throw new RuntimeException(&quot;Failed to compute content digests&quot;, e);
+        }
+        if (!contentDigestAlgorithms.equals(actualContentDigests.keySet())) {
+            throw new RuntimeException(
+                    &quot;Mismatch between sets of requested and computed content digests&quot;
+                            + &quot; . Requested: &quot; + contentDigestAlgorithms
+                            + &quot;, computed: &quot; + actualContentDigests.keySet());
+        }
+
+        // Compare digests computed over the rest of APK against the corresponding expected digests
+        // in signer blocks.
+        for (Result.SignerInfo signerInfo : result.signers) {
+            for (Result.SignerInfo.ContentDigest expected : signerInfo.contentDigests) {
+                SignatureAlgorithm signatureAlgorithm =
+                        SignatureAlgorithm.findById(expected.getSignatureAlgorithmId());
+                if (signatureAlgorithm == null) {
+                    continue;
+                }
+                ContentDigestAlgorithm contentDigestAlgorithm =
+                        signatureAlgorithm.getContentDigestAlgorithm();
+                // if the current digest algorithm is not in the list provided by the caller then
+                // ignore it; the signer may contain digests not recognized by the specified SDK
+                // range.
+                if (!contentDigestAlgorithms.contains(contentDigestAlgorithm)) {
+                    continue;
+                }
+                byte[] expectedDigest = expected.getValue();
+                byte[] actualDigest = actualContentDigests.get(contentDigestAlgorithm);
+                if (!Arrays.equals(expectedDigest, actualDigest)) {
+                    if (result.signatureSchemeVersion == VERSION_APK_SIGNATURE_SCHEME_V2) {
+                        signerInfo.addError(
+                                ApkVerifier.Issue.V2_SIG_APK_DIGEST_DID_NOT_VERIFY,
+                                contentDigestAlgorithm,
+                                toHex(expectedDigest),
+                                toHex(actualDigest));
+                    } else if (result.signatureSchemeVersion == VERSION_APK_SIGNATURE_SCHEME_V3) {
+                        signerInfo.addError(
+                                ApkVerifier.Issue.V3_SIG_APK_DIGEST_DID_NOT_VERIFY,
+                                contentDigestAlgorithm,
+                                toHex(expectedDigest),
+                                toHex(actualDigest));
+                    }
+                    continue;
+                }
+                signerInfo.verifiedContentDigests.put(contentDigestAlgorithm, actualDigest);
+            }
+        }
+    }</pre></details></section><section><h2 id="f2"><code>ApkSigningBlockUtils::findApkSignatureSchemeBlock( ByteBuffer apkSigningBlock, int blockId, Result result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L232-L241">Строки 232–241</a> · Объявление или определение<p>Выражения возврата · <code>ApkSigningBlockUtilsLite.findApkSignatureSchemeBlock(apkSigningBlock, blockId)</code></p><p>Вызовы в исходнике · <code>ApkSigningBlockUtilsLite.findApkSignatureSchemeBlock</code>, <code>e.getMessage</code></p><details><summary>Текст исходника</summary><pre>    public static ByteBuffer findApkSignatureSchemeBlock(
+            ByteBuffer apkSigningBlock,
+            int blockId,
+            Result result) throws SignatureNotFoundException {
+        try {
+            return ApkSigningBlockUtilsLite.findApkSignatureSchemeBlock(apkSigningBlock, blockId);
+        } catch (com.android.apksig.internal.apk.SignatureNotFoundException e) {
+            throw new SignatureNotFoundException(e.getMessage());
+        }
+    }</pre></details></section><section><h2 id="f3"><code>ApkSigningBlockUtils::checkByteOrderLittleEndian(ByteBuffer buffer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L243-L245">Строки 243–245</a> · Объявление или определение<p>Вызовы в исходнике · <code>ApkSigningBlockUtilsLite.checkByteOrderLittleEndian</code></p><details><summary>Текст исходника</summary><pre>    public static void checkByteOrderLittleEndian(ByteBuffer buffer) {
+        ApkSigningBlockUtilsLite.checkByteOrderLittleEndian(buffer);
+    }</pre></details></section><section><h2 id="f4"><code>ApkSigningBlockUtils::getLengthPrefixedSlice(ByteBuffer source)</code></h2><p>Возвращает <code>ApkSigningBlockUtilsLite.getLengthPrefixedSlice(source)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L247-L249">Строки 247–249</a> · Объявление или определение<p>Выражения возврата · <code>ApkSigningBlockUtilsLite.getLengthPrefixedSlice(source)</code></p><p>Вызовы в исходнике · <code>ApkSigningBlockUtilsLite.getLengthPrefixedSlice</code></p><details><summary>Текст исходника</summary><pre>    public static ByteBuffer getLengthPrefixedSlice(ByteBuffer source) throws ApkFormatException {
+        return ApkSigningBlockUtilsLite.getLengthPrefixedSlice(source);
+    }</pre></details></section><section><h2 id="f5"><code>ApkSigningBlockUtils::readLengthPrefixedByteArray(ByteBuffer buf)</code></h2><p>Возвращает <code>ApkSigningBlockUtilsLite.readLengthPrefixedByteArray(buf)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L251-L253">Строки 251–253</a> · Объявление или определение<p>Выражения возврата · <code>ApkSigningBlockUtilsLite.readLengthPrefixedByteArray(buf)</code></p><p>Вызовы в исходнике · <code>ApkSigningBlockUtilsLite.readLengthPrefixedByteArray</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] readLengthPrefixedByteArray(ByteBuffer buf) throws ApkFormatException {
+        return ApkSigningBlockUtilsLite.readLengthPrefixedByteArray(buf);
+    }</pre></details></section><section><h2 id="f6"><code>ApkSigningBlockUtils::toHex(byte[] value)</code></h2><p>Возвращает <code>ApkSigningBlockUtilsLite.toHex(value)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L255-L257">Строки 255–257</a> · Объявление или определение<p>Выражения возврата · <code>ApkSigningBlockUtilsLite.toHex(value)</code></p><p>Вызовы в исходнике · <code>ApkSigningBlockUtilsLite.toHex</code></p><details><summary>Текст исходника</summary><pre>    public static String toHex(byte[] value) {
+        return ApkSigningBlockUtilsLite.toHex(value);
+    }</pre></details></section><section><h2 id="f7"><code>ApkSigningBlockUtils::computeContentDigests( RunnablesExecutor executor, Set&lt;ContentDigestAlgorithm&gt; digestAlgorithms, DataSource beforeCentralDir, DataSource centralDir, DataSource eocd)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L259-L283">Строки 259–283</a> · Объявление или определение<p>Выражения возврата · <code>contentDigests</code></p><p>Вызовы в исходнике · <code>oneMbChunkBasedAlgorithm.add</code>, <code>digestAlgorithms.contains</code></p><details><summary>Текст исходника</summary><pre>    public static Map&lt;ContentDigestAlgorithm, byte[]&gt; computeContentDigests(
+            RunnablesExecutor executor,
+            Set&lt;ContentDigestAlgorithm&gt; digestAlgorithms,
+            DataSource beforeCentralDir,
+            DataSource centralDir,
+            DataSource eocd) throws IOException, NoSuchAlgorithmException, DigestException {
+        Map&lt;ContentDigestAlgorithm, byte[]&gt; contentDigests = new HashMap&lt;&gt;();
+        Set&lt;ContentDigestAlgorithm&gt; oneMbChunkBasedAlgorithm = new HashSet&lt;&gt;();
+        for (ContentDigestAlgorithm digestAlgorithm : digestAlgorithms) {
+            if (digestAlgorithm == ContentDigestAlgorithm.CHUNKED_SHA256
+                    || digestAlgorithm == ContentDigestAlgorithm.CHUNKED_SHA512) {
+                oneMbChunkBasedAlgorithm.add(digestAlgorithm);
+            }
+        }
+        computeOneMbChunkContentDigests(
+                executor,
+                oneMbChunkBasedAlgorithm,
+                new DataSource[] { beforeCentralDir, centralDir, eocd },
+                contentDigests);
+
+        if (digestAlgorithms.contains(VERITY_CHUNKED_SHA256)) {
+            computeApkVerityDigest(beforeCentralDir, centralDir, eocd, contentDigests);
+        }
+        return contentDigests;
+    }</pre></details></section><section><h2 id="f8"><code>ApkSigningBlockUtils::computeOneMbChunkContentDigests( Set&lt;ContentDigestAlgorithm&gt; digestAlgorithms, DataSource[] contents, Map&lt;ContentDigestAlgorithm, byte[]&gt; outputContentDigests)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L285-L386">Строки 285–386</a> · Объявление или определение<p>Вызовы в исходнике · <code>input.size</code>, <code>digestAlgorithms.toArray</code>, <code>digestAlgorithms.size</code>, <code>digestAlgorithm.getChunkDigestOutputSizeBytes</code>, <code>digestAlgorithm.getJcaMessageDigestAlgorithm</code>, <code>MessageDigest.getInstance</code>, <code>DataSinks.asDataSink</code>, <code>Math.min</code></p><details><summary>Текст исходника</summary><pre>    static void computeOneMbChunkContentDigests(
+            Set&lt;ContentDigestAlgorithm&gt; digestAlgorithms,
+            DataSource[] contents,
+            Map&lt;ContentDigestAlgorithm, byte[]&gt; outputContentDigests)
+            throws IOException, NoSuchAlgorithmException, DigestException {
+        // For each digest algorithm the result is computed as follows:
+        // 1. Each segment of contents is split into consecutive chunks of 1 MB in size.
+        //    The final chunk will be shorter iff the length of segment is not a multiple of 1 MB.
+        //    No chunks are produced for empty (zero length) segments.
+        // 2. The digest of each chunk is computed over the concatenation of byte 0xa5, the chunk&#x27;s
+        //    length in bytes (uint32 little-endian) and the chunk&#x27;s contents.
+        // 3. The output digest is computed over the concatenation of the byte 0x5a, the number of
+        //    chunks (uint32 little-endian) and the concatenation of digests of chunks of all
+        //    segments in-order.
+
+        long chunkCountLong = 0;
+        for (DataSource input : contents) {
+            chunkCountLong +=
+                    getChunkCount(input.size(), CONTENT_DIGESTED_CHUNK_MAX_SIZE_BYTES);
+        }
+        if (chunkCountLong &gt; Integer.MAX_VALUE) {
+            throw new DigestException(&quot;Input too long: &quot; + chunkCountLong + &quot; chunks&quot;);
+        }
+        int chunkCount = (int) chunkCountLong;
+
+        ContentDigestAlgorithm[] digestAlgorithmsArray =
+                digestAlgorithms.toArray(new ContentDigestAlgorithm[digestAlgorithms.size()]);
+        MessageDigest[] mds = new MessageDigest[digestAlgorithmsArray.length];
+        byte[][] digestsOfChunks = new byte[digestAlgorithmsArray.length][];
+        int[] digestOutputSizes = new int[digestAlgorithmsArray.length];
+        for (int i = 0; i &lt; digestAlgorithmsArray.length; i++) {
+            ContentDigestAlgorithm digestAlgorithm = digestAlgorithmsArray[i];
+            int digestOutputSizeBytes = digestAlgorithm.getChunkDigestOutputSizeBytes();
+            digestOutputSizes[i] = digestOutputSizeBytes;
+            byte[] concatenationOfChunkCountAndChunkDigests =
+                    new byte[5 + chunkCount * digestOutputSizeBytes];
+            concatenationOfChunkCountAndChunkDigests[0] = 0x5a;
+            setUnsignedInt32LittleEndian(
+                    chunkCount, concatenationOfChunkCountAndChunkDigests, 1);
+            digestsOfChunks[i] = concatenationOfChunkCountAndChunkDigests;
+            String jcaAlgorithm = digestAlgorithm.getJcaMessageDigestAlgorithm();
+            mds[i] = MessageDigest.getInstance(jcaAlgorithm);
+        }
+
+        DataSink mdSink = DataSinks.asDataSink(mds);
+        byte[] chunkContentPrefix = new byte[5];
+        chunkContentPrefix[0] = (byte) 0xa5;
+        int chunkIndex = 0;
+        // Optimization opportunity: digests of chunks can be computed in parallel. However,
+        // determining the number of computations to be performed in parallel is non-trivial. This
+        // depends on a wide range of factors, such as data source type (e.g., in-memory or fetched
+        // from file), CPU/memory/disk cache bandwidth and latency, interconnect architecture of CPU
+        // cores, load on the system from other threads of execution and other processes, size of
+        // input.
+        // For now, we compute these digests sequentially and thus have the luxury of improving
+        // performance by writing the digest of each chunk into a pre-allocated buffer at exactly
+        // the right position. This avoids unnecessary allocations, copying, and enables the final
+        // digest to be more efficient because it&#x27;s presented with all of its input in one go.
+        for (DataSource input : contents) {
+            long inputOffset = 0;
+            long inputRemaining = input.size();
+            while (inputRemaining &gt; 0) {
+                int chunkSize =
+                        (int) Math.min(inputRemaining, CONTENT_DIGESTED_CHUNK_MAX_SIZE_BYTES);
+                setUnsignedInt32LittleEndian(chunkSize, chunkContentPrefix, 1);
+                for (int i = 0; i &lt; mds.length; i++) {
+                    mds[i].update(chunkContentPrefix);
+                }
+                try {
+                    input.feed(inputOffset, chunkSize, mdSink);
+                } catch (IOException e) {
+                    throw new IOException(&quot;Failed to read chunk #&quot; + chunkIndex, e);
+                }
+                for (int i = 0; i &lt; digestAlgorithmsArray.length; i++) {
+                    MessageDigest md = mds[i];
+                    byte[] concatenationOfChunkCountAndChunkDigests = digestsOfChunks[i];
+                    int expectedDigestSizeBytes = digestOutputSizes[i];
+                    int actualDigestSizeBytes =
+                            md.digest(
+                                    concatenationOfChunkCountAndChunkDigests,
+                                    5 + chunkIndex * expectedDigestSizeBytes,
+                                    expectedDigestSizeBytes);
+                    if (actualDigestSizeBytes != expectedDigestSizeBytes) {
+                        throw new RuntimeException(
+                                &quot;Unexpected output size of &quot; + md.getAlgorithm()
+                                        + &quot; digest: &quot; + actualDigestSizeBytes);
+                    }
+                }
+                inputOffset += chunkSize;
+                inputRemaining -= chunkSize;
+                chunkIndex++;
+            }
+        }
+
+        for (int i = 0; i &lt; digestAlgorithmsArray.length; i++) {
+            ContentDigestAlgorithm digestAlgorithm = digestAlgorithmsArray[i];
+            byte[] concatenationOfChunkCountAndChunkDigests = digestsOfChunks[i];
+            MessageDigest md = mds[i];
+            byte[] digest = md.digest(concatenationOfChunkCountAndChunkDigests);
+            outputContentDigests.put(digestAlgorithm, digest);
+        }
+    }</pre></details></section><section><h2 id="f9"><code>ApkSigningBlockUtils::computeOneMbChunkContentDigests( RunnablesExecutor executor, Set&lt;ContentDigestAlgorithm&gt; digestAlgorithms, DataSource[] contents, Map&lt;ContentDigestAlgorithm, byte[]&gt; outputContentDigests)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L388-L419">Строки 388–419</a> · Объявление или определение<p>Вызовы в исходнике · <code>input.size</code>, <code>digestAlgorithms.size</code>, <code>chunkDigestsList.add</code>, <code>executor.execute</code>, <code>chunkDigests.createMessageDigest</code>, <code>outputContentDigests.put</code>, <code>messageDigest.digest</code></p><details><summary>Текст исходника</summary><pre>    static void computeOneMbChunkContentDigests(
+            RunnablesExecutor executor,
+            Set&lt;ContentDigestAlgorithm&gt; digestAlgorithms,
+            DataSource[] contents,
+            Map&lt;ContentDigestAlgorithm, byte[]&gt; outputContentDigests)
+            throws NoSuchAlgorithmException, DigestException {
+        long chunkCountLong = 0;
+        for (DataSource input : contents) {
+            chunkCountLong +=
+                    getChunkCount(input.size(), CONTENT_DIGESTED_CHUNK_MAX_SIZE_BYTES);
+        }
+        if (chunkCountLong &gt; Integer.MAX_VALUE) {
+            throw new DigestException(&quot;Input too long: &quot; + chunkCountLong + &quot; chunks&quot;);
+        }
+        int chunkCount = (int) chunkCountLong;
+
+        List&lt;ChunkDigests&gt; chunkDigestsList = new ArrayList&lt;&gt;(digestAlgorithms.size());
+        for (ContentDigestAlgorithm algorithms : digestAlgorithms) {
+            chunkDigestsList.add(new ChunkDigests(algorithms, chunkCount));
+        }
+
+        ChunkSupplier chunkSupplier = new ChunkSupplier(contents);
+        executor.execute(() -&gt; new ChunkDigester(chunkSupplier, chunkDigestsList));
+
+        // Compute and write out final digest for each algorithm.
+        for (ChunkDigests chunkDigests : chunkDigestsList) {
+            MessageDigest messageDigest = chunkDigests.createMessageDigest();
+            outputContentDigests.put(
+                    chunkDigests.algorithm,
+                    messageDigest.digest(chunkDigests.concatOfDigestsOfChunks));
+        }
+    }</pre></details></section><section><h2 id="f10"><code>ApkSigningBlockUtils.ChunkDigests::ChunkDigests(ContentDigestAlgorithm algorithm, int chunkCount)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L426-L435">Строки 426–435</a> · Объявление или определение<p>Вызовы в исходнике · <code>algorithm.getChunkDigestOutputSizeBytes</code></p><details><summary>Текст исходника</summary><pre>        private ChunkDigests(ContentDigestAlgorithm algorithm, int chunkCount) {
+            this.algorithm = algorithm;
+            digestOutputSize = this.algorithm.getChunkDigestOutputSizeBytes();
+            concatOfDigestsOfChunks = new byte[1 + 4 + chunkCount * digestOutputSize];
+
+            // Fill the initial values of the concatenated digests of chunks, which is
+            // {0x5a, 4-bytes-of-little-endian-chunk-count, digests*...}.
+            concatOfDigestsOfChunks[0] = 0x5a;
+            setUnsignedInt32LittleEndian(chunkCount, concatOfDigestsOfChunks, 1);
+        }</pre></details></section><section><h2 id="f11"><code>ApkSigningBlockUtils.ChunkDigests::createMessageDigest()</code></h2><p>Возвращает <code>MessageDigest.getInstance(algorithm.getJcaMessageDigestAlgorithm())</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L437-L439">Строки 437–439</a> · Объявление или определение<p>Выражения возврата · <code>MessageDigest.getInstance(algorithm.getJcaMessageDigestAlgorithm())</code></p><p>Вызовы в исходнике · <code>MessageDigest.getInstance</code>, <code>algorithm.getJcaMessageDigestAlgorithm</code></p><details><summary>Текст исходника</summary><pre>        private MessageDigest createMessageDigest() throws NoSuchAlgorithmException {
+            return MessageDigest.getInstance(algorithm.getJcaMessageDigestAlgorithm());
+        }</pre></details></section><section><h2 id="f12"><code>ApkSigningBlockUtils.ChunkDigests::getOffset(int chunkIndex)</code></h2><p>Возвращает <code>1 + 4 + chunkIndex * digestOutputSize</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L441-L443">Строки 441–443</a> · Объявление или определение<p>Выражения возврата · <code>1 + 4 + chunkIndex * digestOutputSize</code></p><details><summary>Текст исходника</summary><pre>        private int getOffset(int chunkIndex) {
+            return 1 + 4 + chunkIndex * digestOutputSize;
+        }</pre></details></section><section><h2 id="f13"><code>ApkSigningBlockUtils.ChunkDigester::ChunkDigester(ChunkSupplier dataSupplier, List&lt;ChunkDigests&gt; chunkDigests)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L455-L467">Строки 455–467</a> · Объявление или определение<p>Вызовы в исходнике · <code>chunkDigests.size</code>, <code>messageDigests.add</code>, <code>chunkDigest.createMessageDigest</code>, <code>DataSinks.asDataSink</code>, <code>messageDigests.toArray</code></p><details><summary>Текст исходника</summary><pre>        private ChunkDigester(ChunkSupplier dataSupplier, List&lt;ChunkDigests&gt; chunkDigests) {
+            this.dataSupplier = dataSupplier;
+            this.chunkDigests = chunkDigests;
+            messageDigests = new ArrayList&lt;&gt;(chunkDigests.size());
+            for (ChunkDigests chunkDigest : chunkDigests) {
+                try {
+                    messageDigests.add(chunkDigest.createMessageDigest());
+                } catch (NoSuchAlgorithmException ex) {
+                    throw new RuntimeException(ex);
+                }
+            }
+            mdSink = DataSinks.asDataSink(messageDigests.toArray(new MessageDigest[0]));
+        }</pre></details></section><section><h2 id="f14"><code>ApkSigningBlockUtils.ChunkDigester::run()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L470-L507">Строки 470–507</a> · Объявление или определение<p>Вызовы в исходнике · <code>dataSupplier.get</code>, <code>mdSink.consume</code>, <code>chunkDigests.size</code>, <code>chunkDigests.get</code>, <code>messageDigests.get</code>, <code>chunkDigest.getOffset</code></p><details><summary>Текст исходника</summary><pre>        public void run() {
+            byte[] chunkContentPrefix = new byte[5];
+            chunkContentPrefix[0] = (byte) 0xa5;
+
+            try {
+                for (ChunkSupplier.Chunk chunk = dataSupplier.get();
+                     chunk != null;
+                     chunk = dataSupplier.get()) {
+                    int size = chunk.size;
+                    if (size &gt; CONTENT_DIGESTED_CHUNK_MAX_SIZE_BYTES) {
+                        throw new RuntimeException(&quot;Chunk size greater than expected: &quot; + size);
+                    }
+
+                    // First update with the chunk prefix.
+                    setUnsignedInt32LittleEndian(size, chunkContentPrefix, 1);
+                    mdSink.consume(chunkContentPrefix, 0, chunkContentPrefix.length);
+
+                    // Then update with the chunk data.
+                    mdSink.consume(chunk.data);
+
+                    // Now finalize chunk for all algorithms.
+                    for (int i = 0; i &lt; chunkDigests.size(); i++) {
+                        ChunkDigests chunkDigest = chunkDigests.get(i);
+                        int actualDigestSize = messageDigests.get(i).digest(
+                                chunkDigest.concatOfDigestsOfChunks,
+                                chunkDigest.getOffset(chunk.chunkIndex),
+                                chunkDigest.digestOutputSize);
+                        if (actualDigestSize != chunkDigest.digestOutputSize) {
+                            throw new RuntimeException(
+                                    &quot;Unexpected output size of &quot; + chunkDigest.algorithm
+                                            + &quot; digest: &quot; + actualDigestSize);
+                        }
+                    }
+                }
+            } catch (IOException | DigestException e) {
+                throw new RuntimeException(e);
+            }
+        }</pre></details></section><section><h2 id="f15"><code>ApkSigningBlockUtils.ChunkSupplier::ChunkSupplier(DataSource[] dataSources)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L522-L540">Строки 522–540</a> · Объявление или определение<p>Вызовы в исходнике · <code>String.format</code></p><details><summary>Текст исходника</summary><pre>        private ChunkSupplier(DataSource[] dataSources) {
+            this.dataSources = dataSources;
+            chunkCounts = new int[dataSources.length];
+            int totalChunkCount = 0;
+            for (int i = 0; i &lt; dataSources.length; i++) {
+                long chunkCount = getChunkCount(dataSources[i].size(),
+                        CONTENT_DIGESTED_CHUNK_MAX_SIZE_BYTES);
+                if (chunkCount &gt; Integer.MAX_VALUE) {
+                    throw new RuntimeException(
+                            String.format(
+                                    &quot;Number of chunks in dataSource[%d] is greater than max int.&quot;,
+                                    i));
+                }
+                chunkCounts[i] = (int)chunkCount;
+                totalChunkCount = (int) (totalChunkCount + chunkCount);
+            }
+            this.totalChunkCount = totalChunkCount;
+            nextIndex = new AtomicInteger(0);
+        }</pre></details></section><section><h2 id="f16"><code>ApkSigningBlockUtils.ChunkSupplier::get()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L549-L581">Строки 549–581</a> · Объявление или определение<p>Выражения возврата · <code>null</code>, <code>new Chunk(index, buffer, size)</code></p><p>Вызовы в исходнике · <code>nextIndex.getAndIncrement</code>, <code>Math.min</code>, <code>ByteBuffer.allocate</code>, <code>buffer.rewind</code></p><details><summary>Текст исходника</summary><pre>        public ChunkSupplier.Chunk get() {
+            int index = nextIndex.getAndIncrement();
+            if (index &lt; 0 || index &gt;= totalChunkCount) {
+                return null;
+            }
+
+            int dataSourceIndex = 0;
+            long dataSourceChunkOffset = index;
+            for (; dataSourceIndex &lt; dataSources.length; dataSourceIndex++) {
+                if (dataSourceChunkOffset &lt; chunkCounts[dataSourceIndex]) {
+                    break;
+                }
+                dataSourceChunkOffset -= chunkCounts[dataSourceIndex];
+            }
+
+            long remainingSize = Math.min(
+                    dataSources[dataSourceIndex].size() -
+                            dataSourceChunkOffset * CONTENT_DIGESTED_CHUNK_MAX_SIZE_BYTES,
+                    CONTENT_DIGESTED_CHUNK_MAX_SIZE_BYTES);
+
+            final int size = (int)remainingSize;
+            final ByteBuffer buffer = ByteBuffer.allocate(size);
+            try {
+                dataSources[dataSourceIndex].copyTo(
+                        dataSourceChunkOffset * CONTENT_DIGESTED_CHUNK_MAX_SIZE_BYTES, size,
+                        buffer);
+            } catch (IOException e) {
+                throw new IllegalStateException(&quot;Failed to read chunk&quot;, e);
+            }
+            buffer.rewind();
+
+            return new Chunk(index, buffer, size);
+        }</pre></details></section><section><h2 id="f17"><code>ApkSigningBlockUtils.ChunkSupplier.Chunk::Chunk(int chunkIndex, ByteBuffer data, int size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L588-L592">Строки 588–592</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>            private Chunk(int chunkIndex, ByteBuffer data, int size) {
+                this.chunkIndex = chunkIndex;
+                this.data = data;
+                this.size = size;
+            }</pre></details></section><section><h2 id="f18"><code>ApkSigningBlockUtils::computeApkVerityDigest(DataSource beforeCentralDir, DataSource centralDir, DataSource eocd, Map&lt;ContentDigestAlgorithm, byte[]&gt; outputContentDigests)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L597-L610">Строки 597–610</a> · Объявление или определение<p>Вызовы в исходнике · <code>builder.generateVerityTreeRootHash</code>, <code>encoded.put</code>, <code>encoded.putLong</code>, <code>beforeCentralDir.size</code>, <code>centralDir.size</code>, <code>eocd.size</code>, <code>outputContentDigests.put</code>, <code>encoded.array</code></p><details><summary>Текст исходника</summary><pre>    private static void computeApkVerityDigest(DataSource beforeCentralDir, DataSource centralDir,
+            DataSource eocd, Map&lt;ContentDigestAlgorithm, byte[]&gt; outputContentDigests)
+            throws IOException, NoSuchAlgorithmException {
+        ByteBuffer encoded = createVerityDigestBuffer(true);
+        // Use 0s as salt for now.  This also needs to be consistent in the fsverify header for
+        // kernel to use.
+        try (VerityTreeBuilder builder = new VerityTreeBuilder(new byte[8])) {
+            byte[] rootHash = builder.generateVerityTreeRootHash(beforeCentralDir, centralDir,
+                    eocd);
+            encoded.put(rootHash);
+            encoded.putLong(beforeCentralDir.size() + centralDir.size() + eocd.size());
+            outputContentDigests.put(VERITY_CHUNKED_SHA256, encoded.array());
+        }
+    }</pre></details></section><section><h2 id="f19"><code>ApkSigningBlockUtils::createVerityDigestBuffer(boolean includeSourceDataSize)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L612-L625">Строки 612–625</a> · Объявление или определение<p>Выражения возврата · <code>encoded</code></p><p>Вызовы в исходнике · <code>VERITY_CHUNKED_SHA256.getChunkDigestOutputSizeBytes</code>, <code>ByteBuffer.allocate</code>, <code>encoded.order</code></p><details><summary>Текст исходника</summary><pre>    private static ByteBuffer createVerityDigestBuffer(boolean includeSourceDataSize) {
+        // FORMAT:
+        // OFFSET       DATA TYPE  DESCRIPTION
+        // * @+0  bytes uint8[32]  Merkle tree root hash of SHA-256
+        // * @+32 bytes int64      (optional) Length of source data
+        int backBufferSize =
+                VERITY_CHUNKED_SHA256.getChunkDigestOutputSizeBytes();
+        if (includeSourceDataSize) {
+            backBufferSize += Long.SIZE / Byte.SIZE;
+        }
+        ByteBuffer encoded = ByteBuffer.allocate(backBufferSize);
+        encoded.order(ByteOrder.LITTLE_ENDIAN);
+        return encoded;
+    }</pre></details></section><section><h2 id="f20"><code>ApkSigningBlockUtils.VerityTreeAndDigest::VerityTreeAndDigest(ContentDigestAlgorithm contentDigestAlgorithm, byte[] rootHash, byte[] tree)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L632-L637">Строки 632–637</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        VerityTreeAndDigest(ContentDigestAlgorithm contentDigestAlgorithm, byte[] rootHash,
+                byte[] tree) {
+            this.contentDigestAlgorithm = contentDigestAlgorithm;
+            this.rootHash = rootHash;
+            this.tree = tree;
+        }</pre></details></section><section><h2 id="f21"><code>ApkSigningBlockUtils::computeChunkVerityTreeAndDigest(DataSource dataSource)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L641-L652">Строки 641–652</a> · Объявление или определение<p>Выражения возврата · <code>new VerityTreeAndDigest(VERITY_CHUNKED_SHA256, encoded.array(), tree.array())</code></p><p>Вызовы в исходнике · <code>builder.generateVerityTree</code>, <code>builder.getRootHashFromTree</code>, <code>encoded.put</code>, <code>encoded.array</code>, <code>tree.array</code></p><details><summary>Текст исходника</summary><pre>    public static VerityTreeAndDigest computeChunkVerityTreeAndDigest(DataSource dataSource)
+            throws IOException, NoSuchAlgorithmException {
+        ByteBuffer encoded = createVerityDigestBuffer(false);
+        // Use 0s as salt for now.  This also needs to be consistent in the fsverify header for
+        // kernel to use.
+        try (VerityTreeBuilder builder = new VerityTreeBuilder(null)) {
+            ByteBuffer tree = builder.generateVerityTree(dataSource);
+            byte[] rootHash = builder.getRootHashFromTree(tree);
+            encoded.put(rootHash);
+            return new VerityTreeAndDigest(VERITY_CHUNKED_SHA256, encoded.array(), tree.array());
+        }
+    }</pre></details></section><section><h2 id="f22"><code>ApkSigningBlockUtils::getChunkCount(long inputSize, long chunkSize)</code></h2><p>Возвращает <code>(inputSize + chunkSize - 1) / chunkSize</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L654-L656">Строки 654–656</a> · Объявление или определение<p>Выражения возврата · <code>(inputSize + chunkSize - 1) / chunkSize</code></p><details><summary>Текст исходника</summary><pre>    private static long getChunkCount(long inputSize, long chunkSize) {
+        return (inputSize + chunkSize - 1) / chunkSize;
+    }</pre></details></section><section><h2 id="f23"><code>ApkSigningBlockUtils::setUnsignedInt32LittleEndian(int value, byte[] result, int offset)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L658-L663">Строки 658–663</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>    private static void setUnsignedInt32LittleEndian(int value, byte[] result, int offset) {
+        result[offset] = (byte) (value &amp; 0xff);
+        result[offset + 1] = (byte) ((value &gt;&gt; 8) &amp; 0xff);
+        result[offset + 2] = (byte) ((value &gt;&gt; 16) &amp; 0xff);
+        result[offset + 3] = (byte) ((value &gt;&gt; 24) &amp; 0xff);
+    }</pre></details></section><section><h2 id="f24"><code>ApkSigningBlockUtils::encodePublicKey(PublicKey publicKey)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L665-L738">Строки 665–738</a> · Объявление или определение<p>Выражения возврата · <code>encodedPublicKey</code></p><p>Вызовы в исходнике · <code>publicKey.getFormat</code>, <code>publicKey.getEncoded</code>, <code>publicKey.getAlgorithm</code>, <code>OID_RSA_ENCRYPTION.equals</code>, <code>ByteBuffer.wrap</code>, <code>Asn1BerParser.parse</code>, <code>subjectPublicKeyBuffer.get</code>, <code>modulus.compareTo</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] encodePublicKey(PublicKey publicKey)
+            throws InvalidKeyException, NoSuchAlgorithmException {
+        byte[] encodedPublicKey = null;
+        if (&quot;X.509&quot;.equals(publicKey.getFormat())) {
+            encodedPublicKey = publicKey.getEncoded();
+            // if the key is an RSA key check for a negative modulus
+            String keyAlgorithm = publicKey.getAlgorithm();
+            if (&quot;RSA&quot;.equals(keyAlgorithm) || OID_RSA_ENCRYPTION.equals(keyAlgorithm)) {
+                try {
+                    // Parse the encoded public key into the separate elements of the
+                    // SubjectPublicKeyInfo to obtain the SubjectPublicKey.
+                    ByteBuffer encodedPublicKeyBuffer = ByteBuffer.wrap(encodedPublicKey);
+                    SubjectPublicKeyInfo subjectPublicKeyInfo = Asn1BerParser.parse(
+                            encodedPublicKeyBuffer, SubjectPublicKeyInfo.class);
+                    // The SubjectPublicKey is encoded as a bit string within the
+                    // SubjectPublicKeyInfo. The first byte of the encoding is the number of padding
+                    // bits; store this and decode the rest of the bit string into the RSA modulus
+                    // and exponent.
+                    ByteBuffer subjectPublicKeyBuffer = subjectPublicKeyInfo.subjectPublicKey;
+                    byte padding = subjectPublicKeyBuffer.get();
+                    RSAPublicKey rsaPublicKey = Asn1BerParser.parse(subjectPublicKeyBuffer,
+                            RSAPublicKey.class);
+                    // if the modulus is negative then attempt to reencode it with a leading 0 sign
+                    // byte.
+                    if (rsaPublicKey.modulus.compareTo(BigInteger.ZERO) &lt; 0) {
+                        // A negative modulus indicates the leading bit in the integer is 1. Per
+                        // ASN.1 encoding rules to encode a positive integer with the leading bit
+                        // set to 1 a byte containing all zeros should precede the integer encoding.
+                        byte[] encodedModulus = rsaPublicKey.modulus.toByteArray();
+                        byte[] reencodedModulus = new byte[encodedModulus.length + 1];
+                        reencodedModulus[0] = 0;
+                        System.arraycopy(encodedModulus, 0, reencodedModulus, 1,
+                                encodedModulus.length);
+                        rsaPublicKey.modulus = new BigInteger(reencodedModulus);
+                        // Once the modulus has been corrected reencode the RSAPublicKey, then
+                        // restore the padding value in the bit string and reencode the entire
+                        // SubjectPublicKeyInfo to be returned to the caller.
+                        byte[] reencodedRSAPublicKey = Asn1DerEncoder.encode(rsaPublicKey);
+                        byte[] reencodedSubjectPublicKey =
+                                new byte[reencodedRSAPublicKey.length + 1];
+                        reencodedSubjectPublicKey[0] = padding;
+                        System.arraycopy(reencodedRSAPublicKey, 0, reencodedSubjectPublicKey, 1,
+                                reencodedRSAPublicKey.length);
+                        subjectPublicKeyInfo.subjectPublicKey = ByteBuffer.wrap(
+                                reencodedSubjectPublicKey);
+                        encodedPublicKey = Asn1DerEncoder.encode(subjectPublicKeyInfo);
+                    }
+                } catch (Asn1DecodingException | Asn1EncodingException e) {
+                    System.out.println(&quot;Caught a exception encoding the public key: &quot; + e);
+                    e.printStackTrace();
+                    encodedPublicKey = null;
+                }
+            }
+        }
+        if (encodedPublicKey == null) {
+            try {
+                encodedPublicKey =
+                        KeyFactory.getInstance(publicKey.getAlgorithm())
+                                .getKeySpec(publicKey, X509EncodedKeySpec.class)
+                                .getEncoded();
+            } catch (InvalidKeySpecException e) {
+                throw new InvalidKeyException(
+                        &quot;Failed to obtain X.509 encoded form of public key &quot; + publicKey
+                                + &quot; of class &quot; + publicKey.getClass().getName(),
+                        e);
+            }
+        }
+        if ((encodedPublicKey == null) || (encodedPublicKey.length == 0)) {
+            throw new InvalidKeyException(
+                    &quot;Failed to obtain X.509 encoded form of public key &quot; + publicKey
+                            + &quot; of class &quot; + publicKey.getClass().getName());
+        }
+        return encodedPublicKey;
+    }</pre></details></section><section><h2 id="f25"><code>ApkSigningBlockUtils::encodeCertificates(List&lt;X509Certificate&gt; certificates)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L740-L747">Строки 740–747</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>certificates.size</code>, <code>result.add</code>, <code>certificate.getEncoded</code></p><details><summary>Текст исходника</summary><pre>    public static List&lt;byte[]&gt; encodeCertificates(List&lt;X509Certificate&gt; certificates)
+            throws CertificateEncodingException {
+        List&lt;byte[]&gt; result = new ArrayList&lt;&gt;(certificates.size());
+        for (X509Certificate certificate : certificates) {
+            result.add(certificate.getEncoded());
+        }
+        return result;
+    }</pre></details></section><section><h2 id="f26"><code>ApkSigningBlockUtils::encodeAsLengthPrefixedElement(byte[] bytes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L749-L753">Строки 749–753</a> · Объявление или определение<p>Выражения возврата · <code>encodeAsSequenceOfLengthPrefixedElements(adapterBytes)</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] encodeAsLengthPrefixedElement(byte[] bytes) {
+        byte[][] adapterBytes = new byte[1][];
+        adapterBytes[0] = bytes;
+        return encodeAsSequenceOfLengthPrefixedElements(adapterBytes);
+    }</pre></details></section><section><h2 id="f27"><code>ApkSigningBlockUtils::encodeAsSequenceOfLengthPrefixedElements(List&lt;byte[]&gt; sequence)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L755-L758">Строки 755–758</a> · Объявление или определение<p>Вызовы в исходнике · <code>sequence.toArray</code>, <code>sequence.size</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] encodeAsSequenceOfLengthPrefixedElements(List&lt;byte[]&gt; sequence) {
+        return encodeAsSequenceOfLengthPrefixedElements(
+                sequence.toArray(new byte[sequence.size()][]));
+    }</pre></details></section><section><h2 id="f28"><code>ApkSigningBlockUtils::encodeAsSequenceOfLengthPrefixedElements(byte[][] sequence)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L760-L772">Строки 760–772</a> · Объявление или определение<p>Выражения возврата · <code>result.array()</code></p><p>Вызовы в исходнике · <code>ByteBuffer.allocate</code>, <code>result.order</code>, <code>result.putInt</code>, <code>result.put</code>, <code>result.array</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] encodeAsSequenceOfLengthPrefixedElements(byte[][] sequence) {
+        int payloadSize = 0;
+        for (byte[] element : sequence) {
+            payloadSize += 4 + element.length;
+        }
+        ByteBuffer result = ByteBuffer.allocate(payloadSize);
+        result.order(ByteOrder.LITTLE_ENDIAN);
+        for (byte[] element : sequence) {
+            result.putInt(element.length);
+            result.put(element);
+        }
+        return result.array();
+      }</pre></details></section><section><h2 id="f29"><code>ApkSigningBlockUtils::encodeAsSequenceOfLengthPrefixedPairsOfIntAndLengthPrefixedBytes( List&lt;Pair&lt;Integer, byte[]&gt;&gt; sequence)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L774-L778">Строки 774–778</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>    public static byte[] encodeAsSequenceOfLengthPrefixedPairsOfIntAndLengthPrefixedBytes(
+            List&lt;Pair&lt;Integer, byte[]&gt;&gt; sequence) {
+        return ApkSigningBlockUtilsLite
+                .encodeAsSequenceOfLengthPrefixedPairsOfIntAndLengthPrefixedBytes(sequence);
+      }</pre></details></section><section><h2 id="f30"><code>ApkSigningBlockUtils::findSignature( DataSource apk, ApkUtils.ZipSections zipSections, int blockId, Result result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L791-L799">Строки 791–799</a> · Объявление или определение<p>Выражения возврата · <code>ApkSigningBlockUtilsLite.findSignature(apk, zipSections, blockId)</code></p><p>Вызовы в исходнике · <code>ApkSigningBlockUtilsLite.findSignature</code>, <code>e.getMessage</code></p><details><summary>Текст исходника</summary><pre>    public static SignatureInfo findSignature(
+            DataSource apk, ApkUtils.ZipSections zipSections, int blockId, Result result)
+                    throws IOException, SignatureNotFoundException {
+        try {
+            return ApkSigningBlockUtilsLite.findSignature(apk, zipSections, blockId);
+        } catch (com.android.apksig.internal.apk.SignatureNotFoundException e) {
+            throw new SignatureNotFoundException(e.getMessage());
+        }
+    }</pre></details></section><section><h2 id="f31"><code>ApkSigningBlockUtils::generateApkSigningBlockPadding( DataSource beforeCentralDir, boolean apkSigningBlockPaddingSupported)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L810-L827">Строки 810–827</a> · Объявление или определение<p>Выражения возврата · <code>Pair.of(beforeCentralDir, padSizeBeforeSigningBlock)</code></p><p>Вызовы в исходнике · <code>beforeCentralDir.size</code>, <code>DataSources.asDataSource</code>, <code>ByteBuffer.allocate</code>, <code>Pair.of</code></p><details><summary>Текст исходника</summary><pre>    public static Pair&lt;DataSource, Integer&gt; generateApkSigningBlockPadding(
+            DataSource beforeCentralDir,
+            boolean apkSigningBlockPaddingSupported) {
+
+        // Ensure APK Signing Block starts from page boundary.
+        int padSizeBeforeSigningBlock = 0;
+        if (apkSigningBlockPaddingSupported &amp;&amp;
+                (beforeCentralDir.size() % ANDROID_COMMON_PAGE_ALIGNMENT_BYTES != 0)) {
+            padSizeBeforeSigningBlock = (int) (
+                    ANDROID_COMMON_PAGE_ALIGNMENT_BYTES -
+                            beforeCentralDir.size() % ANDROID_COMMON_PAGE_ALIGNMENT_BYTES);
+            beforeCentralDir = new ChainedDataSource(
+                    beforeCentralDir,
+                    DataSources.asDataSource(
+                            ByteBuffer.allocate(padSizeBeforeSigningBlock)));
+        }
+        return Pair.of(beforeCentralDir, padSizeBeforeSigningBlock);
+    }</pre></details></section><section><h2 id="f32"><code>ApkSigningBlockUtils::copyWithModifiedCDOffset( DataSource beforeCentralDir, DataSource eocd)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L829-L842">Строки 829–842</a> · Объявление или определение<p>Выражения возврата · <code>DataSources.asDataSource(eocdBuf)</code></p><p>Вызовы в исходнике · <code>beforeCentralDir.size</code>, <code>ByteBuffer.allocate</code>, <code>eocd.size</code>, <code>eocdBuf.order</code>, <code>eocd.copyTo</code>, <code>eocdBuf.flip</code>, <code>ZipUtils.setZipEocdCentralDirectoryOffset</code>, <code>DataSources.asDataSource</code></p><details><summary>Текст исходника</summary><pre>    public static DataSource copyWithModifiedCDOffset(
+            DataSource beforeCentralDir, DataSource eocd) throws IOException {
+
+        // Ensure that, when digesting, ZIP End of Central Directory record&#x27;s Central Directory
+        // offset field is treated as pointing to the offset at which the APK Signing Block will
+        // start.
+        long centralDirOffsetForDigesting = beforeCentralDir.size();
+        ByteBuffer eocdBuf = ByteBuffer.allocate((int) eocd.size());
+        eocdBuf.order(ByteOrder.LITTLE_ENDIAN);
+        eocd.copyTo(0, (int) eocd.size(), eocdBuf);
+        eocdBuf.flip();
+        ZipUtils.setZipEocdCentralDirectoryOffset(eocdBuf, centralDirOffsetForDigesting);
+        return DataSources.asDataSource(eocdBuf);
+    }</pre></details></section><section><h2 id="f33"><code>ApkSigningBlockUtils::generateApkSigningBlock( List&lt;Pair&lt;byte[], Integer&gt;&gt; apkSignatureSchemeBlockPairs)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L844-L903">Строки 844–903</a> · Объявление или определение<p>Выражения возврата · <code>result.array()</code></p><p>Вызовы в исходнике · <code>schemeBlockPair.getFirst</code>, <code>ByteBuffer.allocate</code>, <code>paddingPair.putLong</code>, <code>paddingPair.putInt</code>, <code>paddingPair.rewind</code>, <code>result.order</code>, <code>result.putLong</code>, <code>schemeBlockPair.getSecond</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] generateApkSigningBlock(
+            List&lt;Pair&lt;byte[], Integer&gt;&gt; apkSignatureSchemeBlockPairs) {
+        // FORMAT:
+        // uint64:  size (excluding this field)
+        // repeated ID-value pairs:
+        //     uint64:           size (excluding this field)
+        //     uint32:           ID
+        //     (size - 4) bytes: value
+        // (extra verity ID-value for padding to make block size a multiple of 4096 bytes)
+        // uint64:  size (same as the one above)
+        // uint128: magic
+
+        int blocksSize = 0;
+        for (Pair&lt;byte[], Integer&gt; schemeBlockPair : apkSignatureSchemeBlockPairs) {
+            blocksSize += 8 + 4 + schemeBlockPair.getFirst().length; // size + id + value
+        }
+
+        int resultSize =
+                8 // size
+                + blocksSize
+                + 8 // size
+                + 16 // magic
+                ;
+        ByteBuffer paddingPair = null;
+        if (resultSize % ANDROID_COMMON_PAGE_ALIGNMENT_BYTES != 0) {
+            int padding = ANDROID_COMMON_PAGE_ALIGNMENT_BYTES -
+                    (resultSize % ANDROID_COMMON_PAGE_ALIGNMENT_BYTES);
+            if (padding &lt; 12) {  // minimum size of an ID-value pair
+                padding += ANDROID_COMMON_PAGE_ALIGNMENT_BYTES;
+            }
+            paddingPair = ByteBuffer.allocate(padding).order(ByteOrder.LITTLE_ENDIAN);
+            paddingPair.putLong(padding - 8);
+            paddingPair.putInt(VERITY_PADDING_BLOCK_ID);
+            paddingPair.rewind();
+            resultSize += padding;
+        }
+
+        ByteBuffer result = ByteBuffer.allocate(resultSize);
+        result.order(ByteOrder.LITTLE_ENDIAN);
+        long blockSizeFieldValue = resultSize - 8L;
+        result.putLong(blockSizeFieldValue);
+
+        for (Pair&lt;byte[], Integer&gt; schemeBlockPair : apkSignatureSchemeBlockPairs) {
+            byte[] apkSignatureSchemeBlock = schemeBlockPair.getFirst();
+            int apkSignatureSchemeId = schemeBlockPair.getSecond();
+            long pairSizeFieldValue = 4L + apkSignatureSchemeBlock.length;
+            result.putLong(pairSizeFieldValue);
+            result.putInt(apkSignatureSchemeId);
+            result.put(apkSignatureSchemeBlock);
+        }
+
+        if (paddingPair != null) {
+            result.put(paddingPair);
+        }
+
+        result.putLong(blockSizeFieldValue);
+        result.put(APK_SIGNING_BLOCK_MAGIC);
+
+        return result.array();
+    }</pre></details></section><section><h2 id="f34"><code>ApkSigningBlockUtils::getApkSignatureBlocks( DataSource apkSigningBlock)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L912-L949">Строки 912–949</a> · Объявление или определение<p>Выражения возврата · <code>signatureBlocks</code></p><p>Вызовы в исходнике · <code>apkSigningBlock.size</code>, <code>apkSigningBlock.getByteBuffer</code>, <code>apkSigningBlockBuffer.order</code>, <code>apkSigningBlockBuffer.hasRemaining</code>, <code>apkSigningBlockBuffer.getLong</code>, <code>signatureBlocks.size</code>, <code>apkSigningBlockBuffer.getInt</code>, <code>apkSigningBlockBuffer.get</code></p><details><summary>Текст исходника</summary><pre>    public static List&lt;Pair&lt;byte[], Integer&gt;&gt; getApkSignatureBlocks(
+            DataSource apkSigningBlock) throws IOException {
+        // FORMAT:
+        // uint64:  size (excluding this field)
+        // repeated ID-value pairs:
+        //     uint64:           size (excluding this field)
+        //     uint32:           ID
+        //     (size - 4) bytes: value
+        // (extra verity ID-value for padding to make block size a multiple of 4096 bytes)
+        // uint64:  size (same as the one above)
+        // uint128: magic
+        long apkSigningBlockSize = apkSigningBlock.size();
+        if (apkSigningBlock.size() &gt; Integer.MAX_VALUE || apkSigningBlockSize &lt; 32) {
+            throw new IllegalArgumentException(
+                    &quot;APK signing block size out of range: &quot; + apkSigningBlockSize);
+        }
+        // Remove the header and footer from the signing block to iterate over only the repeated
+        // ID-value pairs.
+        ByteBuffer apkSigningBlockBuffer = apkSigningBlock.getByteBuffer(8,
+                (int) apkSigningBlock.size() - 32);
+        apkSigningBlockBuffer.order(ByteOrder.LITTLE_ENDIAN);
+        List&lt;Pair&lt;byte[], Integer&gt;&gt; signatureBlocks = new ArrayList&lt;&gt;();
+        while (apkSigningBlockBuffer.hasRemaining()) {
+            long blockLength = apkSigningBlockBuffer.getLong();
+            if (blockLength &gt; Integer.MAX_VALUE || blockLength &lt; 4) {
+                throw new IllegalArgumentException(
+                        &quot;Block index &quot; + (signatureBlocks.size() + 1) + &quot; size out of range: &quot;
+                                + blockLength);
+            }
+            int blockId = apkSigningBlockBuffer.getInt();
+            // Since the block ID has already been read from the signature block read the next
+            // blockLength - 4 bytes as the value.
+            byte[] blockValue = new byte[(int) blockLength - 4];
+            apkSigningBlockBuffer.get(blockValue);
+            signatureBlocks.add(Pair.of(blockValue, blockId));
+        }
+        return signatureBlocks;
+    }</pre></details></section><section><h2 id="f35"><code>ApkSigningBlockUtils::getApkSignatureBlockSigners( byte[] signatureBlock)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L976-L1013">Строки 976–1013</a> · Объявление или определение<p>Выражения возврата · <code>signers</code></p><p>Вызовы в исходнике · <code>ByteBuffer.wrap</code>, <code>signatureBlockBuffer.order</code>, <code>signersBuffer.hasRemaining</code>, <code>signer.remaining</code>, <code>signer.get</code>, <code>signer.rewind</code>, <code>certificatesBuffer.hasRemaining</code>, <code>certificatesBuffer.getInt</code></p><details><summary>Текст исходника</summary><pre>    public static List&lt;Pair&lt;List&lt;X509Certificate&gt;, byte[]&gt;&gt; getApkSignatureBlockSigners(
+            byte[] signatureBlock) throws ApkFormatException, CertificateException {
+        ByteBuffer signatureBlockBuffer = ByteBuffer.wrap(signatureBlock);
+        signatureBlockBuffer.order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer signersBuffer = getLengthPrefixedSlice(signatureBlockBuffer);
+        List&lt;Pair&lt;List&lt;X509Certificate&gt;, byte[]&gt;&gt; signers = new ArrayList&lt;&gt;();
+        while (signersBuffer.hasRemaining()) {
+            // Parse the next signer block, save all of its bytes for the resulting List, and
+            // rewind the buffer to allow the signing certificate(s) to be parsed.
+            ByteBuffer signer = getLengthPrefixedSlice(signersBuffer);
+            byte[] signerBytes = new byte[signer.remaining()];
+            signer.get(signerBytes);
+            signer.rewind();
+
+            ByteBuffer signedData = getLengthPrefixedSlice(signer);
+            // The first length prefixed slice is the sequence of digests which are not required
+            // when obtaining the signing certificate(s).
+            getLengthPrefixedSlice(signedData);
+            ByteBuffer certificatesBuffer = getLengthPrefixedSlice(signedData);
+            List&lt;X509Certificate&gt; certificates = new ArrayList&lt;&gt;();
+            while (certificatesBuffer.hasRemaining()) {
+                int certLength = certificatesBuffer.getInt();
+                byte[] certBytes = new byte[certLength];
+                if (certLength &gt; certificatesBuffer.remaining()) {
+                    throw new IllegalArgumentException(
+                            &quot;Cert index &quot; + (certificates.size() + 1) + &quot; under signer index &quot;
+                                    + (signers.size() + 1) + &quot; size out of range: &quot; + certLength);
+                }
+                certificatesBuffer.get(certBytes);
+                GuaranteedEncodedFormX509Certificate signerCert =
+                        new GuaranteedEncodedFormX509Certificate(
+                                X509CertificateUtils.generateCertificate(certBytes), certBytes);
+                certificates.add(signerCert);
+            }
+            signers.add(Pair.of(certificates, signerBytes));
+        }
+        return signers;
+    }</pre></details></section><section><h2 id="f36"><code>ApkSigningBlockUtils::computeContentDigests( RunnablesExecutor executor, DataSource beforeCentralDir, DataSource centralDir, DataSource eocd, List&lt;SignerConfig&gt; signerConfigs)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1029-L1067">Строки 1029–1067</a> · Объявление или определение<p>Выражения возврата · <code>Pair.of(signerConfigs, contentDigests)</code></p><p>Вызовы в исходнике · <code>signerConfigs.isEmpty</code>, <code>contentDigestAlgorithms.add</code>, <code>signatureAlgorithm.getContentDigestAlgorithm</code>, <code>Pair.of</code></p><details><summary>Текст исходника</summary><pre>            computeContentDigests(
+                    RunnablesExecutor executor,
+                    DataSource beforeCentralDir,
+                    DataSource centralDir,
+                    DataSource eocd,
+                    List&lt;SignerConfig&gt; signerConfigs)
+                            throws IOException, NoSuchAlgorithmException, SignatureException {
+        if (signerConfigs.isEmpty()) {
+            throw new IllegalArgumentException(
+                    &quot;No signer configs provided. At least one is required&quot;);
+        }
+
+        // Figure out which digest(s) to use for APK contents.
+        Set&lt;ContentDigestAlgorithm&gt; contentDigestAlgorithms = new HashSet&lt;&gt;(1);
+        for (SignerConfig signerConfig : signerConfigs) {
+            for (SignatureAlgorithm signatureAlgorithm : signerConfig.signatureAlgorithms) {
+                contentDigestAlgorithms.add(signatureAlgorithm.getContentDigestAlgorithm());
+            }
+        }
+
+        // Compute digests of APK contents.
+        Map&lt;ContentDigestAlgorithm, byte[]&gt; contentDigests; // digest algorithm ID -&gt; digest
+        try {
+            contentDigests =
+                    computeContentDigests(
+                            executor,
+                            contentDigestAlgorithms,
+                            beforeCentralDir,
+                            centralDir,
+                            eocd);
+        } catch (IOException e) {
+            throw new IOException(&quot;Failed to read APK being signed&quot;, e);
+        } catch (DigestException e) {
+            throw new SignatureException(&quot;Failed to compute digests of APK&quot;, e);
+        }
+
+        // Sign the digests and wrap the signatures and signer info into an APK Signing Block.
+        return Pair.of(signerConfigs, contentDigests);
+    }</pre></details></section><section><h2 id="f37"><code>ApkSigningBlockUtils::getSignaturesToVerify( List&lt;T&gt; signatures, int minSdkVersion, int maxSdkVersion)</code></h2><p>Возвращает <code>getSignaturesToVerify(signatures, minSdkVersion, maxSdkVersion, false)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1081-L1085">Строки 1081–1085</a> · Объявление или определение<p>Выражения возврата · <code>getSignaturesToVerify(signatures, minSdkVersion, maxSdkVersion, false)</code></p><details><summary>Текст исходника</summary><pre>    public static &lt;T extends ApkSupportedSignature&gt; List&lt;T&gt; getSignaturesToVerify(
+            List&lt;T&gt; signatures, int minSdkVersion, int maxSdkVersion)
+            throws NoSupportedSignaturesException {
+        return getSignaturesToVerify(signatures, minSdkVersion, maxSdkVersion, false);
+    }</pre></details></section><section><h2 id="f38"><code>ApkSigningBlockUtils::getSignaturesToVerify( List&lt;T&gt; signatures, int minSdkVersion, int maxSdkVersion, boolean onlyRequireJcaSupport)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1102-L1111">Строки 1102–1111</a> · Объявление или определение<p>Вызовы в исходнике · <code>ApkSigningBlockUtilsLite.getSignaturesToVerify</code>, <code>e.getMessage</code></p><details><summary>Текст исходника</summary><pre>    public static &lt;T extends ApkSupportedSignature&gt; List&lt;T&gt; getSignaturesToVerify(
+            List&lt;T&gt; signatures, int minSdkVersion, int maxSdkVersion,
+            boolean onlyRequireJcaSupport) throws NoSupportedSignaturesException {
+        try {
+            return ApkSigningBlockUtilsLite.getSignaturesToVerify(signatures, minSdkVersion,
+                    maxSdkVersion, onlyRequireJcaSupport);
+        } catch (NoApkSupportedSignaturesException e) {
+            throw new NoSupportedSignaturesException(e.getMessage());
+        }
+    }</pre></details></section><section><h2 id="f39"><code>ApkSigningBlockUtils.NoSupportedSignaturesException::NoSupportedSignaturesException(String message)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1114-L1116">Строки 1114–1116</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public NoSupportedSignaturesException(String message) {
+            super(message);
+        }</pre></details></section><section><h2 id="f40"><code>ApkSigningBlockUtils.SignatureNotFoundException::SignatureNotFoundException(String message)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1122-L1124">Строки 1122–1124</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public SignatureNotFoundException(String message) {
+            super(message);
+        }</pre></details></section><section><h2 id="f41"><code>ApkSigningBlockUtils.SignatureNotFoundException::SignatureNotFoundException(String message, Throwable cause)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1126-L1128">Строки 1126–1128</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public SignatureNotFoundException(String message, Throwable cause) {
+            super(message, cause);
+        }</pre></details></section><section><h2 id="f42"><code>ApkSigningBlockUtils::generateSignaturesOverData( SignerConfig signerConfig, byte[] data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1136-L1187">Строки 1136–1187</a> · Объявление или определение<p>Выражения возврата · <code>signatures</code></p><p>Вызовы в исходнике · <code>signatureAlgorithms.size</code>, <code>certificates.get</code>, <code>signatureAlgorithm.getJcaSignatureAlgorithmAndParams</code>, <code>sigAlgAndParams.getFirst</code>, <code>sigAlgAndParams.getSecond</code>, <code>Signature.getInstance</code>, <code>signature.initSign</code>, <code>signature.setParameter</code></p><details><summary>Текст исходника</summary><pre>    public static List&lt;Pair&lt;Integer, byte[]&gt;&gt; generateSignaturesOverData(
+            SignerConfig signerConfig, byte[] data)
+                    throws InvalidKeyException, NoSuchAlgorithmException, SignatureException {
+        List&lt;Pair&lt;Integer, byte[]&gt;&gt; signatures =
+                new ArrayList&lt;&gt;(signerConfig.signatureAlgorithms.size());
+        PublicKey publicKey = signerConfig.certificates.get(0).getPublicKey();
+        for (SignatureAlgorithm signatureAlgorithm : signerConfig.signatureAlgorithms) {
+            Pair&lt;String, ? extends AlgorithmParameterSpec&gt; sigAlgAndParams =
+                    signatureAlgorithm.getJcaSignatureAlgorithmAndParams();
+            String jcaSignatureAlgorithm = sigAlgAndParams.getFirst();
+            AlgorithmParameterSpec jcaSignatureAlgorithmParams = sigAlgAndParams.getSecond();
+            byte[] signatureBytes;
+            try {
+                Signature signature = Signature.getInstance(jcaSignatureAlgorithm);
+                signature.initSign(signerConfig.privateKey);
+                if (jcaSignatureAlgorithmParams != null) {
+                    signature.setParameter(jcaSignatureAlgorithmParams);
+                }
+                signature.update(data);
+                signatureBytes = signature.sign();
+            } catch (InvalidKeyException e) {
+                throw new InvalidKeyException(&quot;Failed to sign using &quot; + jcaSignatureAlgorithm, e);
+            } catch (InvalidAlgorithmParameterException | SignatureException e) {
+                throw new SignatureException(&quot;Failed to sign using &quot; + jcaSignatureAlgorithm, e);
+            }
+
+            try {
+                Signature signature = Signature.getInstance(jcaSignatureAlgorithm);
+                signature.initVerify(publicKey);
+                if (jcaSignatureAlgorithmParams != null) {
+                    signature.setParameter(jcaSignatureAlgorithmParams);
+                }
+                signature.update(data);
+                if (!signature.verify(signatureBytes)) {
+                    throw new SignatureException(&quot;Failed to verify generated &quot;
+                            + jcaSignatureAlgorithm
+                            + &quot; signature using public key from certificate&quot;);
+                }
+            } catch (InvalidKeyException e) {
+                throw new InvalidKeyException(
+                        &quot;Failed to verify generated &quot; + jcaSignatureAlgorithm + &quot; signature using&quot;
+                                + &quot; public key from certificate&quot;, e);
+            } catch (InvalidAlgorithmParameterException | SignatureException e) {
+                throw new SignatureException(
+                        &quot;Failed to verify generated &quot; + jcaSignatureAlgorithm + &quot; signature using&quot;
+                                + &quot; public key from certificate&quot;, e);
+            }
+
+            signatures.add(Pair.of(signatureAlgorithm.getId(), signatureBytes));
+        }
+        return signatures;
+    }</pre></details></section><section><h2 id="f43"><code>ApkSigningBlockUtils::generatePkcs7DerEncodedMessage( byte[] signatureBytes, ByteBuffer data, List&lt;X509Certificate&gt; signerCerts, AlgorithmIdentifier digestAlgorithmId, AlgorithmIdentifier signatureAlgorithmId)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1204-L1237">Строки 1204–1237</a> · Объявление или определение<p>Выражения возврата · <code>Asn1DerEncoder.encode(contentInfo)</code></p><p>Вызовы в исходнике · <code>signerCerts.get</code>, <code>signingCert.getIssuerX500Principal</code>, <code>signerCertIssuer.getEncoded</code>, <code>signingCert.getSerialNumber</code>, <code>ByteBuffer.wrap</code>, <code>signerCerts.size</code>, <code>certificates.add</code>, <code>cert.getEncoded</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] generatePkcs7DerEncodedMessage(
+            byte[] signatureBytes, ByteBuffer data, List&lt;X509Certificate&gt; signerCerts,
+            AlgorithmIdentifier digestAlgorithmId, AlgorithmIdentifier signatureAlgorithmId)
+            throws Asn1EncodingException, CertificateEncodingException {
+        SignerInfo signerInfo = new SignerInfo();
+        signerInfo.version = 1;
+        X509Certificate signingCert = signerCerts.get(0);
+        X500Principal signerCertIssuer = signingCert.getIssuerX500Principal();
+        signerInfo.sid =
+                new SignerIdentifier(
+                        new IssuerAndSerialNumber(
+                                new Asn1OpaqueObject(signerCertIssuer.getEncoded()),
+                                signingCert.getSerialNumber()));
+
+        signerInfo.digestAlgorithm = digestAlgorithmId;
+        signerInfo.signatureAlgorithm = signatureAlgorithmId;
+        signerInfo.signature = ByteBuffer.wrap(signatureBytes);
+
+        SignedData signedData = new SignedData();
+        signedData.certificates = new ArrayList&lt;&gt;(signerCerts.size());
+        for (X509Certificate cert : signerCerts) {
+            signedData.certificates.add(new Asn1OpaqueObject(cert.getEncoded()));
+        }
+        signedData.version = 1;
+        signedData.digestAlgorithms = Collections.singletonList(digestAlgorithmId);
+        signedData.encapContentInfo = new EncapsulatedContentInfo(Pkcs7Constants.OID_DATA);
+        // If data is not null, data will be embedded as is in the result -- an attached pcsk7
+        signedData.encapContentInfo.content = data;
+        signedData.signerInfos = Collections.singletonList(signerInfo);
+        ContentInfo contentInfo = new ContentInfo();
+        contentInfo.contentType = Pkcs7Constants.OID_SIGNED_DATA;
+        contentInfo.content = new Asn1OpaqueObject(Asn1DerEncoder.encode(signedData));
+        return Asn1DerEncoder.encode(contentInfo);
+    }</pre></details></section><section><h2 id="f44"><code>ApkSigningBlockUtils::pickBestDigestForV4(Map&lt;ContentDigestAlgorithm, byte[]&gt; contentDigests)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1244-L1251">Строки 1244–1251</a> · Объявление или определение<p>Выражения возврата · <code>contentDigests.get(algo)</code>, <code>null</code></p><p>Вызовы в исходнике · <code>contentDigests.containsKey</code>, <code>contentDigests.get</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] pickBestDigestForV4(Map&lt;ContentDigestAlgorithm, byte[]&gt; contentDigests) {
+        for (ContentDigestAlgorithm algo : V4_CONTENT_DIGEST_ALGORITHMS) {
+            if (contentDigests.containsKey(algo)) {
+                return contentDigests.get(algo);
+            }
+        }
+        return null;
+    }</pre></details></section><section><h2 id="f45"><code>ApkSigningBlockUtils.Result::Result(int signatureSchemeVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1283-L1285">Строки 1283–1285</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public Result(int signatureSchemeVersion) {
+            super(signatureSchemeVersion);
+        }</pre></details></section><section><h2 id="f46"><code>ApkSigningBlockUtils.Result::containsErrors()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1287-L1299">Строки 1287–1299</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>mErrors.isEmpty</code>, <code>signers.isEmpty</code>, <code>signer.containsErrors</code></p><details><summary>Текст исходника</summary><pre>        public boolean containsErrors() {
+            if (!mErrors.isEmpty()) {
+                return true;
+            }
+            if (!signers.isEmpty()) {
+                for (Result.SignerInfo signer : signers) {
+                    if (signer.containsErrors()) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }</pre></details></section><section><h2 id="f47"><code>ApkSigningBlockUtils.Result::containsWarnings()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1301-L1313">Строки 1301–1313</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>mWarnings.isEmpty</code>, <code>signers.isEmpty</code>, <code>signer.containsWarnings</code></p><details><summary>Текст исходника</summary><pre>        public boolean containsWarnings() {
+            if (!mWarnings.isEmpty()) {
+                return true;
+            }
+            if (!signers.isEmpty()) {
+                for (Result.SignerInfo signer : signers) {
+                    if (signer.containsWarnings()) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }</pre></details></section><section><h2 id="f48"><code>ApkSigningBlockUtils.Result::addError(ApkVerifier.Issue msg, Object... parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1315-L1317">Строки 1315–1317</a> · Объявление или определение<p>Вызовы в исходнике · <code>mErrors.add</code>, <code>ApkVerifier.IssueWithParams</code></p><details><summary>Текст исходника</summary><pre>        public void addError(ApkVerifier.Issue msg, Object... parameters) {
+            mErrors.add(new ApkVerifier.IssueWithParams(msg, parameters));
+        }</pre></details></section><section><h2 id="f49"><code>ApkSigningBlockUtils.Result::addWarning(ApkVerifier.Issue msg, Object... parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1319-L1321">Строки 1319–1321</a> · Объявление или определение<p>Вызовы в исходнике · <code>mWarnings.add</code>, <code>ApkVerifier.IssueWithParams</code></p><details><summary>Текст исходника</summary><pre>        public void addWarning(ApkVerifier.Issue msg, Object... parameters) {
+            mWarnings.add(new ApkVerifier.IssueWithParams(msg, parameters));
+        }</pre></details></section><section><h2 id="f50"><code>ApkSigningBlockUtils.Result::getErrors()</code></h2><p>Возвращает <code>mErrors</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1324-L1326">Строки 1324–1326</a> · Объявление или определение<p>Выражения возврата · <code>mErrors</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;ApkVerifier.IssueWithParams&gt; getErrors() {
+            return mErrors;
+        }</pre></details></section><section><h2 id="f51"><code>ApkSigningBlockUtils.Result::getWarnings()</code></h2><p>Возвращает <code>mWarnings</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1329-L1331">Строки 1329–1331</a> · Объявление или определение<p>Выражения возврата · <code>mWarnings</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;ApkVerifier.IssueWithParams&gt; getWarnings() {
+            return mWarnings;
+        }</pre></details></section><section><h2 id="f52"><code>ApkSigningBlockUtils.Result.SignerInfo::addError(ApkVerifier.Issue msg, Object... parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1347-L1349">Строки 1347–1349</a> · Объявление или определение<p>Вызовы в исходнике · <code>mErrors.add</code>, <code>ApkVerifier.IssueWithParams</code></p><details><summary>Текст исходника</summary><pre>            public void addError(ApkVerifier.Issue msg, Object... parameters) {
+                mErrors.add(new ApkVerifier.IssueWithParams(msg, parameters));
+            }</pre></details></section><section><h2 id="f53"><code>ApkSigningBlockUtils.Result.SignerInfo::addWarning(ApkVerifier.Issue msg, Object... parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1351-L1353">Строки 1351–1353</a> · Объявление или определение<p>Вызовы в исходнике · <code>mWarnings.add</code>, <code>ApkVerifier.IssueWithParams</code></p><details><summary>Текст исходника</summary><pre>            public void addWarning(ApkVerifier.Issue msg, Object... parameters) {
+                mWarnings.add(new ApkVerifier.IssueWithParams(msg, parameters));
+            }</pre></details></section><section><h2 id="f54"><code>ApkSigningBlockUtils.Result.SignerInfo::containsErrors()</code></h2><p>Возвращает <code>!mErrors.isEmpty()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1355-L1357">Строки 1355–1357</a> · Объявление или определение<p>Выражения возврата · <code>!mErrors.isEmpty()</code></p><p>Вызовы в исходнике · <code>mErrors.isEmpty</code></p><details><summary>Текст исходника</summary><pre>            public boolean containsErrors() {
+                return !mErrors.isEmpty();
+            }</pre></details></section><section><h2 id="f55"><code>ApkSigningBlockUtils.Result.SignerInfo::containsWarnings()</code></h2><p>Возвращает <code>!mWarnings.isEmpty()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1359-L1361">Строки 1359–1361</a> · Объявление или определение<p>Выражения возврата · <code>!mWarnings.isEmpty()</code></p><p>Вызовы в исходнике · <code>mWarnings.isEmpty</code></p><details><summary>Текст исходника</summary><pre>            public boolean containsWarnings() {
+                return !mWarnings.isEmpty();
+            }</pre></details></section><section><h2 id="f56"><code>ApkSigningBlockUtils.Result.SignerInfo::getErrors()</code></h2><p>Возвращает <code>mErrors</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1363-L1365">Строки 1363–1365</a> · Объявление или определение<p>Выражения возврата · <code>mErrors</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;ApkVerifier.IssueWithParams&gt; getErrors() {
+                return mErrors;
+            }</pre></details></section><section><h2 id="f57"><code>ApkSigningBlockUtils.Result.SignerInfo::getWarnings()</code></h2><p>Возвращает <code>mWarnings</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1367-L1369">Строки 1367–1369</a> · Объявление или определение<p>Выражения возврата · <code>mWarnings</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;ApkVerifier.IssueWithParams&gt; getWarnings() {
+                return mWarnings;
+            }</pre></details></section><section><h2 id="f58"><code>ApkSigningBlockUtils.Result.SignerInfo.ContentDigest::ContentDigest(int signatureAlgorithmId, byte[] value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1375-L1378">Строки 1375–1378</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>                public ContentDigest(int signatureAlgorithmId, byte[] value) {
+                    mSignatureAlgorithmId  = signatureAlgorithmId;
+                    mValue = value;
+                }</pre></details></section><section><h2 id="f59"><code>ApkSigningBlockUtils.Result.SignerInfo.ContentDigest::getSignatureAlgorithmId()</code></h2><p>Возвращает <code>mSignatureAlgorithmId</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1380-L1382">Строки 1380–1382</a> · Объявление или определение<p>Выражения возврата · <code>mSignatureAlgorithmId</code></p><details><summary>Текст исходника</summary><pre>                public int getSignatureAlgorithmId() {
+                    return mSignatureAlgorithmId;
+                }</pre></details></section><section><h2 id="f60"><code>ApkSigningBlockUtils.Result.SignerInfo.ContentDigest::getValue()</code></h2><p>Возвращает <code>mValue</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1384-L1386">Строки 1384–1386</a> · Объявление или определение<p>Выражения возврата · <code>mValue</code></p><details><summary>Текст исходника</summary><pre>                public byte[] getValue() {
+                    return mValue;
+                }</pre></details></section><section><h2 id="f61"><code>ApkSigningBlockUtils.Result.SignerInfo.Signature::Signature(int algorithmId, byte[] value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1393-L1396">Строки 1393–1396</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>                public Signature(int algorithmId, byte[] value) {
+                    mAlgorithmId  = algorithmId;
+                    mValue = value;
+                }</pre></details></section><section><h2 id="f62"><code>ApkSigningBlockUtils.Result.SignerInfo.Signature::getAlgorithmId()</code></h2><p>Возвращает <code>mAlgorithmId</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1398-L1400">Строки 1398–1400</a> · Объявление или определение<p>Выражения возврата · <code>mAlgorithmId</code></p><details><summary>Текст исходника</summary><pre>                public int getAlgorithmId() {
+                    return mAlgorithmId;
+                }</pre></details></section><section><h2 id="f63"><code>ApkSigningBlockUtils.Result.SignerInfo.Signature::getValue()</code></h2><p>Возвращает <code>mValue</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1402-L1404">Строки 1402–1404</a> · Объявление или определение<p>Выражения возврата · <code>mValue</code></p><details><summary>Текст исходника</summary><pre>                public byte[] getValue() {
+                    return mValue;
+                }</pre></details></section><section><h2 id="f64"><code>ApkSigningBlockUtils.Result.SignerInfo.AdditionalAttribute::AdditionalAttribute(int id, byte[] value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1411-L1414">Строки 1411–1414</a> · Объявление или определение<p>Вызовы в исходнике · <code>value.clone</code></p><details><summary>Текст исходника</summary><pre>                public AdditionalAttribute(int id, byte[] value) {
+                    mId  = id;
+                    mValue = value.clone();
+                }</pre></details></section><section><h2 id="f65"><code>ApkSigningBlockUtils.Result.SignerInfo.AdditionalAttribute::getId()</code></h2><p>Возвращает <code>mId</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1416-L1418">Строки 1416–1418</a> · Объявление или определение<p>Выражения возврата · <code>mId</code></p><details><summary>Текст исходника</summary><pre>                public int getId() {
+                    return mId;
+                }</pre></details></section><section><h2 id="f66"><code>ApkSigningBlockUtils.Result.SignerInfo.AdditionalAttribute::getValue()</code></h2><p>Возвращает <code>mValue.clone()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1420-L1422">Строки 1420–1422</a> · Объявление или определение<p>Выражения возврата · <code>mValue.clone()</code></p><p>Вызовы в исходнике · <code>mValue.clone</code></p><details><summary>Текст исходника</summary><pre>                public byte[] getValue() {
+                    return mValue.clone();
+                }</pre></details></section><section><h2 id="f67"><code>ApkSigningBlockUtils.SupportedSignature::SupportedSignature(SignatureAlgorithm algorithm, byte[] signature)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1428-L1430">Строки 1428–1430</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public SupportedSignature(SignatureAlgorithm algorithm, byte[] signature) {
+            super(algorithm, signature);
+        }</pre></details></section><section><h2 id="f68"><code>ApkSigningBlockUtils.SigningSchemeBlockAndDigests::SigningSchemeBlockAndDigests( Pair&lt;byte[], Integer&gt; signingSchemeBlock, Map&lt;ContentDigestAlgorithm, byte[]&gt; digestInfo)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java#L1437-L1442">Строки 1437–1442</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public SigningSchemeBlockAndDigests(
+                Pair&lt;byte[], Integer&gt; signingSchemeBlock,
+                Map&lt;ContentDigestAlgorithm, byte[]&gt; digestInfo) {
+            this.signingSchemeBlock = signingSchemeBlock;
+            this.digestInfo = digestInfo;
+        }</pre></details></section></main></html>

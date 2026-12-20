@@ -1,0 +1,669 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/openxr/scene/openxr_composition_layer.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/openxr/scene/openxr_composition_layer.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp">Файл в релизе</a><section><h2 id="f0"><code>OpenXRCompositionLayer::OpenXRCompositionLayer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L55-L78">Строки 55–78</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::OpenXRCompositionLayer</code>, <code>OpenXRAPI::get_singleton</code>, <code>OpenXRCompositionLayerExtension::get_singleton</code>, <code>openxr_api-&gt;is_running</code>, <code>XRServer::get_singleton</code>, <code>openxr_interface.is_valid</code>, <code>openxr_interface-&gt;connect</code>, <code>Engine::get_singleton</code></p><details><summary>Текст исходника</summary><pre>OpenXRCompositionLayer::OpenXRCompositionLayer() {
+	openxr_api = OpenXRAPI::get_singleton();
+	composition_layer_extension = OpenXRCompositionLayerExtension::get_singleton();
+
+	if (openxr_api) {
+		openxr_session_running = openxr_api-&gt;is_running();
+	}
+
+	Ref&lt;OpenXRInterface&gt; openxr_interface = XRServer::get_singleton()-&gt;find_interface(&quot;OpenXR&quot;);
+	if (openxr_interface.is_valid()) {
+		openxr_interface-&gt;connect(&quot;session_begun&quot;, callable_mp(this, &amp;OpenXRCompositionLayer::_on_openxr_session_begun));
+		openxr_interface-&gt;connect(&quot;session_stopping&quot;, callable_mp(this, &amp;OpenXRCompositionLayer::_on_openxr_session_stopping));
+	}
+
+	XRServer::get_singleton()-&gt;connect(&quot;reference_frame_changed&quot;, callable_mp(this, &amp;OpenXRCompositionLayer::update_transform));
+	XRServer::get_singleton()-&gt;connect(&quot;world_origin_changed&quot;, callable_mp(this, &amp;OpenXRCompositionLayer::update_transform));
+
+	set_process_internal(true);
+
+	if (Engine::get_singleton()-&gt;is_editor_hint()) {
+		// In the editor, create the fallback right away.
+		_create_fallback_node();
+	}
+}</pre></details></section><section><h2 id="f1"><code>OpenXRCompositionLayer::~OpenXRCompositionLayer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L80-L92">Строки 80–92</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>XRServer::get_singleton</code>, <code>openxr_interface.is_valid</code>, <code>openxr_interface-&gt;disconnect</code>, <code>composition_layer_nodes.erase</code>, <code>composition_layer.is_valid</code>, <code>composition_layer_extension-&gt;composition_layer_free</code></p><details><summary>Текст исходника</summary><pre>OpenXRCompositionLayer::~OpenXRCompositionLayer() {
+	Ref&lt;OpenXRInterface&gt; openxr_interface = XRServer::get_singleton()-&gt;find_interface(&quot;OpenXR&quot;);
+	if (openxr_interface.is_valid()) {
+		openxr_interface-&gt;disconnect(&quot;session_begun&quot;, callable_mp(this, &amp;OpenXRCompositionLayer::_on_openxr_session_begun));
+		openxr_interface-&gt;disconnect(&quot;session_stopping&quot;, callable_mp(this, &amp;OpenXRCompositionLayer::_on_openxr_session_stopping));
+	}
+
+	composition_layer_nodes.erase(this);
+
+	if (composition_layer_extension &amp;&amp; composition_layer.is_valid()) {
+		composition_layer_extension-&gt;composition_layer_free(composition_layer);
+	}
+}</pre></details></section><section><h2 id="f2"><code>void OpenXRCompositionLayer::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L94-L204">Строки 94–204</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_layer_viewport&quot;, &quot;viewport&quot;), &amp;OpenXRCompositionLayer::set_layer_viewport);
+	ClassDB::bind_method(D_METHOD(&quot;get_layer_viewport&quot;), &amp;OpenXRCompositionLayer::get_layer_viewport);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_use_android_surface&quot;, &quot;enable&quot;), &amp;OpenXRCompositionLayer::set_use_android_surface);
+	ClassDB::bind_method(D_METHOD(&quot;get_use_android_surface&quot;), &amp;OpenXRCompositionLayer::get_use_android_surface);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_android_surface_size&quot;, &quot;size&quot;), &amp;OpenXRCompositionLayer::set_android_surface_size);
+	ClassDB::bind_method(D_METHOD(&quot;get_android_surface_size&quot;), &amp;OpenXRCompositionLayer::get_android_surface_size);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_enable_hole_punch&quot;, &quot;enable&quot;), &amp;OpenXRCompositionLayer::set_enable_hole_punch);
+	ClassDB::bind_method(D_METHOD(&quot;get_enable_hole_punch&quot;), &amp;OpenXRCompositionLayer::get_enable_hole_punch);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_sort_order&quot;, &quot;order&quot;), &amp;OpenXRCompositionLayer::set_sort_order);
+	ClassDB::bind_method(D_METHOD(&quot;get_sort_order&quot;), &amp;OpenXRCompositionLayer::get_sort_order);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_alpha_blend&quot;, &quot;enabled&quot;), &amp;OpenXRCompositionLayer::set_alpha_blend);
+	ClassDB::bind_method(D_METHOD(&quot;get_alpha_blend&quot;), &amp;OpenXRCompositionLayer::get_alpha_blend);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_android_surface&quot;), &amp;OpenXRCompositionLayer::get_android_surface);
+	ClassDB::bind_method(D_METHOD(&quot;is_natively_supported&quot;), &amp;OpenXRCompositionLayer::is_natively_supported);
+
+	ClassDB::bind_method(D_METHOD(&quot;is_protected_content&quot;), &amp;OpenXRCompositionLayer::is_protected_content);
+	ClassDB::bind_method(D_METHOD(&quot;set_protected_content&quot;, &quot;protected_content&quot;), &amp;OpenXRCompositionLayer::set_protected_content);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_min_filter&quot;, &quot;mode&quot;), &amp;OpenXRCompositionLayer::set_min_filter);
+	ClassDB::bind_method(D_METHOD(&quot;get_min_filter&quot;), &amp;OpenXRCompositionLayer::get_min_filter);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_mag_filter&quot;, &quot;mode&quot;), &amp;OpenXRCompositionLayer::set_mag_filter);
+	ClassDB::bind_method(D_METHOD(&quot;get_mag_filter&quot;), &amp;OpenXRCompositionLayer::get_mag_filter);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_mipmap_mode&quot;, &quot;mode&quot;), &amp;OpenXRCompositionLayer::set_mipmap_mode);
+	ClassDB::bind_method(D_METHOD(&quot;get_mipmap_mode&quot;), &amp;OpenXRCompositionLayer::get_mipmap_mode);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_horizontal_wrap&quot;, &quot;mode&quot;), &amp;OpenXRCompositionLayer::set_horizontal_wrap);
+	ClassDB::bind_method(D_METHOD(&quot;get_horizontal_wrap&quot;), &amp;OpenXRCompositionLayer::get_horizontal_wrap);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_vertical_wrap&quot;, &quot;mode&quot;), &amp;OpenXRCompositionLayer::set_vertical_wrap);
+	ClassDB::bind_method(D_METHOD(&quot;get_vertical_wrap&quot;), &amp;OpenXRCompositionLayer::get_vertical_wrap);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_red_swizzle&quot;, &quot;mode&quot;), &amp;OpenXRCompositionLayer::set_red_swizzle);
+	ClassDB::bind_method(D_METHOD(&quot;get_red_swizzle&quot;), &amp;OpenXRCompositionLayer::get_red_swizzle);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_green_swizzle&quot;, &quot;mode&quot;), &amp;OpenXRCompositionLayer::set_green_swizzle);
+	ClassDB::bind_method(D_METHOD(&quot;get_green_swizzle&quot;), &amp;OpenXRCompositionLayer::get_green_swizzle);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_blue_swizzle&quot;, &quot;mode&quot;), &amp;OpenXRCompositionLayer::set_blue_swizzle);
+	ClassDB::bind_method(D_METHOD(&quot;get_blue_swizzle&quot;), &amp;OpenXRCompositionLayer::get_blue_swizzle);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_alpha_swizzle&quot;, &quot;mode&quot;), &amp;OpenXRCompositionLayer::set_alpha_swizzle);
+	ClassDB::bind_method(D_METHOD(&quot;get_alpha_swizzle&quot;), &amp;OpenXRCompositionLayer::get_alpha_swizzle);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_max_anisotropy&quot;, &quot;value&quot;), &amp;OpenXRCompositionLayer::set_max_anisotropy);
+	ClassDB::bind_method(D_METHOD(&quot;get_max_anisotropy&quot;), &amp;OpenXRCompositionLayer::get_max_anisotropy);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_border_color&quot;, &quot;color&quot;), &amp;OpenXRCompositionLayer::set_border_color);
+	ClassDB::bind_method(D_METHOD(&quot;get_border_color&quot;), &amp;OpenXRCompositionLayer::get_border_color);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_eye_visibility&quot;, &quot;eye_visibility&quot;), &amp;OpenXRCompositionLayer::set_eye_visibility);
+	ClassDB::bind_method(D_METHOD(&quot;get_eye_visibility&quot;), &amp;OpenXRCompositionLayer::get_eye_visibility);
+
+	ClassDB::bind_method(D_METHOD(&quot;intersects_ray&quot;, &quot;origin&quot;, &quot;direction&quot;), &amp;OpenXRCompositionLayer::intersects_ray);
+
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, &quot;layer_viewport&quot;, PROPERTY_HINT_NODE_TYPE, &quot;SubViewport&quot;), &quot;set_layer_viewport&quot;, &quot;get_layer_viewport&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;use_android_surface&quot;, PROPERTY_HINT_NONE, &quot;&quot;), &quot;set_use_android_surface&quot;, &quot;get_use_android_surface&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;protected_content&quot;, PROPERTY_HINT_NONE, &quot;&quot;), &quot;set_protected_content&quot;, &quot;is_protected_content&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2I, &quot;android_surface_size&quot;, PROPERTY_HINT_NONE, &quot;&quot;), &quot;set_android_surface_size&quot;, &quot;get_android_surface_size&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;sort_order&quot;, PROPERTY_HINT_NONE, &quot;&quot;), &quot;set_sort_order&quot;, &quot;get_sort_order&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;alpha_blend&quot;, PROPERTY_HINT_NONE, &quot;&quot;), &quot;set_alpha_blend&quot;, &quot;get_alpha_blend&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;enable_hole_punch&quot;, PROPERTY_HINT_NONE, &quot;&quot;), &quot;set_enable_hole_punch&quot;, &quot;get_enable_hole_punch&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;eye_visibility&quot;, PROPERTY_HINT_ENUM, &quot;Both,Left,Right&quot;), &quot;set_eye_visibility&quot;, &quot;get_eye_visibility&quot;);
+
+	ADD_GROUP(&quot;Swapchain State&quot;, &quot;swapchain_state_&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;swapchain_state_min_filter&quot;, PROPERTY_HINT_ENUM, &quot;Nearest,Linear,Cubic&quot;), &quot;set_min_filter&quot;, &quot;get_min_filter&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;swapchain_state_mag_filter&quot;, PROPERTY_HINT_ENUM, &quot;Nearest,Linear,Cubic&quot;), &quot;set_mag_filter&quot;, &quot;get_mag_filter&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;swapchain_state_mipmap_mode&quot;, PROPERTY_HINT_ENUM, &quot;Disabled,Nearest,Linear&quot;), &quot;set_mipmap_mode&quot;, &quot;get_mipmap_mode&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;swapchain_state_horizontal_wrap&quot;, PROPERTY_HINT_ENUM, &quot;Clamp to Border,Clamp to Edge,Repeat,Mirrored Repeat,Mirror Clamp to Edge&quot;), &quot;set_horizontal_wrap&quot;, &quot;get_horizontal_wrap&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;swapchain_state_vertical_wrap&quot;, PROPERTY_HINT_ENUM, &quot;Clamp to Border,Clamp to Edge,Repeat,Mirrored Repeat,Mirror Clamp to Edge&quot;), &quot;set_vertical_wrap&quot;, &quot;get_vertical_wrap&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;swapchain_state_red_swizzle&quot;, PROPERTY_HINT_ENUM, &quot;Red,Green,Blue,Alpha,Zero,One&quot;), &quot;set_red_swizzle&quot;, &quot;get_red_swizzle&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;swapchain_state_green_swizzle&quot;, PROPERTY_HINT_ENUM, &quot;Red,Green,Blue,Alpha,Zero,One&quot;), &quot;set_green_swizzle&quot;, &quot;get_green_swizzle&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;swapchain_state_blue_swizzle&quot;, PROPERTY_HINT_ENUM, &quot;Red,Green,Blue,Alpha,Zero,One&quot;), &quot;set_blue_swizzle&quot;, &quot;get_blue_swizzle&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;swapchain_state_alpha_swizzle&quot;, PROPERTY_HINT_ENUM, &quot;Red,Green,Blue,Alpha,Zero,One&quot;), &quot;set_alpha_swizzle&quot;, &quot;get_alpha_swizzle&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;swapchain_state_max_anisotropy&quot;, PROPERTY_HINT_RANGE, &quot;1.0,16.0,0.001&quot;), &quot;set_max_anisotropy&quot;, &quot;get_max_anisotropy&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::COLOR, &quot;swapchain_state_border_color&quot;), &quot;set_border_color&quot;, &quot;get_border_color&quot;);
+	ADD_GROUP(&quot;&quot;, &quot;&quot;);
+
+	BIND_ENUM_CONSTANT(FILTER_NEAREST);
+	BIND_ENUM_CONSTANT(FILTER_LINEAR);
+	BIND_ENUM_CONSTANT(FILTER_CUBIC);
+
+	BIND_ENUM_CONSTANT(MIPMAP_MODE_DISABLED);
+	BIND_ENUM_CONSTANT(MIPMAP_MODE_NEAREST);
+	BIND_ENUM_CONSTANT(MIPMAP_MODE_LINEAR);
+
+	BIND_ENUM_CONSTANT(WRAP_CLAMP_TO_BORDER);
+	BIND_ENUM_CONSTANT(WRAP_CLAMP_TO_EDGE);
+	BIND_ENUM_CONSTANT(WRAP_REPEAT);
+	BIND_ENUM_CONSTANT(WRAP_MIRRORED_REPEAT);
+	BIND_ENUM_CONSTANT(WRAP_MIRROR_CLAMP_TO_EDGE);
+
+	BIND_ENUM_CONSTANT(SWIZZLE_RED);
+	BIND_ENUM_CONSTANT(SWIZZLE_GREEN);
+	BIND_ENUM_CONSTANT(SWIZZLE_BLUE);
+	BIND_ENUM_CONSTANT(SWIZZLE_ALPHA);
+	BIND_ENUM_CONSTANT(SWIZZLE_ZERO);
+	BIND_ENUM_CONSTANT(SWIZZLE_ONE);
+
+	BIND_ENUM_CONSTANT(EYE_VISIBILITY_BOTH);
+	BIND_ENUM_CONSTANT(EYE_VISIBILITY_LEFT);
+	BIND_ENUM_CONSTANT(EYE_VISIBILITY_RIGHT);
+}</pre></details></section><section><h2 id="f3"><code>bool OpenXRCompositionLayer::_should_use_fallback_node()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L206-L213">Строки 206–213</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>true</code>, <code>enable_hole_punch || !is_natively_supported()</code>, <code>false</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_should_use_fallback_node</code>, <code>Engine::get_singleton</code></p><details><summary>Текст исходника</summary><pre>bool OpenXRCompositionLayer::_should_use_fallback_node() {
+	if (Engine::get_singleton()-&gt;is_editor_hint() || openxr_api == nullptr) {
+		return true;
+	} else if (openxr_session_running) {
+		return enable_hole_punch || !is_natively_supported();
+	}
+	return false;
+}</pre></details></section><section><h2 id="f4"><code>void OpenXRCompositionLayer::_create_fallback_node()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L215-L221">Строки 215–221</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(fallback);</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_create_fallback_node</code>, <code>fallback-&gt;set_cast_shadows_setting</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::_create_fallback_node() {
+	ERR_FAIL_COND(fallback);
+	fallback = memnew(MeshInstance3D);
+	fallback-&gt;set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+	add_child(fallback, false, INTERNAL_MODE_FRONT);
+	should_update_fallback_mesh = true;
+}</pre></details></section><section><h2 id="f5"><code>void OpenXRCompositionLayer::_remove_fallback_node()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L223-L228">Строки 223–228</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(fallback == nullptr);</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_remove_fallback_node</code>, <code>fallback-&gt;queue_free</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::_remove_fallback_node() {
+	ERR_FAIL_COND(fallback == nullptr);
+	remove_child(fallback);
+	fallback-&gt;queue_free();
+	fallback = nullptr;
+}</pre></details></section><section><h2 id="f6"><code>void OpenXRCompositionLayer::_setup_composition_layer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L230-L243">Строки 230–243</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_setup_composition_layer</code>, <code>composition_layer_extension-&gt;composition_layer_register</code>, <code>composition_layer_extension-&gt;composition_layer_set_viewport</code>, <code>layer_viewport-&gt;get_viewport_rid</code>, <code>layer_viewport-&gt;get_size</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::_setup_composition_layer() {
+	if (use_android_surface || layer_viewport) {
+		if (composition_layer_extension) {
+			composition_layer_extension-&gt;composition_layer_register(composition_layer);
+			registered = true;
+
+			// NOTE: We don&#x27;t setup/clear when using Android surfaces, so we don&#x27;t destroy the surface unexpectedly.
+			if (layer_viewport) {
+				// Set our properties on the layer provider, which will create all the necessary resources (ex swap chains).
+				composition_layer_extension-&gt;composition_layer_set_viewport(composition_layer, layer_viewport-&gt;get_viewport_rid(), layer_viewport-&gt;get_size());
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f7"><code>void OpenXRCompositionLayer::_clear_composition_layer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L245-L256">Строки 245–256</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_clear_composition_layer</code>, <code>composition_layer_extension-&gt;composition_layer_unregister</code>, <code>composition_layer_extension-&gt;composition_layer_set_viewport</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::_clear_composition_layer() {
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_unregister(composition_layer);
+		registered = false;
+
+		// NOTE: We don&#x27;t setup/clear when using Android surfaces, so we don&#x27;t destroy the surface unexpectedly.
+		if (!use_android_surface) {
+			// This will reset the viewport and free all the resources (ex swap chains) used by the layer.
+			composition_layer_extension-&gt;composition_layer_set_viewport(composition_layer, RID(), Size2i());
+		}
+	}
+}</pre></details></section><section><h2 id="f8"><code>void OpenXRCompositionLayer::_viewport_size_changed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L258-L262">Строки 258–262</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_viewport_size_changed</code>, <code>composition_layer_extension-&gt;composition_layer_set_viewport</code>, <code>layer_viewport-&gt;get_viewport_rid</code>, <code>layer_viewport-&gt;get_size</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::_viewport_size_changed() {
+	if (layer_viewport &amp;&amp; openxr_session_running &amp;&amp; composition_layer_extension &amp;&amp; is_natively_supported() &amp;&amp; is_visible_in_tree() &amp;&amp; is_inside_tree()) {
+		composition_layer_extension-&gt;composition_layer_set_viewport(composition_layer, layer_viewport-&gt;get_viewport_rid(), layer_viewport-&gt;get_size());
+	}
+}</pre></details></section><section><h2 id="f9"><code>void OpenXRCompositionLayer::_on_openxr_session_begun()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L264-L272">Строки 264–272</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_on_openxr_session_begun</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::_on_openxr_session_begun() {
+	openxr_session_running = true;
+	if (_should_register()) {
+		_setup_composition_layer();
+	}
+	if (!fallback &amp;&amp; _should_use_fallback_node()) {
+		_create_fallback_node();
+	}
+}</pre></details></section><section><h2 id="f10"><code>void OpenXRCompositionLayer::_on_openxr_session_stopping()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L274-L280">Строки 274–280</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_on_openxr_session_stopping</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::_on_openxr_session_stopping() {
+	openxr_session_running = false;
+	if (fallback &amp;&amp; !_should_use_fallback_node()) {
+		_remove_fallback_node();
+	}
+	_clear_composition_layer();
+}</pre></details></section><section><h2 id="f11"><code>void OpenXRCompositionLayer::update_transform()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L282-L311">Строки 282–311</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::update_transform</code>, <code>ancestor_camera-&gt;get_global_transform</code>, <code>XRServer::get_singleton</code>, <code>composition_layer_extension-&gt;composition_layer_set_pose_space</code>, <code>composition_layer_extension-&gt;composition_layer_set_transform</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::update_transform() {
+	if (composition_layer_extension) {
+		XRCamera3D *ancestor_camera = _get_xrcamera3d_ancestor();
+		bool parent_is_xr_camera = Object::cast_to&lt;XRCamera3D&gt;(get_parent()) != nullptr;
+		bool parent_is_xr_origin = Object::cast_to&lt;XROrigin3D&gt;(get_parent()) != nullptr;
+		OpenXRCompositionLayerExtension::PoseSpace new_pose_space;
+
+		// Automatically set the PoseSpace to POSE_HEAD_LOCKED if layer has an XRCamera3D ancestor.
+		if (ancestor_camera) {
+			new_pose_space = OpenXRCompositionLayerExtension::PoseSpace::POSE_HEAD_LOCKED;
+		} else {
+			new_pose_space = OpenXRCompositionLayerExtension::PoseSpace::POSE_WORLD_LOCKED;
+		}
+
+		Transform3D xf;
+		if (parent_is_xr_origin || parent_is_xr_camera) {
+			xf = get_transform();
+		} else {
+			if (ancestor_camera) {
+				xf = ancestor_camera-&gt;get_global_transform().affine_inverse() * get_global_transform();
+			} else {
+				xf = XRServer::get_singleton()-&gt;get_world_origin().affine_inverse() * get_global_transform();
+			}
+		}
+
+		// Pose space must be set first, as composition_layer_set_transform() depends on it.
+		composition_layer_extension-&gt;composition_layer_set_pose_space(composition_layer, new_pose_space);
+		composition_layer_extension-&gt;composition_layer_set_transform(composition_layer, xf);
+	}
+}</pre></details></section><section><h2 id="f12"><code>void OpenXRCompositionLayer::update_fallback_mesh()</code></h2><p>Записывает <code>true</code> в <code>should_update_fallback_mesh</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L313-L315">Строки 313–315</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::update_fallback_mesh</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::update_fallback_mesh() {
+	should_update_fallback_mesh = true;
+}</pre></details></section><section><h2 id="f13"><code>bool OpenXRCompositionLayer::_should_register()</code></h2><p>Возвращает <code>!registered &amp;&amp; openxr_session_running &amp;&amp; is_inside_tree() &amp;&amp; is_visible_in_tree() &amp;&amp; is_natively_supported()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L317-L319">Строки 317–319</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>!registered &amp;&amp; openxr_session_running &amp;&amp; is_inside_tree() &amp;&amp; is_visible_in_tree() &amp;&amp; is_natively_supported()</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_should_register</code></p><details><summary>Текст исходника</summary><pre>bool OpenXRCompositionLayer::_should_register() {
+	return !registered &amp;&amp; openxr_session_running &amp;&amp; is_inside_tree() &amp;&amp; is_visible_in_tree() &amp;&amp; is_natively_supported();
+}</pre></details></section><section><h2 id="f14"><code>bool OpenXRCompositionLayer::is_viewport_in_use(SubViewport * p_viewport)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L321-L329">Строки 321–329</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(p_viewport, false);</code></p><p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::is_viewport_in_use</code>, <code>other_composition_layer-&gt;is_inside_tree</code>, <code>other_composition_layer-&gt;get_layer_viewport</code></p><details><summary>Текст исходника</summary><pre>bool OpenXRCompositionLayer::is_viewport_in_use(SubViewport *p_viewport) {
+	ERR_FAIL_NULL_V(p_viewport, false);
+	for (const OpenXRCompositionLayer *other_composition_layer : composition_layer_nodes) {
+		if (other_composition_layer != this &amp;&amp; other_composition_layer-&gt;is_inside_tree() &amp;&amp; other_composition_layer-&gt;get_layer_viewport() == p_viewport) {
+			return true;
+		}
+	}
+	return false;
+}</pre></details></section><section><h2 id="f15"><code>void OpenXRCompositionLayer::set_layer_viewport(SubViewport * p_viewport)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-30da88db92906e">OpenXRCompositionLayer.set_layer_viewport</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L331-L372">Строки 331–372</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_EDMSG(is_viewport_in_use(p_viewport), RTR(&quot;Cannot use the same SubViewport with multiple OpenXR composition layers. Clear it from its current layer first.&quot;));</code>, <code>ERR_FAIL_COND_MSG(p_viewport != nullptr, RTR(&quot;Cannot set SubViewport on an OpenXR composition layer when using an Android surface.&quot;));</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_layer_viewport</code>, <code>layer_viewport-&gt;disconnect</code>, <code>layer_viewport-&gt;connect</code>, <code>layer_viewport-&gt;get_update_mode</code>, <code>layer_viewport-&gt;set_update_mode</code>, <code>composition_layer_extension-&gt;composition_layer_set_viewport</code>, <code>layer_viewport-&gt;get_viewport_rid</code>, <code>layer_viewport-&gt;get_size</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_layer_viewport(SubViewport *p_viewport) {
+	if (layer_viewport == p_viewport) {
+		return;
+	}
+
+	if (p_viewport != nullptr) {
+		ERR_FAIL_COND_EDMSG(is_viewport_in_use(p_viewport), RTR(&quot;Cannot use the same SubViewport with multiple OpenXR composition layers. Clear it from its current layer first.&quot;));
+	}
+	if (use_android_surface) {
+		ERR_FAIL_COND_MSG(p_viewport != nullptr, RTR(&quot;Cannot set SubViewport on an OpenXR composition layer when using an Android surface.&quot;));
+	}
+
+	if (layer_viewport) {
+		layer_viewport-&gt;disconnect(&quot;size_changed&quot;, callable_mp(this, &amp;OpenXRCompositionLayer::_viewport_size_changed));
+	}
+
+	layer_viewport = p_viewport;
+	if (_should_register()) {
+		_setup_composition_layer();
+	}
+
+	if (layer_viewport) {
+		layer_viewport-&gt;connect(&quot;size_changed&quot;, callable_mp(this, &amp;OpenXRCompositionLayer::_viewport_size_changed));
+
+		SubViewport::UpdateMode update_mode = layer_viewport-&gt;get_update_mode();
+		if (update_mode == SubViewport::UPDATE_WHEN_VISIBLE || update_mode == SubViewport::UPDATE_WHEN_PARENT_VISIBLE) {
+			WARN_PRINT_ONCE(&quot;OpenXR composition layers cannot use SubViewports with UPDATE_WHEN_VISIBLE or UPDATE_WHEN_PARENT_VISIBLE. Switching to UPDATE_ALWAYS.&quot;);
+			layer_viewport-&gt;set_update_mode(SubViewport::UPDATE_ALWAYS);
+		}
+	}
+
+	if (fallback) {
+		_reset_fallback_material();
+	}
+	if (openxr_session_running &amp;&amp; composition_layer_extension &amp;&amp; is_visible_in_tree() &amp;&amp; is_inside_tree() &amp;&amp; is_natively_supported()) {
+		if (layer_viewport) {
+			composition_layer_extension-&gt;composition_layer_set_viewport(composition_layer, layer_viewport-&gt;get_viewport_rid(), layer_viewport-&gt;get_size());
+		} else {
+			composition_layer_extension-&gt;composition_layer_set_viewport(composition_layer, RID(), Size2i());
+		}
+	}
+}</pre></details></section><section><h2 id="f16"><code>void OpenXRCompositionLayer::set_use_android_surface(bool p_use_android_surface)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-b99b8d8eb7a131">OpenXRCompositionLayer.set_use_android_surface</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L374-L397">Строки 374–397</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_use_android_surface</code>, <code>composition_layer_extension-&gt;composition_layer_set_use_android_surface</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_use_android_surface(bool p_use_android_surface) {
+	if (use_android_surface == p_use_android_surface) {
+		return;
+	}
+
+	use_android_surface = p_use_android_surface;
+	if (use_android_surface) {
+		// It&#x27;s possible that the layer provider is unregistered here (if previously invisible)
+		set_layer_viewport(nullptr);
+		if (composition_layer_extension) {
+			composition_layer_extension-&gt;composition_layer_set_use_android_surface(composition_layer, true, android_surface_size);
+		}
+		// ...and it may not be set up above because of viewport = null, android surface is false, so set it up again:
+		if (_should_register()) {
+			_setup_composition_layer();
+		}
+	} else {
+		if (composition_layer_extension) {
+			composition_layer_extension-&gt;composition_layer_set_use_android_surface(composition_layer, false, Size2i());
+		}
+	}
+
+	notify_property_list_changed();
+}</pre></details></section><section><h2 id="f17"><code>bool OpenXRCompositionLayer::get_use_android_surface() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-a741595d4b6305">OpenXRCompositionLayer.get_use_android_surface</a></p><p>Возвращает <code>use_android_surface</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L399-L401">Строки 399–401</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>use_android_surface</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_use_android_surface</code></p><details><summary>Текст исходника</summary><pre>bool OpenXRCompositionLayer::get_use_android_surface() const {
+	return use_android_surface;
+}</pre></details></section><section><h2 id="f18"><code>void OpenXRCompositionLayer::set_android_surface_size(Size2i p_size)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-cab7568f44bca1">OpenXRCompositionLayer.set_android_surface_size</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L403-L412">Строки 403–412</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_android_surface_size</code>, <code>composition_layer_extension-&gt;composition_layer_set_use_android_surface</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_android_surface_size(Size2i p_size) {
+	if (android_surface_size == p_size) {
+		return;
+	}
+
+	android_surface_size = p_size;
+	if (use_android_surface &amp;&amp; composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_use_android_surface(composition_layer, true, android_surface_size);
+	}
+}</pre></details></section><section><h2 id="f19"><code>Size2i OpenXRCompositionLayer::get_android_surface_size() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-d3166aad5a01c2">OpenXRCompositionLayer.get_android_surface_size</a></p><p>Возвращает <code>android_surface_size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L414-L416">Строки 414–416</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>android_surface_size</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_android_surface_size</code></p><details><summary>Текст исходника</summary><pre>Size2i OpenXRCompositionLayer::get_android_surface_size() const {
+	return android_surface_size;
+}</pre></details></section><section><h2 id="f20"><code>SubViewport * OpenXRCompositionLayer::get_layer_viewport() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-3ce242c9403976">OpenXRCompositionLayer.get_layer_viewport</a></p><p>Возвращает <code>layer_viewport</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L418-L420">Строки 418–420</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>layer_viewport</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_layer_viewport</code></p><details><summary>Текст исходника</summary><pre>SubViewport *OpenXRCompositionLayer::get_layer_viewport() const {
+	return layer_viewport;
+}</pre></details></section><section><h2 id="f21"><code>void OpenXRCompositionLayer::set_enable_hole_punch(bool p_enable)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-2fbfd8b8632725">OpenXRCompositionLayer.set_enable_hole_punch</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L422-L439">Строки 422–439</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_enable_hole_punch</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_enable_hole_punch(bool p_enable) {
+	if (enable_hole_punch == p_enable) {
+		return;
+	}
+
+	enable_hole_punch = p_enable;
+	if (_should_use_fallback_node()) {
+		if (fallback) {
+			_reset_fallback_material();
+		} else {
+			_create_fallback_node();
+		}
+	} else if (fallback) {
+		_remove_fallback_node();
+	}
+
+	update_configuration_warnings();
+}</pre></details></section><section><h2 id="f22"><code>bool OpenXRCompositionLayer::get_enable_hole_punch() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-82afbf523d17d4">OpenXRCompositionLayer.get_enable_hole_punch</a></p><p>Возвращает <code>enable_hole_punch</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L441-L443">Строки 441–443</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>enable_hole_punch</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_enable_hole_punch</code></p><details><summary>Текст исходника</summary><pre>bool OpenXRCompositionLayer::get_enable_hole_punch() const {
+	return enable_hole_punch;
+}</pre></details></section><section><h2 id="f23"><code>void OpenXRCompositionLayer::set_sort_order(int p_order)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-75f7c027a746ab">OpenXRCompositionLayer.set_sort_order</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L445-L451">Строки 445–451</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_sort_order</code>, <code>composition_layer_extension-&gt;composition_layer_set_sort_order</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_sort_order(int p_order) {
+	sort_order = p_order;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_sort_order(composition_layer, p_order);
+	}
+	update_configuration_warnings();
+}</pre></details></section><section><h2 id="f24"><code>int OpenXRCompositionLayer::get_sort_order() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-d832d509f4ac61">OpenXRCompositionLayer.get_sort_order</a></p><p>Возвращает <code>sort_order</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L453-L455">Строки 453–455</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>sort_order</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_sort_order</code></p><details><summary>Текст исходника</summary><pre>int OpenXRCompositionLayer::get_sort_order() const {
+	return sort_order;
+}</pre></details></section><section><h2 id="f25"><code>void OpenXRCompositionLayer::set_alpha_blend(bool p_alpha_blend)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-c10140db584e78">OpenXRCompositionLayer.set_alpha_blend</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L457-L465">Строки 457–465</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_alpha_blend</code>, <code>composition_layer_extension-&gt;composition_layer_set_alpha_blend</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_alpha_blend(bool p_alpha_blend) {
+	alpha_blend = p_alpha_blend;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_alpha_blend(composition_layer, p_alpha_blend);
+	}
+	if (fallback) {
+		_reset_fallback_material();
+	}
+}</pre></details></section><section><h2 id="f26"><code>bool OpenXRCompositionLayer::get_alpha_blend() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-954d8eaa135526">OpenXRCompositionLayer.get_alpha_blend</a></p><p>Возвращает <code>alpha_blend</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L467-L469">Строки 467–469</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>alpha_blend</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_alpha_blend</code></p><details><summary>Текст исходника</summary><pre>bool OpenXRCompositionLayer::get_alpha_blend() const {
+	return alpha_blend;
+}</pre></details></section><section><h2 id="f27"><code>bool OpenXRCompositionLayer::is_natively_supported() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-d4731130377631">OpenXRCompositionLayer.is_natively_supported</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L471-L476">Строки 471–476</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>composition_layer_extension-&gt;is_available(_get_openxr_type())</code>, <code>false</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::is_natively_supported</code>, <code>composition_layer_extension-&gt;is_available</code></p><details><summary>Текст исходника</summary><pre>bool OpenXRCompositionLayer::is_natively_supported() const {
+	if (composition_layer_extension &amp;&amp; openxr_api) {
+		return composition_layer_extension-&gt;is_available(_get_openxr_type());
+	}
+	return false;
+}</pre></details></section><section><h2 id="f28"><code>void OpenXRCompositionLayer::set_protected_content(bool p_protected_content)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-eeb50ef477b34b">OpenXRCompositionLayer.set_protected_content</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L478-L486">Строки 478–486</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_protected_content</code>, <code>composition_layer_extension-&gt;composition_layer_set_protected_content</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_protected_content(bool p_protected_content) {
+	if (protected_content == p_protected_content) {
+		return;
+	}
+	protected_content = p_protected_content;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_protected_content(composition_layer, p_protected_content);
+	}
+}</pre></details></section><section><h2 id="f29"><code>bool OpenXRCompositionLayer::is_protected_content() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-918df0ca107544">OpenXRCompositionLayer.is_protected_content</a></p><p>Возвращает <code>protected_content</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L488-L490">Строки 488–490</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>protected_content</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::is_protected_content</code></p><details><summary>Текст исходника</summary><pre>bool OpenXRCompositionLayer::is_protected_content() const {
+	return protected_content;
+}</pre></details></section><section><h2 id="f30"><code>void OpenXRCompositionLayer::set_min_filter(Filter p_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-abba6f210f60a8">OpenXRCompositionLayer.set_min_filter</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L492-L500">Строки 492–500</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_min_filter</code>, <code>composition_layer_extension-&gt;composition_layer_set_min_filter</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_min_filter(Filter p_mode) {
+	if (min_filter == p_mode) {
+		return;
+	}
+	min_filter = p_mode;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_min_filter(composition_layer, (OpenXRCompositionLayerExtension::Filter)p_mode);
+	}
+}</pre></details></section><section><h2 id="f31"><code>OpenXRCompositionLayer::Filter OpenXRCompositionLayer::get_min_filter() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-ef00c3a71921ed">OpenXRCompositionLayer.get_min_filter</a></p><p>Возвращает <code>min_filter</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L502-L504">Строки 502–504</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>min_filter</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_min_filter</code></p><details><summary>Текст исходника</summary><pre>OpenXRCompositionLayer::Filter OpenXRCompositionLayer::get_min_filter() const {
+	return min_filter;
+}</pre></details></section><section><h2 id="f32"><code>void OpenXRCompositionLayer::set_mag_filter(Filter p_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-b5acd6e9fa3c72">OpenXRCompositionLayer.set_mag_filter</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L506-L514">Строки 506–514</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_mag_filter</code>, <code>composition_layer_extension-&gt;composition_layer_set_mag_filter</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_mag_filter(Filter p_mode) {
+	if (mag_filter == p_mode) {
+		return;
+	}
+	mag_filter = p_mode;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_mag_filter(composition_layer, (OpenXRCompositionLayerExtension::Filter)p_mode);
+	}
+}</pre></details></section><section><h2 id="f33"><code>OpenXRCompositionLayer::Filter OpenXRCompositionLayer::get_mag_filter() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-5f3021ca87bc45">OpenXRCompositionLayer.get_mag_filter</a></p><p>Возвращает <code>mag_filter</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L516-L518">Строки 516–518</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>mag_filter</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_mag_filter</code></p><details><summary>Текст исходника</summary><pre>OpenXRCompositionLayer::Filter OpenXRCompositionLayer::get_mag_filter() const {
+	return mag_filter;
+}</pre></details></section><section><h2 id="f34"><code>void OpenXRCompositionLayer::set_mipmap_mode(MipmapMode p_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-0a276652274eb8">OpenXRCompositionLayer.set_mipmap_mode</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L520-L528">Строки 520–528</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_mipmap_mode</code>, <code>composition_layer_extension-&gt;composition_layer_set_mipmap_mode</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_mipmap_mode(MipmapMode p_mode) {
+	if (mipmap_mode == p_mode) {
+		return;
+	}
+	mipmap_mode = p_mode;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_mipmap_mode(composition_layer, (OpenXRCompositionLayerExtension::MipmapMode)p_mode);
+	}
+}</pre></details></section><section><h2 id="f35"><code>OpenXRCompositionLayer::MipmapMode OpenXRCompositionLayer::get_mipmap_mode() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-9e0a0d70970d14">OpenXRCompositionLayer.get_mipmap_mode</a></p><p>Возвращает <code>mipmap_mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L530-L532">Строки 530–532</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>mipmap_mode</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_mipmap_mode</code></p><details><summary>Текст исходника</summary><pre>OpenXRCompositionLayer::MipmapMode OpenXRCompositionLayer::get_mipmap_mode() const {
+	return mipmap_mode;
+}</pre></details></section><section><h2 id="f36"><code>void OpenXRCompositionLayer::set_horizontal_wrap(Wrap p_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-a28aeda77aa235">OpenXRCompositionLayer.set_horizontal_wrap</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L534-L542">Строки 534–542</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_horizontal_wrap</code>, <code>composition_layer_extension-&gt;composition_layer_set_horizontal_wrap</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_horizontal_wrap(Wrap p_mode) {
+	if (horizontal_wrap == p_mode) {
+		return;
+	}
+	horizontal_wrap = p_mode;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_horizontal_wrap(composition_layer, (OpenXRCompositionLayerExtension::Wrap)p_mode);
+	}
+}</pre></details></section><section><h2 id="f37"><code>OpenXRCompositionLayer::Wrap OpenXRCompositionLayer::get_horizontal_wrap() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-8483229e394080">OpenXRCompositionLayer.get_horizontal_wrap</a></p><p>Возвращает <code>horizontal_wrap</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L544-L546">Строки 544–546</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>horizontal_wrap</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_horizontal_wrap</code></p><details><summary>Текст исходника</summary><pre>OpenXRCompositionLayer::Wrap OpenXRCompositionLayer::get_horizontal_wrap() const {
+	return horizontal_wrap;
+}</pre></details></section><section><h2 id="f38"><code>void OpenXRCompositionLayer::set_vertical_wrap(Wrap p_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-f6e78bf613b121">OpenXRCompositionLayer.set_vertical_wrap</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L548-L556">Строки 548–556</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_vertical_wrap</code>, <code>composition_layer_extension-&gt;composition_layer_set_vertical_wrap</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_vertical_wrap(Wrap p_mode) {
+	if (vertical_wrap == p_mode) {
+		return;
+	}
+	vertical_wrap = p_mode;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_vertical_wrap(composition_layer, (OpenXRCompositionLayerExtension::Wrap)p_mode);
+	}
+}</pre></details></section><section><h2 id="f39"><code>OpenXRCompositionLayer::Wrap OpenXRCompositionLayer::get_vertical_wrap() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-48b094aab2bd0e">OpenXRCompositionLayer.get_vertical_wrap</a></p><p>Возвращает <code>vertical_wrap</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L558-L560">Строки 558–560</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>vertical_wrap</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_vertical_wrap</code></p><details><summary>Текст исходника</summary><pre>OpenXRCompositionLayer::Wrap OpenXRCompositionLayer::get_vertical_wrap() const {
+	return vertical_wrap;
+}</pre></details></section><section><h2 id="f40"><code>void OpenXRCompositionLayer::set_red_swizzle(Swizzle p_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-6bc448ea2a2a94">OpenXRCompositionLayer.set_red_swizzle</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L562-L570">Строки 562–570</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_red_swizzle</code>, <code>composition_layer_extension-&gt;composition_layer_set_red_swizzle</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_red_swizzle(Swizzle p_mode) {
+	if (red_swizzle == p_mode) {
+		return;
+	}
+	red_swizzle = p_mode;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_red_swizzle(composition_layer, (OpenXRCompositionLayerExtension::Swizzle)p_mode);
+	}
+}</pre></details></section><section><h2 id="f41"><code>OpenXRCompositionLayer::Swizzle OpenXRCompositionLayer::get_red_swizzle() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-aecc7f8c3901df">OpenXRCompositionLayer.get_red_swizzle</a></p><p>Возвращает <code>red_swizzle</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L572-L574">Строки 572–574</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>red_swizzle</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_red_swizzle</code></p><details><summary>Текст исходника</summary><pre>OpenXRCompositionLayer::Swizzle OpenXRCompositionLayer::get_red_swizzle() const {
+	return red_swizzle;
+}</pre></details></section><section><h2 id="f42"><code>void OpenXRCompositionLayer::set_green_swizzle(Swizzle p_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-04fd21d0b4f14e">OpenXRCompositionLayer.set_green_swizzle</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L576-L584">Строки 576–584</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_green_swizzle</code>, <code>composition_layer_extension-&gt;composition_layer_set_green_swizzle</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_green_swizzle(Swizzle p_mode) {
+	if (green_swizzle == p_mode) {
+		return;
+	}
+	green_swizzle = p_mode;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_green_swizzle(composition_layer, (OpenXRCompositionLayerExtension::Swizzle)p_mode);
+	}
+}</pre></details></section><section><h2 id="f43"><code>OpenXRCompositionLayer::Swizzle OpenXRCompositionLayer::get_green_swizzle() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-f918c1f43f2803">OpenXRCompositionLayer.get_green_swizzle</a></p><p>Возвращает <code>green_swizzle</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L586-L588">Строки 586–588</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>green_swizzle</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_green_swizzle</code></p><details><summary>Текст исходника</summary><pre>OpenXRCompositionLayer::Swizzle OpenXRCompositionLayer::get_green_swizzle() const {
+	return green_swizzle;
+}</pre></details></section><section><h2 id="f44"><code>void OpenXRCompositionLayer::set_blue_swizzle(Swizzle p_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-54f3adb8f5eed4">OpenXRCompositionLayer.set_blue_swizzle</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L590-L598">Строки 590–598</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_blue_swizzle</code>, <code>composition_layer_extension-&gt;composition_layer_set_blue_swizzle</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_blue_swizzle(Swizzle p_mode) {
+	if (blue_swizzle == p_mode) {
+		return;
+	}
+	blue_swizzle = p_mode;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_blue_swizzle(composition_layer, (OpenXRCompositionLayerExtension::Swizzle)p_mode);
+	}
+}</pre></details></section><section><h2 id="f45"><code>OpenXRCompositionLayer::Swizzle OpenXRCompositionLayer::get_blue_swizzle() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-afb315aa365f55">OpenXRCompositionLayer.get_blue_swizzle</a></p><p>Возвращает <code>blue_swizzle</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L600-L602">Строки 600–602</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>blue_swizzle</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_blue_swizzle</code></p><details><summary>Текст исходника</summary><pre>OpenXRCompositionLayer::Swizzle OpenXRCompositionLayer::get_blue_swizzle() const {
+	return blue_swizzle;
+}</pre></details></section><section><h2 id="f46"><code>void OpenXRCompositionLayer::set_alpha_swizzle(Swizzle p_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-fff0e3988428a3">OpenXRCompositionLayer.set_alpha_swizzle</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L604-L612">Строки 604–612</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_alpha_swizzle</code>, <code>composition_layer_extension-&gt;composition_layer_set_alpha_swizzle</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_alpha_swizzle(Swizzle p_mode) {
+	if (alpha_swizzle == p_mode) {
+		return;
+	}
+	alpha_swizzle = p_mode;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_alpha_swizzle(composition_layer, (OpenXRCompositionLayerExtension::Swizzle)p_mode);
+	}
+}</pre></details></section><section><h2 id="f47"><code>OpenXRCompositionLayer::Swizzle OpenXRCompositionLayer::get_alpha_swizzle() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-76e249fdfffba0">OpenXRCompositionLayer.get_alpha_swizzle</a></p><p>Возвращает <code>alpha_swizzle</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L614-L616">Строки 614–616</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>alpha_swizzle</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_alpha_swizzle</code></p><details><summary>Текст исходника</summary><pre>OpenXRCompositionLayer::Swizzle OpenXRCompositionLayer::get_alpha_swizzle() const {
+	return alpha_swizzle;
+}</pre></details></section><section><h2 id="f48"><code>void OpenXRCompositionLayer::set_max_anisotropy(float p_value)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-fccd57cfbe1fd0">OpenXRCompositionLayer.set_max_anisotropy</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L618-L626">Строки 618–626</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_max_anisotropy</code>, <code>composition_layer_extension-&gt;composition_layer_set_max_anisotropy</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_max_anisotropy(float p_value) {
+	if (max_anisotropy == p_value) {
+		return;
+	}
+	max_anisotropy = p_value;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_max_anisotropy(composition_layer, p_value);
+	}
+}</pre></details></section><section><h2 id="f49"><code>float OpenXRCompositionLayer::get_max_anisotropy() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-2b1b99f28e3518">OpenXRCompositionLayer.get_max_anisotropy</a></p><p>Возвращает <code>max_anisotropy</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L628-L630">Строки 628–630</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>max_anisotropy</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_max_anisotropy</code></p><details><summary>Текст исходника</summary><pre>float OpenXRCompositionLayer::get_max_anisotropy() const {
+	return max_anisotropy;
+}</pre></details></section><section><h2 id="f50"><code>void OpenXRCompositionLayer::set_border_color(const Color &amp; p_color)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-c4c4832a008ad1">OpenXRCompositionLayer.set_border_color</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L632-L640">Строки 632–640</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_border_color</code>, <code>composition_layer_extension-&gt;composition_layer_set_border_color</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_border_color(const Color &amp;p_color) {
+	if (border_color == p_color) {
+		return;
+	}
+	border_color = p_color;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_border_color(composition_layer, p_color);
+	}
+}</pre></details></section><section><h2 id="f51"><code>Color OpenXRCompositionLayer::get_border_color() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-4bf2205a788599">OpenXRCompositionLayer.get_border_color</a></p><p>Возвращает <code>border_color</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L642-L644">Строки 642–644</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>border_color</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_border_color</code></p><details><summary>Текст исходника</summary><pre>Color OpenXRCompositionLayer::get_border_color() const {
+	return border_color;
+}</pre></details></section><section><h2 id="f52"><code>void OpenXRCompositionLayer::set_eye_visibility(EyeVisibility p_eye_visibility)</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-0273c9a369109c">OpenXRCompositionLayer.set_eye_visibility</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L646-L654">Строки 646–654</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::set_eye_visibility</code>, <code>composition_layer_extension-&gt;composition_layer_set_eye_visibility</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::set_eye_visibility(EyeVisibility p_eye_visibility) {
+	if (eye_visibility == p_eye_visibility) {
+		return;
+	}
+	eye_visibility = p_eye_visibility;
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_eye_visibility(composition_layer, (OpenXRCompositionLayerExtension::EyeVisibility)p_eye_visibility);
+	}
+}</pre></details></section><section><h2 id="f53"><code>OpenXRCompositionLayer::EyeVisibility OpenXRCompositionLayer::get_eye_visibility() const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-e0406384c2358e">OpenXRCompositionLayer.get_eye_visibility</a></p><p>Возвращает <code>eye_visibility</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L656-L658">Строки 656–658</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>eye_visibility</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_eye_visibility</code></p><details><summary>Текст исходника</summary><pre>OpenXRCompositionLayer::EyeVisibility OpenXRCompositionLayer::get_eye_visibility() const {
+	return eye_visibility;
+}</pre></details></section><section><h2 id="f54"><code>Ref&lt;JavaObject&gt; OpenXRCompositionLayer::get_android_surface()</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-14da9651cd5ccf">OpenXRCompositionLayer.get_android_surface</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L660-L665">Строки 660–665</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>composition_layer_extension-&gt;composition_layer_get_android_surface(composition_layer)</code>, <code>Ref&lt;JavaObject&gt;()</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_android_surface</code>, <code>composition_layer_extension-&gt;composition_layer_get_android_surface</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;JavaObject&gt; OpenXRCompositionLayer::get_android_surface() {
+	if (composition_layer_extension) {
+		return composition_layer_extension-&gt;composition_layer_get_android_surface(composition_layer);
+	}
+	return Ref&lt;JavaObject&gt;();
+}</pre></details></section><section><h2 id="f55"><code>Vector2 OpenXRCompositionLayer::intersects_ray(const Vector3 &amp; p_origin,const Vector3 &amp; p_direction) const</code></h2><p>Публичный контракт · <a href="../../api/type-OpenXRCompositionLayer.html#entry-15e189d981f463">OpenXRCompositionLayer.intersects_ray</a></p><p>Возвращает <code>Vector2(-1.0, -1.0)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L667-L669">Строки 667–669</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>Vector2(-1.0, -1.0)</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::intersects_ray</code></p><details><summary>Текст исходника</summary><pre>Vector2 OpenXRCompositionLayer::intersects_ray(const Vector3 &amp;p_origin, const Vector3 &amp;p_direction) const {
+	return Vector2(-1.0, -1.0);
+}</pre></details></section><section><h2 id="f56"><code>void OpenXRCompositionLayer::_reset_fallback_material()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L671-L705">Строки 671–705</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(fallback);</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_reset_fallback_material</code>, <code>fallback-&gt;get_mesh</code>, <code>Engine::get_singleton</code>, <code>fallback-&gt;get_surface_override_material</code>, <code>material.is_null</code>, <code>shader.instantiate</code>, <code>shader-&gt;set_code</code>, <code>material.instantiate</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::_reset_fallback_material() {
+	ERR_FAIL_NULL(fallback);
+
+	if (fallback-&gt;get_mesh().is_null()) {
+		return;
+	}
+
+	if (enable_hole_punch &amp;&amp; !Engine::get_singleton()-&gt;is_editor_hint() &amp;&amp; is_natively_supported()) {
+		Ref&lt;ShaderMaterial&gt; material = fallback-&gt;get_surface_override_material(0);
+		if (material.is_null()) {
+			Ref&lt;Shader&gt; shader;
+			shader.instantiate();
+			shader-&gt;set_code(HOLE_PUNCH_SHADER_CODE);
+
+			material.instantiate();
+			material-&gt;set_shader(shader);
+
+			fallback-&gt;set_surface_override_material(0, material);
+		}
+	} else if (layer_viewport) {
+		Ref&lt;StandardMaterial3D&gt; material = fallback-&gt;get_surface_override_material(0);
+		if (material.is_null()) {
+			material.instantiate();
+			material-&gt;set_shading_mode(StandardMaterial3D::SHADING_MODE_UNSHADED);
+			material-&gt;set_local_to_scene(true);
+			fallback-&gt;set_surface_override_material(0, material);
+		}
+
+		material-&gt;set_flag(StandardMaterial3D::FLAG_DISABLE_DEPTH_TEST, !enable_hole_punch);
+		material-&gt;set_transparency(get_alpha_blend() ? StandardMaterial3D::TRANSPARENCY_ALPHA : StandardMaterial3D::TRANSPARENCY_DISABLED);
+		material-&gt;set_texture(StandardMaterial3D::TEXTURE_ALBEDO, layer_viewport-&gt;get_texture());
+	} else {
+		fallback-&gt;set_surface_override_material(0, Ref&lt;Material&gt;());
+	}
+}</pre></details></section><section><h2 id="f57"><code>void OpenXRCompositionLayer::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L707-L768">Строки 707–768</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_notification</code>, <code>composition_layer_nodes.push_back</code>, <code>OpenXRAPI::get_registered_extension_wrappers</code>, <code>extension_property_values.merge</code>, <code>extension-&gt;get_viewport_composition_layer_extension_property_defaults</code>, <code>composition_layer_extension-&gt;composition_layer_set_extension_property_values</code>, <code>fallback-&gt;set_mesh</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_POSTINITIALIZE: {
+			composition_layer_nodes.push_back(this);
+
+			for (OpenXRExtensionWrapper *extension : OpenXRAPI::get_registered_extension_wrappers()) {
+				extension_property_values.merge(extension-&gt;get_viewport_composition_layer_extension_property_defaults());
+			}
+			if (composition_layer_extension) {
+				composition_layer_extension-&gt;composition_layer_set_extension_property_values(composition_layer, extension_property_values);
+			}
+		} break;
+		case NOTIFICATION_INTERNAL_PROCESS: {
+			if (fallback) {
+				if (should_update_fallback_mesh) {
+					fallback-&gt;set_mesh(_create_fallback_mesh());
+					_reset_fallback_material();
+					should_update_fallback_mesh = false;
+				}
+			}
+		} break;
+		case NOTIFICATION_VISIBILITY_CHANGED: {
+			if (is_natively_supported() &amp;&amp; openxr_session_running &amp;&amp; is_inside_tree()) {
+				if (is_visible_in_tree()) {
+					_setup_composition_layer();
+					update_transform();
+				} else {
+					_clear_composition_layer();
+				}
+			}
+			update_configuration_warnings();
+		} break;
+		case NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
+		case NOTIFICATION_TRANSFORM_CHANGED: {
+			update_transform();
+			update_configuration_warnings();
+		} break;
+		case NOTIFICATION_ENTER_TREE: {
+			if (layer_viewport &amp;&amp; is_viewport_in_use(layer_viewport)) {
+				_clear_composition_layer();
+			} else if (openxr_session_running &amp;&amp; is_visible_in_tree()) {
+				_setup_composition_layer();
+			}
+			update_transform();
+		} break;
+		case NOTIFICATION_PARENTED: {
+			// Enables NOTIFICATION_LOCAL_TRANSFORM_CHANGED when XROrigin3D or XRCamera3D are the parents
+			// since that notification happens less frequently than NOTIFICATION_TRANSFORM_CHANGED.
+			bool parent_is_xr_camera = Object::cast_to&lt;XRCamera3D&gt;(get_parent()) != nullptr;
+			bool parent_is_xr_origin = Object::cast_to&lt;XROrigin3D&gt;(get_parent()) != nullptr;
+			bool enable_local_transform_notification = parent_is_xr_camera || parent_is_xr_origin;
+			set_notify_local_transform(enable_local_transform_notification);
+			set_notify_transform(!enable_local_transform_notification);
+
+			update_transform();
+		} break;
+		case NOTIFICATION_EXIT_TREE: {
+			// This will clean up existing resources.
+			_clear_composition_layer();
+		} break;
+	}
+}</pre></details></section><section><h2 id="f58"><code>void OpenXRCompositionLayer::_get_property_list(List&lt;PropertyInfo&gt; * p_property_list) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L770-L784">Строки 770–784</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_get_property_list</code>, <code>OpenXRAPI::get_registered_extension_wrappers</code>, <code>extension-&gt;get_viewport_composition_layer_extension_properties</code>, <code>p_property_list-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::_get_property_list(List&lt;PropertyInfo&gt; *p_property_list) const {
+	List&lt;PropertyInfo&gt; extension_properties;
+	for (OpenXRExtensionWrapper *extension : OpenXRAPI::get_registered_extension_wrappers()) {
+		extension-&gt;get_viewport_composition_layer_extension_properties(&amp;extension_properties);
+	}
+
+	for (const PropertyInfo &amp;pinfo : extension_properties) {
+		StringName prop_name = pinfo.name;
+		if (!String(prop_name).contains_char(&#x27;/&#x27;)) {
+			WARN_PRINT_ONCE(vformat(&quot;Discarding OpenXRCompositionLayer property name &#x27;%s&#x27; from extension because it doesn&#x27;t contain a &#x27;/&#x27;.&quot;));
+			continue;
+		}
+		p_property_list-&gt;push_back(pinfo);
+	}
+}</pre></details></section><section><h2 id="f59"><code>bool OpenXRCompositionLayer::_get(const StringName &amp; p_property,Variant &amp; r_value) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L786-L793">Строки 786–793</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_get</code>, <code>extension_property_values.has</code></p><details><summary>Текст исходника</summary><pre>bool OpenXRCompositionLayer::_get(const StringName &amp;p_property, Variant &amp;r_value) const {
+	if (extension_property_values.has(p_property)) {
+		r_value = extension_property_values[p_property];
+		return true;
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f60"><code>bool OpenXRCompositionLayer::_set(const StringName &amp; p_property,const Variant &amp; p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L795-L803">Строки 795–803</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_set</code>, <code>composition_layer_extension-&gt;composition_layer_set_extension_property_values</code></p><details><summary>Текст исходника</summary><pre>bool OpenXRCompositionLayer::_set(const StringName &amp;p_property, const Variant &amp;p_value) {
+	extension_property_values[p_property] = p_value;
+
+	if (composition_layer_extension) {
+		composition_layer_extension-&gt;composition_layer_set_extension_property_values(composition_layer, extension_property_values);
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f61"><code>void OpenXRCompositionLayer::_validate_property(PropertyInfo &amp; p_property) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L805-L822">Строки 805–822</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_validate_property</code>, <code>Engine::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void OpenXRCompositionLayer::_validate_property(PropertyInfo &amp;p_property) const {
+	if (!Engine::get_singleton()-&gt;is_editor_hint()) {
+		return;
+	}
+	if (p_property.name == &quot;layer_viewport&quot;) {
+		if (use_android_surface) {
+			p_property.usage &amp;= ~PROPERTY_USAGE_EDITOR;
+		} else {
+			p_property.usage |= PROPERTY_USAGE_EDITOR;
+		}
+	} else if (p_property.name == &quot;android_surface_size&quot;) {
+		if (use_android_surface) {
+			p_property.usage |= PROPERTY_USAGE_EDITOR;
+		} else {
+			p_property.usage &amp;= ~PROPERTY_USAGE_EDITOR;
+		}
+	}
+}</pre></details></section><section><h2 id="f62"><code>XRCamera3D * OpenXRCompositionLayer::_get_xrcamera3d_ancestor() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L824-L835">Строки 824–835</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>camera</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::_get_xrcamera3d_ancestor</code>, <code>parent-&gt;get_parent</code></p><details><summary>Текст исходника</summary><pre>XRCamera3D *OpenXRCompositionLayer::_get_xrcamera3d_ancestor() const {
+	Node *parent = get_parent();
+	while (parent != nullptr) {
+		XRCamera3D *camera = Object::cast_to&lt;XRCamera3D&gt;(parent);
+		if (camera != nullptr) {
+			return camera;
+		}
+
+		parent = parent-&gt;get_parent();
+	}
+	return nullptr;
+}</pre></details></section><section><h2 id="f63"><code>PackedStringArray OpenXRCompositionLayer::get_configuration_warnings() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/openxr/scene/openxr_composition_layer.cpp#L837-L849">Строки 837–849</a> · Объявление или определение<p><a href="../../api/type-OpenXRCompositionLayer.html">Справка OpenXRCompositionLayer</a></p><p>Выражения возврата · <code>warnings</code></p><p>Вызовы в исходнике · <code>OpenXRCompositionLayer::get_configuration_warnings</code>, <code>Node3D::get_configuration_warnings</code>, <code>basis.is_orthonormal</code>, <code>warnings.push_back</code></p><details><summary>Текст исходника</summary><pre>PackedStringArray OpenXRCompositionLayer::get_configuration_warnings() const {
+	PackedStringArray warnings = Node3D::get_configuration_warnings();
+
+	if (!get_transform().basis.is_orthonormal()) {
+		warnings.push_back(RTR(&quot;OpenXR composition layers must have orthonormalized transforms (ie. no scale or shearing).&quot;));
+	}
+
+	if (enable_hole_punch &amp;&amp; get_sort_order() &gt;= 0) {
+		warnings.push_back(RTR(&quot;Hole punching won&#x27;t work as expected unless the sort order is less than zero.&quot;));
+	}
+
+	return warnings;
+}</pre></details></section></main></html>

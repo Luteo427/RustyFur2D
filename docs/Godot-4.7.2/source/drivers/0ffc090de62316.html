@@ -1,0 +1,623 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/coreaudio/audio_driver_coreaudio.mm</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/coreaudio/audio_driver_coreaudio.mm</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm">Файл в релизе</a><section><h2 id="f0"><code>input_device_address_cb</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L44-L56">Строки 44–56</a> · Объявление или определение<p>Выражения возврата · <code>noErr</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::input_device_address_cb</code>, <code>driver-&gt;set_input_device</code></p><details><summary>Текст исходника</summary><pre>OSStatus AudioDriverCoreAudio::input_device_address_cb(AudioObjectID inObjectID,
+		UInt32 inNumberAddresses, const AudioObjectPropertyAddress *inAddresses,
+		void *inClientData) {
+	AudioDriverCoreAudio *driver = static_cast&lt;AudioDriverCoreAudio *&gt;(inClientData);
+
+	// If our selected input device is the Default, call set_input_device to update the
+	// kAudioOutputUnitProperty_CurrentDevice property
+	if (driver-&gt;input_device_name == &quot;Default&quot;) {
+		driver-&gt;set_input_device(&quot;Default&quot;);
+	}
+
+	return noErr;
+}</pre></details></section><section><h2 id="f1"><code>output_device_address_cb</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L58-L70">Строки 58–70</a> · Объявление или определение<p>Выражения возврата · <code>noErr</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::output_device_address_cb</code>, <code>driver-&gt;set_output_device</code></p><details><summary>Текст исходника</summary><pre>OSStatus AudioDriverCoreAudio::output_device_address_cb(AudioObjectID inObjectID,
+		UInt32 inNumberAddresses, const AudioObjectPropertyAddress *inAddresses,
+		void *inClientData) {
+	AudioDriverCoreAudio *driver = static_cast&lt;AudioDriverCoreAudio *&gt;(inClientData);
+
+	// If our selected output device is the Default call set_output_device to update the
+	// kAudioOutputUnitProperty_CurrentDevice property
+	if (driver-&gt;output_device_name == &quot;Default&quot;) {
+		driver-&gt;set_output_device(&quot;Default&quot;);
+	}
+
+	return noErr;
+}</pre></details></section><section><h2 id="f2"><code>init</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L78-L188">Строки 78–188</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(comp, FAILED);</code>, <code>ERR_FAIL_COND_V(result != noErr, FAILED);</code></p><p>Выражения возврата · <code>init_input_device()</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::init</code>, <code>Engine::get_singleton</code>, <code>Math::closest_power_of_2</code>, <code>samples_in.resize</code></p><details><summary>Текст исходника</summary><pre>Error AudioDriverCoreAudio::init() {
+	AudioComponentDescription desc;
+	memset(&amp;desc, 0, sizeof(desc));
+	desc.componentType = kAudioUnitType_Output;
+#ifdef MACOS_ENABLED
+	desc.componentSubType = kAudioUnitSubType_HALOutput;
+#else
+	desc.componentSubType = kAudioUnitSubType_RemoteIO;
+#endif
+	desc.componentManufacturer = kAudioUnitManufacturer_Apple;
+
+	AudioComponent comp = AudioComponentFindNext(nullptr, &amp;desc);
+	ERR_FAIL_NULL_V(comp, FAILED);
+
+	OSStatus result = AudioComponentInstanceNew(comp, &amp;audio_unit);
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+
+#ifdef MACOS_ENABLED
+	AudioObjectPropertyAddress prop;
+	prop.mSelector = kAudioHardwarePropertyDefaultOutputDevice;
+	prop.mScope = kAudioObjectPropertyScopeGlobal;
+	prop.mElement = kAudioObjectPropertyElementMain;
+
+	result = AudioObjectAddPropertyListener(kAudioObjectSystemObject, &amp;prop, &amp;output_device_address_cb, this);
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+#endif
+
+	AudioStreamBasicDescription strdesc;
+
+	memset(&amp;strdesc, 0, sizeof(strdesc));
+	UInt32 size = sizeof(strdesc);
+	result = AudioUnitGetProperty(audio_unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, kOutputBus, &amp;strdesc, &amp;size);
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+
+	switch (strdesc.mChannelsPerFrame) {
+		case 2: // Stereo
+		case 4: // Surround 3.1
+		case 6: // Surround 5.1
+		case 8: // Surround 7.1
+			channels = strdesc.mChannelsPerFrame;
+			break;
+
+		default:
+			// Unknown number of channels, default to stereo
+			channels = 2;
+			break;
+	}
+
+#ifdef MACOS_ENABLED
+	AudioDeviceID device_id;
+	UInt32 dev_id_size = sizeof(AudioDeviceID);
+
+	AudioObjectPropertyAddress property_dev_id = { kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMaster };
+	result = AudioObjectGetPropertyData(kAudioObjectSystemObject, &amp;property_dev_id, 0, nullptr, &amp;dev_id_size, &amp;device_id);
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+
+	double hw_mix_rate;
+	UInt32 hw_mix_rate_size = sizeof(hw_mix_rate);
+
+	AudioObjectPropertyAddress property_sr = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+	result = AudioObjectGetPropertyData(device_id, &amp;property_sr, 0, nullptr, &amp;hw_mix_rate_size, &amp;hw_mix_rate);
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+#else
+	double hw_mix_rate = [AVAudioSession sharedInstance].sampleRate;
+#endif
+	mix_rate = hw_mix_rate;
+
+	memset(&amp;strdesc, 0, sizeof(strdesc));
+	strdesc.mFormatID = kAudioFormatLinearPCM;
+	strdesc.mFormatFlags = kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked;
+	strdesc.mChannelsPerFrame = channels;
+	strdesc.mSampleRate = mix_rate;
+	strdesc.mFramesPerPacket = 1;
+	strdesc.mBitsPerChannel = 16;
+	strdesc.mBytesPerFrame = strdesc.mBitsPerChannel * strdesc.mChannelsPerFrame / 8;
+	strdesc.mBytesPerPacket = strdesc.mBytesPerFrame * strdesc.mFramesPerPacket;
+
+	result = AudioUnitSetProperty(audio_unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, kOutputBus, &amp;strdesc, sizeof(strdesc));
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+
+	uint32_t latency = Engine::get_singleton()-&gt;get_audio_output_latency();
+	// Sample rate is independent of channels (ref: https://stackoverflow.com/questions/11048825/audio-sample-frequency-rely-on-channels)
+	buffer_frames = Math::closest_power_of_2(latency * (uint32_t)mix_rate / (uint32_t)1000);
+
+#ifdef MACOS_ENABLED
+	result = AudioUnitSetProperty(audio_unit, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, kOutputBus, &amp;buffer_frames, sizeof(UInt32));
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+#endif
+
+	unsigned int buffer_size = buffer_frames * channels;
+	samples_in.resize(buffer_size);
+
+	print_verbose(&quot;CoreAudio: detected &quot; + itos(channels) + &quot; channels&quot;);
+	print_verbose(&quot;CoreAudio: output sampling rate: &quot; + itos(mix_rate) + &quot; Hz&quot;);
+	print_verbose(&quot;CoreAudio: output audio buffer frames: &quot; + itos(buffer_frames) + &quot; calculated latency: &quot; + itos(buffer_frames * 1000 / mix_rate) + &quot;ms&quot;);
+
+	AURenderCallbackStruct callback;
+	memset(&amp;callback, 0, sizeof(AURenderCallbackStruct));
+	callback.inputProc = &amp;AudioDriverCoreAudio::output_callback;
+	callback.inputProcRefCon = this;
+	result = AudioUnitSetProperty(audio_unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, kOutputBus, &amp;callback, sizeof(callback));
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+
+	result = AudioUnitInitialize(audio_unit);
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+
+	if (GLOBAL_GET(&quot;audio/driver/enable_input&quot;)) {
+		return init_input_device();
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f3"><code>output_callback</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L190-L229">Строки 190–229</a> · Объявление или определение<p>Выражения возврата · <code>0</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::output_callback</code>, <code>ad-&gt;try_lock</code>, <code>ad-&gt;start_counting_ticks</code>, <code>ad-&gt;audio_server_process</code>, <code>samples_in.ptrw</code>, <code>ad-&gt;stop_counting_ticks</code>, <code>ad-&gt;unlock</code></p><details><summary>Текст исходника</summary><pre>OSStatus AudioDriverCoreAudio::output_callback(void *inRefCon,
+		AudioUnitRenderActionFlags *ioActionFlags,
+		const AudioTimeStamp *inTimeStamp,
+		UInt32 inBusNumber, UInt32 inNumberFrames,
+		AudioBufferList *ioData) {
+	AudioDriverCoreAudio *ad = static_cast&lt;AudioDriverCoreAudio *&gt;(inRefCon);
+
+	if (!ad-&gt;active || !ad-&gt;try_lock()) {
+		for (unsigned int i = 0; i &lt; ioData-&gt;mNumberBuffers; i++) {
+			AudioBuffer *abuf = &amp;ioData-&gt;mBuffers[i];
+			memset(abuf-&gt;mData, 0, abuf-&gt;mDataByteSize);
+		}
+		return 0;
+	}
+
+	ad-&gt;start_counting_ticks();
+
+	for (unsigned int i = 0; i &lt; ioData-&gt;mNumberBuffers; i++) {
+		AudioBuffer *abuf = &amp;ioData-&gt;mBuffers[i];
+		unsigned int frames_left = inNumberFrames;
+		int16_t *out = (int16_t *)abuf-&gt;mData;
+
+		while (frames_left) {
+			unsigned int frames = MIN(frames_left, ad-&gt;buffer_frames);
+			ad-&gt;audio_server_process(frames, ad-&gt;samples_in.ptrw());
+
+			for (unsigned int j = 0; j &lt; frames * ad-&gt;channels; j++) {
+				out[j] = ad-&gt;samples_in[j] &gt;&gt; 16;
+			}
+
+			frames_left -= frames;
+			out += frames * ad-&gt;channels;
+		}
+	}
+
+	ad-&gt;stop_counting_ticks();
+	ad-&gt;unlock();
+
+	return 0;
+}</pre></details></section><section><h2 id="f4"><code>input_callback</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L231-L270">Строки 231–270</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>result</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::input_callback</code>, <code>ad-&gt;lock</code>, <code>ad-&gt;start_counting_ticks</code>, <code>ad-&gt;input_buffer_write</code>, <code>ad-&gt;stop_counting_ticks</code>, <code>ad-&gt;unlock</code></p><details><summary>Текст исходника</summary><pre>OSStatus AudioDriverCoreAudio::input_callback(void *inRefCon,
+		AudioUnitRenderActionFlags *ioActionFlags,
+		const AudioTimeStamp *inTimeStamp,
+		UInt32 inBusNumber, UInt32 inNumberFrames,
+		AudioBufferList *ioData) {
+	AudioDriverCoreAudio *ad = static_cast&lt;AudioDriverCoreAudio *&gt;(inRefCon);
+	if (!ad-&gt;active) {
+		return 0;
+	}
+
+	ad-&gt;lock();
+	ad-&gt;start_counting_ticks();
+
+	AudioBufferList bufferList;
+	bufferList.mNumberBuffers = 1;
+	bufferList.mBuffers[0].mData = nullptr;
+	bufferList.mBuffers[0].mNumberChannels = ad-&gt;capture_channels;
+	bufferList.mBuffers[0].mDataByteSize = ad-&gt;buffer_size * sizeof(int16_t);
+
+	OSStatus result = AudioUnitRender(ad-&gt;input_unit, ioActionFlags, inTimeStamp, inBusNumber, inNumberFrames, &amp;bufferList);
+	if (result == noErr) {
+		int16_t *data = (int16_t *)bufferList.mBuffers[0].mData;
+		for (unsigned int i = 0; i &lt; inNumberFrames * ad-&gt;capture_channels; i++) {
+			int32_t sample = data[i] &lt;&lt; 16;
+			ad-&gt;input_buffer_write(sample);
+
+			if (ad-&gt;capture_channels == 1) {
+				// In case input device is single channel convert it to Stereo
+				ad-&gt;input_buffer_write(sample);
+			}
+		}
+	} else {
+		ERR_PRINT(&quot;AudioUnitRender failed, code: &quot; + itos(result));
+	}
+
+	ad-&gt;stop_counting_ticks();
+	ad-&gt;unlock();
+
+	return result;
+}</pre></details></section><section><h2 id="f5"><code>start</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L272-L281">Строки 272–281</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverCoreAudio::start</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverCoreAudio::start() {
+	if (!active &amp;&amp; audio_unit != nullptr) {
+		OSStatus result = AudioOutputUnitStart(audio_unit);
+		if (result != noErr) {
+			ERR_PRINT(&quot;AudioOutputUnitStart failed, code: &quot; + itos(result));
+		} else {
+			active = true;
+		}
+	}
+}</pre></details></section><section><h2 id="f6"><code>stop</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L283-L292">Строки 283–292</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverCoreAudio::stop</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverCoreAudio::stop() {
+	if (active) {
+		OSStatus result = AudioOutputUnitStop(audio_unit);
+		if (result != noErr) {
+			ERR_PRINT(&quot;AudioOutputUnitStop failed, code: &quot; + itos(result));
+		} else {
+			active = false;
+		}
+	}
+}</pre></details></section><section><h2 id="f7"><code>get_mix_rate</code></h2><p>Возвращает <code>mix_rate</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L294-L296">Строки 294–296</a> · Объявление или определение<p>Выражения возврата · <code>mix_rate</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::get_mix_rate</code></p><details><summary>Текст исходника</summary><pre>int AudioDriverCoreAudio::get_mix_rate() const {
+	return mix_rate;
+}</pre></details></section><section><h2 id="f8"><code>get_input_mix_rate</code></h2><p>Возвращает <code>capture_mix_rate</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L298-L300">Строки 298–300</a> · Объявление или определение<p>Выражения возврата · <code>capture_mix_rate</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::get_input_mix_rate</code></p><details><summary>Текст исходника</summary><pre>int AudioDriverCoreAudio::get_input_mix_rate() const {
+	return capture_mix_rate;
+}</pre></details></section><section><h2 id="f9"><code>get_speaker_mode</code></h2><p>Возвращает <code>get_speaker_mode_by_total_channels(channels)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L302-L304">Строки 302–304</a> · Объявление или определение<p>Выражения возврата · <code>get_speaker_mode_by_total_channels(channels)</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::get_speaker_mode</code></p><details><summary>Текст исходника</summary><pre>AudioDriver::SpeakerMode AudioDriverCoreAudio::get_speaker_mode() const {
+	return get_speaker_mode_by_total_channels(channels);
+}</pre></details></section><section><h2 id="f10"><code>lock</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L306-L308">Строки 306–308</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverCoreAudio::lock</code>, <code>mutex.lock</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverCoreAudio::lock() {
+	mutex.lock();
+}</pre></details></section><section><h2 id="f11"><code>unlock</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L310-L312">Строки 310–312</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverCoreAudio::unlock</code>, <code>mutex.unlock</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverCoreAudio::unlock() {
+	mutex.unlock();
+}</pre></details></section><section><h2 id="f12"><code>try_lock</code></h2><p>Возвращает <code>mutex.try_lock()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L314-L316">Строки 314–316</a> · Объявление или определение<p>Выражения возврата · <code>mutex.try_lock()</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::try_lock</code>, <code>mutex.try_lock</code></p><details><summary>Текст исходника</summary><pre>bool AudioDriverCoreAudio::try_lock() {
+	return mutex.try_lock();
+}</pre></details></section><section><h2 id="f13"><code>finish</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L318-L367">Строки 318–367</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverCoreAudio::finish</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverCoreAudio::finish() {
+	finish_input_device();
+
+	if (audio_unit) {
+		OSStatus result;
+
+		lock();
+
+		AURenderCallbackStruct callback;
+		memset(&amp;callback, 0, sizeof(AURenderCallbackStruct));
+		result = AudioUnitSetProperty(audio_unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, kOutputBus, &amp;callback, sizeof(callback));
+		if (result != noErr) {
+			ERR_PRINT(&quot;AudioUnitSetProperty failed&quot;);
+		}
+
+		if (active) {
+			result = AudioOutputUnitStop(audio_unit);
+			if (result != noErr) {
+				ERR_PRINT(&quot;AudioOutputUnitStop failed&quot;);
+			}
+
+			active = false;
+		}
+
+		result = AudioUnitUninitialize(audio_unit);
+		if (result != noErr) {
+			ERR_PRINT(&quot;AudioUnitUninitialize failed&quot;);
+		}
+
+#ifdef MACOS_ENABLED
+		AudioObjectPropertyAddress prop;
+		prop.mSelector = kAudioHardwarePropertyDefaultOutputDevice;
+		prop.mScope = kAudioObjectPropertyScopeGlobal;
+		prop.mElement = kAudioObjectPropertyElementMain;
+
+		result = AudioObjectRemovePropertyListener(kAudioObjectSystemObject, &amp;prop, &amp;output_device_address_cb, this);
+		if (result != noErr) {
+			ERR_PRINT(&quot;AudioObjectRemovePropertyListener failed&quot;);
+		}
+#endif
+
+		result = AudioComponentInstanceDispose(audio_unit);
+		if (result != noErr) {
+			ERR_PRINT(&quot;AudioComponentInstanceDispose failed&quot;);
+		}
+
+		audio_unit = nullptr;
+		unlock();
+	}
+}</pre></details></section><section><h2 id="f14"><code>init_input_device</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L369-L484">Строки 369–484</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(comp, FAILED);</code>, <code>ERR_FAIL_COND_V(result != noErr, FAILED);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::init_input_device</code>, <code>Engine::get_singleton</code>, <code>Math::closest_power_of_2</code></p><details><summary>Текст исходника</summary><pre>Error AudioDriverCoreAudio::init_input_device() {
+	AudioComponentDescription desc;
+	memset(&amp;desc, 0, sizeof(desc));
+	desc.componentType = kAudioUnitType_Output;
+#ifdef MACOS_ENABLED
+	desc.componentSubType = kAudioUnitSubType_HALOutput;
+#else
+	desc.componentSubType = kAudioUnitSubType_RemoteIO;
+#endif
+	desc.componentManufacturer = kAudioUnitManufacturer_Apple;
+
+	AudioComponent comp = AudioComponentFindNext(nullptr, &amp;desc);
+	ERR_FAIL_NULL_V(comp, FAILED);
+
+	OSStatus result = AudioComponentInstanceNew(comp, &amp;input_unit);
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+
+#ifdef MACOS_ENABLED
+	AudioObjectPropertyAddress prop;
+	prop.mSelector = kAudioHardwarePropertyDefaultInputDevice;
+	prop.mScope = kAudioObjectPropertyScopeGlobal;
+	prop.mElement = kAudioObjectPropertyElementMain;
+
+	result = AudioObjectAddPropertyListener(kAudioObjectSystemObject, &amp;prop, &amp;input_device_address_cb, this);
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+#endif
+
+	UInt32 flag = 1;
+	result = AudioUnitSetProperty(input_unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, kInputBus, &amp;flag, sizeof(flag));
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+#ifdef MACOS_ENABLED
+	flag = 0;
+	result = AudioUnitSetProperty(input_unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, kOutputBus, &amp;flag, sizeof(flag));
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+#endif
+
+	UInt32 size;
+#ifdef MACOS_ENABLED
+	AudioDeviceID device_id;
+	size = sizeof(AudioDeviceID);
+	AudioObjectPropertyAddress property = { kAudioHardwarePropertyDefaultInputDevice, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+
+	result = AudioObjectGetPropertyData(kAudioObjectSystemObject, &amp;property, 0, nullptr, &amp;size, &amp;device_id);
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+
+	result = AudioUnitSetProperty(input_unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &amp;device_id, sizeof(AudioDeviceID));
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+#endif
+
+	AudioStreamBasicDescription strdesc;
+	memset(&amp;strdesc, 0, sizeof(strdesc));
+	size = sizeof(strdesc);
+	result = AudioUnitGetProperty(input_unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, kInputBus, &amp;strdesc, &amp;size);
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+
+	switch (strdesc.mChannelsPerFrame) {
+		case 1: // Mono
+			capture_channels = 1;
+			break;
+
+		case 2: // Stereo
+			capture_channels = 2;
+			break;
+
+		default:
+			// Unknown number of channels, default to stereo
+			capture_channels = 2;
+			break;
+	}
+
+#ifdef MACOS_ENABLED
+	double hw_mix_rate;
+	UInt32 hw_mix_rate_size = sizeof(hw_mix_rate);
+
+	AudioObjectPropertyAddress property_sr = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+	result = AudioObjectGetPropertyData(device_id, &amp;property_sr, 0, nullptr, &amp;hw_mix_rate_size, &amp;hw_mix_rate);
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+#else
+	double hw_mix_rate = [AVAudioSession sharedInstance].sampleRate;
+#endif
+	capture_mix_rate = hw_mix_rate;
+
+	memset(&amp;strdesc, 0, sizeof(strdesc));
+	strdesc.mFormatID = kAudioFormatLinearPCM;
+	strdesc.mFormatFlags = kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked;
+	strdesc.mChannelsPerFrame = capture_channels;
+	strdesc.mSampleRate = capture_mix_rate;
+	strdesc.mFramesPerPacket = 1;
+	strdesc.mBitsPerChannel = 16;
+	strdesc.mBytesPerFrame = strdesc.mBitsPerChannel * strdesc.mChannelsPerFrame / 8;
+	strdesc.mBytesPerPacket = strdesc.mBytesPerFrame * strdesc.mFramesPerPacket;
+
+	result = AudioUnitSetProperty(input_unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, kInputBus, &amp;strdesc, sizeof(strdesc));
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+
+	uint32_t latency = Engine::get_singleton()-&gt;get_audio_output_latency();
+	// Sample rate is independent of channels (ref: https://stackoverflow.com/questions/11048825/audio-sample-frequency-rely-on-channels)
+	capture_buffer_frames = Math::closest_power_of_2(latency * (uint32_t)capture_mix_rate / (uint32_t)1000);
+
+	buffer_size = capture_buffer_frames * capture_channels;
+
+	AURenderCallbackStruct callback;
+	memset(&amp;callback, 0, sizeof(AURenderCallbackStruct));
+	callback.inputProc = &amp;AudioDriverCoreAudio::input_callback;
+	callback.inputProcRefCon = this;
+	result = AudioUnitSetProperty(input_unit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, kInputBus, &amp;callback, sizeof(callback));
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+
+	result = AudioUnitInitialize(input_unit);
+	ERR_FAIL_COND_V(result != noErr, FAILED);
+
+	print_verbose(&quot;CoreAudio: input sampling rate: &quot; + itos(capture_mix_rate) + &quot; Hz&quot;);
+	print_verbose(&quot;CoreAudio: input audio buffer frames: &quot; + itos(capture_buffer_frames) + &quot; calculated latency: &quot; + itos(capture_buffer_frames * 1000 / capture_mix_rate) + &quot;ms&quot;);
+
+	return OK;
+}</pre></details></section><section><h2 id="f15"><code>finish_input_device</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L486-L522">Строки 486–522</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverCoreAudio::finish_input_device</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverCoreAudio::finish_input_device() {
+	if (input_unit) {
+		lock();
+
+		AURenderCallbackStruct callback;
+		memset(&amp;callback, 0, sizeof(AURenderCallbackStruct));
+		OSStatus result = AudioUnitSetProperty(input_unit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, 0, &amp;callback, sizeof(callback));
+		if (result != noErr) {
+			ERR_PRINT(&quot;AudioUnitSetProperty failed&quot;);
+		}
+
+		result = AudioUnitUninitialize(input_unit);
+		if (result != noErr) {
+			ERR_PRINT(&quot;AudioUnitUninitialize failed&quot;);
+		}
+
+#ifdef MACOS_ENABLED
+		AudioObjectPropertyAddress prop;
+		prop.mSelector = kAudioHardwarePropertyDefaultInputDevice;
+		prop.mScope = kAudioObjectPropertyScopeGlobal;
+		prop.mElement = kAudioObjectPropertyElementMain;
+
+		result = AudioObjectRemovePropertyListener(kAudioObjectSystemObject, &amp;prop, &amp;input_device_address_cb, this);
+		if (result != noErr) {
+			ERR_PRINT(&quot;AudioObjectRemovePropertyListener failed&quot;);
+		}
+#endif
+
+		result = AudioComponentInstanceDispose(input_unit);
+		if (result != noErr) {
+			ERR_PRINT(&quot;AudioComponentInstanceDispose failed&quot;);
+		}
+
+		input_unit = nullptr;
+		unlock();
+	}
+}</pre></details></section><section><h2 id="f16"><code>input_start</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L524-L535">Строки 524–535</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(input_unit, FAILED);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::input_start</code></p><details><summary>Текст исходника</summary><pre>Error AudioDriverCoreAudio::input_start() {
+	ERR_FAIL_NULL_V(input_unit, FAILED);
+
+	input_buffer_init(capture_buffer_frames);
+
+	OSStatus result = AudioOutputUnitStart(input_unit);
+	if (result != noErr) {
+		ERR_PRINT(&quot;AudioOutputUnitStart failed, code: &quot; + itos(result));
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f17"><code>input_stop</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L537-L546">Строки 537–546</a> · Объявление или определение<p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::input_stop</code></p><details><summary>Текст исходника</summary><pre>Error AudioDriverCoreAudio::input_stop() {
+	if (input_unit) {
+		OSStatus result = AudioOutputUnitStop(input_unit);
+		if (result != noErr) {
+			ERR_PRINT(&quot;AudioOutputUnitStop failed, code: &quot; + itos(result));
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f18"><code>_get_device_list</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L550-L608">Строки 550–608</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V_MSG(audioDevices, list, &quot;Out of memory.&quot;);</code>, <code>ERR_FAIL_NULL_V_MSG(bufferList, list, &quot;Out of memory.&quot;);</code>, <code>ERR_FAIL_NULL_V_MSG(buffer, list, &quot;Out of memory.&quot;);</code></p><p>Выражения возврата · <code>list</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::_get_device_list</code>, <code>list.push_back</code>, <code>String::utf8</code></p><details><summary>Текст исходника</summary><pre>PackedStringArray AudioDriverCoreAudio::_get_device_list(bool input) {
+	PackedStringArray list;
+
+	list.push_back(&quot;Default&quot;);
+
+	AudioObjectPropertyAddress prop;
+
+	prop.mSelector = kAudioHardwarePropertyDevices;
+	prop.mScope = kAudioObjectPropertyScopeGlobal;
+	prop.mElement = kAudioObjectPropertyElementMain;
+
+	UInt32 size = 0;
+	AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &amp;prop, 0, nullptr, &amp;size);
+	AudioDeviceID *audioDevices = (AudioDeviceID *)memalloc(size);
+	ERR_FAIL_NULL_V_MSG(audioDevices, list, &quot;Out of memory.&quot;);
+	AudioObjectGetPropertyData(kAudioObjectSystemObject, &amp;prop, 0, nullptr, &amp;size, audioDevices);
+
+	UInt32 deviceCount = size / sizeof(AudioDeviceID);
+	for (UInt32 i = 0; i &lt; deviceCount; i++) {
+		prop.mScope = input ? kAudioDevicePropertyScopeInput : kAudioDevicePropertyScopeOutput;
+		prop.mSelector = kAudioDevicePropertyStreamConfiguration;
+
+		AudioObjectGetPropertyDataSize(audioDevices[i], &amp;prop, 0, nullptr, &amp;size);
+		AudioBufferList *bufferList = (AudioBufferList *)memalloc(size);
+		ERR_FAIL_NULL_V_MSG(bufferList, list, &quot;Out of memory.&quot;);
+		AudioObjectGetPropertyData(audioDevices[i], &amp;prop, 0, nullptr, &amp;size, bufferList);
+
+		UInt32 channelCount = 0;
+		for (UInt32 j = 0; j &lt; bufferList-&gt;mNumberBuffers; j++) {
+			channelCount += bufferList-&gt;mBuffers[j].mNumberChannels;
+		}
+
+		memfree(bufferList);
+
+		if (channelCount &gt;= 1) {
+			CFStringRef cfname;
+
+			size = sizeof(CFStringRef);
+			prop.mSelector = kAudioObjectPropertyName;
+
+			AudioObjectGetPropertyData(audioDevices[i], &amp;prop, 0, nullptr, &amp;size, &amp;cfname);
+
+			CFIndex length = CFStringGetLength(cfname);
+			CFIndex maxSize = CFStringGetMaximumSizeForEncoding(length, kCFStringEncodingUTF8) + 1;
+			char *buffer = (char *)memalloc(maxSize);
+			ERR_FAIL_NULL_V_MSG(buffer, list, &quot;Out of memory.&quot;);
+			if (CFStringGetCString(cfname, buffer, maxSize, kCFStringEncodingUTF8)) {
+				// Append the ID to the name in case we have devices with duplicate name
+				list.push_back(String::utf8(buffer) + &quot; (&quot; + itos(audioDevices[i]) + &quot;)&quot;);
+			}
+
+			memfree(buffer);
+		}
+	}
+
+	memfree(audioDevices);
+
+	return list;
+}</pre></details></section><section><h2 id="f19"><code>_set_device</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L610-L692">Строки 610–692</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_MSG(audioDevices, &quot;Out of memory.&quot;);</code>, <code>ERR_FAIL_NULL_MSG(bufferList, &quot;Out of memory.&quot;);</code>, <code>ERR_FAIL_NULL_MSG(buffer, &quot;Out of memory.&quot;);</code>, <code>ERR_FAIL_COND(result != noErr);</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::_set_device</code>, <code>String::utf8</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverCoreAudio::_set_device(const String &amp;output_device, bool input) {
+	AudioDeviceID device_id;
+	bool found = false;
+	if (output_device != &quot;Default&quot;) {
+		AudioObjectPropertyAddress prop;
+
+		prop.mSelector = kAudioHardwarePropertyDevices;
+		prop.mScope = kAudioObjectPropertyScopeGlobal;
+		prop.mElement = kAudioObjectPropertyElementMain;
+
+		UInt32 size = 0;
+		AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &amp;prop, 0, nullptr, &amp;size);
+		AudioDeviceID *audioDevices = (AudioDeviceID *)memalloc(size);
+		ERR_FAIL_NULL_MSG(audioDevices, &quot;Out of memory.&quot;);
+		AudioObjectGetPropertyData(kAudioObjectSystemObject, &amp;prop, 0, nullptr, &amp;size, audioDevices);
+
+		UInt32 deviceCount = size / sizeof(AudioDeviceID);
+		for (UInt32 i = 0; i &lt; deviceCount &amp;&amp; !found; i++) {
+			prop.mScope = input ? kAudioDevicePropertyScopeInput : kAudioDevicePropertyScopeOutput;
+			prop.mSelector = kAudioDevicePropertyStreamConfiguration;
+
+			AudioObjectGetPropertyDataSize(audioDevices[i], &amp;prop, 0, nullptr, &amp;size);
+			AudioBufferList *bufferList = (AudioBufferList *)memalloc(size);
+			ERR_FAIL_NULL_MSG(bufferList, &quot;Out of memory.&quot;);
+			AudioObjectGetPropertyData(audioDevices[i], &amp;prop, 0, nullptr, &amp;size, bufferList);
+
+			UInt32 channelCount = 0;
+			for (UInt32 j = 0; j &lt; bufferList-&gt;mNumberBuffers; j++) {
+				channelCount += bufferList-&gt;mBuffers[j].mNumberChannels;
+			}
+
+			memfree(bufferList);
+
+			if (channelCount &gt;= 1) {
+				CFStringRef cfname;
+
+				size = sizeof(CFStringRef);
+				prop.mSelector = kAudioObjectPropertyName;
+
+				AudioObjectGetPropertyData(audioDevices[i], &amp;prop, 0, nullptr, &amp;size, &amp;cfname);
+
+				CFIndex length = CFStringGetLength(cfname);
+				CFIndex maxSize = CFStringGetMaximumSizeForEncoding(length, kCFStringEncodingUTF8) + 1;
+				char *buffer = (char *)memalloc(maxSize);
+				ERR_FAIL_NULL_MSG(buffer, &quot;Out of memory.&quot;);
+				if (CFStringGetCString(cfname, buffer, maxSize, kCFStringEncodingUTF8)) {
+					String name = String::utf8(buffer) + &quot; (&quot; + itos(audioDevices[i]) + &quot;)&quot;;
+					if (name == output_device) {
+						device_id = audioDevices[i];
+						found = true;
+					}
+				}
+
+				memfree(buffer);
+			}
+		}
+
+		memfree(audioDevices);
+	}
+
+	if (!found) {
+		// If we haven&#x27;t found the desired device get the system default one
+		UInt32 size = sizeof(AudioDeviceID);
+		UInt32 elem = input ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice;
+		AudioObjectPropertyAddress property = { elem, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+
+		OSStatus result = AudioObjectGetPropertyData(kAudioObjectSystemObject, &amp;property, 0, nullptr, &amp;size, &amp;device_id);
+		ERR_FAIL_COND(result != noErr);
+
+		found = true;
+	}
+
+	if (found) {
+		OSStatus result = AudioUnitSetProperty(input ? input_unit : audio_unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &amp;device_id, sizeof(AudioDeviceID));
+		ERR_FAIL_COND(result != noErr);
+
+		if (input) {
+			// Reset audio input to keep synchronization.
+			input_position = 0;
+			input_size = 0;
+		}
+	}
+}</pre></details></section><section><h2 id="f20"><code>get_output_device_list</code></h2><p>Возвращает <code>_get_device_list()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L694-L696">Строки 694–696</a> · Объявление или определение<p>Выражения возврата · <code>_get_device_list()</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::get_output_device_list</code></p><details><summary>Текст исходника</summary><pre>PackedStringArray AudioDriverCoreAudio::get_output_device_list() {
+	return _get_device_list();
+}</pre></details></section><section><h2 id="f21"><code>get_output_device</code></h2><p>Возвращает <code>output_device_name</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L698-L700">Строки 698–700</a> · Объявление или определение<p>Выражения возврата · <code>output_device_name</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::get_output_device</code></p><details><summary>Текст исходника</summary><pre>String AudioDriverCoreAudio::get_output_device() {
+	return output_device_name;
+}</pre></details></section><section><h2 id="f22"><code>set_output_device</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L702-L707">Строки 702–707</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverCoreAudio::set_output_device</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverCoreAudio::set_output_device(const String &amp;p_name) {
+	output_device_name = p_name;
+	if (active) {
+		_set_device(output_device_name);
+	}
+}</pre></details></section><section><h2 id="f23"><code>get_input_device_list</code></h2><p>Возвращает <code>_get_device_list(true)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L709-L711">Строки 709–711</a> · Объявление или определение<p>Выражения возврата · <code>_get_device_list(true)</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::get_input_device_list</code></p><details><summary>Текст исходника</summary><pre>PackedStringArray AudioDriverCoreAudio::get_input_device_list() {
+	return _get_device_list(true);
+}</pre></details></section><section><h2 id="f24"><code>get_input_device</code></h2><p>Возвращает <code>input_device_name</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L713-L715">Строки 713–715</a> · Объявление или определение<p>Выражения возврата · <code>input_device_name</code></p><p>Вызовы в исходнике · <code>AudioDriverCoreAudio::get_input_device</code></p><details><summary>Текст исходника</summary><pre>String AudioDriverCoreAudio::get_input_device() {
+	return input_device_name;
+}</pre></details></section><section><h2 id="f25"><code>set_input_device</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L717-L722">Строки 717–722</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverCoreAudio::set_input_device</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverCoreAudio::set_input_device(const String &amp;p_name) {
+	input_device_name = p_name;
+	if (active) {
+		_set_device(input_device_name, true);
+	}
+}</pre></details></section><section><h2 id="f26"><code>AudioDriverCoreAudio</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coreaudio/audio_driver_coreaudio.mm#L726-L728">Строки 726–728</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverCoreAudio::AudioDriverCoreAudio</code>, <code>samples_in.clear</code></p><details><summary>Текст исходника</summary><pre>AudioDriverCoreAudio::AudioDriverCoreAudio() {
+	samples_in.clear();
+}</pre></details></section></main></html>

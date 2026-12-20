@@ -1,0 +1,1536 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/rendering/renderer_viewport.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/rendering/renderer_viewport.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp">Файл в релизе</a><section><h2 id="f0"><code>Transform2D _canvas_get_transform(RendererViewport::Viewport * p_viewport,RendererCanvasCull::Canvas * p_canvas,RendererViewport::Viewport::CanvasData * p_canvas_data,const Vector2 &amp; p_vp_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L53-L96">Строки 53–96</a> · Объявление или определение<p>Выражения возврата · <code>xf</code></p><p>Вызовы в исходнике · <code>canvas_map.has</code>, <code>xfpivot.set_origin</code>, <code>xfscale.scale</code>, <code>xfpivot.affine_inverse</code></p><details><summary>Текст исходника</summary><pre>static Transform2D _canvas_get_transform(RendererViewport::Viewport *p_viewport, RendererCanvasCull::Canvas *p_canvas, RendererViewport::Viewport::CanvasData *p_canvas_data, const Vector2 &amp;p_vp_size) {
+	Transform2D xf = p_viewport-&gt;global_transform;
+
+	Vector2 pixel_snap_offset;
+	if (p_viewport-&gt;snap_2d_transforms_to_pixel) {
+		// We use `floor(p + 0.5)` to snap canvas items, but `ceil(p - 0.5)`
+		// to snap viewport transform because the viewport transform is inverse
+		// to the camera transform. Also, if the viewport size is not divisible
+		// by 2, the center point is offset by 0.5 px and we need to add 0.5
+		// before rounding to cancel it out.
+		pixel_snap_offset.x = (p_viewport-&gt;size.width % 2) ? 0.0 : -0.5;
+		pixel_snap_offset.y = (p_viewport-&gt;size.height % 2) ? 0.0 : -0.5;
+	}
+
+	float scale = 1.0;
+	if (p_viewport-&gt;canvas_map.has(p_canvas-&gt;parent)) {
+		Transform2D c_xform = p_viewport-&gt;canvas_map[p_canvas-&gt;parent].transform;
+		if (p_viewport-&gt;snap_2d_transforms_to_pixel) {
+			c_xform.columns[2] = (c_xform.columns[2] * p_canvas-&gt;parent_scale + pixel_snap_offset).ceil() / p_canvas-&gt;parent_scale;
+		}
+		xf = xf * c_xform;
+		scale = p_canvas-&gt;parent_scale;
+	}
+
+	Transform2D c_xform = p_canvas_data-&gt;transform;
+	if (p_viewport-&gt;snap_2d_transforms_to_pixel) {
+		c_xform.columns[2] = (c_xform.columns[2] + pixel_snap_offset).ceil();
+	}
+	xf = xf * c_xform;
+
+	if (scale != 1.0 &amp;&amp; !RSG::canvas-&gt;disable_scale) {
+		Vector2 pivot = p_vp_size * 0.5;
+		Transform2D xfpivot;
+		xfpivot.set_origin(pivot);
+		Transform2D xfscale;
+		xfscale.scale(Vector2(scale, scale));
+
+		xf = xfpivot.affine_inverse() * xf;
+		xf = xfscale * xf;
+		xf = xfpivot * xf;
+	}
+
+	return xf;
+}</pre></details></section><section><h2 id="f1"><code>Vector&lt;RendererViewport::Viewport * &gt; RendererViewport::_sort_active_viewports()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L98-L134">Строки 98–134</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>RendererViewport::_sort_active_viewports</code>, <code>active_viewports.size</code>, <code>parent.is_valid</code>, <code>nodes.push_back</code>, <code>result.insert</code>, <code>nodes.is_empty</code>, <code>nodes.front</code>, <code>nodes.pop_front</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;RendererViewport::Viewport *&gt; RendererViewport::_sort_active_viewports() {
+	// We need to sort the viewports in a &quot;topological order&quot;, children first and
+	// parents last. We also need to keep sibling viewports in the original order
+	// from top to bottom.
+
+	Vector&lt;Viewport *&gt; result;
+	List&lt;Viewport *&gt; nodes;
+
+	for (int i = active_viewports.size() - 1; i &gt;= 0; --i) {
+		Viewport *viewport = active_viewports[i];
+		if (viewport-&gt;parent.is_valid()) {
+			continue;
+		}
+
+		nodes.push_back(viewport);
+		result.insert(0, viewport);
+	}
+
+	while (!nodes.is_empty()) {
+		const Viewport *node = nodes.front()-&gt;get();
+		nodes.pop_front();
+
+		for (int i = active_viewports.size() - 1; i &gt;= 0; --i) {
+			Viewport *child = active_viewports[i];
+			if (child-&gt;parent != node-&gt;self) {
+				continue;
+			}
+
+			if (!nodes.find(child)) {
+				nodes.push_back(child);
+				result.insert(0, child);
+			}
+		}
+	}
+
+	return result;
+}</pre></details></section><section><h2 id="f2"><code>void RendererViewport::_configure_3d_render_buffers(Viewport * p_viewport)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L136-L303">Строки 136–303</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererViewport::_configure_3d_render_buffers</code>, <code>render_buffers.is_valid</code>, <code>render_buffers.unref</code>, <code>RSE::scaling_3d_mode_type</code>, <code>OS::get_singleton</code>, <code>RD::get_singleton</code>, <code>std::pow</code>, <code>std::log2</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::_configure_3d_render_buffers(Viewport *p_viewport) {
+	if (p_viewport-&gt;render_buffers.is_valid()) {
+		if (p_viewport-&gt;size.width == 0 || p_viewport-&gt;size.height == 0) {
+			p_viewport-&gt;render_buffers.unref();
+		} else {
+			const float EPSILON = 0.0001;
+			float scaling_3d_scale = p_viewport-&gt;scaling_3d_scale;
+			RSE::ViewportScaling3DMode scaling_3d_mode = p_viewport-&gt;scaling_3d_mode;
+			bool upscaler_available = p_viewport-&gt;fsr_enabled;
+			RSE::ViewportScaling3DType scaling_type = RSE::scaling_3d_mode_type(scaling_3d_mode);
+
+			if ((!upscaler_available || (scaling_type == RSE::VIEWPORT_SCALING_3D_TYPE_SPATIAL)) &amp;&amp; scaling_3d_scale &gt;= (1.0 - EPSILON) &amp;&amp; scaling_3d_scale &lt;= (1.0 + EPSILON)) {
+				// No 3D scaling for spatial modes? Ignore scaling mode, this just introduces overhead.
+				// - Mobile can&#x27;t perform optimal path
+				// - FSR does an extra pass (or 2 extra passes if 2D-MSAA is enabled)
+				// Scaling = 1.0 on FSR2 and MetalFX temporal has benefits
+				scaling_3d_scale = 1.0;
+				scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_OFF;
+			}
+
+			if (scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_OFF &amp;&amp; scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_BILINEAR &amp;&amp; scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_NEAREST &amp;&amp; OS::get_singleton()-&gt;get_current_rendering_method() == &quot;gl_compatibility&quot;) {
+				scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_BILINEAR;
+				scaling_type = RSE::scaling_3d_mode_type(scaling_3d_mode);
+				WARN_PRINT_ONCE(&quot;MetalFX and FSR upscaling are not supported in the Compatibility renderer. Falling back to bilinear scaling.&quot;);
+			}
+
+			if ((scaling_3d_mode == RSE::VIEWPORT_SCALING_3D_MODE_FSR || scaling_3d_mode == RSE::VIEWPORT_SCALING_3D_MODE_FSR2 || scaling_3d_mode == RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL) &amp;&amp; OS::get_singleton()-&gt;get_current_rendering_method() == &quot;mobile&quot;) {
+				scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_BILINEAR;
+				scaling_type = RSE::scaling_3d_mode_type(scaling_3d_mode);
+				WARN_PRINT_ONCE(&quot;MetalFX temporal and FSR upscaling are not supported in the Mobile renderer. Falling back to bilinear scaling.&quot;);
+			}
+
+			if (scaling_3d_mode == RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL &amp;&amp; !RD::get_singleton()-&gt;has_feature(RD::SUPPORTS_METALFX_TEMPORAL)) {
+				if (RD::get_singleton()-&gt;has_feature(RD::SUPPORTS_METALFX_SPATIAL)) {
+					// Prefer MetalFX spatial if it is supported, which will be much more efficient than FSR2,
+					// as the hardware already will struggle with FSR2.
+					scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_METALFX_SPATIAL;
+					WARN_PRINT_ONCE(&quot;MetalFX temporal upscaling is not supported by the current renderer or hardware. Falling back to MetalFX Spatial scaling.&quot;);
+				} else {
+					scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_FSR2;
+					WARN_PRINT_ONCE(&quot;MetalFX upscaling is not supported by the current renderer or hardware. Falling back to FSR 2 scaling.&quot;);
+				}
+				scaling_type = RSE::scaling_3d_mode_type(scaling_3d_mode);
+			}
+
+			if (scaling_3d_mode == RSE::VIEWPORT_SCALING_3D_MODE_METALFX_SPATIAL &amp;&amp; !RD::get_singleton()-&gt;has_feature(RD::SUPPORTS_METALFX_SPATIAL)) {
+				scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_FSR;
+				WARN_PRINT_ONCE(&quot;MetalFX spatial upscaling is not supported by the current renderer or hardware. Falling back to FSR scaling.&quot;);
+			}
+
+			RSE::ViewportMSAA msaa_3d = p_viewport-&gt;msaa_3d;
+
+			// If MetalFX Temporal upscaling is supported, verify limits.
+			if (scaling_3d_mode == RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL) {
+				double min_scale = (double)RD::get_singleton()-&gt;limit_get(RD::LIMIT_METALFX_TEMPORAL_SCALER_MIN_SCALE) / 1000&#x27;000.0;
+				double max_scale = (double)RD::get_singleton()-&gt;limit_get(RD::LIMIT_METALFX_TEMPORAL_SCALER_MAX_SCALE) / 1000&#x27;000.0;
+				if ((double)scaling_3d_scale &lt; min_scale || (double)scaling_3d_scale &gt; max_scale) {
+					scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_FSR2;
+					WARN_PRINT_ONCE(vformat(&quot;MetalFX temporal upscaling scale is outside limits; scale must be between %f and %f. Falling back to FSR 2 3D resolution scaling.&quot;, min_scale, max_scale));
+				} else if (msaa_3d != RSE::VIEWPORT_MSAA_DISABLED) {
+					WARN_PRINT_ONCE(&quot;MetalFX temporal upscaling does not support 3D MSAA. Disabling 3D MSAA internally.&quot;);
+					msaa_3d = RSE::VIEWPORT_MSAA_DISABLED;
+				}
+			}
+
+			bool scaling_3d_is_not_bilinear = scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_OFF &amp;&amp; scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_BILINEAR;
+			bool use_taa = p_viewport-&gt;use_taa;
+
+			if (scaling_3d_is_not_bilinear &amp;&amp; scaling_3d_scale &gt;= (1.0 + EPSILON)) {
+				// FSR, MetalFX, and nearest-neighbor scaling are not designed for downsampling.
+				// Fall back to bilinear scaling.
+				WARN_PRINT_ONCE(&quot;FSR, MetalFX, and nearest-neighbor 3D resolution scaling are not designed for downsampling. Falling back to bilinear 3D resolution scaling.&quot;);
+				scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_BILINEAR;
+				scaling_type = RSE::scaling_3d_mode_type(scaling_3d_mode);
+			}
+
+			if (scaling_3d_is_not_bilinear &amp;&amp; scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_NEAREST &amp;&amp; !upscaler_available) {
+				// FSR is not actually available.
+				// Fall back to bilinear scaling.
+				WARN_PRINT_ONCE(&quot;FSR 3D resolution scaling is not available. Falling back to bilinear 3D resolution scaling.&quot;);
+				scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_BILINEAR;
+				scaling_type = RSE::scaling_3d_mode_type(scaling_3d_mode);
+			}
+
+			if (use_taa &amp;&amp; scaling_type == RSE::VIEWPORT_SCALING_3D_TYPE_TEMPORAL) {
+				// Temporal upscalers can&#x27;t be used with TAA.
+				// Turn it off and prefer using the temporal upscaler.
+				WARN_PRINT_ONCE(&quot;FSR 2 or MetalFX Temporal is not compatible with TAA. Disabling TAA internally.&quot;);
+				use_taa = false;
+			}
+
+			int target_width;
+			int target_height;
+			int render_width;
+			int render_height;
+
+			switch (scaling_3d_mode) {
+				case RSE::VIEWPORT_SCALING_3D_MODE_BILINEAR:
+				case RSE::VIEWPORT_SCALING_3D_MODE_NEAREST:
+					// Clamp 3D rendering resolution to reasonable values supported on most hardware.
+					// This prevents freezing the engine or outright crashing on lower-end GPUs.
+					target_width = p_viewport-&gt;size.width;
+					target_height = p_viewport-&gt;size.height;
+					render_width = CLAMP(target_width * scaling_3d_scale, 1, 16384);
+					render_height = CLAMP(target_height * scaling_3d_scale, 1, 16384);
+					break;
+				case RSE::VIEWPORT_SCALING_3D_MODE_METALFX_SPATIAL:
+				case RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL:
+				case RSE::VIEWPORT_SCALING_3D_MODE_FSR:
+				case RSE::VIEWPORT_SCALING_3D_MODE_FSR2:
+					target_width = p_viewport-&gt;size.width;
+					target_height = p_viewport-&gt;size.height;
+					render_width = MAX(target_width * scaling_3d_scale, 1.0); // target_width / (target_width * scaling)
+					render_height = MAX(target_height * scaling_3d_scale, 1.0);
+					break;
+				case RSE::VIEWPORT_SCALING_3D_MODE_OFF:
+					target_width = p_viewport-&gt;size.width;
+					target_height = p_viewport-&gt;size.height;
+					render_width = target_width;
+					render_height = target_height;
+					break;
+				default:
+					// This is an unknown mode.
+					WARN_PRINT_ONCE(vformat(&quot;Unknown scaling mode: %d. Disabling 3D resolution scaling.&quot;, scaling_3d_mode));
+					scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_OFF;
+					scaling_3d_scale = 1.0;
+					target_width = p_viewport-&gt;size.width;
+					target_height = p_viewport-&gt;size.height;
+					render_width = target_width;
+					render_height = target_height;
+					break;
+			}
+
+			uint32_t jitter_phase_count = 0;
+			if (scaling_type == RSE::VIEWPORT_SCALING_3D_TYPE_TEMPORAL) {
+				// Implementation has been copied from ffxFsr2GetJitterPhaseCount.
+				// Also used for MetalFX Temporal scaling.
+				jitter_phase_count = uint32_t(8.0f * std::pow(float(target_width) / render_width, 2.0f));
+			} else if (use_taa) {
+				// Default jitter count for TAA.
+				jitter_phase_count = 16;
+			}
+
+			p_viewport-&gt;internal_size = Size2(render_width, render_height);
+			p_viewport-&gt;jitter_phase_count = jitter_phase_count;
+
+			// At resolution scales lower than 1.0, use negative texture mipmap bias
+			// to compensate for the loss of sharpness.
+			const float texture_mipmap_bias = std::log2(MIN(scaling_3d_scale, 1.0)) + p_viewport-&gt;texture_mipmap_bias;
+
+			RenderSceneBuffersConfiguration rb_config;
+			rb_config.set_render_target(p_viewport-&gt;render_target);
+			rb_config.set_internal_size(Size2i(render_width, render_height));
+			rb_config.set_target_size(Size2(target_width, target_height));
+			rb_config.set_view_count(p_viewport-&gt;view_count);
+			rb_config.set_scaling_3d_mode(scaling_3d_mode);
+			rb_config.set_msaa_3d(msaa_3d);
+			rb_config.set_screen_space_aa(p_viewport-&gt;screen_space_aa);
+			rb_config.set_fsr_sharpness(p_viewport-&gt;fsr_sharpness);
+			rb_config.set_texture_mipmap_bias(texture_mipmap_bias);
+			rb_config.set_anisotropic_filtering_level(p_viewport-&gt;anisotropic_filtering_level);
+			rb_config.set_use_taa(use_taa);
+			rb_config.set_use_debanding(p_viewport-&gt;use_debanding);
+
+			p_viewport-&gt;render_buffers-&gt;configure(&amp;rb_config);
+		}
+	}
+}</pre></details></section><section><h2 id="f3"><code>void RendererViewport::_draw_3d(Viewport * p_viewport)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L305-L336">Строки 305–336</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererViewport::_draw_3d</code>, <code>XRServer::get_singleton</code>, <code>size.aspect</code>, <code>WorkerThreadPool::get_singleton</code>, <code>Math::sqrt</code>, <code>RendererSceneOcclusionCull::get_singleton</code>, <code>RSG::scene-&gt;render_camera</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::_draw_3d(Viewport *p_viewport) {
+#ifndef _3D_DISABLED
+	RENDER_TIMESTAMP(&quot;&gt; Render 3D Scene&quot;);
+
+	Ref&lt;XRInterface&gt; xr_interface;
+#ifndef XR_DISABLED
+	if (p_viewport-&gt;use_xr &amp;&amp; XRServer::get_singleton() != nullptr) {
+		xr_interface = XRServer::get_singleton()-&gt;get_primary_interface();
+	}
+#endif // XR_DISABLED
+
+	if (p_viewport-&gt;use_occlusion_culling) {
+		if (p_viewport-&gt;occlusion_buffer_dirty) {
+			float aspect = p_viewport-&gt;size.aspect();
+			int max_size = occlusion_rays_per_thread * WorkerThreadPool::get_singleton()-&gt;get_thread_count();
+
+			int viewport_size = p_viewport-&gt;size.width * p_viewport-&gt;size.height;
+			max_size = CLAMP(max_size, viewport_size / (32 * 32), viewport_size / (2 * 2)); // At least one depth pixel for every 16x16 region. At most one depth pixel for every 2x2 region.
+
+			float height = Math::sqrt(max_size / aspect);
+			Size2i new_size = Size2i(height * aspect, height);
+			RendererSceneOcclusionCull::get_singleton()-&gt;buffer_set_size(p_viewport-&gt;self, new_size);
+			p_viewport-&gt;occlusion_buffer_dirty = false;
+		}
+	}
+
+	float screen_mesh_lod_threshold = p_viewport-&gt;mesh_lod_threshold / float(p_viewport-&gt;size.width);
+	RSG::scene-&gt;render_camera(p_viewport-&gt;render_buffers, p_viewport-&gt;camera, p_viewport-&gt;scenario, p_viewport-&gt;self, p_viewport-&gt;internal_size, p_viewport-&gt;jitter_phase_count, screen_mesh_lod_threshold, p_viewport-&gt;shadow_atlas, xr_interface, p_viewport-&gt;window_output_max_value, &amp;p_viewport-&gt;render_info);
+
+	RENDER_TIMESTAMP(&quot;&lt; Render 3D Scene&quot;);
+#endif // _3D_DISABLED
+}</pre></details></section><section><h2 id="f4"><code>void RendererViewport::_draw_viewport(Viewport * p_viewport)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L338-L765">Строки 338–765</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererViewport::_draw_viewport</code>, <code>self.get_id</code>, <code>RSG::utilities-&gt;capture_timestamp</code>, <code>OS::get_singleton</code>, <code>DisplayServer::get_singleton</code>, <code>RSG::scene-&gt;is_scenario</code>, <code>RSG::scene-&gt;scenario_get_environment</code>, <code>RSG::scene-&gt;is_environment</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::_draw_viewport(Viewport *p_viewport) {
+	if (p_viewport-&gt;measure_render_time) {
+		String rt_id = &quot;vp_begin_&quot; + itos(p_viewport-&gt;self.get_id());
+		RSG::utilities-&gt;capture_timestamp(rt_id);
+		timestamp_vp_map[rt_id] = p_viewport-&gt;self;
+	}
+
+	if (OS::get_singleton()-&gt;get_current_rendering_method() == &quot;gl_compatibility&quot;) {
+		// This is currently needed for GLES to keep the current window being rendered to up to date
+		DisplayServer::get_singleton()-&gt;gl_window_make_current(p_viewport-&gt;viewport_to_screen);
+	}
+
+	/* Camera should always be BEFORE any other 3D */
+
+	bool can_draw_2d = !p_viewport-&gt;disable_2d &amp;&amp; p_viewport-&gt;view_count == 1; // Stereo rendering does not support 2D, no depth data
+	bool scenario_draw_canvas_bg = false; //draw canvas, or some layer of it, as BG for 3D instead of in front
+	int scenario_canvas_max_layer = 0;
+	bool force_clear_render_target = false;
+
+	for (int i = 0; i &lt; RSE::VIEWPORT_RENDER_INFO_TYPE_MAX; i++) {
+		for (int j = 0; j &lt; RSE::VIEWPORT_RENDER_INFO_MAX; j++) {
+			p_viewport-&gt;render_info.info[i][j] = 0;
+		}
+	}
+
+	if (RSG::scene-&gt;is_scenario(p_viewport-&gt;scenario)) {
+		RID environment = RSG::scene-&gt;scenario_get_environment(p_viewport-&gt;scenario);
+		if (RSG::scene-&gt;is_environment(environment)) {
+			if (can_draw_2d &amp;&amp; !viewport_is_environment_disabled(p_viewport)) {
+				scenario_draw_canvas_bg = RSG::scene-&gt;environment_get_background(environment) == RSE::ENV_BG_CANVAS;
+				scenario_canvas_max_layer = RSG::scene-&gt;environment_get_canvas_max_layer(environment);
+			} else if (RSG::scene-&gt;environment_get_background(environment) == RSE::ENV_BG_CANVAS) {
+				// The scene renderer will still copy over the last frame, so we need to clear the render target.
+				force_clear_render_target = true;
+			}
+		}
+
+		p_viewport-&gt;window_output_max_value = 1.0;
+		DisplayServerEnums::WindowID parent_window = _get_containing_window(p_viewport);
+		if (RD::get_singleton() &amp;&amp; parent_window != DisplayServerEnums::INVALID_WINDOW_ID) {
+			RenderingContextDriver *context_driver = RD::get_singleton()-&gt;get_context_driver();
+			if (context_driver-&gt;window_get_hdr_output_enabled(parent_window)) {
+				p_viewport-&gt;window_output_max_value = context_driver-&gt;window_get_output_max_linear_value(parent_window);
+			}
+		}
+	}
+
+	bool can_draw_3d = RSG::scene-&gt;is_camera(p_viewport-&gt;camera) &amp;&amp; !p_viewport-&gt;disable_3d;
+
+	if ((scenario_draw_canvas_bg || can_draw_3d) &amp;&amp; !p_viewport-&gt;render_buffers.is_valid()) {
+		//wants to draw 3D but there is no render buffer, create
+		p_viewport-&gt;render_buffers = RSG::scene-&gt;render_buffers_create();
+
+		_configure_3d_render_buffers(p_viewport);
+	}
+
+	Color bgcolor = p_viewport-&gt;transparent_bg ? Color(0, 0, 0, 0) : RSG::texture_storage-&gt;get_default_clear_color();
+
+	if (p_viewport-&gt;clear_mode != RSE::VIEWPORT_CLEAR_NEVER) {
+		RSG::texture_storage-&gt;render_target_request_clear(p_viewport-&gt;render_target, bgcolor);
+		if (p_viewport-&gt;clear_mode == RSE::VIEWPORT_CLEAR_ONLY_NEXT_FRAME) {
+			p_viewport-&gt;clear_mode = RSE::VIEWPORT_CLEAR_NEVER;
+		}
+	}
+
+	if (!scenario_draw_canvas_bg &amp;&amp; can_draw_3d) {
+		if (force_clear_render_target) {
+			RSG::texture_storage-&gt;render_target_do_clear_request(p_viewport-&gt;render_target);
+		}
+		_draw_3d(p_viewport);
+	}
+
+	if (can_draw_2d) {
+		RBMap&lt;Viewport::CanvasKey, Viewport::CanvasData *&gt; canvas_map;
+
+		Rect2 clip_rect(0, 0, p_viewport-&gt;size.x, p_viewport-&gt;size.y);
+		RendererCanvasRender::Light *lights = nullptr;
+		RendererCanvasRender::Light *lights_with_shadow = nullptr;
+
+		RendererCanvasRender::Light *directional_lights = nullptr;
+		RendererCanvasRender::Light *directional_lights_with_shadow = nullptr;
+
+		if (p_viewport-&gt;sdf_active) {
+			// Process SDF.
+
+			Rect2 sdf_rect = RSG::texture_storage-&gt;render_target_get_sdf_rect(p_viewport-&gt;render_target);
+
+			RendererCanvasRender::LightOccluderInstance *occluders = nullptr;
+
+			// Make list of occluders.
+			for (KeyValue&lt;RID, Viewport::CanvasData&gt; &amp;E : p_viewport-&gt;canvas_map) {
+				RendererCanvasCull::Canvas *canvas = static_cast&lt;RendererCanvasCull::Canvas *&gt;(E.value.canvas);
+				Transform2D xf = _canvas_get_transform(p_viewport, canvas, &amp;E.value, clip_rect.size);
+
+				for (RendererCanvasRender::LightOccluderInstance *F : canvas-&gt;occluders) {
+					if (!F-&gt;enabled) {
+						continue;
+					}
+
+					if (!RSG::canvas-&gt;_interpolation_data.interpolation_enabled || !F-&gt;interpolated) {
+						F-&gt;xform_cache = xf * F-&gt;xform_curr;
+					} else {
+						real_t f = Engine::get_singleton()-&gt;get_physics_interpolation_fraction();
+						TransformInterpolator::interpolate_transform_2d(F-&gt;xform_prev, F-&gt;xform_curr, F-&gt;xform_cache, f);
+						F-&gt;xform_cache = xf * F-&gt;xform_cache;
+					}
+
+					if (sdf_rect.intersects_transformed(F-&gt;xform_cache, F-&gt;aabb_cache)) {
+						F-&gt;next = occluders;
+						occluders = F;
+					}
+				}
+			}
+
+			RSG::canvas_render-&gt;render_sdf(p_viewport-&gt;render_target, occluders);
+			RSG::texture_storage-&gt;render_target_mark_sdf_enabled(p_viewport-&gt;render_target, true);
+
+			p_viewport-&gt;sdf_active = false; // If used, gets set active again.
+		} else {
+			RSG::texture_storage-&gt;render_target_mark_sdf_enabled(p_viewport-&gt;render_target, false);
+		}
+
+		Rect2 shadow_rect;
+
+		int shadow_count = 0;
+		int directional_light_count = 0;
+
+		RENDER_TIMESTAMP(&quot;Cull 2D Lights&quot;);
+		for (KeyValue&lt;RID, Viewport::CanvasData&gt; &amp;E : p_viewport-&gt;canvas_map) {
+			RendererCanvasCull::Canvas *canvas = static_cast&lt;RendererCanvasCull::Canvas *&gt;(E.value.canvas);
+
+			Transform2D xf = _canvas_get_transform(p_viewport, canvas, &amp;E.value, clip_rect.size);
+
+			// Find lights in canvas.
+
+			for (RendererCanvasRender::Light *F : canvas-&gt;lights) {
+				RendererCanvasRender::Light *cl = F;
+				if (cl-&gt;enabled &amp;&amp; cl-&gt;texture.is_valid()) {
+					//not super efficient..
+					Size2 tsize = RSG::texture_storage-&gt;texture_size_with_proxy(cl-&gt;texture);
+					tsize *= cl-&gt;scale;
+
+					Vector2 offset = tsize / 2.0;
+					Rect2 local_rect = Rect2(-offset + cl-&gt;texture_offset, tsize);
+
+					if (!RSG::canvas-&gt;_interpolation_data.interpolation_enabled || !cl-&gt;interpolated) {
+						cl-&gt;xform_cache = xf * cl-&gt;xform_curr;
+					} else {
+						real_t f = Engine::get_singleton()-&gt;get_physics_interpolation_fraction();
+						TransformInterpolator::interpolate_transform_2d(cl-&gt;xform_prev, cl-&gt;xform_curr, cl-&gt;xform_cache, f);
+						cl-&gt;xform_cache = xf * cl-&gt;xform_cache;
+					}
+
+					cl-&gt;rect_cache = cl-&gt;xform_cache.xform(local_rect);
+
+					if (clip_rect.intersects(cl-&gt;rect_cache)) {
+						cl-&gt;filter_next_ptr = lights;
+						lights = cl;
+						Transform2D scale;
+						scale.scale(local_rect.size);
+						scale.columns[2] = local_rect.position;
+						cl-&gt;light_shader_xform = cl-&gt;xform_cache * scale;
+						if (cl-&gt;use_shadow) {
+							cl-&gt;shadows_next_ptr = lights_with_shadow;
+							if (lights_with_shadow == nullptr) {
+								shadow_rect = cl-&gt;rect_cache;
+							} else {
+								shadow_rect = shadow_rect.merge(cl-&gt;rect_cache);
+							}
+							lights_with_shadow = cl;
+							cl-&gt;radius_cache = local_rect.size.length();
+						}
+					}
+				}
+			}
+
+			for (RendererCanvasRender::Light *F : canvas-&gt;directional_lights) {
+				RendererCanvasRender::Light *cl = F;
+				if (cl-&gt;enabled) {
+					cl-&gt;filter_next_ptr = directional_lights;
+					directional_lights = cl;
+					if (!RSG::canvas-&gt;_interpolation_data.interpolation_enabled || !cl-&gt;interpolated) {
+						cl-&gt;xform_cache = xf * cl-&gt;xform_curr;
+					} else {
+						real_t f = Engine::get_singleton()-&gt;get_physics_interpolation_fraction();
+						TransformInterpolator::interpolate_transform_2d(cl-&gt;xform_prev, cl-&gt;xform_curr, cl-&gt;xform_cache, f);
+						cl-&gt;xform_cache = xf * cl-&gt;xform_cache;
+					}
+					cl-&gt;xform_cache.columns[2] = Vector2(); //translation is pointless
+					if (cl-&gt;use_shadow) {
+						cl-&gt;shadows_next_ptr = directional_lights_with_shadow;
+						directional_lights_with_shadow = cl;
+					}
+
+					directional_light_count++;
+
+					if (directional_light_count == RSE::MAX_2D_DIRECTIONAL_LIGHTS) {
+						break;
+					}
+				}
+			}
+
+			canvas_map[Viewport::CanvasKey(E.key, E.value.layer, E.value.sublayer)] = &amp;E.value;
+		}
+
+		if (lights_with_shadow) {
+			//update shadows if any
+
+			RendererCanvasRender::LightOccluderInstance *occluders = nullptr;
+
+			RENDER_TIMESTAMP(&quot;&gt; Render PointLight2D Shadows&quot;);
+			RENDER_TIMESTAMP(&quot;Cull LightOccluder2Ds&quot;);
+
+			//make list of occluders
+			for (KeyValue&lt;RID, Viewport::CanvasData&gt; &amp;E : p_viewport-&gt;canvas_map) {
+				RendererCanvasCull::Canvas *canvas = static_cast&lt;RendererCanvasCull::Canvas *&gt;(E.value.canvas);
+				Transform2D xf = _canvas_get_transform(p_viewport, canvas, &amp;E.value, clip_rect.size);
+
+				for (RendererCanvasRender::LightOccluderInstance *F : canvas-&gt;occluders) {
+					if (!F-&gt;enabled) {
+						continue;
+					}
+					if (!RSG::canvas-&gt;_interpolation_data.interpolation_enabled || !F-&gt;interpolated) {
+						F-&gt;xform_cache = xf * F-&gt;xform_curr;
+					} else {
+						real_t f = Engine::get_singleton()-&gt;get_physics_interpolation_fraction();
+						TransformInterpolator::interpolate_transform_2d(F-&gt;xform_prev, F-&gt;xform_curr, F-&gt;xform_cache, f);
+						F-&gt;xform_cache = xf * F-&gt;xform_cache;
+					}
+					if (shadow_rect.intersects_transformed(F-&gt;xform_cache, F-&gt;aabb_cache)) {
+						F-&gt;next = occluders;
+						occluders = F;
+					}
+				}
+			}
+			//update the light shadowmaps with them
+
+			RendererCanvasRender::Light *light = lights_with_shadow;
+			while (light) {
+				RENDER_TIMESTAMP(&quot;Render PointLight2D Shadow&quot;);
+
+				RSG::canvas_render-&gt;light_update_shadow(light-&gt;light_internal, shadow_count++, light-&gt;xform_cache.affine_inverse(), light-&gt;item_shadow_mask, light-&gt;radius_cache / 1000.0, light-&gt;radius_cache * 1.1, occluders, light-&gt;rect_cache);
+				light = light-&gt;shadows_next_ptr;
+			}
+
+			RENDER_TIMESTAMP(&quot;&lt; Render PointLight2D Shadows&quot;);
+		}
+
+		if (directional_lights_with_shadow) {
+			//update shadows if any
+			RendererCanvasRender::Light *light = directional_lights_with_shadow;
+			while (light) {
+				Vector2 light_dir = -light-&gt;xform_cache.columns[1].normalized(); // Y is light direction
+				float cull_distance = light-&gt;directional_distance;
+
+				Vector2 light_dir_sign;
+				light_dir_sign.x = (Math::abs(light_dir.x) &lt; CMP_EPSILON) ? 0.0 : ((light_dir.x &gt; 0.0) ? 1.0 : -1.0);
+				light_dir_sign.y = (Math::abs(light_dir.y) &lt; CMP_EPSILON) ? 0.0 : ((light_dir.y &gt; 0.0) ? 1.0 : -1.0);
+
+				Vector2 points[6];
+				int point_count = 0;
+
+				for (int j = 0; j &lt; 4; j++) {
+					static const Vector2 signs[4] = { Vector2(1, 1), Vector2(1, 0), Vector2(0, 0), Vector2(0, 1) };
+					Vector2 sign_cmp = signs[j] * 2.0 - Vector2(1.0, 1.0);
+					Vector2 point = clip_rect.position + clip_rect.size * signs[j];
+
+					if (sign_cmp == light_dir_sign) {
+						//both point in same direction, plot offsetted
+						points[point_count++] = point + light_dir * cull_distance;
+					} else if (sign_cmp.x == light_dir_sign.x || sign_cmp.y == light_dir_sign.y) {
+						int next_j = (j + 1) % 4;
+						Vector2 next_sign_cmp = signs[next_j] * 2.0 - Vector2(1.0, 1.0);
+
+						//one point in the same direction, plot segment
+
+						if (next_sign_cmp.x == light_dir_sign.x || next_sign_cmp.y == light_dir_sign.y) {
+							if (light_dir_sign.x != 0.0 || light_dir_sign.y != 0.0) {
+								points[point_count++] = point;
+							}
+							points[point_count++] = point + light_dir * cull_distance;
+						} else {
+							points[point_count++] = point + light_dir * cull_distance;
+							if (light_dir_sign.x != 0.0 || light_dir_sign.y != 0.0) {
+								points[point_count++] = point;
+							}
+						}
+					} else {
+						//plot normally
+						points[point_count++] = point;
+					}
+				}
+
+				Vector2 xf_points[6];
+
+				RendererCanvasRender::LightOccluderInstance *occluders = nullptr;
+
+				RENDER_TIMESTAMP(&quot;&gt; Render DirectionalLight2D Shadows&quot;);
+
+				// Make list of occluders.
+				for (KeyValue&lt;RID, Viewport::CanvasData&gt; &amp;E : p_viewport-&gt;canvas_map) {
+					RendererCanvasCull::Canvas *canvas = static_cast&lt;RendererCanvasCull::Canvas *&gt;(E.value.canvas);
+					Transform2D xf = _canvas_get_transform(p_viewport, canvas, &amp;E.value, clip_rect.size);
+
+					for (RendererCanvasRender::LightOccluderInstance *F : canvas-&gt;occluders) {
+						if (!F-&gt;enabled) {
+							continue;
+						}
+						if (!RSG::canvas-&gt;_interpolation_data.interpolation_enabled || !F-&gt;interpolated) {
+							F-&gt;xform_cache = xf * F-&gt;xform_curr;
+						} else {
+							real_t f = Engine::get_singleton()-&gt;get_physics_interpolation_fraction();
+							TransformInterpolator::interpolate_transform_2d(F-&gt;xform_prev, F-&gt;xform_curr, F-&gt;xform_cache, f);
+							F-&gt;xform_cache = xf * F-&gt;xform_cache;
+						}
+						Transform2D localizer = F-&gt;xform_cache.affine_inverse();
+
+						for (int j = 0; j &lt; point_count; j++) {
+							xf_points[j] = localizer.xform(points[j]);
+						}
+						if (F-&gt;aabb_cache.intersects_filled_polygon(xf_points, point_count)) {
+							F-&gt;next = occluders;
+							occluders = F;
+						}
+					}
+				}
+
+				RSG::canvas_render-&gt;light_update_directional_shadow(light-&gt;light_internal, shadow_count++, light-&gt;xform_cache, light-&gt;item_shadow_mask, cull_distance, clip_rect, occluders);
+
+				light = light-&gt;shadows_next_ptr;
+			}
+
+			RENDER_TIMESTAMP(&quot;&lt; Render DirectionalLight2D Shadows&quot;);
+		}
+
+		if (scenario_draw_canvas_bg &amp;&amp; canvas_map.begin() &amp;&amp; canvas_map.begin()-&gt;key.get_layer() &gt; scenario_canvas_max_layer) {
+			// There may be an outstanding clear request if a clear was requested, but no 2D elements were drawn.
+			// Clear now otherwise we copy over garbage from the render target.
+			RSG::texture_storage-&gt;render_target_do_clear_request(p_viewport-&gt;render_target);
+			if (!can_draw_3d) {
+				RSG::scene-&gt;render_empty_scene(p_viewport-&gt;render_buffers, p_viewport-&gt;scenario, p_viewport-&gt;shadow_atlas, p_viewport-&gt;window_output_max_value);
+			} else {
+				_draw_3d(p_viewport);
+			}
+			scenario_draw_canvas_bg = false;
+		}
+
+		int canvas_idx = 0;
+		for (const KeyValue&lt;Viewport::CanvasKey, Viewport::CanvasData *&gt; &amp;E : canvas_map) {
+			RendererCanvasCull::Canvas *canvas = static_cast&lt;RendererCanvasCull::Canvas *&gt;(E.value-&gt;canvas);
+
+			Transform2D xform = _canvas_get_transform(p_viewport, canvas, E.value, clip_rect.size);
+
+			RendererCanvasRender::Light *canvas_lights = nullptr;
+			RendererCanvasRender::Light *canvas_directional_lights = nullptr;
+
+			RendererCanvasRender::Light *ptr = lights;
+			while (ptr) {
+				if (E.value-&gt;layer &gt;= ptr-&gt;layer_min &amp;&amp; E.value-&gt;layer &lt;= ptr-&gt;layer_max) {
+					ptr-&gt;next_ptr = canvas_lights;
+					canvas_lights = ptr;
+				}
+				ptr = ptr-&gt;filter_next_ptr;
+			}
+
+			ptr = directional_lights;
+			while (ptr) {
+				if (E.value-&gt;layer &gt;= ptr-&gt;layer_min &amp;&amp; E.value-&gt;layer &lt;= ptr-&gt;layer_max) {
+					ptr-&gt;next_ptr = canvas_directional_lights;
+					canvas_directional_lights = ptr;
+				}
+				ptr = ptr-&gt;filter_next_ptr;
+			}
+
+			RENDER_TIMESTAMP(&quot;&gt; Render Canvas &quot; + itos(canvas_idx));
+
+			RSG::canvas-&gt;render_canvas(p_viewport-&gt;render_target, canvas, xform, canvas_lights, canvas_directional_lights, clip_rect, p_viewport-&gt;texture_filter, p_viewport-&gt;texture_repeat, p_viewport-&gt;snap_2d_transforms_to_pixel, p_viewport-&gt;snap_2d_vertices_to_pixel, p_viewport-&gt;canvas_cull_mask, &amp;p_viewport-&gt;render_info);
+
+			RENDER_TIMESTAMP(&quot;&lt; Render Canvas &quot; + itos(canvas_idx));
+
+			if (RSG::canvas-&gt;was_sdf_used()) {
+				p_viewport-&gt;sdf_active = true;
+			}
+
+			if (scenario_draw_canvas_bg &amp;&amp; E.key.get_layer() &gt;= scenario_canvas_max_layer) {
+				// There may be an outstanding clear request if a clear was requested, but no 2D elements were drawn.
+				// Clear now otherwise we copy over garbage from the render target.
+				RSG::texture_storage-&gt;render_target_do_clear_request(p_viewport-&gt;render_target);
+				if (!can_draw_3d) {
+					RSG::scene-&gt;render_empty_scene(p_viewport-&gt;render_buffers, p_viewport-&gt;scenario, p_viewport-&gt;shadow_atlas, p_viewport-&gt;window_output_max_value);
+				} else {
+					_draw_3d(p_viewport);
+				}
+
+				scenario_draw_canvas_bg = false;
+			}
+
+			canvas_idx++;
+		}
+
+		if (scenario_draw_canvas_bg) {
+			// There may be an outstanding clear request if a clear was requested, but no 2D elements were drawn.
+			// Clear now otherwise we copy over garbage from the render target.
+			RSG::texture_storage-&gt;render_target_do_clear_request(p_viewport-&gt;render_target);
+			if (!can_draw_3d) {
+				RSG::scene-&gt;render_empty_scene(p_viewport-&gt;render_buffers, p_viewport-&gt;scenario, p_viewport-&gt;shadow_atlas, p_viewport-&gt;window_output_max_value);
+			} else {
+				_draw_3d(p_viewport);
+			}
+		}
+	}
+
+	if (RSG::texture_storage-&gt;render_target_is_clear_requested(p_viewport-&gt;render_target)) {
+		//was never cleared in the end, force clear it
+		RSG::texture_storage-&gt;render_target_do_clear_request(p_viewport-&gt;render_target);
+	}
+
+	if (RSG::texture_storage-&gt;render_target_get_msaa_needs_resolve(p_viewport-&gt;render_target)) {
+		WARN_PRINT_ONCE(&quot;2D MSAA is enabled while there is no 2D content. Disable 2D MSAA for better performance.&quot;);
+		RSG::texture_storage-&gt;render_target_do_msaa_resolve(p_viewport-&gt;render_target);
+	}
+
+	if (p_viewport-&gt;measure_render_time) {
+		String rt_id = &quot;vp_end_&quot; + itos(p_viewport-&gt;self.get_id());
+		RSG::utilities-&gt;capture_timestamp(rt_id);
+		timestamp_vp_map[rt_id] = p_viewport-&gt;self;
+	}
+}</pre></details></section><section><h2 id="f5"><code>DisplayServerEnums::WindowID RendererViewport::_get_containing_window(Viewport * p_viewport)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L767-L780">Строки 767–780</a> · Объявление или определение<p>Выражения возврата · <code>p_viewport-&gt;viewport_to_screen</code>, <code>_get_containing_window(parent)</code>, <code>DisplayServerEnums::INVALID_WINDOW_ID</code></p><p>Вызовы в исходнике · <code>RendererViewport::_get_containing_window</code>, <code>parent.is_valid</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>DisplayServerEnums::WindowID RendererViewport::_get_containing_window(Viewport *p_viewport) {
+	if (p_viewport-&gt;viewport_to_screen != DisplayServerEnums::INVALID_WINDOW_ID) {
+		return p_viewport-&gt;viewport_to_screen;
+	}
+
+	if (p_viewport-&gt;parent.is_valid()) {
+		Viewport *parent = viewport_owner.get_or_null(p_viewport-&gt;parent);
+		if (parent) {
+			return _get_containing_window(parent);
+		}
+	}
+
+	return DisplayServerEnums::INVALID_WINDOW_ID;
+}</pre></details></section><section><h2 id="f6"><code>void RendererViewport::draw_viewports(bool p_swap_buffers)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L782-L985">Строки 782–985</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererViewport::draw_viewports</code>, <code>timestamp_vp_map.clear</code>, <code>XRServer::get_singleton</code>, <code>xr_server-&gt;get_primary_interface</code>, <code>Engine::get_singleton</code>, <code>RSG::texture_storage-&gt;set_default_clear_color</code>, <code>sorted_active_viewports.size</code>, <code>render_target.is_valid</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::draw_viewports(bool p_swap_buffers) {
+	GodotProfileZoneGroupedFirst(_profile_zone, &quot;prepare viewports&quot;);
+	timestamp_vp_map.clear();
+
+#ifndef XR_DISABLED
+	// get our xr interface in case we need it
+	Ref&lt;XRInterface&gt; xr_interface;
+	XRServer *xr_server = XRServer::get_singleton();
+	if (xr_server != nullptr) {
+		// retrieve the interface responsible for rendering
+		xr_interface = xr_server-&gt;get_primary_interface();
+	}
+#endif // XR_DISABLED
+
+	if (Engine::get_singleton()-&gt;is_editor_hint()) {
+		RSG::texture_storage-&gt;set_default_clear_color(GLOBAL_GET_CACHED(Color, &quot;rendering/environment/defaults/default_clear_color&quot;));
+	}
+
+	if (sorted_active_viewports_dirty) {
+		GodotProfileZoneGrouped(_profile_zone, &quot;_sort_active_viewports&quot;);
+		sorted_active_viewports = _sort_active_viewports();
+		sorted_active_viewports_dirty = false;
+	}
+
+	HashMap&lt;DisplayServerEnums::WindowID, Vector&lt;RenderingServerTypes::BlitToScreen&gt;&gt; blit_to_screen_list;
+	//draw viewports
+	RENDER_TIMESTAMP(&quot;&gt; Render Viewports&quot;);
+
+	GodotProfileZoneGrouped(_profile_zone, &quot;render viewports&quot;);
+
+	//determine what is visible
+	draw_viewports_pass++;
+
+	for (int i = sorted_active_viewports.size() - 1; i &gt;= 0; i--) { //to compute parent dependency, must go in reverse draw order
+		Viewport *vp = sorted_active_viewports[i];
+
+		if (vp-&gt;update_mode == RSE::VIEWPORT_UPDATE_DISABLED) {
+			continue;
+		}
+
+		if (!vp-&gt;render_target.is_valid()) {
+			continue;
+		}
+		//ERR_CONTINUE(!vp-&gt;render_target.is_valid());
+
+		bool visible = vp-&gt;viewport_to_screen_rect != Rect2();
+
+#ifndef XR_DISABLED
+		if (vp-&gt;use_xr) {
+			visible = xr_interface.is_valid();
+		} else
+#endif // XR_DISABLED
+		{
+			if (vp-&gt;update_mode == RSE::VIEWPORT_UPDATE_ALWAYS || vp-&gt;update_mode == RSE::VIEWPORT_UPDATE_ONCE) {
+				visible = true;
+			}
+
+			if (vp-&gt;update_mode == RSE::VIEWPORT_UPDATE_WHEN_VISIBLE &amp;&amp; RSG::texture_storage-&gt;render_target_was_used(vp-&gt;render_target)) {
+				visible = true;
+			}
+
+			if (vp-&gt;update_mode == RSE::VIEWPORT_UPDATE_WHEN_PARENT_VISIBLE) {
+				Viewport *parent = viewport_owner.get_or_null(vp-&gt;parent);
+				if (parent &amp;&amp; parent-&gt;last_pass == draw_viewports_pass) {
+					visible = true;
+				}
+			}
+		}
+
+		visible = visible &amp;&amp; vp-&gt;size.x &gt; 1 &amp;&amp; vp-&gt;size.y &gt; 1 &amp;&amp; vp-&gt;view_count &gt; 0;
+
+		if (visible) {
+			vp-&gt;last_pass = draw_viewports_pass;
+		}
+	}
+
+	int vertices_drawn = 0;
+	int objects_drawn = 0;
+	int draw_calls_used = 0;
+
+	for (int i = 0; i &lt; sorted_active_viewports.size(); i++) {
+		// TODO Somehow print the index
+		GodotProfileZone(&quot;render viewport&quot;);
+
+		Viewport *vp = sorted_active_viewports[i];
+
+		if (vp-&gt;last_pass != draw_viewports_pass) {
+			continue; //should not draw
+		}
+
+		RENDER_TIMESTAMP(&quot;&gt; Render Viewport &quot; + itos(i));
+
+		RSG::texture_storage-&gt;render_target_set_as_unused(vp-&gt;render_target);
+#ifndef XR_DISABLED
+		if (vp-&gt;use_xr &amp;&amp; xr_interface.is_valid()) {
+			// Inform XR interface we&#x27;re about to render its viewport,
+			// if this returns false we don&#x27;t render.
+			// This usually is a result of the player taking off their headset and OpenXR telling us to skip
+			// rendering frames.
+			if (xr_interface-&gt;pre_draw_viewport(vp-&gt;render_target)) {
+				RSG::texture_storage-&gt;render_target_set_override(vp-&gt;render_target,
+						xr_interface-&gt;get_color_texture(),
+						xr_interface-&gt;get_depth_texture(),
+						xr_interface-&gt;get_velocity_texture(),
+						xr_interface-&gt;get_velocity_depth_texture());
+
+				RSG::texture_storage-&gt;render_target_set_velocity_target_size(vp-&gt;render_target, xr_interface-&gt;get_velocity_target_size());
+
+				if (xr_interface-&gt;get_velocity_texture().is_valid()) {
+					_viewport_set_force_motion_vectors(vp, true);
+				} else {
+					_viewport_set_force_motion_vectors(vp, false);
+				}
+
+				RSG::texture_storage-&gt;render_target_set_render_region(vp-&gt;render_target, xr_interface-&gt;get_render_region());
+
+				// render...
+				RSG::scene-&gt;set_debug_draw_mode(vp-&gt;debug_draw);
+
+				// and draw viewport
+				_draw_viewport(vp);
+
+				// commit our eyes
+				Vector&lt;RenderingServerTypes::BlitToScreen&gt; blits = xr_interface-&gt;post_draw_viewport(vp-&gt;render_target, vp-&gt;viewport_to_screen_rect);
+				if (vp-&gt;viewport_to_screen != DisplayServerEnums::INVALID_WINDOW_ID) {
+					if (RSG::rasterizer-&gt;is_opengl()) {
+						if (blits.size() &gt; 0) {
+							RSG::rasterizer-&gt;blit_render_targets_to_screen(vp-&gt;viewport_to_screen, blits.ptr(), blits.size());
+							RSG::rasterizer-&gt;gl_end_frame(p_swap_buffers);
+						}
+					} else if (blits.size() &gt; 0) {
+						if (!blit_to_screen_list.has(vp-&gt;viewport_to_screen)) {
+							blit_to_screen_list[vp-&gt;viewport_to_screen] = Vector&lt;RenderingServerTypes::BlitToScreen&gt;();
+						}
+
+						for (int b = 0; b &lt; blits.size(); b++) {
+							blit_to_screen_list[vp-&gt;viewport_to_screen].push_back(blits[b]);
+						}
+					}
+				}
+			}
+		} else
+#endif // XR_DISABLED
+		{
+			RSG::scene-&gt;set_debug_draw_mode(vp-&gt;debug_draw);
+
+			// render standard mono camera
+			_draw_viewport(vp);
+
+			if (vp-&gt;viewport_to_screen != DisplayServerEnums::INVALID_WINDOW_ID &amp;&amp; (!vp-&gt;viewport_render_direct_to_screen || !RSG::rasterizer-&gt;is_low_end())) {
+				//copy to screen if set as such
+				RenderingServerTypes::BlitToScreen blit;
+				blit.render_target = vp-&gt;render_target;
+				if (vp-&gt;viewport_to_screen_rect != Rect2()) {
+					blit.dst_rect = vp-&gt;viewport_to_screen_rect;
+				} else {
+					blit.dst_rect.position = Vector2();
+					blit.dst_rect.size = vp-&gt;size;
+				}
+
+				if (RSG::rasterizer-&gt;is_opengl()) {
+					RSG::rasterizer-&gt;blit_render_targets_to_screen(vp-&gt;viewport_to_screen, &amp;blit, 1);
+					RSG::rasterizer-&gt;gl_end_frame(p_swap_buffers);
+				} else {
+					Vector&lt;RenderingServerTypes::BlitToScreen&gt; *blits = blit_to_screen_list.getptr(vp-&gt;viewport_to_screen);
+					if (blits == nullptr) {
+						blits = &amp;blit_to_screen_list.insert(vp-&gt;viewport_to_screen, Vector&lt;RenderingServerTypes::BlitToScreen&gt;())-&gt;value;
+					}
+					blits-&gt;push_back(blit);
+				}
+			}
+		}
+
+		if (vp-&gt;update_mode == RSE::VIEWPORT_UPDATE_ONCE) {
+			vp-&gt;update_mode = RSE::VIEWPORT_UPDATE_DISABLED;
+		}
+
+		RENDER_TIMESTAMP(&quot;&lt; Render Viewport &quot; + itos(i));
+
+		// 3D render info.
+		objects_drawn += vp-&gt;render_info.info[RSE::VIEWPORT_RENDER_INFO_TYPE_VISIBLE][RSE::VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME] + vp-&gt;render_info.info[RSE::VIEWPORT_RENDER_INFO_TYPE_SHADOW][RSE::VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME];
+		vertices_drawn += vp-&gt;render_info.info[RSE::VIEWPORT_RENDER_INFO_TYPE_VISIBLE][RSE::VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME] + vp-&gt;render_info.info[RSE::VIEWPORT_RENDER_INFO_TYPE_SHADOW][RSE::VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME];
+		draw_calls_used += vp-&gt;render_info.info[RSE::VIEWPORT_RENDER_INFO_TYPE_VISIBLE][RSE::VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME] + vp-&gt;render_info.info[RSE::VIEWPORT_RENDER_INFO_TYPE_SHADOW][RSE::VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME];
+		// 2D render info.
+		objects_drawn += vp-&gt;render_info.info[RSE::VIEWPORT_RENDER_INFO_TYPE_CANVAS][RSE::VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME];
+		vertices_drawn += vp-&gt;render_info.info[RSE::VIEWPORT_RENDER_INFO_TYPE_CANVAS][RSE::VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME];
+		draw_calls_used += vp-&gt;render_info.info[RSE::VIEWPORT_RENDER_INFO_TYPE_CANVAS][RSE::VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME];
+	}
+
+	RSG::scene-&gt;set_debug_draw_mode(RSE::VIEWPORT_DEBUG_DRAW_DISABLED);
+
+	total_objects_drawn = objects_drawn;
+	total_vertices_drawn = vertices_drawn;
+	total_draw_calls_used = draw_calls_used;
+
+	RENDER_TIMESTAMP(&quot;&lt; Render Viewports&quot;);
+
+	GodotProfileZoneGrouped(_profile_zone, &quot;rasterizer-&gt;blit_render_targets_to_screen&quot;);
+	if (p_swap_buffers &amp;&amp; !blit_to_screen_list.is_empty()) {
+		for (const KeyValue&lt;int, Vector&lt;RenderingServerTypes::BlitToScreen&gt;&gt; &amp;E : blit_to_screen_list) {
+			RSG::rasterizer-&gt;blit_render_targets_to_screen(E.key, E.value.ptr(), E.value.size());
+		}
+	}
+}</pre></details></section><section><h2 id="f7"><code>RID RendererViewport::viewport_allocate()</code></h2><p>Возвращает <code>viewport_owner.allocate_rid()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L987-L989">Строки 987–989</a> · Объявление или определение<p>Выражения возврата · <code>viewport_owner.allocate_rid()</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_allocate</code>, <code>viewport_owner.allocate_rid</code></p><details><summary>Текст исходника</summary><pre>RID RendererViewport::viewport_allocate() {
+	return viewport_owner.allocate_rid();
+}</pre></details></section><section><h2 id="f8"><code>void RendererViewport::viewport_initialize(RID p_rid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L991-L1000">Строки 991–1000</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererViewport::viewport_initialize</code>, <code>viewport_owner.initialize_rid</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::texture_storage-&gt;render_target_create</code>, <code>RSG::light_storage-&gt;shadow_atlas_create</code>, <code>RSG::rasterizer-&gt;is_low_end</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_initialize(RID p_rid) {
+	viewport_owner.initialize_rid(p_rid);
+	Viewport *viewport = viewport_owner.get_or_null(p_rid);
+	viewport-&gt;self = p_rid;
+	viewport-&gt;render_target = RSG::texture_storage-&gt;render_target_create();
+	viewport-&gt;shadow_atlas = RSG::light_storage-&gt;shadow_atlas_create();
+	viewport-&gt;viewport_render_direct_to_screen = false;
+
+	viewport-&gt;fsr_enabled = !RSG::rasterizer-&gt;is_low_end() &amp;&amp; !viewport-&gt;disable_3d;
+}</pre></details></section><section><h2 id="f9"><code>void RendererViewport::viewport_set_use_xr(RID p_viewport,bool p_use_xr)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1003-L1019">Строки 1003–1019</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_use_xr</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_use_xr(RID p_viewport, bool p_use_xr) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	if (viewport-&gt;use_xr == p_use_xr) {
+		return;
+	}
+
+	viewport-&gt;use_xr = p_use_xr;
+
+	// Re-configure the 3D render buffers when disabling XR. They&#x27;ll get
+	// re-configured when enabling XR in draw_viewports().
+	if (!p_use_xr) {
+		viewport-&gt;view_count = 1;
+		_configure_3d_render_buffers(viewport);
+	}
+}</pre></details></section><section><h2 id="f10"><code>void RendererViewport::viewport_set_scaling_3d_mode(RID p_viewport,RSE::ViewportScaling3DMode p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1022-L1058">Строки 1022–1058</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_scaling_3d_mode</code>, <code>viewport_owner.get_or_null</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_scaling_3d_mode(RID p_viewport, RSE::ViewportScaling3DMode p_mode) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+	const String rendering_method = OS::get_singleton()-&gt;get_current_rendering_method();
+	if (rendering_method != &quot;forward_plus&quot;) {
+		if (p_mode == RSE::VIEWPORT_SCALING_3D_MODE_FSR) {
+			WARN_PRINT_ONCE_ED(&quot;FSR1 3D scaling is only available when using the Forward+ renderer.&quot;);
+			return;
+		}
+		if (p_mode == RSE::VIEWPORT_SCALING_3D_MODE_FSR2) {
+			WARN_PRINT_ONCE_ED(&quot;FSR2 3D scaling is only available when using the Forward+ renderer.&quot;);
+			return;
+		}
+		if (p_mode == RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL) {
+			WARN_PRINT_ONCE_ED(&quot;MetalFX Temporal 3D scaling is only available when using the Forward+ renderer.&quot;);
+			return;
+		}
+	}
+	if (rendering_method == &quot;gl_compatibility&quot; &amp;&amp; p_mode == RSE::VIEWPORT_SCALING_3D_MODE_METALFX_SPATIAL) {
+		WARN_PRINT_ONCE_ED(&quot;MetalFX Spatial 3D scaling is only available when using the Forward+ or Mobile renderer.&quot;);
+		return;
+	}
+
+	if (viewport-&gt;scaling_3d_mode == p_mode) {
+		return;
+	}
+
+	bool motion_vectors_before = _viewport_requires_motion_vectors(viewport);
+	viewport-&gt;scaling_3d_mode = p_mode;
+
+	bool motion_vectors_after = _viewport_requires_motion_vectors(viewport);
+	if (motion_vectors_before != motion_vectors_after) {
+		num_viewports_with_motion_vectors += motion_vectors_after ? 1 : -1;
+	}
+
+	_configure_3d_render_buffers(viewport);
+}</pre></details></section><section><h2 id="f11"><code>void RendererViewport::viewport_set_fsr_sharpness(RID p_viewport,float p_sharpness)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1060-L1066">Строки 1060–1066</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_fsr_sharpness</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_fsr_sharpness(RID p_viewport, float p_sharpness) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;fsr_sharpness = p_sharpness;
+	_configure_3d_render_buffers(viewport);
+}</pre></details></section><section><h2 id="f12"><code>void RendererViewport::viewport_set_texture_mipmap_bias(RID p_viewport,float p_mipmap_bias)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1068-L1074">Строки 1068–1074</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_texture_mipmap_bias</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_texture_mipmap_bias(RID p_viewport, float p_mipmap_bias) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;texture_mipmap_bias = p_mipmap_bias;
+	_configure_3d_render_buffers(viewport);
+}</pre></details></section><section><h2 id="f13"><code>void RendererViewport::viewport_set_anisotropic_filtering_level(RID p_viewport,RSE::ViewportAnisotropicFiltering p_anisotropic_filtering_level)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1076-L1082">Строки 1076–1082</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_anisotropic_filtering_level</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_anisotropic_filtering_level(RID p_viewport, RSE::ViewportAnisotropicFiltering p_anisotropic_filtering_level) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;anisotropic_filtering_level = p_anisotropic_filtering_level;
+	_configure_3d_render_buffers(viewport);
+}</pre></details></section><section><h2 id="f14"><code>void RendererViewport::viewport_set_scaling_3d_scale(RID p_viewport,float p_scaling_3d_scale)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1084-L1097">Строки 1084–1097</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_scaling_3d_scale</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_scaling_3d_scale(RID p_viewport, float p_scaling_3d_scale) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	// Clamp to reasonable values that are actually useful.
+	// Values above 2.0 don&#x27;t serve a practical purpose since the viewport
+	// isn&#x27;t displayed with mipmaps.
+	if (viewport-&gt;scaling_3d_scale == CLAMP(p_scaling_3d_scale, 0.1, 2.0)) {
+		return;
+	}
+
+	viewport-&gt;scaling_3d_scale = CLAMP(p_scaling_3d_scale, 0.1, 2.0);
+	_configure_3d_render_buffers(viewport);
+}</pre></details></section><section><h2 id="f15"><code>void RendererViewport::viewport_set_size(RID p_viewport,int p_width,int p_height,int p_view_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1099-L1106">Строки 1099–1106</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_width &lt; 0 || p_height &lt; 0 || p_view_count &lt; 0);</code>, <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_size</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_size(RID p_viewport, int p_width, int p_height, int p_view_count) {
+	ERR_FAIL_COND(p_width &lt; 0 || p_height &lt; 0 || p_view_count &lt; 0);
+
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	_viewport_set_size(viewport, p_width, p_height, p_view_count);
+}</pre></details></section><section><h2 id="f16"><code>void RendererViewport::_viewport_set_size(Viewport * p_viewport,int p_width,int p_height,uint32_t p_view_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1108-L1119">Строки 1108–1119</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererViewport::_viewport_set_size</code>, <code>RSG::texture_storage-&gt;render_target_set_size</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::_viewport_set_size(Viewport *p_viewport, int p_width, int p_height, uint32_t p_view_count) {
+	Size2i new_size(p_width, p_height);
+	if (p_viewport-&gt;size != new_size || p_viewport-&gt;view_count != p_view_count) {
+		p_viewport-&gt;size = new_size;
+		p_viewport-&gt;view_count = p_view_count;
+
+		RSG::texture_storage-&gt;render_target_set_size(p_viewport-&gt;render_target, p_width, p_height, p_view_count);
+		_configure_3d_render_buffers(p_viewport);
+
+		p_viewport-&gt;occlusion_buffer_dirty = true;
+	}
+}</pre></details></section><section><h2 id="f17"><code>bool RendererViewport::_viewport_requires_motion_vectors(Viewport * p_viewport)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1121-L1125">Строки 1121–1125</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererViewport::_viewport_requires_motion_vectors</code>, <code>RSE::scaling_3d_mode_type</code></p><details><summary>Текст исходника</summary><pre>bool RendererViewport::_viewport_requires_motion_vectors(Viewport *p_viewport) {
+	return p_viewport-&gt;use_taa ||
+			RSE::scaling_3d_mode_type(p_viewport-&gt;scaling_3d_mode) == RSE::VIEWPORT_SCALING_3D_TYPE_TEMPORAL ||
+			p_viewport-&gt;debug_draw == RSE::VIEWPORT_DEBUG_DRAW_MOTION_VECTORS || p_viewport-&gt;force_motion_vectors;
+}</pre></details></section><section><h2 id="f18"><code>void RendererViewport::viewport_set_active(RID p_viewport,bool p_active)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1127-L1140">Строки 1127–1140</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code>, <code>ERR_FAIL_COND_MSG(active_viewports.has(viewport), &quot;Can&#x27;t make active a Viewport that is already active.&quot;);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_active</code>, <code>viewport_owner.get_or_null</code>, <code>active_viewports.has</code>, <code>active_viewports.push_back</code>, <code>active_viewports.erase</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_active(RID p_viewport, bool p_active) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	if (p_active) {
+		ERR_FAIL_COND_MSG(active_viewports.has(viewport), &quot;Can&#x27;t make active a Viewport that is already active.&quot;);
+		viewport-&gt;occlusion_buffer_dirty = true;
+		active_viewports.push_back(viewport);
+	} else {
+		active_viewports.erase(viewport);
+	}
+
+	sorted_active_viewports_dirty = true;
+}</pre></details></section><section><h2 id="f19"><code>void RendererViewport::viewport_set_parent_viewport(RID p_viewport,RID p_parent_viewport)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1142-L1147">Строки 1142–1147</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_parent_viewport</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_parent_viewport(RID p_viewport, RID p_parent_viewport) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;parent = p_parent_viewport;
+}</pre></details></section><section><h2 id="f20"><code>void RendererViewport::viewport_set_clear_mode(RID p_viewport,RSE::ViewportClearMode p_clear_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1149-L1154">Строки 1149–1154</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_clear_mode</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_clear_mode(RID p_viewport, RSE::ViewportClearMode p_clear_mode) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;clear_mode = p_clear_mode;
+}</pre></details></section><section><h2 id="f21"><code>void RendererViewport::viewport_attach_to_screen(RID p_viewport,const Rect2 &amp; p_rect,DisplayServerEnums::WindowID p_screen)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1156-L1180">Строки 1156–1180</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_attach_to_screen</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::rasterizer-&gt;is_low_end</code>, <code>RSG::texture_storage-&gt;render_target_set_size</code>, <code>RSG::texture_storage-&gt;render_target_set_position</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_attach_to_screen(RID p_viewport, const Rect2 &amp;p_rect, DisplayServerEnums::WindowID p_screen) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	if (p_screen != DisplayServerEnums::INVALID_WINDOW_ID) {
+		// If using OpenGL we can optimize this operation by rendering directly to system_fbo
+		// instead of rendering to fbo and copying to system_fbo after
+		if (RSG::rasterizer-&gt;is_low_end() &amp;&amp; viewport-&gt;viewport_render_direct_to_screen) {
+			RSG::texture_storage-&gt;render_target_set_size(viewport-&gt;render_target, p_rect.size.x, p_rect.size.y, viewport-&gt;view_count);
+			RSG::texture_storage-&gt;render_target_set_position(viewport-&gt;render_target, p_rect.position.x, p_rect.position.y);
+		}
+
+		viewport-&gt;viewport_to_screen_rect = p_rect;
+		viewport-&gt;viewport_to_screen = p_screen;
+	} else {
+		// if render_direct_to_screen was used, reset size and position
+		if (RSG::rasterizer-&gt;is_low_end() &amp;&amp; viewport-&gt;viewport_render_direct_to_screen) {
+			RSG::texture_storage-&gt;render_target_set_position(viewport-&gt;render_target, 0, 0);
+			RSG::texture_storage-&gt;render_target_set_size(viewport-&gt;render_target, viewport-&gt;size.x, viewport-&gt;size.y, viewport-&gt;view_count);
+		}
+
+		viewport-&gt;viewport_to_screen_rect = Rect2();
+		viewport-&gt;viewport_to_screen = DisplayServerEnums::INVALID_WINDOW_ID;
+	}
+}</pre></details></section><section><h2 id="f22"><code>void RendererViewport::viewport_set_render_direct_to_screen(RID p_viewport,bool p_enable)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1182-L1204">Строки 1182–1204</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_render_direct_to_screen</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::texture_storage-&gt;render_target_set_position</code>, <code>RSG::texture_storage-&gt;render_target_set_size</code>, <code>RSG::texture_storage-&gt;render_target_set_direct_to_screen</code>, <code>RSG::rasterizer-&gt;is_low_end</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_render_direct_to_screen(RID p_viewport, bool p_enable) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	if (p_enable == viewport-&gt;viewport_render_direct_to_screen) {
+		return;
+	}
+
+	// if disabled, reset render_target size and position
+	if (!p_enable) {
+		RSG::texture_storage-&gt;render_target_set_position(viewport-&gt;render_target, 0, 0);
+		RSG::texture_storage-&gt;render_target_set_size(viewport-&gt;render_target, viewport-&gt;size.x, viewport-&gt;size.y, viewport-&gt;view_count);
+	}
+
+	RSG::texture_storage-&gt;render_target_set_direct_to_screen(viewport-&gt;render_target, p_enable);
+	viewport-&gt;viewport_render_direct_to_screen = p_enable;
+
+	// if attached to screen already, setup screen size and position, this needs to happen after setting flag to avoid an unnecessary buffer allocation
+	if (RSG::rasterizer-&gt;is_low_end() &amp;&amp; viewport-&gt;viewport_to_screen_rect != Rect2() &amp;&amp; p_enable) {
+		RSG::texture_storage-&gt;render_target_set_size(viewport-&gt;render_target, viewport-&gt;viewport_to_screen_rect.size.x, viewport-&gt;viewport_to_screen_rect.size.y, viewport-&gt;view_count);
+		RSG::texture_storage-&gt;render_target_set_position(viewport-&gt;render_target, viewport-&gt;viewport_to_screen_rect.position.x, viewport-&gt;viewport_to_screen_rect.position.y);
+	}
+}</pre></details></section><section><h2 id="f23"><code>void RendererViewport::viewport_set_update_mode(RID p_viewport,RSE::ViewportUpdateMode p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1206-L1211">Строки 1206–1211</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_update_mode</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_update_mode(RID p_viewport, RSE::ViewportUpdateMode p_mode) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;update_mode = p_mode;
+}</pre></details></section><section><h2 id="f24"><code>RSE::ViewportUpdateMode RendererViewport::viewport_get_update_mode(RID p_viewport) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1213-L1218">Строки 1213–1218</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(viewport, RSE::VIEWPORT_UPDATE_DISABLED);</code></p><p>Выражения возврата · <code>viewport-&gt;update_mode</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_get_update_mode</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>RSE::ViewportUpdateMode RendererViewport::viewport_get_update_mode(RID p_viewport) const {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL_V(viewport, RSE::VIEWPORT_UPDATE_DISABLED);
+
+	return viewport-&gt;update_mode;
+}</pre></details></section><section><h2 id="f25"><code>RID RendererViewport::viewport_get_render_target(RID p_viewport) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1220-L1225">Строки 1220–1225</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(viewport, RID());</code></p><p>Выражения возврата · <code>viewport-&gt;render_target</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_get_render_target</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>RID RendererViewport::viewport_get_render_target(RID p_viewport) const {
+	const Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL_V(viewport, RID());
+
+	return viewport-&gt;render_target;
+}</pre></details></section><section><h2 id="f26"><code>RID RendererViewport::viewport_get_texture(RID p_viewport) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1227-L1232">Строки 1227–1232</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(viewport, RID());</code></p><p>Выражения возврата · <code>RSG::texture_storage-&gt;render_target_get_texture(viewport-&gt;render_target)</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_get_texture</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::texture_storage-&gt;render_target_get_texture</code></p><details><summary>Текст исходника</summary><pre>RID RendererViewport::viewport_get_texture(RID p_viewport) const {
+	const Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL_V(viewport, RID());
+
+	return RSG::texture_storage-&gt;render_target_get_texture(viewport-&gt;render_target);
+}</pre></details></section><section><h2 id="f27"><code>RID RendererViewport::viewport_get_occluder_debug_texture(RID p_viewport) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1234-L1242">Строки 1234–1242</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(viewport, RID());</code></p><p>Выражения возврата · <code>RendererSceneOcclusionCull::get_singleton()-&gt;buffer_get_debug_texture(p_viewport)</code>, <code>RID()</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_get_occluder_debug_texture</code>, <code>viewport_owner.get_or_null</code>, <code>RendererSceneOcclusionCull::get_singleton</code></p><details><summary>Текст исходника</summary><pre>RID RendererViewport::viewport_get_occluder_debug_texture(RID p_viewport) const {
+	const Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL_V(viewport, RID());
+
+	if (viewport-&gt;use_occlusion_culling &amp;&amp; viewport-&gt;debug_draw == RSE::VIEWPORT_DEBUG_DRAW_OCCLUDERS) {
+		return RendererSceneOcclusionCull::get_singleton()-&gt;buffer_get_debug_texture(p_viewport);
+	}
+	return RID();
+}</pre></details></section><section><h2 id="f28"><code>void RendererViewport::viewport_set_prev_camera_data(RID p_viewport,const RendererSceneRender::CameraData * p_camera_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1244-L1252">Строки 1244–1252</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_prev_camera_data</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::rasterizer-&gt;get_frame_number</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_prev_camera_data(RID p_viewport, const RendererSceneRender::CameraData *p_camera_data) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+	uint64_t frame = RSG::rasterizer-&gt;get_frame_number();
+	if (viewport-&gt;prev_camera_data_frame != frame) {
+		viewport-&gt;prev_camera_data = *p_camera_data;
+		viewport-&gt;prev_camera_data_frame = frame;
+	}
+}</pre></details></section><section><h2 id="f29"><code>const RendererSceneRender::CameraData * RendererViewport::viewport_get_prev_camera_data(RID p_viewport)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1254-L1258">Строки 1254–1258</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(viewport, nullptr);</code></p><p>Выражения возврата · <code>&amp;viewport-&gt;prev_camera_data</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_get_prev_camera_data</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>const RendererSceneRender::CameraData *RendererViewport::viewport_get_prev_camera_data(RID p_viewport) {
+	const Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL_V(viewport, nullptr);
+	return &amp;viewport-&gt;prev_camera_data;
+}</pre></details></section><section><h2 id="f30"><code>void RendererViewport::viewport_set_disable_2d(RID p_viewport,bool p_disable)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1260-L1265">Строки 1260–1265</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_disable_2d</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_disable_2d(RID p_viewport, bool p_disable) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;disable_2d = p_disable;
+}</pre></details></section><section><h2 id="f31"><code>void RendererViewport::viewport_set_environment_mode(RID p_viewport,RSE::ViewportEnvironmentMode p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1267-L1272">Строки 1267–1272</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_environment_mode</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_environment_mode(RID p_viewport, RSE::ViewportEnvironmentMode p_mode) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;disable_environment = p_mode;
+}</pre></details></section><section><h2 id="f32"><code>bool RendererViewport::viewport_is_environment_disabled(Viewport * viewport)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1274-L1282">Строки 1274–1282</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(viewport, false);</code></p><p>Выражения возврата · <code>viewport_is_environment_disabled(parent)</code>, <code>viewport-&gt;disable_environment == RSE::VIEWPORT_ENVIRONMENT_DISABLED</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_is_environment_disabled</code>, <code>parent.is_valid</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>bool RendererViewport::viewport_is_environment_disabled(Viewport *viewport) {
+	ERR_FAIL_NULL_V(viewport, false);
+
+	if (viewport-&gt;parent.is_valid() &amp;&amp; viewport-&gt;disable_environment == RSE::VIEWPORT_ENVIRONMENT_INHERIT) {
+		Viewport *parent = viewport_owner.get_or_null(viewport-&gt;parent);
+		return viewport_is_environment_disabled(parent);
+	}
+	return viewport-&gt;disable_environment == RSE::VIEWPORT_ENVIRONMENT_DISABLED;
+}</pre></details></section><section><h2 id="f33"><code>void RendererViewport::viewport_set_disable_3d(RID p_viewport,bool p_disable)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1284-L1289">Строки 1284–1289</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_disable_3d</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_disable_3d(RID p_viewport, bool p_disable) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;disable_3d = p_disable;
+}</pre></details></section><section><h2 id="f34"><code>void RendererViewport::viewport_attach_camera(RID p_viewport,RID p_camera)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1291-L1296">Строки 1291–1296</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_attach_camera</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_attach_camera(RID p_viewport, RID p_camera) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;camera = p_camera;
+}</pre></details></section><section><h2 id="f35"><code>void RendererViewport::viewport_set_scenario(RID p_viewport,RID p_scenario)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1298-L1310">Строки 1298–1310</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_scenario</code>, <code>viewport_owner.get_or_null</code>, <code>scenario.is_valid</code>, <code>RSG::scene-&gt;scenario_remove_viewport_visibility_mask</code>, <code>RendererSceneOcclusionCull::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_scenario(RID p_viewport, RID p_scenario) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	if (viewport-&gt;scenario.is_valid()) {
+		RSG::scene-&gt;scenario_remove_viewport_visibility_mask(viewport-&gt;scenario, p_viewport);
+	}
+
+	viewport-&gt;scenario = p_scenario;
+	if (viewport-&gt;use_occlusion_culling) {
+		RendererSceneOcclusionCull::get_singleton()-&gt;buffer_set_scenario(p_viewport, p_scenario);
+	}
+}</pre></details></section><section><h2 id="f36"><code>void RendererViewport::viewport_attach_canvas(RID p_viewport,RID p_canvas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1312-L1325">Строки 1312–1325</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code>, <code>ERR_FAIL_COND(viewport-&gt;canvas_map.has(p_canvas));</code>, <code>ERR_FAIL_NULL(canvas);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_attach_canvas</code>, <code>viewport_owner.get_or_null</code>, <code>canvas_map.has</code>, <code>canvas_owner.get_or_null</code>, <code>viewports.insert</code>, <code>Viewport::CanvasData</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_attach_canvas(RID p_viewport, RID p_canvas) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	ERR_FAIL_COND(viewport-&gt;canvas_map.has(p_canvas));
+	RendererCanvasCull::Canvas *canvas = RSG::canvas-&gt;canvas_owner.get_or_null(p_canvas);
+	ERR_FAIL_NULL(canvas);
+
+	canvas-&gt;viewports.insert(p_viewport);
+	viewport-&gt;canvas_map[p_canvas] = Viewport::CanvasData();
+	viewport-&gt;canvas_map[p_canvas].layer = 0;
+	viewport-&gt;canvas_map[p_canvas].sublayer = 0;
+	viewport-&gt;canvas_map[p_canvas].canvas = canvas;
+}</pre></details></section><section><h2 id="f37"><code>void RendererViewport::viewport_remove_canvas(RID p_viewport,RID p_canvas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1327-L1336">Строки 1327–1336</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code>, <code>ERR_FAIL_NULL(canvas);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_remove_canvas</code>, <code>viewport_owner.get_or_null</code>, <code>canvas_owner.get_or_null</code>, <code>canvas_map.erase</code>, <code>viewports.erase</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_remove_canvas(RID p_viewport, RID p_canvas) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	RendererCanvasCull::Canvas *canvas = RSG::canvas-&gt;canvas_owner.get_or_null(p_canvas);
+	ERR_FAIL_NULL(canvas);
+
+	viewport-&gt;canvas_map.erase(p_canvas);
+	canvas-&gt;viewports.erase(p_viewport);
+}</pre></details></section><section><h2 id="f38"><code>void RendererViewport::viewport_set_canvas_transform(RID p_viewport,RID p_canvas,const Transform2D &amp; p_offset)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1338-L1344">Строки 1338–1344</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code>, <code>ERR_FAIL_COND(!viewport-&gt;canvas_map.has(p_canvas));</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_canvas_transform</code>, <code>viewport_owner.get_or_null</code>, <code>canvas_map.has</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_canvas_transform(RID p_viewport, RID p_canvas, const Transform2D &amp;p_offset) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	ERR_FAIL_COND(!viewport-&gt;canvas_map.has(p_canvas));
+	viewport-&gt;canvas_map[p_canvas].transform = p_offset;
+}</pre></details></section><section><h2 id="f39"><code>void RendererViewport::viewport_set_transparent_background(RID p_viewport,bool p_enabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1346-L1355">Строки 1346–1355</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_transparent_background</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::texture_storage-&gt;render_target_set_transparent</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_transparent_background(RID p_viewport, bool p_enabled) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+	if (viewport-&gt;transparent_bg == p_enabled) {
+		return;
+	}
+
+	RSG::texture_storage-&gt;render_target_set_transparent(viewport-&gt;render_target, p_enabled);
+	viewport-&gt;transparent_bg = p_enabled;
+}</pre></details></section><section><h2 id="f40"><code>void RendererViewport::viewport_set_global_canvas_transform(RID p_viewport,const Transform2D &amp; p_transform)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1357-L1362">Строки 1357–1362</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_global_canvas_transform</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_global_canvas_transform(RID p_viewport, const Transform2D &amp;p_transform) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;global_transform = p_transform;
+}</pre></details></section><section><h2 id="f41"><code>void RendererViewport::viewport_set_canvas_stacking(RID p_viewport,RID p_canvas,int p_layer,int p_sublayer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1364-L1371">Строки 1364–1371</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code>, <code>ERR_FAIL_COND(!viewport-&gt;canvas_map.has(p_canvas));</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_canvas_stacking</code>, <code>viewport_owner.get_or_null</code>, <code>canvas_map.has</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_canvas_stacking(RID p_viewport, RID p_canvas, int p_layer, int p_sublayer) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	ERR_FAIL_COND(!viewport-&gt;canvas_map.has(p_canvas));
+	viewport-&gt;canvas_map[p_canvas].layer = p_layer;
+	viewport-&gt;canvas_map[p_canvas].sublayer = p_sublayer;
+}</pre></details></section><section><h2 id="f42"><code>void RendererViewport::viewport_set_positional_shadow_atlas_size(RID p_viewport,int p_size,bool p_16_bits)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1373-L1381">Строки 1373–1381</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_positional_shadow_atlas_size</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::light_storage-&gt;shadow_atlas_set_size</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_positional_shadow_atlas_size(RID p_viewport, int p_size, bool p_16_bits) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;shadow_atlas_size = p_size;
+	viewport-&gt;shadow_atlas_16_bits = p_16_bits;
+
+	RSG::light_storage-&gt;shadow_atlas_set_size(viewport-&gt;shadow_atlas, viewport-&gt;shadow_atlas_size, viewport-&gt;shadow_atlas_16_bits);
+}</pre></details></section><section><h2 id="f43"><code>void RendererViewport::viewport_set_positional_shadow_atlas_quadrant_subdivision(RID p_viewport,int p_quadrant,int p_subdiv)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1383-L1388">Строки 1383–1388</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_positional_shadow_atlas_quadrant_subdivision</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::light_storage-&gt;shadow_atlas_set_quadrant_subdivision</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_positional_shadow_atlas_quadrant_subdivision(RID p_viewport, int p_quadrant, int p_subdiv) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	RSG::light_storage-&gt;shadow_atlas_set_quadrant_subdivision(viewport-&gt;shadow_atlas, p_quadrant, p_subdiv);
+}</pre></details></section><section><h2 id="f44"><code>void RendererViewport::viewport_set_msaa_2d(RID p_viewport,RSE::ViewportMSAA p_msaa)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1390-L1399">Строки 1390–1399</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_msaa_2d</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::texture_storage-&gt;render_target_set_msaa</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_msaa_2d(RID p_viewport, RSE::ViewportMSAA p_msaa) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	if (viewport-&gt;msaa_2d == p_msaa) {
+		return;
+	}
+	viewport-&gt;msaa_2d = p_msaa;
+	RSG::texture_storage-&gt;render_target_set_msaa(viewport-&gt;render_target, p_msaa);
+}</pre></details></section><section><h2 id="f45"><code>void RendererViewport::viewport_set_msaa_3d(RID p_viewport,RSE::ViewportMSAA p_msaa)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1401-L1410">Строки 1401–1410</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_msaa_3d</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_msaa_3d(RID p_viewport, RSE::ViewportMSAA p_msaa) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	if (viewport-&gt;msaa_3d == p_msaa) {
+		return;
+	}
+	viewport-&gt;msaa_3d = p_msaa;
+	_configure_3d_render_buffers(viewport);
+}</pre></details></section><section><h2 id="f46"><code>void RendererViewport::viewport_set_use_hdr_2d(RID p_viewport,bool p_use_hdr_2d)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1412-L1422">Строки 1412–1422</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_use_hdr_2d</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::texture_storage-&gt;render_target_set_use_hdr</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_use_hdr_2d(RID p_viewport, bool p_use_hdr_2d) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	if (viewport-&gt;use_hdr_2d == p_use_hdr_2d) {
+		return;
+	}
+	viewport-&gt;use_hdr_2d = p_use_hdr_2d;
+	RSG::texture_storage-&gt;render_target_set_use_hdr(viewport-&gt;render_target, p_use_hdr_2d);
+	_configure_3d_render_buffers(viewport);
+}</pre></details></section><section><h2 id="f47"><code>bool RendererViewport::viewport_is_using_hdr_2d(RID p_viewport) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1424-L1429">Строки 1424–1429</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(viewport, false);</code></p><p>Выражения возврата · <code>viewport-&gt;use_hdr_2d</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_is_using_hdr_2d</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>bool RendererViewport::viewport_is_using_hdr_2d(RID p_viewport) const {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL_V(viewport, false);
+
+	return viewport-&gt;use_hdr_2d;
+}</pre></details></section><section><h2 id="f48"><code>void RendererViewport::viewport_set_screen_space_aa(RID p_viewport,RSE::ViewportScreenSpaceAA p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1431-L1444">Строки 1431–1444</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_screen_space_aa</code>, <code>viewport_owner.get_or_null</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_screen_space_aa(RID p_viewport, RSE::ViewportScreenSpaceAA p_mode) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+	if (OS::get_singleton()-&gt;get_current_rendering_method() == &quot;gl_compatibility&quot; &amp;&amp; p_mode != RSE::VIEWPORT_SCREEN_SPACE_AA_DISABLED) {
+		WARN_PRINT_ONCE_ED(&quot;Screen-space AA is only available when using the Forward+ or Mobile renderer.&quot;);
+		return;
+	}
+
+	if (viewport-&gt;screen_space_aa == p_mode) {
+		return;
+	}
+	viewport-&gt;screen_space_aa = p_mode;
+	_configure_3d_render_buffers(viewport);
+}</pre></details></section><section><h2 id="f49"><code>void RendererViewport::viewport_set_use_taa(RID p_viewport,bool p_use_taa)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1446-L1467">Строки 1446–1467</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_use_taa</code>, <code>viewport_owner.get_or_null</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_use_taa(RID p_viewport, bool p_use_taa) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+	if (OS::get_singleton()-&gt;get_current_rendering_method() != &quot;forward_plus&quot;) {
+		WARN_PRINT_ONCE_ED(&quot;TAA is only available when using the Forward+ renderer.&quot;);
+		return;
+	}
+
+	if (viewport-&gt;use_taa == p_use_taa) {
+		return;
+	}
+
+	bool motion_vectors_before = _viewport_requires_motion_vectors(viewport);
+	viewport-&gt;use_taa = p_use_taa;
+
+	bool motion_vectors_after = _viewport_requires_motion_vectors(viewport);
+	if (motion_vectors_before != motion_vectors_after) {
+		num_viewports_with_motion_vectors += motion_vectors_after ? 1 : -1;
+	}
+
+	_configure_3d_render_buffers(viewport);
+}</pre></details></section><section><h2 id="f50"><code>void RendererViewport::viewport_set_use_debanding(RID p_viewport,bool p_use_debanding)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1469-L1479">Строки 1469–1479</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_use_debanding</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::texture_storage-&gt;render_target_set_use_debanding</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_use_debanding(RID p_viewport, bool p_use_debanding) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	if (viewport-&gt;use_debanding == p_use_debanding) {
+		return;
+	}
+	viewport-&gt;use_debanding = p_use_debanding;
+	RSG::texture_storage-&gt;render_target_set_use_debanding(viewport-&gt;render_target, p_use_debanding);
+	_configure_3d_render_buffers(viewport);
+}</pre></details></section><section><h2 id="f51"><code>void RendererViewport::viewport_set_force_motion_vectors(RID p_viewport,bool p_force_motion_vectors)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1481-L1486">Строки 1481–1486</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_force_motion_vectors</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_force_motion_vectors(RID p_viewport, bool p_force_motion_vectors) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	_viewport_set_force_motion_vectors(viewport, p_force_motion_vectors);
+}</pre></details></section><section><h2 id="f52"><code>void RendererViewport::_viewport_set_force_motion_vectors(RendererViewport::Viewport * p_viewport,bool p_force_motion_vectors)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1488-L1502">Строки 1488–1502</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererViewport::_viewport_set_force_motion_vectors</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::_viewport_set_force_motion_vectors(RendererViewport::Viewport *p_viewport, bool p_force_motion_vectors) {
+	if (p_viewport-&gt;force_motion_vectors == p_force_motion_vectors) {
+		return;
+	}
+
+	bool motion_vectors_before = _viewport_requires_motion_vectors(p_viewport);
+	p_viewport-&gt;force_motion_vectors = p_force_motion_vectors;
+
+	bool motion_vectors_after = _viewport_requires_motion_vectors(p_viewport);
+	if (motion_vectors_before != motion_vectors_after) {
+		num_viewports_with_motion_vectors += motion_vectors_after ? 1 : -1;
+	}
+
+	_configure_3d_render_buffers(p_viewport);
+}</pre></details></section><section><h2 id="f53"><code>void RendererViewport::viewport_set_use_occlusion_culling(RID p_viewport,bool p_use_occlusion_culling)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1504-L1521">Строки 1504–1521</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_use_occlusion_culling</code>, <code>viewport_owner.get_or_null</code>, <code>RendererSceneOcclusionCull::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_use_occlusion_culling(RID p_viewport, bool p_use_occlusion_culling) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	if (viewport-&gt;use_occlusion_culling == p_use_occlusion_culling) {
+		return;
+	}
+	viewport-&gt;use_occlusion_culling = p_use_occlusion_culling;
+
+	if (viewport-&gt;use_occlusion_culling) {
+		RendererSceneOcclusionCull::get_singleton()-&gt;add_buffer(p_viewport);
+		RendererSceneOcclusionCull::get_singleton()-&gt;buffer_set_scenario(p_viewport, viewport-&gt;scenario);
+	} else {
+		RendererSceneOcclusionCull::get_singleton()-&gt;remove_buffer(p_viewport);
+	}
+
+	viewport-&gt;occlusion_buffer_dirty = true;
+}</pre></details></section><section><h2 id="f54"><code>void RendererViewport::viewport_set_occlusion_rays_per_thread(int p_rays_per_thread)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1523-L1533">Строки 1523–1533</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererViewport::viewport_set_occlusion_rays_per_thread</code>, <code>active_viewports.size</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_occlusion_rays_per_thread(int p_rays_per_thread) {
+	if (occlusion_rays_per_thread == p_rays_per_thread) {
+		return;
+	}
+
+	occlusion_rays_per_thread = p_rays_per_thread;
+
+	for (int i = 0; i &lt; active_viewports.size(); i++) {
+		active_viewports[i]-&gt;occlusion_buffer_dirty = true;
+	}
+}</pre></details></section><section><h2 id="f55"><code>void RendererViewport::viewport_set_occlusion_culling_build_quality(RSE::ViewportOcclusionCullingBuildQuality p_quality)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1535-L1537">Строки 1535–1537</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererViewport::viewport_set_occlusion_culling_build_quality</code>, <code>RendererSceneOcclusionCull::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_occlusion_culling_build_quality(RSE::ViewportOcclusionCullingBuildQuality p_quality) {
+	RendererSceneOcclusionCull::get_singleton()-&gt;set_build_quality(p_quality);
+}</pre></details></section><section><h2 id="f56"><code>void RendererViewport::viewport_set_mesh_lod_threshold(RID p_viewport,float p_pixels)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1539-L1544">Строки 1539–1544</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_mesh_lod_threshold</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_mesh_lod_threshold(RID p_viewport, float p_pixels) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;mesh_lod_threshold = p_pixels;
+}</pre></details></section><section><h2 id="f57"><code>int RendererViewport::viewport_get_render_info(RID p_viewport,RSE::ViewportRenderInfoType p_type,RSE::ViewportRenderInfo p_info)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1546-L1556">Строки 1546–1556</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_type, RSE::VIEWPORT_RENDER_INFO_TYPE_MAX, -1);</code>, <code>ERR_FAIL_INDEX_V(p_info, RSE::VIEWPORT_RENDER_INFO_MAX, -1);</code></p><p>Выражения возврата · <code>0</code>, <code>viewport-&gt;render_info.info[p_type][p_info]</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_get_render_info</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>int RendererViewport::viewport_get_render_info(RID p_viewport, RSE::ViewportRenderInfoType p_type, RSE::ViewportRenderInfo p_info) {
+	ERR_FAIL_INDEX_V(p_type, RSE::VIEWPORT_RENDER_INFO_TYPE_MAX, -1);
+	ERR_FAIL_INDEX_V(p_info, RSE::VIEWPORT_RENDER_INFO_MAX, -1);
+
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	if (!viewport) {
+		return 0; //there should be a lock here..
+	}
+
+	return viewport-&gt;render_info.info[p_type][p_info];
+}</pre></details></section><section><h2 id="f58"><code>void RendererViewport::viewport_set_debug_draw(RID p_viewport,RSE::ViewportDebugDraw p_draw)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1558-L1569">Строки 1558–1569</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_debug_draw</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_debug_draw(RID p_viewport, RSE::ViewportDebugDraw p_draw) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	bool motion_vectors_before = _viewport_requires_motion_vectors(viewport);
+	viewport-&gt;debug_draw = p_draw;
+
+	bool motion_vectors_after = _viewport_requires_motion_vectors(viewport);
+	if (motion_vectors_before != motion_vectors_after) {
+		num_viewports_with_motion_vectors += motion_vectors_after ? 1 : -1;
+	}
+}</pre></details></section><section><h2 id="f59"><code>void RendererViewport::viewport_set_measure_render_time(RID p_viewport,bool p_enable)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1571-L1576">Строки 1571–1576</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_measure_render_time</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_measure_render_time(RID p_viewport, bool p_enable) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;measure_render_time = p_enable;
+}</pre></details></section><section><h2 id="f60"><code>float RendererViewport::viewport_get_measured_render_time_cpu(RID p_viewport) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1578-L1583">Строки 1578–1583</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(viewport, 0);</code></p><p>Выражения возврата · <code>double(viewport-&gt;time_cpu_end - viewport-&gt;time_cpu_begin) / 1000.0</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_get_measured_render_time_cpu</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>float RendererViewport::viewport_get_measured_render_time_cpu(RID p_viewport) const {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL_V(viewport, 0);
+
+	return double(viewport-&gt;time_cpu_end - viewport-&gt;time_cpu_begin) / 1000.0;
+}</pre></details></section><section><h2 id="f61"><code>float RendererViewport::viewport_get_measured_render_time_gpu(RID p_viewport) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1585-L1590">Строки 1585–1590</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(viewport, 0);</code></p><p>Выражения возврата · <code>double((viewport-&gt;time_gpu_end - viewport-&gt;time_gpu_begin) / 1000) / 1000.0</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_get_measured_render_time_gpu</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>float RendererViewport::viewport_get_measured_render_time_gpu(RID p_viewport) const {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL_V(viewport, 0);
+
+	return double((viewport-&gt;time_gpu_end - viewport-&gt;time_gpu_begin) / 1000) / 1000.0;
+}</pre></details></section><section><h2 id="f62"><code>void RendererViewport::viewport_set_snap_2d_transforms_to_pixel(RID p_viewport,bool p_enabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1592-L1596">Строки 1592–1596</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_snap_2d_transforms_to_pixel</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_snap_2d_transforms_to_pixel(RID p_viewport, bool p_enabled) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+	viewport-&gt;snap_2d_transforms_to_pixel = p_enabled;
+}</pre></details></section><section><h2 id="f63"><code>void RendererViewport::viewport_set_snap_2d_vertices_to_pixel(RID p_viewport,bool p_enabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1598-L1602">Строки 1598–1602</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_snap_2d_vertices_to_pixel</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_snap_2d_vertices_to_pixel(RID p_viewport, bool p_enabled) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+	viewport-&gt;snap_2d_vertices_to_pixel = p_enabled;
+}</pre></details></section><section><h2 id="f64"><code>void RendererViewport::viewport_set_default_canvas_item_texture_filter(RID p_viewport,RSE::CanvasItemTextureFilter p_filter)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1604-L1610">Строки 1604–1610</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_filter == RSE::CANVAS_ITEM_TEXTURE_FILTER_DEFAULT, &quot;Viewport does not accept DEFAULT as texture filter (it&#x27;s the topmost choice already).)&quot;);</code>, <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_default_canvas_item_texture_filter</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_default_canvas_item_texture_filter(RID p_viewport, RSE::CanvasItemTextureFilter p_filter) {
+	ERR_FAIL_COND_MSG(p_filter == RSE::CANVAS_ITEM_TEXTURE_FILTER_DEFAULT, &quot;Viewport does not accept DEFAULT as texture filter (it&#x27;s the topmost choice already).)&quot;);
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;texture_filter = p_filter;
+}</pre></details></section><section><h2 id="f65"><code>void RendererViewport::viewport_set_default_canvas_item_texture_repeat(RID p_viewport,RSE::CanvasItemTextureRepeat p_repeat)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1611-L1617">Строки 1611–1617</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_repeat == RSE::CANVAS_ITEM_TEXTURE_REPEAT_DEFAULT, &quot;Viewport does not accept DEFAULT as texture repeat (it&#x27;s the topmost choice already).)&quot;);</code>, <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_default_canvas_item_texture_repeat</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_default_canvas_item_texture_repeat(RID p_viewport, RSE::CanvasItemTextureRepeat p_repeat) {
+	ERR_FAIL_COND_MSG(p_repeat == RSE::CANVAS_ITEM_TEXTURE_REPEAT_DEFAULT, &quot;Viewport does not accept DEFAULT as texture repeat (it&#x27;s the topmost choice already).)&quot;);
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	viewport-&gt;texture_repeat = p_repeat;
+}</pre></details></section><section><h2 id="f66"><code>void RendererViewport::viewport_set_sdf_oversize_and_scale(RID p_viewport,RSE::ViewportSDFOversize p_size,RSE::ViewportSDFScale p_scale)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1619-L1624">Строки 1619–1624</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_sdf_oversize_and_scale</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::texture_storage-&gt;render_target_set_sdf_size_and_scale</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_sdf_oversize_and_scale(RID p_viewport, RSE::ViewportSDFOversize p_size, RSE::ViewportSDFScale p_scale) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	RSG::texture_storage-&gt;render_target_set_sdf_size_and_scale(viewport-&gt;render_target, p_size, p_scale);
+}</pre></details></section><section><h2 id="f67"><code>RID RendererViewport::viewport_find_from_screen_attachment(DisplayServerEnums::WindowID p_id) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1626-L1638">Строки 1626–1638</a> · Объявление или определение<p>Выражения возврата · <code>rids[i]</code>, <code>RID()</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_find_from_screen_attachment</code>, <code>viewport_owner.get_rid_count</code>, <code>viewport_owner.fill_owned_buffer</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>RID RendererViewport::viewport_find_from_screen_attachment(DisplayServerEnums::WindowID p_id) const {
+	RID *rids = nullptr;
+	uint32_t rid_count = viewport_owner.get_rid_count();
+	rids = (RID *)alloca(sizeof(RID) * rid_count);
+	viewport_owner.fill_owned_buffer(rids);
+	for (uint32_t i = 0; i &lt; rid_count; i++) {
+		Viewport *viewport = viewport_owner.get_or_null(rids[i]);
+		if (viewport-&gt;viewport_to_screen == p_id) {
+			return rids[i];
+		}
+	}
+	return RID();
+}</pre></details></section><section><h2 id="f68"><code>void RendererViewport::viewport_set_vrs_mode(RID p_viewport,RSE::ViewportVRSMode p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1640-L1646">Строки 1640–1646</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_vrs_mode</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::texture_storage-&gt;render_target_set_vrs_mode</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_vrs_mode(RID p_viewport, RSE::ViewportVRSMode p_mode) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	RSG::texture_storage-&gt;render_target_set_vrs_mode(viewport-&gt;render_target, p_mode);
+	_configure_3d_render_buffers(viewport);
+}</pre></details></section><section><h2 id="f69"><code>void RendererViewport::viewport_set_vrs_update_mode(RID p_viewport,RSE::ViewportVRSUpdateMode p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1648-L1653">Строки 1648–1653</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_vrs_update_mode</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::texture_storage-&gt;render_target_set_vrs_update_mode</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_vrs_update_mode(RID p_viewport, RSE::ViewportVRSUpdateMode p_mode) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	RSG::texture_storage-&gt;render_target_set_vrs_update_mode(viewport-&gt;render_target, p_mode);
+}</pre></details></section><section><h2 id="f70"><code>void RendererViewport::viewport_set_vrs_texture(RID p_viewport,RID p_texture)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1655-L1661">Строки 1655–1661</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_vrs_texture</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::texture_storage-&gt;render_target_set_vrs_texture</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_vrs_texture(RID p_viewport, RID p_texture) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	RSG::texture_storage-&gt;render_target_set_vrs_texture(viewport-&gt;render_target, p_texture);
+	_configure_3d_render_buffers(viewport);
+}</pre></details></section><section><h2 id="f71"><code>bool RendererViewport::free(RID p_rid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1663-L1695">Строки 1663–1695</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>RendererViewport::free</code>, <code>viewport_owner.owns</code>, <code>viewport_owner.get_or_null</code>, <code>RSG::texture_storage-&gt;render_target_free</code>, <code>RSG::light_storage-&gt;shadow_atlas_free</code>, <code>render_buffers.is_valid</code>, <code>render_buffers.unref</code>, <code>canvas_map.begin</code></p><details><summary>Текст исходника</summary><pre>bool RendererViewport::free(RID p_rid) {
+	if (viewport_owner.owns(p_rid)) {
+		Viewport *viewport = viewport_owner.get_or_null(p_rid);
+
+		RSG::texture_storage-&gt;render_target_free(viewport-&gt;render_target);
+		RSG::light_storage-&gt;shadow_atlas_free(viewport-&gt;shadow_atlas);
+		if (viewport-&gt;render_buffers.is_valid()) {
+			viewport-&gt;render_buffers.unref();
+		}
+
+		while (viewport-&gt;canvas_map.begin()) {
+			viewport_remove_canvas(p_rid, viewport-&gt;canvas_map.begin()-&gt;key);
+		}
+
+		viewport_set_scenario(p_rid, RID());
+		active_viewports.erase(viewport);
+		sorted_active_viewports_dirty = true;
+
+		if (viewport-&gt;use_occlusion_culling) {
+			RendererSceneOcclusionCull::get_singleton()-&gt;remove_buffer(p_rid);
+		}
+
+		if (_viewport_requires_motion_vectors(viewport)) {
+			num_viewports_with_motion_vectors--;
+		}
+
+		viewport_owner.free(p_rid);
+
+		return true;
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f72"><code>void RendererViewport::handle_timestamp(String p_timestamp,uint64_t p_cpu_time,uint64_t p_gpu_time)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1697-L1717">Строки 1697–1717</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererViewport::handle_timestamp</code>, <code>timestamp_vp_map.getptr</code>, <code>viewport_owner.get_or_null</code>, <code>p_timestamp.begins_with</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::handle_timestamp(String p_timestamp, uint64_t p_cpu_time, uint64_t p_gpu_time) {
+	RID *vp = timestamp_vp_map.getptr(p_timestamp);
+	if (!vp) {
+		return;
+	}
+
+	Viewport *viewport = viewport_owner.get_or_null(*vp);
+	if (!viewport) {
+		return;
+	}
+
+	if (p_timestamp.begins_with(&quot;vp_begin&quot;)) {
+		viewport-&gt;time_cpu_begin = p_cpu_time;
+		viewport-&gt;time_gpu_begin = p_gpu_time;
+	}
+
+	if (p_timestamp.begins_with(&quot;vp_end&quot;)) {
+		viewport-&gt;time_cpu_end = p_cpu_time;
+		viewport-&gt;time_gpu_end = p_gpu_time;
+	}
+}</pre></details></section><section><h2 id="f73"><code>void RendererViewport::viewport_set_canvas_cull_mask(RID p_viewport,uint32_t p_canvas_cull_mask)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1719-L1723">Строки 1719–1723</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(viewport);</code></p><p>Вызовы в исходнике · <code>RendererViewport::viewport_set_canvas_cull_mask</code>, <code>viewport_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::viewport_set_canvas_cull_mask(RID p_viewport, uint32_t p_canvas_cull_mask) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+	viewport-&gt;canvas_cull_mask = p_canvas_cull_mask;
+}</pre></details></section><section><h2 id="f74"><code>void RendererViewport::call_set_vsync_mode(DisplayServerEnums::VSyncMode p_mode,DisplayServerEnums::WindowID p_window)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1726-L1728">Строки 1726–1728</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererViewport::call_set_vsync_mode</code>, <code>DisplayServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RendererViewport::call_set_vsync_mode(DisplayServerEnums::VSyncMode p_mode, DisplayServerEnums::WindowID p_window) {
+	DisplayServer::get_singleton()-&gt;window_set_vsync_mode(p_mode, p_window);
+}</pre></details></section><section><h2 id="f75"><code>int RendererViewport::get_total_objects_drawn() const</code></h2><p>Возвращает <code>total_objects_drawn</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1730-L1732">Строки 1730–1732</a> · Объявление или определение<p>Выражения возврата · <code>total_objects_drawn</code></p><p>Вызовы в исходнике · <code>RendererViewport::get_total_objects_drawn</code></p><details><summary>Текст исходника</summary><pre>int RendererViewport::get_total_objects_drawn() const {
+	return total_objects_drawn;
+}</pre></details></section><section><h2 id="f76"><code>int RendererViewport::get_total_primitives_drawn() const</code></h2><p>Возвращает <code>total_vertices_drawn</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1733-L1735">Строки 1733–1735</a> · Объявление или определение<p>Выражения возврата · <code>total_vertices_drawn</code></p><p>Вызовы в исходнике · <code>RendererViewport::get_total_primitives_drawn</code></p><details><summary>Текст исходника</summary><pre>int RendererViewport::get_total_primitives_drawn() const {
+	return total_vertices_drawn;
+}</pre></details></section><section><h2 id="f77"><code>int RendererViewport::get_total_draw_calls_used() const</code></h2><p>Возвращает <code>total_draw_calls_used</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1736-L1738">Строки 1736–1738</a> · Объявление или определение<p>Выражения возврата · <code>total_draw_calls_used</code></p><p>Вызовы в исходнике · <code>RendererViewport::get_total_draw_calls_used</code></p><details><summary>Текст исходника</summary><pre>int RendererViewport::get_total_draw_calls_used() const {
+	return total_draw_calls_used;
+}</pre></details></section><section><h2 id="f78"><code>int RendererViewport::get_num_viewports_with_motion_vectors() const</code></h2><p>Возвращает <code>num_viewports_with_motion_vectors</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1740-L1742">Строки 1740–1742</a> · Объявление или определение<p>Выражения возврата · <code>num_viewports_with_motion_vectors</code></p><p>Вызовы в исходнике · <code>RendererViewport::get_num_viewports_with_motion_vectors</code></p><details><summary>Текст исходника</summary><pre>int RendererViewport::get_num_viewports_with_motion_vectors() const {
+	return num_viewports_with_motion_vectors;
+}</pre></details></section><section><h2 id="f79"><code>RendererViewport::RendererViewport()</code></h2><p>Записывает <code>GLOBAL_GET(&quot;rendering/occlusion_culling/occlusion_rays_per_thread&quot;)</code> в <code>occlusion_rays_per_thread</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_viewport.cpp#L1744-L1746">Строки 1744–1746</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererViewport::RendererViewport</code></p><details><summary>Текст исходника</summary><pre>RendererViewport::RendererViewport() {
+	occlusion_rays_per_thread = GLOBAL_GET(&quot;rendering/occlusion_culling/occlusion_rays_per_thread&quot;);
+}</pre></details></section></main></html>

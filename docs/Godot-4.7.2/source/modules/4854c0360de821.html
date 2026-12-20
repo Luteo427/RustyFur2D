@@ -1,0 +1,129 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/camera/camera_linux.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/camera/camera_linux.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_linux.cpp">Файл в релизе</a><section><h2 id="f0"><code>void CameraLinux::camera_thread_func(void * p_camera_linux)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_linux.cpp#L41-L46">Строки 41–46</a> · Объявление или определение<p>Вызовы в исходнике · <code>CameraLinux::camera_thread_func</code>, <code>camera_linux-&gt;_update_devices</code></p><details><summary>Текст исходника</summary><pre>void CameraLinux::camera_thread_func(void *p_camera_linux) {
+	if (p_camera_linux) {
+		CameraLinux *camera_linux = (CameraLinux *)p_camera_linux;
+		camera_linux-&gt;_update_devices();
+	}
+}</pre></details></section><section><h2 id="f1"><code>void CameraLinux::_update_devices()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_linux.cpp#L48-L86">Строки 48–86</a> · Объявление или определение<p>Вызовы в исходнике · <code>CameraLinux::_update_devices</code>, <code>exit_flag.is_set</code>, <code>feeds.size</code>, <code>feed.is_null</code>, <code>feed-&gt;get_device_name</code></p><details><summary>Текст исходника</summary><pre>void CameraLinux::_update_devices() {
+	while (!exit_flag.is_set()) {
+		{
+			MutexLock lock(camera_mutex);
+
+			for (int i = feeds.size() - 1; i &gt;= 0; i--) {
+				Ref&lt;CameraFeedLinux&gt; feed = (Ref&lt;CameraFeedLinux&gt;)feeds[i];
+				if (feed.is_null()) {
+					continue;
+				}
+				String device_name = feed-&gt;get_device_name();
+				if (!_is_active(device_name)) {
+					remove_feed(feed);
+				}
+			}
+
+			struct dirent **devices;
+			int count = scandir(&quot;/dev&quot;, &amp;devices, nullptr, alphasort);
+
+			if (count != -1) {
+				for (int i = 0; i &lt; count; i++) {
+					struct dirent *device = devices[i];
+					if (strncmp(device-&gt;d_name, &quot;video&quot;, 5) == 0) {
+						String device_name = String(&quot;/dev/&quot;) + String(device-&gt;d_name);
+						if (!_has_device(device_name)) {
+							_add_device(device_name);
+						}
+					}
+					free(device);
+				}
+			}
+
+			free(devices);
+		}
+
+		call_deferred(&quot;emit_signal&quot;, SNAME(CameraServer::feeds_updated_signal_name));
+		usleep(1000000);
+	}
+}</pre></details></section><section><h2 id="f2"><code>bool CameraLinux::_has_device(const String &amp; p_device_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_linux.cpp#L88-L99">Строки 88–99</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>CameraLinux::_has_device</code>, <code>feeds.size</code>, <code>feed.is_null</code>, <code>feed-&gt;get_device_name</code></p><details><summary>Текст исходника</summary><pre>bool CameraLinux::_has_device(const String &amp;p_device_name) {
+	for (int i = 0; i &lt; feeds.size(); i++) {
+		Ref&lt;CameraFeedLinux&gt; feed = (Ref&lt;CameraFeedLinux&gt;)feeds[i];
+		if (feed.is_null()) {
+			continue;
+		}
+		if (feed-&gt;get_device_name() == p_device_name) {
+			return true;
+		}
+	}
+	return false;
+}</pre></details></section><section><h2 id="f3"><code>void CameraLinux::_add_device(const String &amp; p_device_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_linux.cpp#L101-L112">Строки 101–112</a> · Объявление или определение<p>Вызовы в исходнике · <code>CameraLinux::_add_device</code></p><details><summary>Текст исходника</summary><pre>void CameraLinux::_add_device(const String &amp;p_device_name) {
+	int file_descriptor = _open_device(p_device_name);
+
+	if (file_descriptor != -1) {
+		if (_is_video_capture_device(file_descriptor)) {
+			Ref&lt;CameraFeedLinux&gt; feed = memnew(CameraFeedLinux(p_device_name));
+			add_feed(feed);
+		}
+	}
+
+	close(file_descriptor);
+}</pre></details></section><section><h2 id="f4"><code>int CameraLinux::_open_device(const String &amp; p_device_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_linux.cpp#L114-L126">Строки 114–126</a> · Объявление или определение<p>Выражения возврата · <code>-1</code>, <code>open(p_device_name.ascii().get_data(), O_RDWR | O_NONBLOCK, 0)</code></p><p>Вызовы в исходнике · <code>CameraLinux::_open_device</code>, <code>p_device_name.ascii</code></p><details><summary>Текст исходника</summary><pre>int CameraLinux::_open_device(const String &amp;p_device_name) {
+	struct stat s;
+
+	if (stat(p_device_name.ascii().get_data(), &amp;s) == -1) {
+		return -1;
+	}
+
+	if (!S_ISCHR(s.st_mode)) {
+		return -1;
+	}
+
+	return open(p_device_name.ascii().get_data(), O_RDWR | O_NONBLOCK, 0);
+}</pre></details></section><section><h2 id="f5"><code>bool CameraLinux::_is_active(const String &amp; p_device_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_linux.cpp#L129-L138">Строки 129–138</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>CameraLinux::_is_active</code></p><details><summary>Текст исходника</summary><pre>bool CameraLinux::_is_active(const String &amp;p_device_name) {
+	struct v4l2_capability capability;
+	bool result = false;
+	int file_descriptor = _open_device(p_device_name);
+	if (file_descriptor != -1 &amp;&amp; ioctl(file_descriptor, VIDIOC_QUERYCAP, &amp;capability) != -1) {
+		result = true;
+	}
+	close(file_descriptor);
+	return result;
+}</pre></details></section><section><h2 id="f6"><code>bool CameraLinux::_is_video_capture_device(int p_file_descriptor)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_linux.cpp#L140-L156">Строки 140–156</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>_can_query_format(p_file_descriptor, V4L2_BUF_TYPE_VIDEO_CAPTURE)</code></p><p>Вызовы в исходнике · <code>CameraLinux::_is_video_capture_device</code></p><details><summary>Текст исходника</summary><pre>bool CameraLinux::_is_video_capture_device(int p_file_descriptor) {
+	struct v4l2_capability capability;
+
+	if (ioctl(p_file_descriptor, VIDIOC_QUERYCAP, &amp;capability) == -1) {
+		return false;
+	}
+
+	if (!(capability.capabilities &amp; V4L2_CAP_VIDEO_CAPTURE)) {
+		return false;
+	}
+
+	if (!(capability.capabilities &amp; V4L2_CAP_STREAMING)) {
+		return false;
+	}
+
+	return _can_query_format(p_file_descriptor, V4L2_BUF_TYPE_VIDEO_CAPTURE);
+}</pre></details></section><section><h2 id="f7"><code>bool CameraLinux::_can_query_format(int p_file_descriptor,int p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_linux.cpp#L158-L164">Строки 158–164</a> · Объявление или определение<p>Выражения возврата · <code>ioctl(p_file_descriptor, VIDIOC_G_FMT, &amp;format) != -1</code></p><p>Вызовы в исходнике · <code>CameraLinux::_can_query_format</code></p><details><summary>Текст исходника</summary><pre>bool CameraLinux::_can_query_format(int p_file_descriptor, int p_type) {
+	struct v4l2_format format;
+	memset(&amp;format, 0, sizeof(format));
+	format.type = p_type;
+
+	return ioctl(p_file_descriptor, VIDIOC_G_FMT, &amp;format) != -1;
+}</pre></details></section><section><h2 id="f8"><code>void CameraLinux::set_monitoring_feeds(bool p_monitoring_feeds)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_linux.cpp#L166-L181">Строки 166–181</a> · Объявление или определение<p>Вызовы в исходнике · <code>CameraLinux::set_monitoring_feeds</code>, <code>CameraServer::set_monitoring_feeds</code>, <code>exit_flag.clear</code>, <code>camera_thread.start</code>, <code>exit_flag.set</code>, <code>camera_thread.is_started</code>, <code>camera_thread.wait_to_finish</code></p><details><summary>Текст исходника</summary><pre>inline void CameraLinux::set_monitoring_feeds(bool p_monitoring_feeds) {
+	if (p_monitoring_feeds == monitoring_feeds) {
+		return;
+	}
+
+	CameraServer::set_monitoring_feeds(p_monitoring_feeds);
+	if (p_monitoring_feeds) {
+		exit_flag.clear();
+		camera_thread.start(CameraLinux::camera_thread_func, this);
+	} else {
+		exit_flag.set();
+		if (camera_thread.is_started()) {
+			camera_thread.wait_to_finish();
+		}
+	}
+}</pre></details></section><section><h2 id="f9"><code>CameraLinux::~CameraLinux()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_linux.cpp#L183-L188">Строки 183–188</a> · Объявление или определение<p>Вызовы в исходнике · <code>exit_flag.set</code>, <code>camera_thread.is_started</code>, <code>camera_thread.wait_to_finish</code></p><details><summary>Текст исходника</summary><pre>CameraLinux::~CameraLinux() {
+	exit_flag.set();
+	if (camera_thread.is_started()) {
+		camera_thread.wait_to_finish();
+	}
+}</pre></details></section></main></html>

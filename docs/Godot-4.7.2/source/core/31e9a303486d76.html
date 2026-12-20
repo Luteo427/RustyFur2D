@@ -1,0 +1,127 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/io/zip_io.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/io/zip_io.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/zip_io.cpp">Файл в релизе</a><section><h2 id="f0"><code>int godot_unzip_get_current_file_info(unzFile p_zip_file,unz_file_info64 &amp; r_file_info,String &amp; r_filepath)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/zip_io.cpp#L35-L54">Строки 35–54</a> · Объявление или определение<p>Выражения возврата · <code>err</code></p><p>Вызовы в исходнике · <code>long_file_path_buffer.resize</code>, <code>long_file_path_buffer.ptr</code>, <code>long_file_path_buffer.size</code>, <code>String::utf8</code></p><details><summary>Текст исходника</summary><pre>int godot_unzip_get_current_file_info(unzFile p_zip_file, unz_file_info64 &amp;r_file_info, String &amp;r_filepath) {
+	const uLong short_file_path_buffer_size = 16384ul;
+	char short_file_path_buffer[short_file_path_buffer_size];
+
+	int err = unzGetCurrentFileInfo64(p_zip_file, &amp;r_file_info, short_file_path_buffer, short_file_path_buffer_size, nullptr, 0, nullptr, 0);
+	if (unlikely((err != UNZ_OK) || (r_file_info.size_filename &gt; short_file_path_buffer_size))) {
+		LocalVector&lt;char&gt; long_file_path_buffer;
+		long_file_path_buffer.resize(r_file_info.size_filename);
+
+		err = unzGetCurrentFileInfo64(p_zip_file, &amp;r_file_info, long_file_path_buffer.ptr(), long_file_path_buffer.size(), nullptr, 0, nullptr, 0);
+		if (err != UNZ_OK) {
+			return err;
+		}
+		r_filepath = String::utf8(long_file_path_buffer.ptr(), r_file_info.size_filename);
+	} else {
+		r_filepath = String::utf8(short_file_path_buffer, r_file_info.size_filename);
+	}
+
+	return err;
+}</pre></details></section><section><h2 id="f1"><code>int godot_unzip_locate_file(unzFile p_zip_file,const String &amp; p_filepath,bool p_case_sensitive)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/zip_io.cpp#L56-L71">Строки 56–71</a> · Объявление или определение<p>Выражения возврата · <code>UNZ_OK</code>, <code>err</code></p><p>Вызовы в исходнике · <code>p_filepath.nocasecmp_to</code></p><details><summary>Текст исходника</summary><pre>int godot_unzip_locate_file(unzFile p_zip_file, const String &amp;p_filepath, bool p_case_sensitive) {
+	int err = unzGoToFirstFile(p_zip_file);
+	while (err == UNZ_OK) {
+		unz_file_info64 current_file_info;
+		String current_filepath;
+		err = godot_unzip_get_current_file_info(p_zip_file, current_file_info, current_filepath);
+		if (err == UNZ_OK) {
+			bool filepaths_are_equal = p_case_sensitive ? (p_filepath == current_filepath) : (p_filepath.nocasecmp_to(current_filepath) == 0);
+			if (filepaths_are_equal) {
+				return UNZ_OK;
+			}
+			err = unzGoToNextFile(p_zip_file);
+		}
+	}
+	return err;
+}</pre></details></section><section><h2 id="f2"><code>void * zipio_open(voidpf opaque,const char * p_fname,int mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/zip_io.cpp#L75-L98">Строки 75–98</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(fa, nullptr);</code></p><p>Выражения возврата · <code>nullptr</code>, <code>opaque</code></p><p>Вызовы в исходнике · <code>String::utf8</code>, <code>FileAccess::open</code>, <code>fa-&gt;is_null</code></p><details><summary>Текст исходника</summary><pre>void *zipio_open(voidpf opaque, const char *p_fname, int mode) {
+	Ref&lt;FileAccess&gt; *fa = reinterpret_cast&lt;Ref&lt;FileAccess&gt; *&gt;(opaque);
+	ERR_FAIL_NULL_V(fa, nullptr);
+
+	String fname = String::utf8(p_fname);
+
+	int file_access_mode = 0;
+	if (mode &amp; ZLIB_FILEFUNC_MODE_READ) {
+		file_access_mode |= FileAccess::READ;
+	}
+	if (mode &amp; ZLIB_FILEFUNC_MODE_WRITE) {
+		file_access_mode |= FileAccess::WRITE;
+	}
+	if (mode &amp; ZLIB_FILEFUNC_MODE_CREATE) {
+		file_access_mode |= FileAccess::WRITE_READ;
+	}
+
+	(*fa) = FileAccess::open(fname, file_access_mode);
+	if (fa-&gt;is_null()) {
+		return nullptr;
+	}
+
+	return opaque;
+}</pre></details></section><section><h2 id="f3"><code>uLong zipio_read(voidpf opaque,voidpf stream,void * buf,uLong size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/zip_io.cpp#L100-L106">Строки 100–106</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(fa, 0);</code>, <code>ERR_FAIL_COND_V(fa-&gt;is_null(), 0);</code></p><p>Выражения возврата · <code>(*fa)-&gt;get_buffer((uint8_t *)buf, size)</code></p><p>Вызовы в исходнике · <code>fa-&gt;is_null</code></p><details><summary>Текст исходника</summary><pre>uLong zipio_read(voidpf opaque, voidpf stream, void *buf, uLong size) {
+	Ref&lt;FileAccess&gt; *fa = reinterpret_cast&lt;Ref&lt;FileAccess&gt; *&gt;(opaque);
+	ERR_FAIL_NULL_V(fa, 0);
+	ERR_FAIL_COND_V(fa-&gt;is_null(), 0);
+
+	return (*fa)-&gt;get_buffer((uint8_t *)buf, size);
+}</pre></details></section><section><h2 id="f4"><code>uLong zipio_write(voidpf opaque,voidpf stream,const void * buf,uLong size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/zip_io.cpp#L108-L115">Строки 108–115</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(fa, 0);</code>, <code>ERR_FAIL_COND_V(fa-&gt;is_null(), 0);</code></p><p>Выражения возврата · <code>size</code></p><p>Вызовы в исходнике · <code>fa-&gt;is_null</code></p><details><summary>Текст исходника</summary><pre>uLong zipio_write(voidpf opaque, voidpf stream, const void *buf, uLong size) {
+	Ref&lt;FileAccess&gt; *fa = reinterpret_cast&lt;Ref&lt;FileAccess&gt; *&gt;(opaque);
+	ERR_FAIL_NULL_V(fa, 0);
+	ERR_FAIL_COND_V(fa-&gt;is_null(), 0);
+
+	(*fa)-&gt;store_buffer((uint8_t *)buf, size);
+	return size;
+}</pre></details></section><section><h2 id="f5"><code>long zipio_tell(voidpf opaque,voidpf stream)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/zip_io.cpp#L117-L123">Строки 117–123</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(fa, 0);</code>, <code>ERR_FAIL_COND_V(fa-&gt;is_null(), 0);</code></p><p>Выражения возврата · <code>(*fa)-&gt;get_position()</code></p><p>Вызовы в исходнике · <code>fa-&gt;is_null</code></p><details><summary>Текст исходника</summary><pre>long zipio_tell(voidpf opaque, voidpf stream) {
+	Ref&lt;FileAccess&gt; *fa = reinterpret_cast&lt;Ref&lt;FileAccess&gt; *&gt;(opaque);
+	ERR_FAIL_NULL_V(fa, 0);
+	ERR_FAIL_COND_V(fa-&gt;is_null(), 0);
+
+	return (*fa)-&gt;get_position();
+}</pre></details></section><section><h2 id="f6"><code>long zipio_seek(voidpf opaque,voidpf stream,uLong offset,int origin)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/zip_io.cpp#L125-L144">Строки 125–144</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(fa, 0);</code>, <code>ERR_FAIL_COND_V(fa-&gt;is_null(), 0);</code></p><p>Выражения возврата · <code>0</code></p><p>Вызовы в исходнике · <code>fa-&gt;is_null</code></p><details><summary>Текст исходника</summary><pre>long zipio_seek(voidpf opaque, voidpf stream, uLong offset, int origin) {
+	Ref&lt;FileAccess&gt; *fa = reinterpret_cast&lt;Ref&lt;FileAccess&gt; *&gt;(opaque);
+	ERR_FAIL_NULL_V(fa, 0);
+	ERR_FAIL_COND_V(fa-&gt;is_null(), 0);
+
+	uint64_t pos = offset;
+	switch (origin) {
+		case ZLIB_FILEFUNC_SEEK_CUR:
+			pos = (*fa)-&gt;get_position() + offset;
+			break;
+		case ZLIB_FILEFUNC_SEEK_END:
+			pos = (*fa)-&gt;get_length() + offset;
+			break;
+		default:
+			break;
+	}
+
+	(*fa)-&gt;seek(pos);
+	return 0;
+}</pre></details></section><section><h2 id="f7"><code>int zipio_close(voidpf opaque,voidpf stream)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/zip_io.cpp#L146-L153">Строки 146–153</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(fa, 0);</code>, <code>ERR_FAIL_COND_V(fa-&gt;is_null(), 0);</code></p><p>Выражения возврата · <code>0</code></p><p>Вызовы в исходнике · <code>fa-&gt;is_null</code>, <code>fa-&gt;unref</code></p><details><summary>Текст исходника</summary><pre>int zipio_close(voidpf opaque, voidpf stream) {
+	Ref&lt;FileAccess&gt; *fa = reinterpret_cast&lt;Ref&lt;FileAccess&gt; *&gt;(opaque);
+	ERR_FAIL_NULL_V(fa, 0);
+	ERR_FAIL_COND_V(fa-&gt;is_null(), 0);
+
+	fa-&gt;unref();
+	return 0;
+}</pre></details></section><section><h2 id="f8"><code>int zipio_testerror(voidpf opaque,voidpf stream)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/zip_io.cpp#L155-L161">Строки 155–161</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(fa, 1);</code>, <code>ERR_FAIL_COND_V(fa-&gt;is_null(), 0);</code></p><p>Выражения возврата · <code>(fa-&gt;is_valid() &amp;&amp; (*fa)-&gt;get_error() != OK) ? 1 : 0</code></p><p>Вызовы в исходнике · <code>fa-&gt;is_null</code>, <code>fa-&gt;is_valid</code></p><details><summary>Текст исходника</summary><pre>int zipio_testerror(voidpf opaque, voidpf stream) {
+	Ref&lt;FileAccess&gt; *fa = reinterpret_cast&lt;Ref&lt;FileAccess&gt; *&gt;(opaque);
+	ERR_FAIL_NULL_V(fa, 1);
+	ERR_FAIL_COND_V(fa-&gt;is_null(), 0);
+
+	return (fa-&gt;is_valid() &amp;&amp; (*fa)-&gt;get_error() != OK) ? 1 : 0;
+}</pre></details></section><section><h2 id="f9"><code>voidpf zipio_alloc(voidpf opaque,uInt items,uInt size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/zip_io.cpp#L163-L166">Строки 163–166</a> · Объявление или определение<p>Выражения возврата · <code>ptr</code></p><details><summary>Текст исходника</summary><pre>voidpf zipio_alloc(voidpf opaque, uInt items, uInt size) {
+	voidpf ptr = memalloc_zeroed((size_t)items * size);
+	return ptr;
+}</pre></details></section><section><h2 id="f10"><code>void zipio_free(voidpf opaque,voidpf address)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/zip_io.cpp#L168-L170">Строки 168–170</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>void zipio_free(voidpf opaque, voidpf address) {
+	memfree(address);
+}</pre></details></section><section><h2 id="f11"><code>zlib_filefunc_def zipio_create_io(Ref&lt;FileAccess&gt; * p_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/zip_io.cpp#L172-L185">Строки 172–185</a> · Объявление или определение<p>Выражения возврата · <code>io</code></p><details><summary>Текст исходника</summary><pre>zlib_filefunc_def zipio_create_io(Ref&lt;FileAccess&gt; *p_data) {
+	zlib_filefunc_def io;
+	io.opaque = (void *)p_data;
+	io.zopen_file = zipio_open;
+	io.zread_file = zipio_read;
+	io.zwrite_file = zipio_write;
+	io.ztell_file = zipio_tell;
+	io.zseek_file = zipio_seek;
+	io.zclose_file = zipio_close;
+	io.zerror_file = zipio_testerror;
+	io.alloc_mem = zipio_alloc;
+	io.free_mem = zipio_free;
+	return io;
+}</pre></details></section></main></html>

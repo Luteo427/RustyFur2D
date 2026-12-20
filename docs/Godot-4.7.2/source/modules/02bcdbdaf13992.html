@@ -1,0 +1,1911 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/gridmap/editor/grid_map_editor_plugin.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/gridmap/editor/grid_map_editor_plugin.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp">Файл в релизе</a><section><h2 id="f0"><code>void GridMapEditor::_menu_option(int p_option)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L63-L209">Строки 63–209</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_menu_option</code>, <code>floor-&gt;set_value</code>, <code>floor-&gt;get_value</code>, <code>options-&gt;get_popup</code>, <code>floor-&gt;set_tooltip_text</code>, <code>Vector3::Axis</code>, <code>node-&gt;get_basis_with_orthogonal_index</code>, <code>r.rotate</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_menu_option(int p_option) {
+	switch (p_option) {
+		case MENU_OPTION_PREV_LEVEL: {
+			floor-&gt;set_value(floor-&gt;get_value() - 1);
+			if (selection.active &amp;&amp; input_action == INPUT_SELECT) {
+				selection.current[edit_axis]--;
+				_validate_selection();
+			}
+		} break;
+
+		case MENU_OPTION_NEXT_LEVEL: {
+			floor-&gt;set_value(floor-&gt;get_value() + 1);
+			if (selection.active &amp;&amp; input_action == INPUT_SELECT) {
+				selection.current[edit_axis]++;
+				_validate_selection();
+			}
+		} break;
+
+		case MENU_OPTION_X_AXIS:
+		case MENU_OPTION_Y_AXIS:
+		case MENU_OPTION_Z_AXIS: {
+			int new_axis = p_option - MENU_OPTION_X_AXIS;
+			for (int i = 0; i &lt; 3; i++) {
+				int idx = options-&gt;get_popup()-&gt;get_item_index(MENU_OPTION_X_AXIS + i);
+				options-&gt;get_popup()-&gt;set_item_checked(idx, i == new_axis);
+			}
+
+			if (edit_axis != new_axis) {
+				if (edit_axis == Vector3::AXIS_Y) {
+					floor-&gt;set_tooltip_text(&quot;Change Grid Plane&quot;);
+				} else if (new_axis == Vector3::AXIS_Y) {
+					floor-&gt;set_tooltip_text(&quot;Change Grid Floor&quot;);
+				}
+			}
+			edit_axis = Vector3::Axis(new_axis);
+			update_grid();
+
+		} break;
+
+		case MENU_OPTION_CURSOR_ROTATE_X:
+		case MENU_OPTION_CURSOR_ROTATE_Y:
+		case MENU_OPTION_CURSOR_ROTATE_Z:
+		case MENU_OPTION_CURSOR_BACK_ROTATE_X:
+		case MENU_OPTION_CURSOR_BACK_ROTATE_Y:
+		case MENU_OPTION_CURSOR_BACK_ROTATE_Z: {
+			Vector3 rotation_axis;
+			float rotation_angle = -Math::PI / 2.0;
+			if (p_option == MENU_OPTION_CURSOR_ROTATE_X || p_option == MENU_OPTION_CURSOR_BACK_ROTATE_X) {
+				rotation_axis.x = (p_option == MENU_OPTION_CURSOR_ROTATE_X) ? 1 : -1;
+			} else if (p_option == MENU_OPTION_CURSOR_ROTATE_Y || p_option == MENU_OPTION_CURSOR_BACK_ROTATE_Y) {
+				rotation_axis.y = (p_option == MENU_OPTION_CURSOR_ROTATE_Y) ? 1 : -1;
+			} else if (p_option == MENU_OPTION_CURSOR_ROTATE_Z || p_option == MENU_OPTION_CURSOR_BACK_ROTATE_Z) {
+				rotation_axis.z = (p_option == MENU_OPTION_CURSOR_ROTATE_Z) ? 1 : -1;
+			}
+
+			Basis r;
+			if (input_action == INPUT_PASTE) {
+				r = node-&gt;get_basis_with_orthogonal_index(paste_indicator.orientation);
+				r.rotate(rotation_axis, rotation_angle);
+				paste_indicator.orientation = node-&gt;get_orthogonal_index_from_basis(r);
+				_update_paste_indicator();
+			} else if (_has_selection()) {
+				EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+				undo_redo-&gt;create_action(TTR(&quot;GridMap Rotate&quot;));
+
+				Array cells = _get_selected_cells();
+				for (int i = 0; i &lt; cells.size(); i++) {
+					Vector3i cell = cells[i];
+					r = node-&gt;get_basis_with_orthogonal_index(node-&gt;get_cell_item_orientation(cell));
+					r.rotate(rotation_axis, rotation_angle);
+					undo_redo-&gt;add_do_method(node, &quot;set_cell_item&quot;, cell, node-&gt;get_cell_item(cell), node-&gt;get_orthogonal_index_from_basis(r));
+					undo_redo-&gt;add_undo_method(node, &quot;set_cell_item&quot;, cell, node-&gt;get_cell_item(cell), node-&gt;get_cell_item_orientation(cell));
+				}
+
+				undo_redo-&gt;commit_action();
+
+			} else {
+				r = node-&gt;get_basis_with_orthogonal_index(cursor_rot);
+				r.rotate(rotation_axis, rotation_angle);
+				cursor_rot = node-&gt;get_orthogonal_index_from_basis(r);
+				_update_cursor_transform();
+			}
+		} break;
+
+		case MENU_OPTION_CURSOR_CLEAR_ROTATION: {
+			if (input_action == INPUT_PASTE) {
+				paste_indicator.orientation = 0;
+				_update_paste_indicator();
+				break;
+			}
+
+			cursor_rot = 0;
+			_update_cursor_transform();
+		} break;
+
+		case MENU_OPTION_PASTE_SELECTS: {
+			int idx = options-&gt;get_popup()-&gt;get_item_index(MENU_OPTION_PASTE_SELECTS);
+			options-&gt;get_popup()-&gt;set_item_checked(idx, !options-&gt;get_popup()-&gt;is_item_checked(idx));
+		} break;
+
+		case MENU_OPTION_SELECTION_DUPLICATE: {
+			if (!(selection.active &amp;&amp; input_action == INPUT_NONE)) {
+				break;
+			}
+
+			_set_clipboard_data();
+			clipboard_is_move = false;
+
+			if (!clipboard_items.is_empty()) {
+				_setup_paste_mode();
+			}
+		} break;
+
+		case MENU_OPTION_SELECTION_MOVE: {
+			if (!(selection.active &amp;&amp; input_action == INPUT_NONE)) {
+				break;
+			}
+
+			_set_clipboard_data();
+			clipboard_is_move = true;
+
+			if (!clipboard_items.is_empty()) {
+				_delete_selection();
+				_setup_paste_mode();
+			}
+		} break;
+		case MENU_OPTION_SELECTION_CLEAR: {
+			if (!selection.active) {
+				break;
+			}
+
+			_delete_selection_with_undo();
+
+		} break;
+		case MENU_OPTION_SELECTION_FILL: {
+			if (!selection.active) {
+				return;
+			}
+
+			_fill_selection();
+
+		} break;
+		case MENU_OPTION_GRIDMAP_SETTINGS: {
+			settings_dialog-&gt;popup_centered(settings_vbc-&gt;get_combined_minimum_size() + Size2(50, 50) * EDSCALE);
+		} break;
+	}
+}</pre></details></section><section><h2 id="f1"><code>void GridMapEditor::_update_cursor_transform()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L211-L240">Строки 211–240</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_update_cursor_transform</code>, <code>node-&gt;get_cell_scale</code>, <code>node-&gt;get_global_transform</code>, <code>mode_buttons_group-&gt;get_pressed_button</code>, <code>node-&gt;get_basis_with_orthogonal_index</code>, <code>node-&gt;get_mesh_library</code>, <code>xf.scale</code>, <code>node-&gt;get_cell_size</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_update_cursor_transform() {
+	cursor_transform = Transform3D();
+	cursor_transform.origin = cursor_origin;
+	cursor_transform.basis *= node-&gt;get_cell_scale();
+	cursor_transform = node-&gt;get_global_transform() * cursor_transform;
+
+	if (mode_buttons_group-&gt;get_pressed_button() == paint_mode_button) {
+		// Auto-deselect the selection when painting.
+		if (selection.active) {
+			_set_selection(false);
+		}
+		// Rotation is only applied in paint mode, we don&#x27;t want the cursor box to rotate otherwise.
+		cursor_transform.basis *= node-&gt;get_basis_with_orthogonal_index(cursor_rot);
+		if (selected_palette &gt;= 0 &amp;&amp; node &amp;&amp; node-&gt;get_mesh_library().is_valid()) {
+			cursor_transform *= node-&gt;get_mesh_library()-&gt;get_item_mesh_transform(selected_palette);
+		}
+	} else {
+		Transform3D xf;
+		xf.scale(node-&gt;get_cell_size());
+		xf.origin.x = node-&gt;get_center_x() ? -node-&gt;get_cell_size().x / 2 : 0;
+		xf.origin.y = node-&gt;get_center_y() ? -node-&gt;get_cell_size().y / 2 : 0;
+		xf.origin.z = node-&gt;get_center_z() ? -node-&gt;get_cell_size().z / 2 : 0;
+		cursor_transform *= xf;
+	}
+
+	if (cursor_instance.is_valid()) {
+		RenderingServer::get_singleton()-&gt;instance_set_transform(cursor_instance, cursor_transform);
+		RenderingServer::get_singleton()-&gt;instance_set_visible(cursor_instance, cursor_visible);
+	}
+}</pre></details></section><section><h2 id="f2"><code>void GridMapEditor::_update_selection_transform()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L242-L279">Строки 242–279</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_update_selection_transform</code>, <code>basis.set_zero</code>, <code>RenderingServer::get_singleton</code>, <code>xf.scale</code>, <code>node-&gt;get_cell_size</code>, <code>node-&gt;get_global_transform</code>, <code>basis.scale</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_update_selection_transform() {
+	Transform3D xf_zero;
+	xf_zero.basis.set_zero();
+
+	if (!selection.active) {
+		RenderingServer::get_singleton()-&gt;instance_set_transform(selection_instance, xf_zero);
+		for (int i = 0; i &lt; 3; i++) {
+			RenderingServer::get_singleton()-&gt;instance_set_transform(selection_level_instance[i], xf_zero);
+		}
+		return;
+	}
+
+	Transform3D xf;
+	xf.scale((Vector3(1, 1, 1) + (selection.end - selection.begin)) * node-&gt;get_cell_size());
+	xf.origin = selection.begin * node-&gt;get_cell_size();
+
+	RenderingServer::get_singleton()-&gt;instance_set_transform(selection_instance, node-&gt;get_global_transform() * xf);
+
+	for (int i = 0; i &lt; 3; i++) {
+		if (i != edit_axis || (edit_floor[edit_axis] &lt; selection.begin[edit_axis]) || (edit_floor[edit_axis] &gt; selection.end[edit_axis] + 1)) {
+			RenderingServer::get_singleton()-&gt;instance_set_transform(selection_level_instance[i], xf_zero);
+		} else {
+			Vector3 scale = (selection.end - selection.begin + Vector3(1, 1, 1));
+			scale[edit_axis] = 1.0;
+			Vector3 position = selection.begin;
+			position[edit_axis] = edit_floor[edit_axis];
+
+			scale *= node-&gt;get_cell_size();
+			position *= node-&gt;get_cell_size();
+
+			Transform3D xf2;
+			xf2.basis.scale(scale);
+			xf2.origin = position;
+
+			RenderingServer::get_singleton()-&gt;instance_set_transform(selection_level_instance[i], node-&gt;get_global_transform() * xf2);
+		}
+	}
+}</pre></details></section><section><h2 id="f3"><code>void GridMapEditor::_validate_selection()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L281-L299">Строки 281–299</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_validate_selection</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_validate_selection() {
+	if (!selection.active) {
+		return;
+	}
+	selection.begin = selection.click;
+	selection.end = selection.current;
+
+	if (selection.begin.x &gt; selection.end.x) {
+		SWAP(selection.begin.x, selection.end.x);
+	}
+	if (selection.begin.y &gt; selection.end.y) {
+		SWAP(selection.begin.y, selection.end.y);
+	}
+	if (selection.begin.z &gt; selection.end.z) {
+		SWAP(selection.begin.z, selection.end.z);
+	}
+
+	_update_selection_transform();
+}</pre></details></section><section><h2 id="f4"><code>void GridMapEditor::_set_selection(bool p_active,const Vector3 &amp; p_begin,const Vector3 &amp; p_end)</code></h2><p>Сигналы в теле · <code>overlay_update_requested</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L301-L319">Строки 301–319</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_set_selection</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_set_selection(bool p_active, const Vector3 &amp;p_begin, const Vector3 &amp;p_end) {
+	bool was_active = selection.active;
+	Vector3 begin_old = selection.begin;
+	Vector3 end_old = selection.end;
+
+	selection.active = p_active;
+	selection.begin = p_begin;
+	selection.end = p_end;
+	selection.click = p_begin;
+	selection.current = p_end;
+
+	if (is_inside_tree()) {
+		_update_selection_transform();
+
+		if (was_active != selection.active || begin_old != selection.begin || end_old != selection.end) {
+			emit_signal(SNAME(&quot;overlay_update_requested&quot;));
+		}
+	}
+}</pre></details></section><section><h2 id="f5"><code>AABB GridMapEditor::_get_selection() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L321-L331">Строки 321–331</a> · Объявление или определение<p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>GridMapEditor::_get_selection</code>, <code>position.zero</code>, <code>size.zero</code></p><details><summary>Текст исходника</summary><pre>AABB GridMapEditor::_get_selection() const {
+	AABB ret;
+	if (selection.active) {
+		ret.position = selection.begin;
+		ret.size = selection.end - selection.begin;
+	} else {
+		ret.position.zero();
+		ret.size.zero();
+	}
+	return ret;
+}</pre></details></section><section><h2 id="f6"><code>bool GridMapEditor::_has_selection() const</code></h2><p>Возвращает <code>node != nullptr &amp;&amp; selection.active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L333-L335">Строки 333–335</a> · Объявление или определение<p>Выражения возврата · <code>node != nullptr &amp;&amp; selection.active</code></p><p>Вызовы в исходнике · <code>GridMapEditor::_has_selection</code></p><details><summary>Текст исходника</summary><pre>bool GridMapEditor::_has_selection() const {
+	return node != nullptr &amp;&amp; selection.active;
+}</pre></details></section><section><h2 id="f7"><code>Array GridMapEditor::_get_selected_cells() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L337-L354">Строки 337–354</a> · Объявление или определение<p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>GridMapEditor::_get_selected_cells</code>, <code>node-&gt;get_cell_item</code>, <code>ret.append</code></p><details><summary>Текст исходника</summary><pre>Array GridMapEditor::_get_selected_cells() const {
+	Array ret;
+	if (node != nullptr &amp;&amp; selection.active) {
+		for (int i = selection.begin.x; i &lt;= selection.end.x; i++) {
+			for (int j = selection.begin.y; j &lt;= selection.end.y; j++) {
+				for (int k = selection.begin.z; k &lt;= selection.end.z; k++) {
+					Vector3i selected = Vector3i(i, j, k);
+					int itm = node-&gt;get_cell_item(selected);
+					if (itm == GridMap::INVALID_CELL_ITEM) {
+						continue;
+					}
+					ret.append(selected);
+				}
+			}
+		}
+	}
+	return ret;
+}</pre></details></section><section><h2 id="f8"><code>String GridMapEditor::_get_cursor_coordinates() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L356-L373">Строки 356–373</a> · Объявление или определение<p>Выражения возврата · <code>text</code></p><p>Вызовы в исходнике · <code>GridMapEditor::_get_cursor_coordinates</code>, <code>set_items.is_empty</code>, <code>clipboard_items.is_empty</code>, <code>String::utf8</code></p><details><summary>Текст исходника</summary><pre>String GridMapEditor::_get_cursor_coordinates() const {
+	String text;
+	if (cursor_visible || !set_items.is_empty() || !clipboard_items.is_empty()) {
+		if (selection.active) {
+			if (selection.begin == selection.end) {
+				text = vformat(String::utf8(u8&quot;(%d, %d, %d)  \u2317  (%d, %d, %d)&quot;),
+						(int)cursor_gridpos.x, (int)cursor_gridpos.y, (int)cursor_gridpos.z, (int)selection.begin.x, (int)selection.begin.y, (int)selection.begin.z);
+			} else {
+				text = vformat(String::utf8(u8&quot;(%d, %d, %d)  \u2317  (%d, %d, %d) \u2192 (%d, %d, %d)&quot;),
+						(int)cursor_gridpos.x, (int)cursor_gridpos.y, (int)cursor_gridpos.z, (int)selection.begin.x, (int)selection.begin.y, (int)selection.begin.z, (int)selection.end.x, (int)selection.end.y, (int)selection.end.z);
+			}
+		} else {
+			text = vformat(&quot;(%d, %d, %d)&quot;,
+					(int)cursor_gridpos.x, (int)cursor_gridpos.y, (int)cursor_gridpos.z);
+		}
+	}
+	return text;
+}</pre></details></section><section><h2 id="f9"><code>bool GridMapEditor::do_input_action(Camera3D * p_camera,const Point2 &amp; p_point,bool p_click)</code></h2><p>Сигналы в теле · <code>overlay_update_requested</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L375-L549">Строки 375–549</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>GridMapEditor::do_input_action</code>, <code>mesh_library.is_null</code>, <code>mesh_library-&gt;has_item</code>, <code>camera-&gt;project_ray_origin</code>, <code>camera-&gt;project_ray_normal</code>, <code>node-&gt;get_global_transform</code>, <code>camera-&gt;get_frustum</code>, <code>local_xform.xform</code></p><details><summary>Текст исходника</summary><pre>bool GridMapEditor::do_input_action(Camera3D *p_camera, const Point2 &amp;p_point, bool p_click) {
+	if (!spatial_editor) {
+		return false;
+	}
+	if (input_action == INPUT_TRANSFORM) {
+		return false;
+	}
+	if (selected_palette &lt; 0 &amp;&amp; input_action != INPUT_NONE &amp;&amp; input_action != INPUT_PICK &amp;&amp; input_action != INPUT_SELECT &amp;&amp; input_action != INPUT_PASTE) {
+		return false;
+	}
+	if (mesh_library.is_null()) {
+		return false;
+	}
+	if (input_action != INPUT_NONE &amp;&amp; input_action != INPUT_PICK &amp;&amp; input_action != INPUT_SELECT &amp;&amp; input_action != INPUT_PASTE &amp;&amp; !mesh_library-&gt;has_item(selected_palette)) {
+		return false;
+	}
+
+	Camera3D *camera = p_camera;
+	Vector3 from = camera-&gt;project_ray_origin(p_point);
+	Vector3 normal = camera-&gt;project_ray_normal(p_point);
+	Transform3D local_xform = node-&gt;get_global_transform().affine_inverse();
+	Vector&lt;Plane&gt; planes = camera-&gt;get_frustum();
+	from = local_xform.xform(from);
+	normal = local_xform.basis.xform(normal).normalized();
+
+	Plane p;
+	p.normal[edit_axis] = 1.0;
+	p.d = edit_floor[edit_axis] * node-&gt;get_cell_size()[edit_axis];
+
+	Vector3 inters;
+	if (!p.intersects_segment(from, from + normal * settings_pick_distance-&gt;get_value(), &amp;inters)) {
+		return false;
+	}
+
+	// Make sure the intersection is inside the frustum planes, to avoid
+	// Painting on invisible regions.
+	for (int i = 0; i &lt; planes.size(); i++) {
+		Plane fp = local_xform.xform(planes[i]);
+		if (fp.is_point_over(inters)) {
+			return false;
+		}
+	}
+
+	Vector3 old_cursor_gridpos = cursor_gridpos;
+	Vector3 cell_size = node-&gt;get_cell_size();
+
+	for (int i = 0; i &lt; 3; i++) {
+		if (i == edit_axis) {
+			cursor_gridpos[i] = edit_floor[i];
+		} else {
+			cursor_gridpos[i] = inters[i] / cell_size[i];
+			if (inters[i] &lt; 0) {
+				cursor_gridpos[i] -= 1; // Compensate negative.
+			}
+			grid_ofs[i] = cursor_gridpos[i] * cell_size[i];
+		}
+	}
+
+	if (old_cursor_gridpos != cursor_gridpos) {
+		emit_signal(SNAME(&quot;overlay_update_requested&quot;));
+	}
+
+	RS::get_singleton()-&gt;instance_set_transform(grid_instance[edit_axis], node-&gt;get_global_transform() * edit_grid_xform);
+
+	if (cursor_instance.is_valid()) {
+		cursor_origin = (Vector3(cursor_gridpos) + Vector3(0.5 * node-&gt;get_center_x(), 0.5 * node-&gt;get_center_y(), 0.5 * node-&gt;get_center_z())) * node-&gt;get_cell_size();
+		cursor_visible = true;
+
+		if (input_action == INPUT_PASTE) {
+			cursor_visible = false;
+		}
+
+		_update_cursor_transform();
+	}
+
+	if (input_action == INPUT_NONE) {
+		return false;
+	}
+
+	if (input_action == INPUT_PASTE) {
+		paste_indicator.current = cursor_gridpos;
+		_update_paste_indicator();
+
+	} else if (input_action == INPUT_SELECT) {
+		selection.current = cursor_gridpos;
+		if (p_click) {
+			selection.click = selection.current;
+		}
+		selection.active = true;
+		_validate_selection();
+
+		return true;
+	} else if (input_action == INPUT_PICK) {
+		int item = node-&gt;get_cell_item(cursor_gridpos);
+		if (item &gt;= 0) {
+			selected_palette = item;
+
+			// Clear the filter if picked an item that&#x27;s filtered out.
+			int index = mesh_library_palette-&gt;find_metadata(item);
+			if (index == -1) {
+				search_box-&gt;clear();
+			}
+
+			// This will select `selected_palette` in the ItemList when possible.
+			update_palette();
+
+			_update_cursor_instance();
+		}
+		return true;
+	}
+
+	if (input_action == INPUT_PAINT || input_action == INPUT_ERASE) {
+		LocalVector&lt;Vector3i&gt; cells;
+		if (!set_items.is_empty()) {
+			Vector3i last_si = (--set_items.end())-&gt;position;
+			// Manipulate Vector3i into Point2i by ignoring the edit_axis.
+			int i = edit_axis == 0 ? 1 : 0;
+			int j = edit_axis == 2 ? 1 : 2;
+			Point2i from_cell = Point2i(last_si[i], last_si[j]);
+			Point2i to_cell = Point2i(cursor_gridpos[i], cursor_gridpos[j]);
+
+			Vector&lt;Point2i&gt; cells_2d = Geometry2D::bresenham_line(from_cell, to_cell);
+
+			switch (edit_axis) {
+				case 0:
+					for (const Point2i &amp;cell_2d : cells_2d) {
+						cells.push_back(Vector3i(edit_floor[0], cell_2d[0], cell_2d[1]));
+					}
+					break;
+				case 1:
+					for (const Point2i &amp;cell_2d : cells_2d) {
+						cells.push_back(Vector3i(cell_2d[0], edit_floor[1], cell_2d[1]));
+					}
+					break;
+				case 2:
+					for (const Point2i &amp;cell_2d : cells_2d) {
+						cells.push_back(Vector3i(cell_2d[0], cell_2d[1], edit_floor[2]));
+					}
+					break;
+				default:
+					break;
+			}
+		} else {
+			cells.push_back(cursor_gridpos);
+		}
+
+		if (input_action == INPUT_PAINT) {
+			for (const Vector3i &amp;cell_v : cells) {
+				SetItem si;
+				si.position = cell_v;
+				si.new_value = selected_palette;
+				si.new_orientation = cursor_rot;
+				si.old_value = node-&gt;get_cell_item(cell_v);
+				si.old_orientation = node-&gt;get_cell_item_orientation(cell_v);
+				set_items.push_back(si);
+				node-&gt;set_cell_item(cell_v, selected_palette, cursor_rot);
+			}
+			return true;
+		} else if (input_action == INPUT_ERASE) {
+			for (const Vector3i &amp;cell_v : cells) {
+				SetItem si;
+				si.position = cell_v;
+				si.new_value = -1;
+				si.new_orientation = 0;
+				si.old_value = node-&gt;get_cell_item(cell_v);
+				si.old_orientation = node-&gt;get_cell_item_orientation(cell_v);
+				set_items.push_back(si);
+				node-&gt;set_cell_item(cell_v, -1);
+			}
+			return true;
+		}
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f10"><code>void GridMapEditor::_delete_selection()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L551-L564">Строки 551–564</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_delete_selection</code>, <code>node-&gt;set_cell_item</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_delete_selection() {
+	if (!selection.active) {
+		return;
+	}
+
+	for (int i = selection.begin.x; i &lt;= selection.end.x; i++) {
+		for (int j = selection.begin.y; j &lt;= selection.end.y; j++) {
+			for (int k = selection.begin.z; k &lt;= selection.end.z; k++) {
+				Vector3i selected = Vector3i(i, j, k);
+				node-&gt;set_cell_item(selected, GridMap::INVALID_CELL_ITEM);
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f11"><code>void GridMapEditor::_delete_selection_with_undo()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L566-L585">Строки 566–585</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_delete_selection_with_undo</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;create_action</code>, <code>undo_redo-&gt;add_do_method</code>, <code>undo_redo-&gt;add_undo_method</code>, <code>node-&gt;get_cell_item</code>, <code>node-&gt;get_cell_item_orientation</code>, <code>undo_redo-&gt;commit_action</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_delete_selection_with_undo() {
+	if (!selection.active) {
+		return;
+	}
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;GridMap Delete Selection&quot;));
+	for (int i = selection.begin.x; i &lt;= selection.end.x; i++) {
+		for (int j = selection.begin.y; j &lt;= selection.end.y; j++) {
+			for (int k = selection.begin.z; k &lt;= selection.end.z; k++) {
+				Vector3i selected = Vector3i(i, j, k);
+				undo_redo-&gt;add_do_method(node, &quot;set_cell_item&quot;, selected, GridMap::INVALID_CELL_ITEM);
+				undo_redo-&gt;add_undo_method(node, &quot;set_cell_item&quot;, selected, node-&gt;get_cell_item(selected), node-&gt;get_cell_item_orientation(selected));
+			}
+		}
+	}
+	undo_redo-&gt;add_do_method(this, &quot;_set_selection&quot;, !selection.active, selection.begin, selection.end);
+	undo_redo-&gt;add_undo_method(this, &quot;_set_selection&quot;, selection.active, selection.begin, selection.end);
+	undo_redo-&gt;commit_action();
+}</pre></details></section><section><h2 id="f12"><code>void GridMapEditor::_clear_selection_with_undo()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L587-L597">Строки 587–597</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_clear_selection_with_undo</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;create_action</code>, <code>undo_redo-&gt;add_do_method</code>, <code>undo_redo-&gt;add_undo_method</code>, <code>undo_redo-&gt;commit_action</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_clear_selection_with_undo() {
+	if (!selection.active) {
+		return;
+	}
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;GridMap Clear Selection&quot;));
+	undo_redo-&gt;add_do_method(this, &quot;_set_selection&quot;, false, Vector3(), Vector3());
+	undo_redo-&gt;add_undo_method(this, &quot;_set_selection&quot;, true, selection.begin, selection.end);
+	undo_redo-&gt;commit_action();
+}</pre></details></section><section><h2 id="f13"><code>void GridMapEditor::_fill_selection()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L599-L618">Строки 599–618</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_fill_selection</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;create_action</code>, <code>undo_redo-&gt;add_do_method</code>, <code>undo_redo-&gt;add_undo_method</code>, <code>node-&gt;get_cell_item</code>, <code>node-&gt;get_cell_item_orientation</code>, <code>undo_redo-&gt;commit_action</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_fill_selection() {
+	if (!selection.active) {
+		return;
+	}
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;GridMap Fill Selection&quot;));
+	for (int i = selection.begin.x; i &lt;= selection.end.x; i++) {
+		for (int j = selection.begin.y; j &lt;= selection.end.y; j++) {
+			for (int k = selection.begin.z; k &lt;= selection.end.z; k++) {
+				Vector3i selected = Vector3i(i, j, k);
+				undo_redo-&gt;add_do_method(node, &quot;set_cell_item&quot;, selected, selected_palette, cursor_rot);
+				undo_redo-&gt;add_undo_method(node, &quot;set_cell_item&quot;, selected, node-&gt;get_cell_item(selected), node-&gt;get_cell_item_orientation(selected));
+			}
+		}
+	}
+	undo_redo-&gt;add_do_method(this, &quot;_set_selection&quot;, !selection.active, selection.begin, selection.end);
+	undo_redo-&gt;add_undo_method(this, &quot;_set_selection&quot;, selection.active, selection.begin, selection.end);
+	undo_redo-&gt;commit_action();
+}</pre></details></section><section><h2 id="f14"><code>void GridMapEditor::_setup_paste_mode()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L620-L629">Строки 620–629</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_setup_paste_mode</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_setup_paste_mode() {
+	input_action = INPUT_PASTE;
+	paste_indicator.click = selection.click;
+	paste_indicator.current = cursor_gridpos;
+	paste_indicator.begin = selection.begin;
+	paste_indicator.end = selection.end;
+	paste_indicator.distance_from_cursor = cursor_gridpos - paste_indicator.begin;
+	paste_indicator.orientation = 0;
+	_update_paste_indicator();
+}</pre></details></section><section><h2 id="f15"><code>void GridMapEditor::_clear_clipboard_data()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L631-L641">Строки 631–641</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_clear_clipboard_data</code>, <code>instance.is_null</code>, <code>RenderingServer::get_singleton</code>, <code>clipboard_items.clear</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_clear_clipboard_data() {
+	for (const ClipboardItem &amp;E : clipboard_items) {
+		if (E.instance.is_null()) {
+			continue;
+		}
+		RenderingServer::get_singleton()-&gt;free_rid(E.instance);
+	}
+
+	clipboard_items.clear();
+	clipboard_is_move = false;
+}</pre></details></section><section><h2 id="f16"><code>void GridMapEditor::_set_clipboard_data()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L643-L674">Строки 643–674</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_set_clipboard_data</code>, <code>node-&gt;get_mesh_library</code>, <code>node-&gt;get_cell_item</code>, <code>meshLibrary-&gt;get_item_mesh</code>, <code>node-&gt;get_cell_item_orientation</code>, <code>mesh.is_valid</code>, <code>RenderingServer::get_singleton</code>, <code>mesh-&gt;get_rid</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_set_clipboard_data() {
+	_clear_clipboard_data();
+
+	Ref&lt;MeshLibrary&gt; meshLibrary = node-&gt;get_mesh_library();
+
+	const RID scenario = get_tree()-&gt;get_root()-&gt;get_world_3d()-&gt;get_scenario();
+
+	for (int i = selection.begin.x; i &lt;= selection.end.x; i++) {
+		for (int j = selection.begin.y; j &lt;= selection.end.y; j++) {
+			for (int k = selection.begin.z; k &lt;= selection.end.z; k++) {
+				Vector3i selected = Vector3i(i, j, k);
+				int itm = node-&gt;get_cell_item(selected);
+				if (itm == GridMap::INVALID_CELL_ITEM) {
+					continue;
+				}
+
+				Ref&lt;Mesh&gt; mesh = meshLibrary-&gt;get_item_mesh(itm);
+
+				ClipboardItem item;
+				item.cell_item = itm;
+				item.grid_offset = Vector3(selected) - selection.begin;
+				item.orientation = node-&gt;get_cell_item_orientation(selected);
+
+				if (mesh.is_valid()) {
+					item.instance = RenderingServer::get_singleton()-&gt;instance_create2(mesh-&gt;get_rid(), scenario);
+				}
+
+				clipboard_items.push_back(item);
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f17"><code>void GridMapEditor::_update_paste_indicator()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L676-L711">Строки 676–711</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_update_paste_indicator</code>, <code>basis.set_zero</code>, <code>RenderingServer::get_singleton</code>, <code>node-&gt;get_center_x</code>, <code>node-&gt;get_center_y</code>, <code>node-&gt;get_center_z</code>, <code>node-&gt;get_cell_size</code>, <code>xf.scale</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_update_paste_indicator() {
+	if (input_action != INPUT_PASTE) {
+		Transform3D xf;
+		xf.basis.set_zero();
+		RenderingServer::get_singleton()-&gt;instance_set_transform(paste_instance, xf);
+		return;
+	}
+
+	Vector3 center = 0.5 * Vector3(real_t(node-&gt;get_center_x()), real_t(node-&gt;get_center_y()), real_t(node-&gt;get_center_z()));
+	Vector3 scale = (Vector3(1, 1, 1) + (paste_indicator.end - paste_indicator.begin)) * node-&gt;get_cell_size();
+	Transform3D xf;
+	xf.scale(scale);
+	xf.origin = (paste_indicator.current - paste_indicator.distance_from_cursor + center) * node-&gt;get_cell_size();
+	Basis rot;
+	rot = node-&gt;get_basis_with_orthogonal_index(paste_indicator.orientation);
+	xf.basis = rot * xf.basis;
+	xf.translate_local((-center * node-&gt;get_cell_size()) / scale);
+
+	RenderingServer::get_singleton()-&gt;instance_set_transform(paste_instance, node-&gt;get_global_transform() * xf);
+
+	for (const ClipboardItem &amp;item : clipboard_items) {
+		if (item.instance.is_null()) {
+			continue;
+		}
+		xf = Transform3D();
+		xf.origin = (paste_indicator.current - paste_indicator.distance_from_cursor + center) * node-&gt;get_cell_size();
+		xf.basis = rot;
+		xf.translate_local(item.grid_offset * node-&gt;get_cell_size());
+
+		Basis item_rot;
+		item_rot = node-&gt;get_basis_with_orthogonal_index(item.orientation);
+		xf.basis *= item_rot * node-&gt;get_cell_scale();
+
+		RenderingServer::get_singleton()-&gt;instance_set_transform(item.instance, node-&gt;get_global_transform() * xf);
+	}
+}</pre></details></section><section><h2 id="f18"><code>void GridMapEditor::_cancel_pending_move()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L713-L725">Строки 713–725</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_cancel_pending_move</code>, <code>node-&gt;set_cell_item</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_cancel_pending_move() {
+	if (input_action == INPUT_PASTE) {
+		if (clipboard_is_move) {
+			for (const ClipboardItem &amp;item : clipboard_items) {
+				Vector3 original_position = paste_indicator.begin + item.grid_offset;
+				node-&gt;set_cell_item(Vector3i(original_position), item.cell_item, item.orientation);
+			}
+		}
+		_clear_clipboard_data();
+		input_action = INPUT_NONE;
+		_update_paste_indicator();
+	}
+}</pre></details></section><section><h2 id="f19"><code>void GridMapEditor::_do_paste()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L727-L797">Строки 727–797</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_do_paste</code>, <code>options-&gt;get_popup</code>, <code>node-&gt;get_basis_with_orthogonal_index</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;create_action</code>, <code>undo_redo-&gt;add_undo_method</code>, <code>undo_redo-&gt;add_do_method</code>, <code>rot.xform</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_do_paste() {
+	int idx = options-&gt;get_popup()-&gt;get_item_index(MENU_OPTION_PASTE_SELECTS);
+	bool reselect = options-&gt;get_popup()-&gt;is_item_checked(idx);
+
+	Basis rot;
+	rot = node-&gt;get_basis_with_orthogonal_index(paste_indicator.orientation);
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+
+	if (clipboard_is_move) {
+		undo_redo-&gt;create_action(TTR(&quot;GridMap Move Selection&quot;));
+
+		for (const ClipboardItem &amp;item : clipboard_items) {
+			Vector3 original_position = paste_indicator.begin + item.grid_offset;
+			undo_redo-&gt;add_undo_method(node, &quot;set_cell_item&quot;, original_position, item.cell_item, item.orientation);
+			undo_redo-&gt;add_do_method(node, &quot;set_cell_item&quot;, original_position, GridMap::INVALID_CELL_ITEM);
+		}
+	} else {
+		undo_redo-&gt;create_action(TTR(&quot;GridMap Paste Selection&quot;));
+	}
+
+	for (const ClipboardItem &amp;item : clipboard_items) {
+		Vector3 position = rot.xform(item.grid_offset) + paste_indicator.current - paste_indicator.distance_from_cursor;
+
+		Basis orm;
+		orm = node-&gt;get_basis_with_orthogonal_index(item.orientation);
+		orm = rot * orm;
+
+		undo_redo-&gt;add_do_method(node, &quot;set_cell_item&quot;, position, item.cell_item, node-&gt;get_orthogonal_index_from_basis(orm));
+
+		int prev_idx = node-&gt;get_cell_item(position);
+		bool used_for_preview = false;
+
+		if (clipboard_is_move &amp;&amp; prev_idx == GridMap::INVALID_CELL_ITEM) {
+			// If no cell is present, it could be because it was removed to show it in the preview.
+			// Search through the clipboard to check if one of them was in that same position.
+			for (const ClipboardItem &amp;prev_item : clipboard_items) {
+				Vector3 prev_position = paste_indicator.begin + prev_item.grid_offset;
+				if (position == prev_position) {
+					used_for_preview = true;
+					undo_redo-&gt;add_undo_method(node, &quot;set_cell_item&quot;, position, prev_item.cell_item, prev_item.orientation);
+					break;
+				}
+			}
+		}
+
+		if (!used_for_preview) {
+			undo_redo-&gt;add_undo_method(node, &quot;set_cell_item&quot;, position, prev_idx, node-&gt;get_cell_item_orientation(position));
+		}
+	}
+
+	if (reselect) {
+		// We need to rotate the paste_indicator to find the selection begin and end:
+		Vector3 temp_end = rot.xform(paste_indicator.end - paste_indicator.begin) + paste_indicator.current - paste_indicator.distance_from_cursor;
+		Vector3 temp_begin = paste_indicator.current - paste_indicator.distance_from_cursor;
+		// _set_selection expects that selection_begin is the corner closer to the origin:
+		for (int i = 0; i &lt; 3; ++i) {
+			if (temp_begin[i] &gt; temp_end[i]) {
+				float p = temp_begin[i];
+				temp_begin[i] = temp_end[i];
+				temp_end[i] = p;
+			}
+		}
+		undo_redo-&gt;add_do_method(this, &quot;_set_selection&quot;, true, temp_begin, temp_end);
+		undo_redo-&gt;add_undo_method(this, &quot;_set_selection&quot;, selection.active, selection.begin, selection.end);
+	}
+
+	undo_redo-&gt;commit_action();
+
+	_clear_clipboard_data();
+}</pre></details></section><section><h2 id="f20"><code>void GridMapEditor::_show_viewports_transform_gizmo(bool p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L799-L806">Строки 799–806</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_show_viewports_transform_gizmo</code>, <code>Node3DEditor::get_singleton</code>, <code>viewport-&gt;set_state</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_show_viewports_transform_gizmo(bool p_value) {
+	Dictionary new_state;
+	new_state[&quot;transform_gizmo&quot;] = p_value;
+	for (uint32_t i = 0; i &lt; Node3DEditor::VIEWPORTS_COUNT; i++) {
+		Node3DEditorViewport *viewport = Node3DEditor::get_singleton()-&gt;get_editor_viewport(i);
+		viewport-&gt;set_state(new_state);
+	}
+}</pre></details></section><section><h2 id="f21"><code>EditorPlugin::AfterGUIInput GridMapEditor::forward_spatial_input_event(Camera3D * p_camera,const Ref&lt;InputEvent&gt; &amp; p_event)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L808-L1019">Строки 808–1019</a> · Объявление или определение<p>Выражения возврата · <code>EditorPlugin::AFTER_GUI_INPUT_PASS</code>, <code>EditorPlugin::AFTER_GUI_INPUT_STOP</code></p><p>Вызовы в исходнике · <code>GridMapEditor::forward_spatial_input_event</code>, <code>Input::get_singleton</code>, <code>k.is_valid</code>, <code>k-&gt;is_pressed</code>, <code>k-&gt;is_echo</code>, <code>mode_buttons_group-&gt;get_pressed_button</code>, <code>transform_mode_button-&gt;get_shortcut</code>, <code>select_mode_button-&gt;set_pressed</code></p><details><summary>Текст исходника</summary><pre>EditorPlugin::AfterGUIInput GridMapEditor::forward_spatial_input_event(Camera3D *p_camera, const Ref&lt;InputEvent&gt; &amp;p_event) {
+	// If the mouse is currently captured, we are most likely in freelook mode.
+	// In this case, disable shortcuts to avoid conflicts with freelook navigation.
+	if (!node || Input::get_singleton()-&gt;get_mouse_mode() == Input::MouseMode::MOUSE_MODE_CAPTURED) {
+		return EditorPlugin::AFTER_GUI_INPUT_PASS;
+	}
+
+	Ref&lt;InputEventKey&gt; k = p_event;
+	if (k.is_valid() &amp;&amp; k-&gt;is_pressed() &amp;&amp; !k-&gt;is_echo()) {
+		// Transform mode (toggle button):
+		// If we are in Transform mode we pass the events to the 3D editor,
+		// but if the Transform mode shortcut is pressed again, we go back to Selection mode.
+		if (mode_buttons_group-&gt;get_pressed_button() == transform_mode_button) {
+			if (transform_mode_button-&gt;get_shortcut().is_valid() &amp;&amp; transform_mode_button-&gt;get_shortcut()-&gt;matches_event(p_event)) {
+				select_mode_button-&gt;set_pressed(true);
+				accept_event();
+				return EditorPlugin::AFTER_GUI_INPUT_STOP;
+			}
+			return EditorPlugin::AFTER_GUI_INPUT_PASS;
+		}
+		// Tool modes and tool actions:
+		for (BaseButton *b : viewport_shortcut_buttons) {
+			if (b-&gt;is_disabled()) {
+				continue;
+			}
+
+			if (b-&gt;get_shortcut().is_valid() &amp;&amp; b-&gt;get_shortcut()-&gt;matches_event(p_event)) {
+				if (b-&gt;is_toggle_mode()) {
+					b-&gt;set_pressed(b-&gt;get_button_group().is_valid() || !b-&gt;is_pressed());
+				} else {
+					// Can&#x27;t press a button without toggle mode, so just emit the signal directly.
+					b-&gt;emit_signal(SceneStringName(pressed));
+				}
+				accept_event();
+				return EditorPlugin::AFTER_GUI_INPUT_STOP;
+			}
+		}
+		// Hard key actions:
+		if (k-&gt;get_keycode() == Key::ESCAPE) {
+			if (input_action == INPUT_PASTE) {
+				_cancel_pending_move();
+				return EditorPlugin::AFTER_GUI_INPUT_STOP;
+			} else if (selection.active) {
+				_clear_selection_with_undo();
+				return EditorPlugin::AFTER_GUI_INPUT_STOP;
+			} else {
+				input_action = INPUT_NONE;
+				update_palette();
+				_update_cursor_instance();
+				return EditorPlugin::AFTER_GUI_INPUT_STOP;
+			}
+		}
+		// Options menu shortcuts:
+		Ref&lt;Shortcut&gt; ed_shortcut = ED_GET_SHORTCUT(&quot;grid_map/previous_floor&quot;);
+		if (ed_shortcut.is_valid() &amp;&amp; ed_shortcut-&gt;matches_event(p_event)) {
+			accept_event();
+			_menu_option(MENU_OPTION_PREV_LEVEL);
+			return EditorPlugin::AFTER_GUI_INPUT_STOP;
+		}
+		ed_shortcut = ED_GET_SHORTCUT(&quot;grid_map/next_floor&quot;);
+		if (ed_shortcut.is_valid() &amp;&amp; ed_shortcut-&gt;matches_event(p_event)) {
+			accept_event();
+			_menu_option(MENU_OPTION_NEXT_LEVEL);
+			return EditorPlugin::AFTER_GUI_INPUT_STOP;
+		}
+		for (int i = 0; i &lt; options-&gt;get_popup()-&gt;get_item_count(); ++i) {
+			const Ref&lt;Shortcut&gt; &amp;option_shortcut = options-&gt;get_popup()-&gt;get_item_shortcut(i);
+			if (option_shortcut.is_valid() &amp;&amp; option_shortcut-&gt;matches_event(p_event)) {
+				// Consume input to avoid conflicts with other plugins.
+				accept_event();
+				_menu_option(options-&gt;get_popup()-&gt;get_item_id(i));
+				return EditorPlugin::AFTER_GUI_INPUT_STOP;
+			}
+		}
+	}
+
+	Ref&lt;InputEventMouseButton&gt; mb = p_event;
+	if (mb.is_valid()) {
+		if (mb-&gt;get_button_index() == MouseButton::WHEEL_UP &amp;&amp; (mb-&gt;is_command_or_control_pressed())) {
+			if (mb-&gt;is_pressed()) {
+				floor-&gt;set_value(floor-&gt;get_value() + mb-&gt;get_factor());
+			}
+
+			return EditorPlugin::AFTER_GUI_INPUT_STOP;
+		} else if (mb-&gt;get_button_index() == MouseButton::WHEEL_DOWN &amp;&amp; (mb-&gt;is_command_or_control_pressed())) {
+			if (mb-&gt;is_pressed()) {
+				floor-&gt;set_value(floor-&gt;get_value() - mb-&gt;get_factor());
+			}
+			return EditorPlugin::AFTER_GUI_INPUT_STOP;
+		}
+
+		if (mb-&gt;is_pressed()) {
+			if (mb-&gt;get_button_index() == MouseButton::LEFT) {
+				View3DController::NavigationScheme nav_scheme = (View3DController::NavigationScheme)EDITOR_GET(&quot;editors/3d/navigation/navigation_scheme&quot;).operator int();
+				if ((nav_scheme == View3DController::NAV_SCHEME_MAYA || nav_scheme == View3DController::NAV_SCHEME_MODO) &amp;&amp; mb-&gt;is_alt_pressed()) {
+					return EditorPlugin::AFTER_GUI_INPUT_PASS;
+				}
+
+				valid_mb_press = true;
+
+				bool can_edit = (node &amp;&amp; node-&gt;get_mesh_library().is_valid());
+				if (input_action == INPUT_PASTE) {
+					_do_paste();
+					input_action = INPUT_NONE;
+					_update_paste_indicator();
+					return EditorPlugin::AFTER_GUI_INPUT_STOP;
+				} else if (mode_buttons_group-&gt;get_pressed_button() == select_mode_button &amp;&amp; can_edit) {
+					input_action = INPUT_SELECT;
+					last_selection = selection;
+				} else if (mode_buttons_group-&gt;get_pressed_button() == pick_mode_button &amp;&amp; can_edit) {
+					input_action = INPUT_PICK;
+				} else if (mode_buttons_group-&gt;get_pressed_button() == paint_mode_button &amp;&amp; can_edit) {
+					input_action = INPUT_PAINT;
+					set_items.clear();
+				} else if (mode_buttons_group-&gt;get_pressed_button() == erase_mode_button &amp;&amp; can_edit) {
+					input_action = INPUT_ERASE;
+					set_items.clear();
+				}
+			} else if (mb-&gt;get_button_index() == MouseButton::RIGHT) {
+				if (input_action == INPUT_PASTE) {
+					_cancel_pending_move();
+					return EditorPlugin::AFTER_GUI_INPUT_STOP;
+				} else if (selection.active) {
+					_clear_selection_with_undo();
+					if (input_action == INPUT_SELECT) {
+						input_action = INPUT_NONE;
+					}
+					return EditorPlugin::AFTER_GUI_INPUT_STOP;
+				}
+
+				return EditorPlugin::AFTER_GUI_INPUT_PASS; // Allow freelook to be enabled.
+			} else {
+				return EditorPlugin::AFTER_GUI_INPUT_PASS;
+			}
+
+			do_input_action(p_camera, Point2(mb-&gt;get_position().x, mb-&gt;get_position().y), true);
+			return EditorPlugin::AFTER_GUI_INPUT_STOP;
+		} else {
+			if ((mb-&gt;get_button_index() == MouseButton::LEFT &amp;&amp; input_action == INPUT_ERASE) || (mb-&gt;get_button_index() == MouseButton::LEFT &amp;&amp; input_action == INPUT_PAINT)) {
+				if (set_items.size()) {
+					EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+					undo_redo-&gt;create_action(TTR(&quot;GridMap Paint&quot;));
+					for (const SetItem &amp;si : set_items) {
+						undo_redo-&gt;add_do_method(node, &quot;set_cell_item&quot;, si.position, si.new_value, si.new_orientation);
+					}
+					for (uint32_t i = set_items.size(); i &gt; 0; i--) {
+						const SetItem &amp;si = set_items[i - 1];
+						undo_redo-&gt;add_undo_method(node, &quot;set_cell_item&quot;, si.position, si.old_value, si.old_orientation);
+					}
+
+					undo_redo-&gt;commit_action();
+				}
+				set_items.clear();
+				input_action = INPUT_NONE;
+
+				if (set_items.size() &gt; 0) {
+					return EditorPlugin::AFTER_GUI_INPUT_STOP;
+				}
+				return EditorPlugin::AFTER_GUI_INPUT_PASS;
+			}
+
+			if (valid_mb_press &amp;&amp; mb-&gt;get_button_index() == MouseButton::LEFT) {
+				valid_mb_press = false;
+
+				if (input_action == INPUT_SELECT &amp;&amp; selection.active &amp;&amp; (selection.begin != last_selection.begin || selection.end != last_selection.end)) {
+					EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+					undo_redo-&gt;create_action(TTR(&quot;GridMap Selection&quot;));
+					undo_redo-&gt;add_do_method(this, &quot;_set_selection&quot;, selection.active, selection.begin, selection.end);
+					undo_redo-&gt;add_undo_method(this, &quot;_set_selection&quot;, last_selection.active, last_selection.begin, last_selection.end);
+					undo_redo-&gt;commit_action();
+				}
+				if (input_action != INPUT_NONE) {
+					set_items.clear();
+					input_action = INPUT_NONE;
+					return EditorPlugin::AFTER_GUI_INPUT_STOP;
+				}
+			}
+		}
+	}
+
+	Ref&lt;InputEventMouseMotion&gt; mm = p_event;
+
+	if (mm.is_valid()) {
+		// Update the grid, to check if the grid needs to be moved to a tile cursor.
+		update_grid();
+
+		if (do_input_action(p_camera, mm-&gt;get_position(), false)) {
+			return EditorPlugin::AFTER_GUI_INPUT_STOP;
+		}
+		return EditorPlugin::AFTER_GUI_INPUT_PASS;
+	}
+
+	Ref&lt;InputEventPanGesture&gt; pan_gesture = p_event;
+	if (pan_gesture.is_valid()) {
+		if (pan_gesture-&gt;is_alt_pressed() &amp;&amp; pan_gesture-&gt;is_command_or_control_pressed()) {
+			const real_t delta = pan_gesture-&gt;get_delta().y * 0.5;
+			accumulated_floor_delta += delta;
+			int step = 0;
+			if (Math::abs(accumulated_floor_delta) &gt; 1.0) {
+				step = SIGN(accumulated_floor_delta);
+				accumulated_floor_delta -= step;
+			}
+			if (step) {
+				floor-&gt;set_value(floor-&gt;get_value() + step);
+			}
+			return EditorPlugin::AFTER_GUI_INPUT_STOP;
+		}
+	}
+	accumulated_floor_delta = 0.0;
+
+	return EditorPlugin::AFTER_GUI_INPUT_PASS;
+}</pre></details></section><section><h2 id="f22"><code>_FORCE_INLINE_ bool _CGMEItemSort::operator &lt;(const _CGMEItemSort &amp; r_it) const</code></h2><p>Возвращает <code>name &lt; r_it.name</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1024">Строки 1024–1024</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool operator&lt;(const _CGMEItemSort &amp;r_it) const { return name &lt; r_it.name; }</pre></details></section><section><h2 id="f23"><code>operator&lt;(const _CGMEItemSort &amp;r_it)</code></h2><p>Возвращает <code>name &lt; r_it.name</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1024">Строки 1024–1024</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool operator&lt;(const _CGMEItemSort &amp;r_it) const { return name &lt; r_it.name; }</pre></details></section><section><h2 id="f24"><code>void GridMapEditor::_set_display_mode(int p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1027-L1043">Строки 1027–1043</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_set_display_mode</code>, <code>mode_list-&gt;set_pressed</code>, <code>mode_thumbnail-&gt;set_pressed</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_set_display_mode(int p_mode) {
+	if (display_mode == p_mode) {
+		return;
+	}
+
+	if (p_mode == DISPLAY_LIST) {
+		mode_list-&gt;set_pressed(true);
+		mode_thumbnail-&gt;set_pressed(false);
+	} else { // DISPLAY_THUMBNAIL
+		mode_list-&gt;set_pressed(false);
+		mode_thumbnail-&gt;set_pressed(true);
+	}
+
+	display_mode = p_mode;
+
+	update_palette();
+}</pre></details></section><section><h2 id="f25"><code>void GridMapEditor::_text_changed(const String &amp; p_text)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1045-L1047">Строки 1045–1047</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_text_changed</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_text_changed(const String &amp;p_text) {
+	update_palette();
+}</pre></details></section><section><h2 id="f26"><code>void GridMapEditor::_mesh_library_palette_input(const Ref&lt;InputEvent&gt; &amp; p_ie)</code></h2><p>Сигналы в теле · <code>zoom_changed</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1049-L1066">Строки 1049–1066</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_mesh_library_palette_input</code>, <code>mb.is_valid</code>, <code>mb-&gt;is_pressed</code>, <code>mb-&gt;is_command_or_control_pressed</code>, <code>mb-&gt;get_button_index</code>, <code>zoom_widget-&gt;set_zoom</code>, <code>zoom_widget-&gt;get_zoom</code>, <code>zoom_widget-&gt;emit_signal</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_mesh_library_palette_input(const Ref&lt;InputEvent&gt; &amp;p_ie) {
+	const Ref&lt;InputEventMouseButton&gt; mb = p_ie;
+
+	// Zoom in/out using Ctrl + mouse wheel.
+	if (mb.is_valid() &amp;&amp; mb-&gt;is_pressed() &amp;&amp; mb-&gt;is_command_or_control_pressed()) {
+		if (mb-&gt;is_pressed() &amp;&amp; mb-&gt;get_button_index() == MouseButton::WHEEL_UP) {
+			zoom_widget-&gt;set_zoom(zoom_widget-&gt;get_zoom() + 0.2);
+			zoom_widget-&gt;emit_signal(SNAME(&quot;zoom_changed&quot;), zoom_widget-&gt;get_zoom());
+			accept_event();
+		}
+
+		if (mb-&gt;is_pressed() &amp;&amp; mb-&gt;get_button_index() == MouseButton::WHEEL_DOWN) {
+			zoom_widget-&gt;set_zoom(zoom_widget-&gt;get_zoom() - 0.2);
+			zoom_widget-&gt;emit_signal(SNAME(&quot;zoom_changed&quot;), zoom_widget-&gt;get_zoom());
+			accept_event();
+		}
+	}
+}</pre></details></section><section><h2 id="f27"><code>void GridMapEditor::_icon_size_changed(float p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1068-L1071">Строки 1068–1071</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_icon_size_changed</code>, <code>mesh_library_palette-&gt;set_icon_scale</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_icon_size_changed(float p_value) {
+	mesh_library_palette-&gt;set_icon_scale(p_value);
+	update_palette();
+}</pre></details></section><section><h2 id="f28"><code>void GridMapEditor::update_palette()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1073-L1151">Строки 1073–1151</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::update_palette</code>, <code>mesh_library_palette-&gt;clear</code>, <code>mesh_library_palette-&gt;set_max_columns</code>, <code>mesh_library_palette-&gt;set_icon_mode</code>, <code>mesh_library_palette-&gt;set_fixed_column_width</code>, <code>zoom_widget-&gt;get_zoom</code>, <code>mesh_library_palette-&gt;set_fixed_icon_size</code>, <code>mesh_library_palette-&gt;set_max_text_lines</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::update_palette() {
+	float min_size = EDITOR_GET(&quot;editors/grid_map/preview_size&quot;);
+	min_size *= EDSCALE;
+
+	mesh_library_palette-&gt;clear();
+	if (display_mode == DISPLAY_THUMBNAIL) {
+		mesh_library_palette-&gt;set_max_columns(0);
+		mesh_library_palette-&gt;set_icon_mode(ItemList::ICON_MODE_TOP);
+		mesh_library_palette-&gt;set_fixed_column_width(min_size * MAX(zoom_widget-&gt;get_zoom(), 1.5));
+	} else if (display_mode == DISPLAY_LIST) {
+		mesh_library_palette-&gt;set_max_columns(0);
+		mesh_library_palette-&gt;set_icon_mode(ItemList::ICON_MODE_LEFT);
+		mesh_library_palette-&gt;set_fixed_column_width(0);
+	}
+
+	mesh_library_palette-&gt;set_fixed_icon_size(Size2(min_size, min_size));
+	mesh_library_palette-&gt;set_max_text_lines(2);
+
+	if (mesh_library.is_null()) {
+		search_box-&gt;set_text(&quot;&quot;);
+		search_box-&gt;set_editable(false);
+		info_message-&gt;show();
+		return;
+	}
+
+	search_box-&gt;set_editable(true);
+	info_message-&gt;hide();
+
+	Vector&lt;int&gt; ids;
+	ids = mesh_library-&gt;get_item_list();
+
+	List&lt;_CGMEItemSort&gt; il;
+	for (int i = 0; i &lt; ids.size(); i++) {
+		_CGMEItemSort is;
+		is.id = ids[i];
+		is.name = mesh_library-&gt;get_item_name(ids[i]);
+		il.push_back(is);
+	}
+	il.sort();
+
+	String filter = search_box-&gt;get_text().strip_edges();
+
+	int item = 0;
+
+	for (_CGMEItemSort &amp;E : il) {
+		int id = E.id;
+		String name = mesh_library-&gt;get_item_name(id);
+		Ref&lt;Texture2D&gt; preview = mesh_library-&gt;get_item_preview(id);
+
+		if (name.is_empty()) {
+			name = &quot;#&quot; + itos(id);
+		}
+
+		if (!filter.is_empty() &amp;&amp; !filter.is_subsequence_ofn(name)) {
+			continue;
+		}
+
+		mesh_library_palette-&gt;add_item(&quot;&quot;);
+		if (preview.is_valid()) {
+			mesh_library_palette-&gt;set_item_icon(item, preview);
+			mesh_library_palette-&gt;set_item_tooltip(item, name);
+		} else {
+			Ref&lt;Mesh&gt; mesh = mesh_library-&gt;get_item_mesh(id);
+			if (mesh.is_valid()) {
+				// Fallback to the item&#x27;s mesh preview.
+				EditorResourcePreview::get_singleton()-&gt;queue_edited_resource_preview(mesh, callable_mp(this, &amp;GridMapEditor::_update_resource_preview).bind(item));
+			}
+		}
+
+		mesh_library_palette-&gt;set_item_text(item, name);
+		mesh_library_palette-&gt;set_item_metadata(item, id);
+
+		if (selected_palette == id) {
+			mesh_library_palette-&gt;select(item);
+		}
+
+		item++;
+	}
+}</pre></details></section><section><h2 id="f29"><code>void GridMapEditor::_update_resource_preview(const String &amp; p_path,const Ref&lt;Texture2D&gt; &amp; p_preview,const Ref&lt;Texture2D&gt; &amp; p_small_preview,int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1153-L1157">Строки 1153–1157</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_update_resource_preview</code>, <code>mesh_library_palette-&gt;get_item_count</code>, <code>mesh_library_palette-&gt;set_item_icon</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_update_resource_preview(const String &amp;p_path, const Ref&lt;Texture2D&gt; &amp;p_preview, const Ref&lt;Texture2D&gt; &amp;p_small_preview, int p_idx) {
+	if (p_idx &lt; mesh_library_palette-&gt;get_item_count()) {
+		mesh_library_palette-&gt;set_item_icon(p_idx, p_preview);
+	}
+}</pre></details></section><section><h2 id="f30"><code>void GridMapEditor::_update_mesh_library()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1159-L1194">Строки 1159–1194</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(node);</code></p><p>Вызовы в исходнике · <code>GridMapEditor::_update_mesh_library</code>, <code>node-&gt;get_mesh_library</code>, <code>mesh_library.is_valid</code>, <code>mesh_library-&gt;disconnect_changed</code>, <code>MeshLibraryEditorPlugin::get_singleton</code>, <code>mesh_library-&gt;connect_changed</code>, <code>mesh_library_editor_plugin-&gt;edit</code>, <code>mesh_library_editor_plugin-&gt;open_editor</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_update_mesh_library() {
+	ERR_FAIL_NULL(node);
+
+	Ref&lt;MeshLibrary&gt; new_mesh_library = node-&gt;get_mesh_library();
+	if (new_mesh_library != mesh_library) {
+		if (mesh_library.is_valid()) {
+			mesh_library-&gt;disconnect_changed(callable_mp(this, &amp;GridMapEditor::update_palette));
+		}
+		mesh_library = new_mesh_library;
+	} else {
+		return;
+	}
+
+	MeshLibraryEditorPlugin *mesh_library_editor_plugin = MeshLibraryEditorPlugin::get_singleton();
+	if (mesh_library.is_valid()) {
+		mesh_library-&gt;connect_changed(callable_mp(this, &amp;GridMapEditor::update_palette));
+
+		if (mesh_library_editor_plugin) {
+			mesh_library_editor_plugin-&gt;edit(*mesh_library);
+			mesh_library_editor_plugin-&gt;open_editor();
+		}
+	} else if (mesh_library_editor_plugin) {
+		mesh_library_editor_plugin-&gt;edit(nullptr);
+		mesh_library_editor_plugin-&gt;make_visible(false);
+	}
+
+	update_palette();
+	// Make sure we select the first tile as default possible.
+	if (mesh_library_palette-&gt;get_current() == -1 &amp;&amp; mesh_library_palette-&gt;get_item_count() &gt; 0) {
+		mesh_library_palette-&gt;set_current(0);
+		selected_palette = mesh_library_palette-&gt;get_item_metadata(0);
+	}
+	// Update the cursor and grid in case the library is changed or removed.
+	_update_cursor_instance();
+	update_grid();
+}</pre></details></section><section><h2 id="f31"><code>void GridMapEditor::edit(GridMap * p_gridmap)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1196-L1244">Строки 1196–1244</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::edit</code>, <code>node-&gt;disconnect</code>, <code>mesh_library.is_valid</code>, <code>mesh_library-&gt;disconnect_changed</code>, <code>EditorNode::get_singleton</code>, <code>RenderingServer::get_singleton</code>, <code>cursor_instance.is_valid</code>, <code>node-&gt;get_center_x</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::edit(GridMap *p_gridmap) {
+	if (node) {
+		node-&gt;disconnect(SNAME(&quot;cell_size_changed&quot;), callable_mp(this, &amp;GridMapEditor::_draw_grids));
+		node-&gt;disconnect(CoreStringName(changed), callable_mp(this, &amp;GridMapEditor::_update_mesh_library));
+		if (mesh_library.is_valid()) {
+			mesh_library-&gt;disconnect_changed(callable_mp(this, &amp;GridMapEditor::update_palette));
+			mesh_library = Ref&lt;MeshLibrary&gt;();
+		}
+	}
+
+	_cancel_pending_move();
+
+	node = p_gridmap;
+
+	input_action = INPUT_NONE;
+	selection.active = false;
+	_update_selection_transform();
+	_update_paste_indicator();
+
+	spatial_editor = Object::cast_to&lt;Node3DEditorPlugin&gt;(EditorNode::get_singleton()-&gt;get_editor_main_screen()-&gt;get_selected_plugin());
+
+	if (!node) {
+		set_process(false);
+		for (int i = 0; i &lt; 3; i++) {
+			RenderingServer::get_singleton()-&gt;instance_set_visible(grid_instance[i], false);
+		}
+
+		if (cursor_instance.is_valid()) {
+			RenderingServer::get_singleton()-&gt;instance_set_visible(cursor_instance, false);
+		}
+
+		return;
+	}
+
+	// Prevent the cursor from being at an incorrect position before any inputs happen.
+	cursor_origin = (Vector3(cursor_gridpos) + Vector3(0.5 * node-&gt;get_center_x(), 0.5 * node-&gt;get_center_y(), 0.5 * node-&gt;get_center_z())) * node-&gt;get_cell_size();
+
+	update_palette();
+	_update_cursor_instance();
+
+	set_process(true);
+
+	_draw_grids(node-&gt;get_cell_size());
+	update_grid();
+
+	node-&gt;connect(SNAME(&quot;cell_size_changed&quot;), callable_mp(this, &amp;GridMapEditor::_draw_grids));
+	node-&gt;connect(CoreStringName(changed), callable_mp(this, &amp;GridMapEditor::_update_mesh_library));
+	_update_mesh_library();
+}</pre></details></section><section><h2 id="f32"><code>void GridMapEditor::update_grid()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1246-L1261">Строки 1246–1261</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::update_grid</code>, <code>node-&gt;get_cell_size</code>, <code>RenderingServer::get_singleton</code>, <code>floor-&gt;set_value</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::update_grid() {
+	grid_xform.origin.x -= 1; // Force update in hackish way.
+
+	grid_ofs[edit_axis] = edit_floor[edit_axis] * node-&gt;get_cell_size()[edit_axis];
+
+	edit_grid_xform.origin = grid_ofs;
+	edit_grid_xform.basis = Basis();
+
+	for (int i = 0; i &lt; 3; i++) {
+		RenderingServer::get_singleton()-&gt;instance_set_visible(grid_instance[i], i == edit_axis);
+	}
+
+	updating = true;
+	floor-&gt;set_value(edit_floor[edit_axis]);
+	updating = false;
+}</pre></details></section><section><h2 id="f33"><code>void GridMapEditor::_draw_grids(const Vector3 &amp; cell_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1263-L1312">Строки 1263–1312</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_draw_grids</code>, <code>node-&gt;get_meta</code>, <code>RS::get_singleton</code>, <code>Math::pow</code>, <code>d.resize</code>, <code>RenderingServer::get_singleton</code>, <code>indicator_mat-&gt;get_rid</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_draw_grids(const Vector3 &amp;cell_size) {
+	Vector3 edited_floor = node-&gt;get_meta(&quot;_editor_floor_&quot;, Vector3());
+
+	for (int i = 0; i &lt; 3; i++) {
+		RS::get_singleton()-&gt;mesh_clear(grid[i]);
+		edit_floor[i] = edited_floor[i];
+	}
+
+	Vector&lt;Vector3&gt; grid_points[3];
+	Vector&lt;Color&gt; grid_colors[3];
+
+	for (int i = 0; i &lt; 3; i++) {
+		Vector3 axis;
+		axis[i] = 1;
+		Vector3 axis_n1;
+		axis_n1[(i + 1) % 3] = cell_size[(i + 1) % 3];
+		Vector3 axis_n2;
+		axis_n2[(i + 2) % 3] = cell_size[(i + 2) % 3];
+
+		for (int j = -GRID_CURSOR_SIZE; j &lt;= GRID_CURSOR_SIZE; j++) {
+			for (int k = -GRID_CURSOR_SIZE; k &lt;= GRID_CURSOR_SIZE; k++) {
+				Vector3 p = axis_n1 * j + axis_n2 * k;
+				float trans = Math::pow(MAX(0, 1.0 - (Vector2(j, k).length() / GRID_CURSOR_SIZE)), 2);
+
+				Vector3 pj = axis_n1 * (j + 1) + axis_n2 * k;
+				float transj = Math::pow(MAX(0, 1.0 - (Vector2(j + 1, k).length() / GRID_CURSOR_SIZE)), 2);
+
+				Vector3 pk = axis_n1 * j + axis_n2 * (k + 1);
+				float transk = Math::pow(MAX(0, 1.0 - (Vector2(j, k + 1).length() / GRID_CURSOR_SIZE)), 2);
+
+				grid_points[i].push_back(p);
+				grid_points[i].push_back(pk);
+				grid_colors[i].push_back(Color(1, 1, 1, trans));
+				grid_colors[i].push_back(Color(1, 1, 1, transk));
+
+				grid_points[i].push_back(p);
+				grid_points[i].push_back(pj);
+				grid_colors[i].push_back(Color(1, 1, 1, trans));
+				grid_colors[i].push_back(Color(1, 1, 1, transj));
+			}
+		}
+
+		Array d;
+		d.resize(RSE::ARRAY_MAX);
+		d[RSE::ARRAY_VERTEX] = grid_points[i];
+		d[RSE::ARRAY_COLOR] = grid_colors[i];
+		RenderingServer::get_singleton()-&gt;mesh_add_surface_from_arrays(grid[i], RSE::PRIMITIVE_LINES, d);
+		RenderingServer::get_singleton()-&gt;mesh_surface_set_material(grid[i], 0, indicator_mat-&gt;get_rid());
+	}
+}</pre></details></section><section><h2 id="f34"><code>void GridMapEditor::_update_theme()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1314-L1331">Строки 1314–1331</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_update_theme</code>, <code>transform_mode_button-&gt;set_button_icon</code>, <code>select_mode_button-&gt;set_button_icon</code>, <code>erase_mode_button-&gt;set_button_icon</code>, <code>paint_mode_button-&gt;set_button_icon</code>, <code>pick_mode_button-&gt;set_button_icon</code>, <code>fill_action_button-&gt;set_button_icon</code>, <code>move_action_button-&gt;set_button_icon</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_update_theme() {
+	transform_mode_button-&gt;set_button_icon(get_theme_icon(SNAME(&quot;ToolMove&quot;), EditorStringName(EditorIcons)));
+	select_mode_button-&gt;set_button_icon(get_theme_icon(SNAME(&quot;ToolSelect&quot;), EditorStringName(EditorIcons)));
+	erase_mode_button-&gt;set_button_icon(get_theme_icon(SNAME(&quot;Eraser&quot;), EditorStringName(EditorIcons)));
+	paint_mode_button-&gt;set_button_icon(get_theme_icon(SNAME(&quot;Paint&quot;), EditorStringName(EditorIcons)));
+	pick_mode_button-&gt;set_button_icon(get_theme_icon(SNAME(&quot;ColorPick&quot;), EditorStringName(EditorIcons)));
+	fill_action_button-&gt;set_button_icon(get_theme_icon(SNAME(&quot;Bucket&quot;), EditorStringName(EditorIcons)));
+	move_action_button-&gt;set_button_icon(get_theme_icon(SNAME(&quot;ActionCut&quot;), EditorStringName(EditorIcons)));
+	duplicate_action_button-&gt;set_button_icon(get_theme_icon(SNAME(&quot;ActionCopy&quot;), EditorStringName(EditorIcons)));
+	delete_action_button-&gt;set_button_icon(get_theme_icon(SNAME(&quot;Clear&quot;), EditorStringName(EditorIcons)));
+	rotate_x_button-&gt;set_button_icon(get_theme_icon(SNAME(&quot;RotateLeft&quot;), EditorStringName(EditorIcons)));
+	rotate_y_button-&gt;set_button_icon(get_theme_icon(SNAME(&quot;ToolRotate&quot;), EditorStringName(EditorIcons)));
+	rotate_z_button-&gt;set_button_icon(get_theme_icon(SNAME(&quot;RotateRight&quot;), EditorStringName(EditorIcons)));
+	clear_rotation_button-&gt;set_button_icon(get_theme_icon(SNAME(&quot;UndoRedo&quot;), EditorStringName(EditorIcons)));
+	mode_thumbnail-&gt;set_button_icon(get_theme_icon(SNAME(&quot;FileThumbnail&quot;), EditorStringName(EditorIcons)));
+	mode_list-&gt;set_button_icon(get_theme_icon(SNAME(&quot;FileList&quot;), EditorStringName(EditorIcons)));
+	options-&gt;set_button_icon(get_theme_icon(SNAME(&quot;Tools&quot;), EditorStringName(EditorIcons)));
+}</pre></details></section><section><h2 id="f35"><code>void GridMapEditor::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1333-L1403">Строки 1333–1403</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_notification</code>, <code>RS::get_singleton</code>, <code>RenderingServer::get_singleton</code>, <code>node-&gt;get_global_transform</code>, <code>floor-&gt;set_tooltip_text</code>, <code>release.instantiate</code>, <code>release-&gt;set_button_index</code>, <code>indicator_mat-&gt;set_albedo</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_READY: {
+			const RID scenario = get_tree()-&gt;get_root()-&gt;get_world_3d()-&gt;get_scenario();
+
+			for (int i = 0; i &lt; 3; i++) {
+				grid[i] = RS::get_singleton()-&gt;mesh_create();
+				grid_instance[i] = RS::get_singleton()-&gt;instance_create2(grid[i], scenario);
+				RenderingServer::get_singleton()-&gt;instance_set_layer_mask(grid_instance[i], 1 &lt;&lt; Node3DEditorViewport::MISC_TOOL_LAYER);
+				selection_level_instance[i] = RenderingServer::get_singleton()-&gt;instance_create2(selection_level_mesh[i], scenario);
+				RenderingServer::get_singleton()-&gt;instance_set_layer_mask(selection_level_instance[i], 1 &lt;&lt; Node3DEditorViewport::MISC_TOOL_LAYER);
+			}
+
+			cursor_instance = RenderingServer::get_singleton()-&gt;instance_create2(cursor_mesh, scenario);
+			RenderingServer::get_singleton()-&gt;instance_set_layer_mask(cursor_instance, 1 &lt;&lt; Node3DEditorViewport::MISC_TOOL_LAYER);
+			RenderingServer::get_singleton()-&gt;instance_set_visible(cursor_instance, false);
+			selection_instance = RenderingServer::get_singleton()-&gt;instance_create2(selection_mesh, scenario);
+			RenderingServer::get_singleton()-&gt;instance_set_layer_mask(selection_instance, 1 &lt;&lt; Node3DEditorViewport::MISC_TOOL_LAYER);
+			paste_instance = RenderingServer::get_singleton()-&gt;instance_create2(paste_mesh, scenario);
+			RenderingServer::get_singleton()-&gt;instance_set_layer_mask(paste_instance, 1 &lt;&lt; Node3DEditorViewport::MISC_TOOL_LAYER);
+
+			_update_selection_transform();
+			_update_paste_indicator();
+		} break;
+
+		case NOTIFICATION_PROCESS: {
+			if (!node) {
+				return;
+			}
+
+			Transform3D xf = node-&gt;get_global_transform();
+
+			if (xf != grid_xform) {
+				for (int i = 0; i &lt; 3; i++) {
+					RS::get_singleton()-&gt;instance_set_transform(grid_instance[i], xf * edit_grid_xform);
+				}
+				grid_xform = xf;
+				_update_cursor_transform();
+				_update_selection_transform();
+			}
+		} break;
+
+		case NOTIFICATION_THEME_CHANGED: {
+			_update_theme();
+		} break;
+
+		case NOTIFICATION_TRANSLATION_CHANGED: {
+			floor-&gt;set_tooltip_text(
+					vformat(TTR(&quot;Change Grid Floor:\nPrevious Plane (%s)\nNext Plane (%s)&quot;),
+							ED_GET_SHORTCUT(&quot;grid_map/previous_floor&quot;)-&gt;get_as_text(),
+							ED_GET_SHORTCUT(&quot;grid_map/next_floor&quot;)-&gt;get_as_text()));
+		} break;
+
+		case NOTIFICATION_APPLICATION_FOCUS_OUT: {
+			if (input_action == INPUT_PAINT || input_action == INPUT_ERASE || input_action == INPUT_SELECT) {
+				// Simulate mouse released event to stop drawing when editor focus exits.
+				Ref&lt;InputEventMouseButton&gt; release;
+				release.instantiate();
+				release-&gt;set_button_index(MouseButton::LEFT);
+				forward_spatial_input_event(nullptr, release);
+			}
+		} break;
+
+		case EditorSettings::NOTIFICATION_EDITOR_SETTINGS_CHANGED: {
+			indicator_mat-&gt;set_albedo(EDITOR_GET(&quot;editors/3d_gizmos/gizmo_colors/gridmap_grid&quot;));
+
+			// Take Preview Size changes into account.
+			update_palette();
+		} break;
+	}
+}</pre></details></section><section><h2 id="f36"><code>void GridMapEditor::_update_cursor_instance()</code></h2><p>Сигналы в теле · <code>overlay_update_requested</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1405-L1457">Строки 1405–1457</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_update_cursor_instance</code>, <code>cursor_instance.is_valid</code>, <code>RenderingServer::get_singleton</code>, <code>mesh_library.is_valid</code>, <code>mode_buttons_group-&gt;get_pressed_button</code>, <code>node-&gt;get_mesh_library</code>, <code>mesh.is_valid</code>, <code>mesh-&gt;get_rid</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_update_cursor_instance() {
+	if (!node) {
+		return;
+	}
+
+	if (cursor_instance.is_valid()) {
+		RenderingServer::get_singleton()-&gt;free_rid(cursor_instance);
+	}
+	cursor_instance = RID();
+
+	const RID scenario = get_tree()-&gt;get_root()-&gt;get_world_3d()-&gt;get_scenario();
+
+	if (mesh_library.is_valid()) {
+		if (mode_buttons_group-&gt;get_pressed_button() == paint_mode_button) {
+			if (selected_palette &gt;= 0 &amp;&amp; node &amp;&amp; node-&gt;get_mesh_library().is_valid()) {
+				Ref&lt;Mesh&gt; mesh = node-&gt;get_mesh_library()-&gt;get_item_mesh(selected_palette);
+				if (mesh.is_valid() &amp;&amp; mesh-&gt;get_rid().is_valid()) {
+					cursor_instance = RenderingServer::get_singleton()-&gt;instance_create2(mesh-&gt;get_rid(), scenario);
+					RSE::ShadowCastingSetting cast_shadows = (RSE::ShadowCastingSetting)node-&gt;get_mesh_library()-&gt;get_item_mesh_cast_shadow(selected_palette);
+					RS::get_singleton()-&gt;instance_geometry_set_cast_shadows_setting(cursor_instance, cast_shadows);
+				}
+			}
+		} else if (mode_buttons_group-&gt;get_pressed_button() == select_mode_button) {
+			cursor_inner_mat-&gt;set_albedo(Color(default_color, 0.2));
+			cursor_outer_mat-&gt;set_albedo(Color(default_color, 0.8));
+			cursor_instance = RenderingServer::get_singleton()-&gt;instance_create2(cursor_mesh, scenario);
+		} else if (mode_buttons_group-&gt;get_pressed_button() == erase_mode_button) {
+			cursor_inner_mat-&gt;set_albedo(Color(erase_color, 0.2));
+			cursor_outer_mat-&gt;set_albedo(Color(erase_color, 0.8));
+			cursor_instance = RenderingServer::get_singleton()-&gt;instance_create2(cursor_mesh, scenario);
+		} else if (mode_buttons_group-&gt;get_pressed_button() == pick_mode_button) {
+			cursor_inner_mat-&gt;set_albedo(Color(pick_color, 0.2));
+			cursor_outer_mat-&gt;set_albedo(Color(pick_color, 0.8));
+			cursor_instance = RenderingServer::get_singleton()-&gt;instance_create2(cursor_mesh, scenario);
+		}
+	}
+
+	bool was_visible = cursor_visible;
+
+	if (cursor_instance.is_valid()) {
+		// Make the cursor translucent so that it can be distinguished from already-placed tiles.
+		RenderingServer::get_singleton()-&gt;instance_geometry_set_transparency(cursor_instance, 0.5);
+		cursor_visible = true;
+	} else {
+		cursor_visible = false;
+	}
+
+	if (was_visible != cursor_visible) {
+		emit_signal(SNAME(&quot;overlay_update_requested&quot;));
+	}
+
+	_update_cursor_transform();
+}</pre></details></section><section><h2 id="f37"><code>void GridMapEditor::_on_tool_mode_changed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1459-L1462">Строки 1459–1462</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_on_tool_mode_changed</code>, <code>mode_buttons_group-&gt;get_pressed_button</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_on_tool_mode_changed() {
+	_show_viewports_transform_gizmo(mode_buttons_group-&gt;get_pressed_button() == transform_mode_button);
+	_update_cursor_instance();
+}</pre></details></section><section><h2 id="f38"><code>void GridMapEditor::_item_selected_cbk(int idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1464-L1468">Строки 1464–1468</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_item_selected_cbk</code>, <code>mesh_library_palette-&gt;get_item_metadata</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_item_selected_cbk(int idx) {
+	selected_palette = mesh_library_palette-&gt;get_item_metadata(idx);
+
+	_update_cursor_instance();
+}</pre></details></section><section><h2 id="f39"><code>void GridMapEditor::_floor_changed(float p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1470-L1479">Строки 1470–1479</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_floor_changed</code>, <code>node-&gt;set_meta</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_floor_changed(float p_value) {
+	if (updating) {
+		return;
+	}
+
+	edit_floor[edit_axis] = p_value;
+	node-&gt;set_meta(&quot;_editor_floor_&quot;, Vector3(edit_floor[0], edit_floor[1], edit_floor[2]));
+	update_grid();
+	_update_selection_transform();
+}</pre></details></section><section><h2 id="f40"><code>void GridMapEditor::_floor_mouse_exited()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1481-L1483">Строки 1481–1483</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_floor_mouse_exited</code>, <code>floor-&gt;get_line_edit</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_floor_mouse_exited() {
+	floor-&gt;get_line_edit()-&gt;release_focus();
+}</pre></details></section><section><h2 id="f41"><code>void GridMapEditor::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1485-L1489">Строки 1485–1489</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditor::_bind_methods() {
+	ClassDB::bind_method(&quot;_set_selection&quot;, &amp;GridMapEditor::_set_selection);
+
+	ADD_SIGNAL(MethodInfo(&quot;overlay_update_requested&quot;));
+}</pre></details></section><section><h2 id="f42"><code>GridMapEditor::GridMapEditor()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1491-L1928">Строки 1491–1928</a> · Объявление или определение<p>Вызовы в исходнике · <code>GridMapEditor::GridMapEditor</code>, <code>options-&gt;set_theme_type_variation</code>, <code>options-&gt;get_popup</code>, <code>settings_dialog-&gt;set_title</code>, <code>settings_vbc-&gt;set_custom_minimum_size</code>, <code>settings_dialog-&gt;add_child</code>, <code>settings_pick_distance-&gt;set_max</code>, <code>settings_pick_distance-&gt;set_min</code></p><details><summary>Текст исходника</summary><pre>GridMapEditor::GridMapEditor() {
+	set_name(TTRC(&quot;GridMap&quot;));
+	set_icon_name(&quot;GridMapDock&quot;);
+	set_dock_shortcut(ED_SHORTCUT_AND_COMMAND(&quot;bottom_panels/toggle_grid_map_bottom_panel&quot;, TTRC(&quot;Toggle GridMap Dock&quot;)));
+	set_default_slot(EditorDock::DOCK_SLOT_BOTTOM);
+	set_available_layouts(EditorDock::DOCK_LAYOUT_HORIZONTAL | EditorDock::DOCK_LAYOUT_FLOATING);
+	set_global(false);
+	set_transient(true);
+	set_custom_minimum_size(Size2(0, 200 * EDSCALE));
+	set_theme_type_variation(&quot;NoBorderBottomPanel&quot;);
+
+	ED_SHORTCUT(&quot;grid_map/previous_floor&quot;, TTRC(&quot;Previous Floor&quot;), Key::KEY_1, true);
+	ED_SHORTCUT(&quot;grid_map/next_floor&quot;, TTRC(&quot;Next Floor&quot;), Key::KEY_3, true);
+	ED_SHORTCUT(&quot;grid_map/edit_x_axis&quot;, TTRC(&quot;Edit X Axis&quot;), KeyModifierMask::SHIFT + Key::Z, true);
+	ED_SHORTCUT(&quot;grid_map/edit_y_axis&quot;, TTRC(&quot;Edit Y Axis&quot;), KeyModifierMask::SHIFT + Key::X, true);
+	ED_SHORTCUT(&quot;grid_map/edit_z_axis&quot;, TTRC(&quot;Edit Z Axis&quot;), KeyModifierMask::SHIFT + Key::C, true);
+	ED_SHORTCUT(&quot;grid_map/keep_selected&quot;, TTRC(&quot;Keep Selection&quot;));
+	ED_SHORTCUT(&quot;grid_map/clear_rotation&quot;, TTRC(&quot;Clear Rotation&quot;), KeyModifierMask::ALT | Key::G, true);
+
+	options = memnew(MenuButton);
+	options-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	options-&gt;get_popup()-&gt;add_radio_check_shortcut(ED_GET_SHORTCUT(&quot;grid_map/edit_x_axis&quot;), MENU_OPTION_X_AXIS);
+	options-&gt;get_popup()-&gt;add_radio_check_shortcut(ED_GET_SHORTCUT(&quot;grid_map/edit_y_axis&quot;), MENU_OPTION_Y_AXIS);
+	options-&gt;get_popup()-&gt;add_radio_check_shortcut(ED_GET_SHORTCUT(&quot;grid_map/edit_z_axis&quot;), MENU_OPTION_Z_AXIS);
+	options-&gt;get_popup()-&gt;set_item_checked(options-&gt;get_popup()-&gt;get_item_index(MENU_OPTION_Y_AXIS), true);
+	options-&gt;get_popup()-&gt;add_separator();
+	// TRANSLATORS: This is a toggle to select after pasting the new content.
+	options-&gt;get_popup()-&gt;add_shortcut(ED_GET_SHORTCUT(&quot;grid_map/clear_rotation&quot;), MENU_OPTION_CURSOR_CLEAR_ROTATION);
+	options-&gt;get_popup()-&gt;add_check_shortcut(ED_GET_SHORTCUT(&quot;grid_map/keep_selected&quot;), MENU_OPTION_PASTE_SELECTS);
+	options-&gt;get_popup()-&gt;set_item_checked(options-&gt;get_popup()-&gt;get_item_index(MENU_OPTION_PASTE_SELECTS), true);
+	options-&gt;get_popup()-&gt;add_separator();
+	options-&gt;get_popup()-&gt;add_item(TTRC(&quot;Settings...&quot;), MENU_OPTION_GRIDMAP_SETTINGS);
+
+	settings_dialog = memnew(ConfirmationDialog);
+	settings_dialog-&gt;set_title(TTRC(&quot;GridMap Settings&quot;));
+	add_child(settings_dialog);
+	settings_vbc = memnew(VBoxContainer);
+	settings_vbc-&gt;set_custom_minimum_size(Size2(200, 0) * EDSCALE);
+	settings_dialog-&gt;add_child(settings_vbc);
+
+	settings_pick_distance = memnew(SpinBox);
+	settings_pick_distance-&gt;set_max(10000.0f);
+	settings_pick_distance-&gt;set_min(500.0f);
+	settings_pick_distance-&gt;set_step(1.0f);
+	settings_pick_distance-&gt;set_value(EDITOR_GET(&quot;editors/grid_map/pick_distance&quot;));
+	settings_pick_distance-&gt;set_accessibility_name(TTRC(&quot;Pick Distance:&quot;));
+	settings_vbc-&gt;add_margin_child(TTRC(&quot;Pick Distance:&quot;), settings_pick_distance);
+
+	options-&gt;get_popup()-&gt;connect(SceneStringName(id_pressed), callable_mp(this, &amp;GridMapEditor::_menu_option));
+
+	VBoxContainer *main_vb = memnew(VBoxContainer);
+	add_child(main_vb);
+
+	toolbar = memnew(HBoxContainer);
+	toolbar-&gt;set_h_size_flags(SIZE_EXPAND_FILL);
+	main_vb-&gt;add_child(toolbar);
+
+	HBoxContainer *mode_buttons = memnew(HBoxContainer);
+	toolbar-&gt;add_child(mode_buttons);
+	mode_buttons_group.instantiate();
+
+	viewport_shortcut_buttons.reserve(12);
+
+	transform_mode_button = memnew(Button);
+	transform_mode_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	transform_mode_button-&gt;set_toggle_mode(true);
+	transform_mode_button-&gt;set_button_group(mode_buttons_group);
+	transform_mode_button-&gt;set_shortcut(ED_SHORTCUT(&quot;grid_map/transform_tool&quot;, TTRC(&quot;Transform&quot;), Key::T, true));
+	transform_mode_button-&gt;set_accessibility_name(TTRC(&quot;Transform&quot;));
+	transform_mode_button-&gt;connect(SceneStringName(toggled),
+			callable_mp(this, &amp;GridMapEditor::_on_tool_mode_changed).unbind(1));
+	mode_buttons-&gt;add_child(transform_mode_button);
+	viewport_shortcut_buttons.push_back(transform_mode_button);
+	VSeparator *vsep = memnew(VSeparator);
+	mode_buttons-&gt;add_child(vsep);
+
+	select_mode_button = memnew(Button);
+	select_mode_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	select_mode_button-&gt;set_toggle_mode(true);
+	select_mode_button-&gt;set_button_group(mode_buttons_group);
+	select_mode_button-&gt;set_shortcut(ED_SHORTCUT(&quot;grid_map/selection_tool&quot;, TTRC(&quot;Selection&quot;), Key::Q, true));
+	select_mode_button-&gt;set_accessibility_name(TTRC(&quot;Selection&quot;));
+	select_mode_button-&gt;connect(SceneStringName(toggled),
+			callable_mp(this, &amp;GridMapEditor::_on_tool_mode_changed).unbind(1));
+	mode_buttons-&gt;add_child(select_mode_button);
+	viewport_shortcut_buttons.push_back(select_mode_button);
+
+	erase_mode_button = memnew(Button);
+	erase_mode_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	erase_mode_button-&gt;set_toggle_mode(true);
+	erase_mode_button-&gt;set_button_group(mode_buttons_group);
+	erase_mode_button-&gt;set_shortcut(ED_SHORTCUT(&quot;grid_map/erase_tool&quot;, TTRC(&quot;Erase&quot;), Key::W, true));
+	erase_mode_button-&gt;set_accessibility_name(TTRC(&quot;Erase&quot;));
+	mode_buttons-&gt;add_child(erase_mode_button);
+	erase_mode_button-&gt;connect(SceneStringName(toggled),
+			callable_mp(this, &amp;GridMapEditor::_on_tool_mode_changed).unbind(1));
+	viewport_shortcut_buttons.push_back(erase_mode_button);
+
+	paint_mode_button = memnew(Button);
+	paint_mode_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	paint_mode_button-&gt;set_toggle_mode(true);
+	paint_mode_button-&gt;set_button_group(mode_buttons_group);
+	paint_mode_button-&gt;set_shortcut(ED_SHORTCUT(&quot;grid_map/paint_tool&quot;, TTRC(&quot;Paint&quot;), Key::E, true));
+	paint_mode_button-&gt;set_accessibility_name(TTRC(&quot;Paint&quot;));
+	paint_mode_button-&gt;connect(SceneStringName(toggled),
+			callable_mp(this, &amp;GridMapEditor::_on_tool_mode_changed).unbind(1));
+	mode_buttons-&gt;add_child(paint_mode_button);
+	viewport_shortcut_buttons.push_back(paint_mode_button);
+
+	pick_mode_button = memnew(Button);
+	pick_mode_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	pick_mode_button-&gt;set_toggle_mode(true);
+	pick_mode_button-&gt;set_button_group(mode_buttons_group);
+	pick_mode_button-&gt;set_shortcut(ED_SHORTCUT(&quot;grid_map/pick_tool&quot;, TTRC(&quot;Pick&quot;), Key::R, true));
+	pick_mode_button-&gt;set_accessibility_name(TTRC(&quot;Pick&quot;));
+	pick_mode_button-&gt;connect(SceneStringName(toggled),
+			callable_mp(this, &amp;GridMapEditor::_on_tool_mode_changed).unbind(1));
+	mode_buttons-&gt;add_child(pick_mode_button);
+	viewport_shortcut_buttons.push_back(pick_mode_button);
+
+	vsep = memnew(VSeparator);
+	toolbar-&gt;add_child(vsep);
+
+	HBoxContainer *action_buttons = memnew(HBoxContainer);
+	toolbar-&gt;add_child(action_buttons);
+
+	fill_action_button = memnew(Button);
+	fill_action_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	fill_action_button-&gt;set_shortcut(ED_SHORTCUT(&quot;grid_map/fill_tool&quot;, TTRC(&quot;Fill&quot;), Key::Z, true));
+	fill_action_button-&gt;set_accessibility_name(TTRC(&quot;Fill&quot;));
+	fill_action_button-&gt;connect(SceneStringName(pressed),
+			callable_mp(this, &amp;GridMapEditor::_menu_option).bind(MENU_OPTION_SELECTION_FILL));
+	action_buttons-&gt;add_child(fill_action_button);
+	viewport_shortcut_buttons.push_back(fill_action_button);
+
+	move_action_button = memnew(Button);
+	move_action_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	move_action_button-&gt;set_shortcut(ED_SHORTCUT(&quot;grid_map/move_tool&quot;, TTRC(&quot;Move&quot;), Key::X, true));
+	fill_action_button-&gt;set_accessibility_name(TTRC(&quot;Move&quot;));
+	move_action_button-&gt;connect(SceneStringName(pressed),
+			callable_mp(this, &amp;GridMapEditor::_menu_option).bind(MENU_OPTION_SELECTION_MOVE));
+	action_buttons-&gt;add_child(move_action_button);
+	viewport_shortcut_buttons.push_back(move_action_button);
+
+	duplicate_action_button = memnew(Button);
+	duplicate_action_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	duplicate_action_button-&gt;set_shortcut(ED_SHORTCUT(&quot;grid_map/duplicate_tool&quot;, TTRC(&quot;Duplicate&quot;), Key::C, true));
+	duplicate_action_button-&gt;set_accessibility_name(TTRC(&quot;Duplicate&quot;));
+	duplicate_action_button-&gt;connect(SceneStringName(pressed),
+			callable_mp(this, &amp;GridMapEditor::_menu_option).bind(MENU_OPTION_SELECTION_DUPLICATE));
+	action_buttons-&gt;add_child(duplicate_action_button);
+	viewport_shortcut_buttons.push_back(duplicate_action_button);
+
+	delete_action_button = memnew(Button);
+	delete_action_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	delete_action_button-&gt;set_shortcut(ED_SHORTCUT(&quot;grid_map/delete_tool&quot;, TTRC(&quot;Delete&quot;), Key::V, true));
+	delete_action_button-&gt;set_accessibility_name(TTRC(&quot;Delete&quot;));
+	delete_action_button-&gt;connect(SceneStringName(pressed),
+			callable_mp(this, &amp;GridMapEditor::_menu_option).bind(MENU_OPTION_SELECTION_CLEAR));
+	action_buttons-&gt;add_child(delete_action_button);
+	viewport_shortcut_buttons.push_back(delete_action_button);
+
+	vsep = memnew(VSeparator);
+	toolbar-&gt;add_child(vsep);
+
+	HBoxContainer *rotation_buttons = memnew(HBoxContainer);
+	toolbar-&gt;add_child(rotation_buttons);
+
+	rotate_x_button = memnew(Button);
+	rotate_x_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	rotate_x_button-&gt;set_shortcut(ED_SHORTCUT(&quot;grid_map/cursor_rotate_x&quot;, TTRC(&quot;Cursor Rotate X&quot;), Key::A, true));
+	rotate_x_button-&gt;set_accessibility_name(TTRC(&quot;Cursor Rotate X&quot;));
+	rotate_x_button-&gt;connect(SceneStringName(pressed),
+			callable_mp(this, &amp;GridMapEditor::_menu_option).bind(MENU_OPTION_CURSOR_ROTATE_X));
+	rotation_buttons-&gt;add_child(rotate_x_button);
+	viewport_shortcut_buttons.push_back(rotate_x_button);
+
+	rotate_y_button = memnew(Button);
+	rotate_y_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	rotate_y_button-&gt;set_shortcut(ED_SHORTCUT(&quot;grid_map/cursor_rotate_y&quot;, TTRC(&quot;Cursor Rotate Y&quot;), Key::S, true));
+	rotate_y_button-&gt;set_accessibility_name(TTRC(&quot;Cursor Rotate Y&quot;));
+	rotate_y_button-&gt;connect(SceneStringName(pressed),
+			callable_mp(this, &amp;GridMapEditor::_menu_option).bind(MENU_OPTION_CURSOR_ROTATE_Y));
+	rotation_buttons-&gt;add_child(rotate_y_button);
+	viewport_shortcut_buttons.push_back(rotate_y_button);
+
+	rotate_z_button = memnew(Button);
+	rotate_z_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	rotate_z_button-&gt;set_shortcut(ED_SHORTCUT(&quot;grid_map/cursor_rotate_z&quot;, TTRC(&quot;Cursor Rotate Z&quot;), Key::D, true));
+	rotate_z_button-&gt;set_accessibility_name(TTRC(&quot;Cursor Rotate Z&quot;));
+	rotate_z_button-&gt;connect(SceneStringName(pressed),
+			callable_mp(this, &amp;GridMapEditor::_menu_option).bind(MENU_OPTION_CURSOR_ROTATE_Z));
+	rotation_buttons-&gt;add_child(rotate_z_button);
+	viewport_shortcut_buttons.push_back(rotate_z_button);
+
+	clear_rotation_button = memnew(Button);
+	clear_rotation_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	clear_rotation_button-&gt;set_shortcut(ED_GET_SHORTCUT(&quot;grid_map/clear_rotation&quot;));
+	clear_rotation_button-&gt;set_accessibility_name(TTRC(&quot;Cursor Reset Rotation&quot;));
+	clear_rotation_button-&gt;connect(SceneStringName(pressed),
+			callable_mp(this, &amp;GridMapEditor::_menu_option).bind(MENU_OPTION_CURSOR_CLEAR_ROTATION));
+	rotation_buttons-&gt;add_child(clear_rotation_button);
+	viewport_shortcut_buttons.push_back(clear_rotation_button);
+
+	// Wide empty separation control. (like BoxContainer::add_spacer())
+	Control *c = memnew(Control);
+	c-&gt;set_mouse_filter(MOUSE_FILTER_PASS);
+	c-&gt;set_h_size_flags(SIZE_EXPAND_FILL);
+	toolbar-&gt;add_child(c);
+
+	floor = memnew(SpinBox);
+	floor-&gt;set_min(-32767);
+	floor-&gt;set_max(32767);
+	floor-&gt;set_step(1);
+	floor-&gt;set_accessibility_name(TTRC(&quot;Change Grid Floor:&quot;));
+	toolbar-&gt;add_child(floor);
+	floor-&gt;get_line_edit()-&gt;add_theme_constant_override(&quot;minimum_character_width&quot;, 2);
+	floor-&gt;get_line_edit()-&gt;set_context_menu_enabled(false);
+	floor-&gt;connect(SceneStringName(value_changed), callable_mp(this, &amp;GridMapEditor::_floor_changed));
+	floor-&gt;connect(SceneStringName(mouse_exited), callable_mp(this, &amp;GridMapEditor::_floor_mouse_exited));
+	floor-&gt;get_line_edit()-&gt;connect(SceneStringName(mouse_exited), callable_mp(this, &amp;GridMapEditor::_floor_mouse_exited));
+
+	search_box = memnew(FilterLineEdit);
+	search_box-&gt;add_theme_constant_override(&quot;minimum_character_width&quot;, 10);
+	search_box-&gt;set_h_size_flags(SIZE_EXPAND_FILL);
+	search_box-&gt;set_placeholder(TTRC(&quot;Filter Meshes&quot;));
+	search_box-&gt;set_accessibility_name(TTRC(&quot;Filter Meshes&quot;));
+	toolbar-&gt;add_child(search_box);
+	search_box-&gt;connect(SceneStringName(text_changed), callable_mp(this, &amp;GridMapEditor::_text_changed));
+
+	zoom_widget = memnew(EditorZoomWidget);
+	toolbar-&gt;add_child(zoom_widget);
+	zoom_widget-&gt;setup_zoom_limits(0.2, 4);
+	zoom_widget-&gt;set_zoom(1.0);
+	zoom_widget-&gt;set_anchors_and_offsets_preset(Control::PRESET_TOP_LEFT, Control::PRESET_MODE_MINSIZE, 2 * EDSCALE);
+	zoom_widget-&gt;connect(&quot;zoom_changed&quot;, callable_mp(this, &amp;GridMapEditor::_icon_size_changed));
+	zoom_widget-&gt;set_shortcut_context(this);
+
+	Ref&lt;ButtonGroup&gt; view_mode;
+	view_mode.instantiate();
+
+	mode_thumbnail = memnew(Button);
+	mode_thumbnail-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	mode_thumbnail-&gt;set_toggle_mode(true);
+	mode_thumbnail-&gt;set_accessibility_name(TTRC(&quot;View as Thumbnails&quot;));
+	mode_thumbnail-&gt;set_pressed(true);
+	mode_thumbnail-&gt;set_button_group(view_mode);
+	toolbar-&gt;add_child(mode_thumbnail);
+	mode_thumbnail-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;GridMapEditor::_set_display_mode).bind(DISPLAY_THUMBNAIL));
+
+	mode_list = memnew(Button);
+	mode_list-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	mode_list-&gt;set_toggle_mode(true);
+	mode_list-&gt;set_accessibility_name(TTRC(&quot;View as List&quot;));
+	mode_list-&gt;set_button_group(view_mode);
+	toolbar-&gt;add_child(mode_list);
+	mode_list-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;GridMapEditor::_set_display_mode).bind(DISPLAY_LIST));
+
+	toolbar-&gt;add_child(options);
+
+	mesh_library_palette = memnew(ItemList);
+	search_box-&gt;set_forward_control(mesh_library_palette);
+	mesh_library_palette-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	mesh_library_palette-&gt;set_scroll_hint_mode(ItemList::SCROLL_HINT_MODE_BOTH);
+	mesh_library_palette-&gt;set_v_size_flags(SIZE_EXPAND_FILL);
+	main_vb-&gt;add_child(mesh_library_palette);
+	mesh_library_palette-&gt;connect(SceneStringName(gui_input), callable_mp(this, &amp;GridMapEditor::_mesh_library_palette_input));
+	mesh_library_palette-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;GridMapEditor::_item_selected_cbk));
+
+	info_message = memnew(Label);
+	info_message-&gt;set_focus_mode(FOCUS_ACCESSIBILITY);
+	info_message-&gt;set_text(TTRC(&quot;Give a MeshLibrary resource to this GridMap to use its meshes.&quot;));
+	info_message-&gt;set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
+	info_message-&gt;set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	info_message-&gt;set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
+	info_message-&gt;set_custom_minimum_size(Size2(100 * EDSCALE, 0));
+	info_message-&gt;set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_KEEP_SIZE, 8 * EDSCALE);
+	mesh_library_palette-&gt;add_child(info_message);
+
+	edit_axis = Vector3::AXIS_Y;
+	edit_floor[0] = -1;
+	edit_floor[1] = -1;
+	edit_floor[2] = -1;
+
+	cursor_mesh = RenderingServer::get_singleton()-&gt;mesh_create();
+	selection_mesh = RenderingServer::get_singleton()-&gt;mesh_create();
+	paste_mesh = RenderingServer::get_singleton()-&gt;mesh_create();
+
+	{
+		// Selection mesh create.
+
+		Vector&lt;Vector3&gt; lines;
+		Vector&lt;Vector3&gt; triangles;
+		Vector&lt;Vector3&gt; square[3];
+
+		for (int i = 0; i &lt; 6; i++) {
+			Vector3 face_points[4];
+
+			for (int j = 0; j &lt; 4; j++) {
+				float v[3];
+				v[0] = 1.0;
+				v[1] = 1 - 2 * ((j &gt;&gt; 1) &amp; 1);
+				v[2] = v[1] * (1 - 2 * (j &amp; 1));
+
+				for (int k = 0; k &lt; 3; k++) {
+					if (i &lt; 3) {
+						face_points[j][(i + k) % 3] = v[k];
+					} else {
+						face_points[3 - j][(i + k) % 3] = -v[k];
+					}
+				}
+			}
+
+			triangles.push_back(face_points[0] * 0.5 + Vector3(0.5, 0.5, 0.5));
+			triangles.push_back(face_points[1] * 0.5 + Vector3(0.5, 0.5, 0.5));
+			triangles.push_back(face_points[2] * 0.5 + Vector3(0.5, 0.5, 0.5));
+
+			triangles.push_back(face_points[2] * 0.5 + Vector3(0.5, 0.5, 0.5));
+			triangles.push_back(face_points[3] * 0.5 + Vector3(0.5, 0.5, 0.5));
+			triangles.push_back(face_points[0] * 0.5 + Vector3(0.5, 0.5, 0.5));
+		}
+
+		for (int i = 0; i &lt; 12; i++) {
+			AABB base(Vector3(0, 0, 0), Vector3(1, 1, 1));
+			Vector3 a, b;
+			base.get_edge(i, a, b);
+			lines.push_back(a);
+			lines.push_back(b);
+		}
+
+		for (int i = 0; i &lt; 3; i++) {
+			Vector3 points[4];
+			for (int j = 0; j &lt; 4; j++) {
+				static const bool orderx[4] = { false, true, true, false };
+				static const bool ordery[4] = { false, false, true, true };
+
+				Vector3 sp;
+				if (orderx[j]) {
+					sp[(i + 1) % 3] = 1.0;
+				}
+				if (ordery[j]) {
+					sp[(i + 2) % 3] = 1.0;
+				}
+
+				points[j] = sp;
+			}
+
+			for (int j = 0; j &lt; 4; j++) {
+				Vector3 ofs;
+				ofs[i] += 0.01;
+				square[i].push_back(points[j] - ofs);
+				square[i].push_back(points[(j + 1) % 4] - ofs);
+				square[i].push_back(points[j] + ofs);
+				square[i].push_back(points[(j + 1) % 4] + ofs);
+			}
+		}
+
+		Array d;
+		d.resize(RSE::ARRAY_MAX);
+
+		default_color = Color(0.0, 0.565, 1.0); // blue 0.7, 0.7, 1.0
+		erase_color = Color(1.0, 0.2, 0.2); // red
+		pick_color = Color(1, 0.7, 0); // orange/yellow
+
+		cursor_inner_mat.instantiate();
+		cursor_inner_mat-&gt;set_albedo(Color(default_color, 0.2));
+		cursor_inner_mat-&gt;set_shading_mode(StandardMaterial3D::SHADING_MODE_UNSHADED);
+		cursor_inner_mat-&gt;set_flag(StandardMaterial3D::FLAG_DISABLE_FOG, true);
+		cursor_inner_mat-&gt;set_transparency(StandardMaterial3D::TRANSPARENCY_ALPHA);
+
+		cursor_outer_mat.instantiate();
+		cursor_outer_mat-&gt;set_albedo(Color(default_color, 0.8));
+		cursor_outer_mat-&gt;set_on_top_of_alpha();
+		cursor_outer_mat-&gt;set_shading_mode(StandardMaterial3D::SHADING_MODE_UNSHADED);
+		cursor_outer_mat-&gt;set_transparency(StandardMaterial3D::TRANSPARENCY_ALPHA);
+		cursor_outer_mat-&gt;set_flag(StandardMaterial3D::FLAG_DISABLE_FOG, true);
+
+		inner_mat.instantiate();
+		inner_mat-&gt;set_albedo(Color(default_color, 0.2));
+		inner_mat-&gt;set_shading_mode(StandardMaterial3D::SHADING_MODE_UNSHADED);
+		inner_mat-&gt;set_flag(StandardMaterial3D::FLAG_DISABLE_FOG, true);
+		inner_mat-&gt;set_transparency(StandardMaterial3D::TRANSPARENCY_ALPHA);
+
+		outer_mat.instantiate();
+		outer_mat-&gt;set_albedo(Color(default_color, 0.8));
+		outer_mat-&gt;set_on_top_of_alpha();
+		outer_mat-&gt;set_shading_mode(StandardMaterial3D::SHADING_MODE_UNSHADED);
+		outer_mat-&gt;set_transparency(StandardMaterial3D::TRANSPARENCY_ALPHA);
+		outer_mat-&gt;set_flag(StandardMaterial3D::FLAG_DISABLE_FOG, true);
+
+		selection_floor_mat.instantiate();
+		selection_floor_mat-&gt;set_albedo(Color(0.80, 0.80, 1.0, 1));
+		selection_floor_mat-&gt;set_on_top_of_alpha();
+		selection_floor_mat-&gt;set_shading_mode(StandardMaterial3D::SHADING_MODE_UNSHADED);
+		selection_floor_mat-&gt;set_flag(StandardMaterial3D::FLAG_DISABLE_FOG, true);
+
+		d[RSE::ARRAY_VERTEX] = triangles;
+		RenderingServer::get_singleton()-&gt;mesh_add_surface_from_arrays(cursor_mesh, RSE::PRIMITIVE_TRIANGLES, d);
+		RenderingServer::get_singleton()-&gt;mesh_surface_set_material(cursor_mesh, 0, cursor_inner_mat-&gt;get_rid());
+
+		d[RSE::ARRAY_VERTEX] = lines;
+		RenderingServer::get_singleton()-&gt;mesh_add_surface_from_arrays(cursor_mesh, RSE::PRIMITIVE_LINES, d);
+		RenderingServer::get_singleton()-&gt;mesh_surface_set_material(cursor_mesh, 1, cursor_outer_mat-&gt;get_rid());
+
+		d[RSE::ARRAY_VERTEX] = triangles;
+		RenderingServer::get_singleton()-&gt;mesh_add_surface_from_arrays(selection_mesh, RSE::PRIMITIVE_TRIANGLES, d);
+		RenderingServer::get_singleton()-&gt;mesh_surface_set_material(selection_mesh, 0, inner_mat-&gt;get_rid());
+
+		d[RSE::ARRAY_VERTEX] = lines;
+		RenderingServer::get_singleton()-&gt;mesh_add_surface_from_arrays(selection_mesh, RSE::PRIMITIVE_LINES, d);
+		RenderingServer::get_singleton()-&gt;mesh_surface_set_material(selection_mesh, 1, outer_mat-&gt;get_rid());
+
+		d[RSE::ARRAY_VERTEX] = triangles;
+		RenderingServer::get_singleton()-&gt;mesh_add_surface_from_arrays(paste_mesh, RSE::PRIMITIVE_TRIANGLES, d);
+		RenderingServer::get_singleton()-&gt;mesh_surface_set_material(paste_mesh, 0, inner_mat-&gt;get_rid());
+
+		d[RSE::ARRAY_VERTEX] = lines;
+		RenderingServer::get_singleton()-&gt;mesh_add_surface_from_arrays(paste_mesh, RSE::PRIMITIVE_LINES, d);
+		RenderingServer::get_singleton()-&gt;mesh_surface_set_material(paste_mesh, 1, outer_mat-&gt;get_rid());
+
+		for (int i = 0; i &lt; 3; i++) {
+			d[RSE::ARRAY_VERTEX] = square[i];
+			selection_level_mesh[i] = RS::get_singleton()-&gt;mesh_create();
+			RenderingServer::get_singleton()-&gt;mesh_add_surface_from_arrays(selection_level_mesh[i], RSE::PRIMITIVE_LINES, d);
+			RenderingServer::get_singleton()-&gt;mesh_surface_set_material(selection_level_mesh[i], 0, selection_floor_mat-&gt;get_rid());
+		}
+	}
+
+	_set_selection(false);
+
+	indicator_mat.instantiate();
+	indicator_mat-&gt;set_shading_mode(StandardMaterial3D::SHADING_MODE_UNSHADED);
+	indicator_mat-&gt;set_transparency(StandardMaterial3D::TRANSPARENCY_ALPHA);
+	indicator_mat-&gt;set_flag(StandardMaterial3D::FLAG_SRGB_VERTEX_COLOR, true);
+	indicator_mat-&gt;set_flag(StandardMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
+	indicator_mat-&gt;set_flag(StandardMaterial3D::FLAG_DISABLE_FOG, true);
+	indicator_mat-&gt;set_albedo(EDITOR_GET(&quot;editors/3d_gizmos/gizmo_colors/gridmap_grid&quot;));
+}</pre></details></section><section><h2 id="f43"><code>GridMapEditor::~GridMapEditor()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1930-L1963">Строки 1930–1963</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(RenderingServer::get_singleton());</code></p><p>Вызовы в исходнике · <code>RenderingServer::get_singleton</code>, <code>cursor_instance.is_valid</code>, <code>selection_instance.is_valid</code>, <code>paste_instance.is_valid</code></p><details><summary>Текст исходника</summary><pre>GridMapEditor::~GridMapEditor() {
+	ERR_FAIL_NULL(RenderingServer::get_singleton());
+	_clear_clipboard_data();
+
+	for (int i = 0; i &lt; 3; i++) {
+		if (grid[i].is_valid()) {
+			RenderingServer::get_singleton()-&gt;free_rid(grid[i]);
+		}
+		if (grid_instance[i].is_valid()) {
+			RenderingServer::get_singleton()-&gt;free_rid(grid_instance[i]);
+		}
+		if (selection_level_instance[i].is_valid()) {
+			RenderingServer::get_singleton()-&gt;free_rid(selection_level_instance[i]);
+		}
+		if (selection_level_mesh[i].is_valid()) {
+			RenderingServer::get_singleton()-&gt;free_rid(selection_level_mesh[i]);
+		}
+	}
+
+	RenderingServer::get_singleton()-&gt;free_rid(cursor_mesh);
+	if (cursor_instance.is_valid()) {
+		RenderingServer::get_singleton()-&gt;free_rid(cursor_instance);
+	}
+
+	RenderingServer::get_singleton()-&gt;free_rid(selection_mesh);
+	if (selection_instance.is_valid()) {
+		RenderingServer::get_singleton()-&gt;free_rid(selection_instance);
+	}
+
+	RenderingServer::get_singleton()-&gt;free_rid(paste_mesh);
+	if (paste_instance.is_valid()) {
+		RenderingServer::get_singleton()-&gt;free_rid(paste_instance);
+	}
+}</pre></details></section><section><h2 id="f44"><code>void GridMapEditorPlugin::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1965-L1979">Строки 1965–1979</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::_notification</code>, <code>EditorDockManager::get_singleton</code>, <code>grid_map_editor-&gt;close</code>, <code>grid_map_editor-&gt;connect</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditorPlugin::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ENTER_TREE: {
+			grid_map_editor = memnew(GridMapEditor);
+			EditorDockManager::get_singleton()-&gt;add_dock(grid_map_editor);
+			grid_map_editor-&gt;close();
+			grid_map_editor-&gt;connect(SNAME(&quot;overlay_update_requested&quot;), callable_mp((EditorPlugin *)this, &amp;EditorPlugin::update_overlays));
+		} break;
+		case NOTIFICATION_EXIT_TREE: {
+			EditorDockManager::get_singleton()-&gt;remove_dock(grid_map_editor);
+			memdelete_notnull(grid_map_editor);
+			grid_map_editor = nullptr;
+		} break;
+	}
+}</pre></details></section><section><h2 id="f45"><code>void GridMapEditorPlugin::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1981-L1990">Строки 1981–1990</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditorPlugin::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;get_current_grid_map&quot;), &amp;GridMapEditorPlugin::get_current_grid_map);
+	ClassDB::bind_method(D_METHOD(&quot;set_selection&quot;, &quot;begin&quot;, &quot;end&quot;), &amp;GridMapEditorPlugin::set_selection);
+	ClassDB::bind_method(D_METHOD(&quot;clear_selection&quot;), &amp;GridMapEditorPlugin::clear_selection);
+	ClassDB::bind_method(D_METHOD(&quot;get_selection&quot;), &amp;GridMapEditorPlugin::get_selection);
+	ClassDB::bind_method(D_METHOD(&quot;has_selection&quot;), &amp;GridMapEditorPlugin::has_selection);
+	ClassDB::bind_method(D_METHOD(&quot;get_selected_cells&quot;), &amp;GridMapEditorPlugin::get_selected_cells);
+	ClassDB::bind_method(D_METHOD(&quot;set_selected_palette_item&quot;, &quot;item&quot;), &amp;GridMapEditorPlugin::set_selected_palette_item);
+	ClassDB::bind_method(D_METHOD(&quot;get_selected_palette_item&quot;), &amp;GridMapEditorPlugin::get_selected_palette_item);
+}</pre></details></section><section><h2 id="f46"><code>void GridMapEditorPlugin::forward_3d_draw_over_viewport(Control * p_overlay)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L1992-L2005">Строки 1992–2005</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::forward_3d_draw_over_viewport</code>, <code>p_overlay-&gt;get_size</code>, <code>grid_map_editor-&gt;_get_cursor_coordinates</code>, <code>text.is_empty</code>, <code>p_overlay-&gt;get_theme_font</code>, <code>p_overlay-&gt;get_theme_font_size</code>, <code>p_overlay-&gt;draw_string</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditorPlugin::forward_3d_draw_over_viewport(Control *p_overlay) {
+	Point2 msgpos = Point2(20 * EDSCALE, p_overlay-&gt;get_size().y - 20 * EDSCALE);
+	String text = grid_map_editor-&gt;_get_cursor_coordinates();
+	if (text.is_empty()) {
+		return;
+	}
+
+	Ref&lt;Font&gt; font = p_overlay-&gt;get_theme_font(SceneStringName(font), SNAME(&quot;Label&quot;));
+	int font_size = p_overlay-&gt;get_theme_font_size(SceneStringName(font_size), SNAME(&quot;Label&quot;));
+
+	p_overlay-&gt;draw_string(font, msgpos + Point2(1, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0, 0, 0, 0.8));
+	p_overlay-&gt;draw_string(font, msgpos + Point2(-1, -1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0, 0, 0, 0.8));
+	p_overlay-&gt;draw_string(font, msgpos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 1, 1, 1));
+}</pre></details></section><section><h2 id="f47"><code>void GridMapEditorPlugin::edit(Object * p_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L2007-L2010">Строки 2007–2010</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(grid_map_editor);</code></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::edit</code>, <code>grid_map_editor-&gt;edit</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditorPlugin::edit(Object *p_object) {
+	ERR_FAIL_NULL(grid_map_editor);
+	grid_map_editor-&gt;edit(Object::cast_to&lt;GridMap&gt;(p_object));
+}</pre></details></section><section><h2 id="f48"><code>bool GridMapEditorPlugin::handles(Object * p_object) const</code></h2><p>Возвращает <code>p_object-&gt;is_class(&quot;GridMap&quot;)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L2012-L2014">Строки 2012–2014</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Выражения возврата · <code>p_object-&gt;is_class(&quot;GridMap&quot;)</code></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::handles</code>, <code>p_object-&gt;is_class</code></p><details><summary>Текст исходника</summary><pre>bool GridMapEditorPlugin::handles(Object *p_object) const {
+	return p_object-&gt;is_class(&quot;GridMap&quot;);
+}</pre></details></section><section><h2 id="f49"><code>void GridMapEditorPlugin::make_visible(bool p_visible)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L2016-L2034">Строки 2016–2034</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(grid_map_editor);</code></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::make_visible</code>, <code>mode_buttons_group-&gt;get_pressed_button</code>, <code>select_mode_button-&gt;set_pressed</code>, <code>grid_map_editor-&gt;_on_tool_mode_changed</code>, <code>grid_map_editor-&gt;make_visible</code>, <code>grid_map_editor-&gt;set_process</code>, <code>grid_map_editor-&gt;_cancel_pending_move</code>, <code>grid_map_editor-&gt;_show_viewports_transform_gizmo</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditorPlugin::make_visible(bool p_visible) {
+	ERR_FAIL_NULL(grid_map_editor);
+	if (p_visible) {
+		BaseButton *button = grid_map_editor-&gt;mode_buttons_group-&gt;get_pressed_button();
+		if (button == nullptr) {
+			grid_map_editor-&gt;select_mode_button-&gt;set_pressed(true);
+		}
+		grid_map_editor-&gt;_on_tool_mode_changed();
+		grid_map_editor-&gt;make_visible();
+		grid_map_editor-&gt;set_process(true);
+	} else {
+		grid_map_editor-&gt;_cancel_pending_move();
+		grid_map_editor-&gt;_show_viewports_transform_gizmo(true);
+		grid_map_editor-&gt;close();
+		grid_map_editor-&gt;set_process(false);
+
+		MeshLibraryEditorPlugin::get_singleton()-&gt;make_visible(false);
+	}
+}</pre></details></section><section><h2 id="f50"><code>GridMap * GridMapEditorPlugin::get_current_grid_map() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMapEditorPlugin.html#entry-ff73a6faa2604d">GridMapEditorPlugin.get_current_grid_map</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L2036-L2039">Строки 2036–2039</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(grid_map_editor, nullptr);</code></p><p>Выражения возврата · <code>grid_map_editor-&gt;node</code></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::get_current_grid_map</code></p><details><summary>Текст исходника</summary><pre>GridMap *GridMapEditorPlugin::get_current_grid_map() const {
+	ERR_FAIL_NULL_V(grid_map_editor, nullptr);
+	return grid_map_editor-&gt;node;
+}</pre></details></section><section><h2 id="f51"><code>void GridMapEditorPlugin::set_selection(const Vector3i &amp; p_begin,const Vector3i &amp; p_end)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMapEditorPlugin.html#entry-df24d05ec71b0c">GridMapEditorPlugin.set_selection</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L2041-L2044">Строки 2041–2044</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(grid_map_editor);</code></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::set_selection</code>, <code>grid_map_editor-&gt;_set_selection</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditorPlugin::set_selection(const Vector3i &amp;p_begin, const Vector3i &amp;p_end) {
+	ERR_FAIL_NULL(grid_map_editor);
+	grid_map_editor-&gt;_set_selection(true, p_begin, p_end);
+}</pre></details></section><section><h2 id="f52"><code>void GridMapEditorPlugin::clear_selection()</code></h2><p>Публичный контракт · <a href="../../api/type-GridMapEditorPlugin.html#entry-77d7b9d8a58c55">GridMapEditorPlugin.clear_selection</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L2046-L2049">Строки 2046–2049</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(grid_map_editor);</code></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::clear_selection</code>, <code>grid_map_editor-&gt;_set_selection</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditorPlugin::clear_selection() {
+	ERR_FAIL_NULL(grid_map_editor);
+	grid_map_editor-&gt;_set_selection(false);
+}</pre></details></section><section><h2 id="f53"><code>AABB GridMapEditorPlugin::get_selection() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMapEditorPlugin.html#entry-0e086c21310a2a">GridMapEditorPlugin.get_selection</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L2051-L2054">Строки 2051–2054</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(grid_map_editor, AABB());</code></p><p>Выражения возврата · <code>grid_map_editor-&gt;_get_selection()</code></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::get_selection</code>, <code>grid_map_editor-&gt;_get_selection</code></p><details><summary>Текст исходника</summary><pre>AABB GridMapEditorPlugin::get_selection() const {
+	ERR_FAIL_NULL_V(grid_map_editor, AABB());
+	return grid_map_editor-&gt;_get_selection();
+}</pre></details></section><section><h2 id="f54"><code>bool GridMapEditorPlugin::has_selection() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMapEditorPlugin.html#entry-1a78a9a92ab70b">GridMapEditorPlugin.has_selection</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L2056-L2059">Строки 2056–2059</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(grid_map_editor, false);</code></p><p>Выражения возврата · <code>grid_map_editor-&gt;_has_selection()</code></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::has_selection</code>, <code>grid_map_editor-&gt;_has_selection</code></p><details><summary>Текст исходника</summary><pre>bool GridMapEditorPlugin::has_selection() const {
+	ERR_FAIL_NULL_V(grid_map_editor, false);
+	return grid_map_editor-&gt;_has_selection();
+}</pre></details></section><section><h2 id="f55"><code>Array GridMapEditorPlugin::get_selected_cells() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMapEditorPlugin.html#entry-6c5e280e753bb4">GridMapEditorPlugin.get_selected_cells</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L2061-L2064">Строки 2061–2064</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(grid_map_editor, Array());</code></p><p>Выражения возврата · <code>grid_map_editor-&gt;_get_selected_cells()</code></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::get_selected_cells</code>, <code>grid_map_editor-&gt;_get_selected_cells</code></p><details><summary>Текст исходника</summary><pre>Array GridMapEditorPlugin::get_selected_cells() const {
+	ERR_FAIL_NULL_V(grid_map_editor, Array());
+	return grid_map_editor-&gt;_get_selected_cells();
+}</pre></details></section><section><h2 id="f56"><code>void GridMapEditorPlugin::set_selected_palette_item(int p_item) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMapEditorPlugin.html#entry-9ab99eb73c6b0d">GridMapEditorPlugin.set_selected_palette_item</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L2066-L2080">Строки 2066–2080</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(grid_map_editor);</code></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::set_selected_palette_item</code>, <code>node-&gt;get_mesh_library</code>, <code>grid_map_editor-&gt;_update_cursor_instance</code>, <code>grid_map_editor-&gt;update_palette</code></p><details><summary>Текст исходника</summary><pre>void GridMapEditorPlugin::set_selected_palette_item(int p_item) const {
+	ERR_FAIL_NULL(grid_map_editor);
+	if (grid_map_editor-&gt;node &amp;&amp; grid_map_editor-&gt;node-&gt;get_mesh_library().is_valid()) {
+		if (p_item &lt; -1) {
+			p_item = -1;
+		} else if (p_item &gt;= grid_map_editor-&gt;node-&gt;get_mesh_library()-&gt;get_item_list().size()) {
+			p_item = grid_map_editor-&gt;node-&gt;get_mesh_library()-&gt;get_item_list().size() - 1;
+		}
+		if (p_item != grid_map_editor-&gt;selected_palette) {
+			grid_map_editor-&gt;selected_palette = p_item;
+			grid_map_editor-&gt;_update_cursor_instance();
+			grid_map_editor-&gt;update_palette();
+		}
+	}
+}</pre></details></section><section><h2 id="f57"><code>int GridMapEditorPlugin::get_selected_palette_item() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMapEditorPlugin.html#entry-840331227192e5">GridMapEditorPlugin.get_selected_palette_item</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/editor/grid_map_editor_plugin.cpp#L2082-L2089">Строки 2082–2089</a> · Объявление или определение<p><a href="../../api/type-GridMapEditorPlugin.html">Справка GridMapEditorPlugin</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(grid_map_editor, 0);</code></p><p>Выражения возврата · <code>grid_map_editor-&gt;selected_palette</code>, <code>-1</code></p><p>Вызовы в исходнике · <code>GridMapEditorPlugin::get_selected_palette_item</code>, <code>node-&gt;get_mesh_library</code></p><details><summary>Текст исходника</summary><pre>int GridMapEditorPlugin::get_selected_palette_item() const {
+	ERR_FAIL_NULL_V(grid_map_editor, 0);
+	if (grid_map_editor-&gt;selected_palette &gt;= 0 &amp;&amp; grid_map_editor-&gt;node &amp;&amp; grid_map_editor-&gt;node-&gt;get_mesh_library().is_valid()) {
+		return grid_map_editor-&gt;selected_palette;
+	} else {
+		return -1;
+	}
+}</pre></details></section></main></html>

@@ -1,0 +1,804 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/betsy/image_compress_betsy.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/betsy/image_compress_betsy.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp">Файл в релизе</a><section><h2 id="f0"><code>void BetsyCompressor::_init()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp#L95-L274">Строки 95–274</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_MSG(rd, &quot;Unable to create a local RenderingDevice.&quot;);</code>, <code>ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC1_STANDARD].compiled.is_null());</code>, <code>ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC1_STANDARD].pipeline.is_null());</code>, <code>ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC4_UNSIGNED].compiled.is_null());</code></p><p>Вызовы в исходнике · <code>BetsyCompressor::_init</code>, <code>DisplayServer::can_create_rendering_device</code>, <code>RenderingServer::get_singleton</code>, <code>rcd-&gt;initialize</code>, <code>rd-&gt;initialize</code>, <code>compress_rd-&gt;sampler_create</code>, <code>bc1_shader.instantiate</code>, <code>bc1_shader-&gt;parse_versions_from_text</code></p><details><summary>Текст исходника</summary><pre>void BetsyCompressor::_init() {
+	if (!DisplayServer::can_create_rendering_device()) {
+		return;
+	}
+
+	// Create local RD.
+	RenderingContextDriver *rcd = nullptr;
+	RenderingDevice *rd = RenderingServer::get_singleton()-&gt;create_local_rendering_device();
+
+	if (rd == nullptr) {
+#if defined(RD_ENABLED)
+#if defined(METAL_ENABLED)
+		rcd = memnew(RenderingContextDriverMetal);
+		rd = memnew(RenderingDevice);
+#endif
+#if defined(VULKAN_ENABLED)
+		if (rcd == nullptr) {
+			rcd = memnew(RenderingContextDriverVulkan);
+			rd = memnew(RenderingDevice);
+		}
+#endif
+#endif
+		if (rcd != nullptr &amp;&amp; rd != nullptr) {
+			Error err = rcd-&gt;initialize();
+			if (err == OK) {
+				err = rd-&gt;initialize(rcd);
+			}
+
+			if (err != OK) {
+				memdelete(rd);
+				memdelete(rcd);
+				rd = nullptr;
+				rcd = nullptr;
+			}
+		}
+	}
+
+	ERR_FAIL_NULL_MSG(rd, &quot;Unable to create a local RenderingDevice.&quot;);
+
+	compress_rd = rd;
+	compress_rcd = rcd;
+
+	// Create the sampler state.
+	RD::SamplerState src_sampler_state;
+	{
+		src_sampler_state.repeat_u = RD::SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE;
+		src_sampler_state.repeat_v = RD::SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE;
+		src_sampler_state.mag_filter = RD::SAMPLER_FILTER_NEAREST;
+		src_sampler_state.min_filter = RD::SAMPLER_FILTER_NEAREST;
+		src_sampler_state.mip_filter = RD::SAMPLER_FILTER_NEAREST;
+	}
+
+	src_sampler = compress_rd-&gt;sampler_create(src_sampler_state);
+
+	// Initialize RDShaderFiles.
+	{
+		Ref&lt;RDShaderFile&gt; bc1_shader;
+		bc1_shader.instantiate();
+		Error err = bc1_shader-&gt;parse_versions_from_text(bc1_shader_glsl);
+
+		if (err != OK) {
+			bc1_shader-&gt;print_errors(&quot;Betsy BC1 compress shader&quot;);
+		}
+
+		// Standard BC1 compression.
+		cached_shaders[BETSY_SHADER_BC1_STANDARD].compiled = compress_rd-&gt;shader_create_from_spirv(bc1_shader-&gt;get_spirv_stages(&quot;standard&quot;));
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC1_STANDARD].compiled.is_null());
+
+		cached_shaders[BETSY_SHADER_BC1_STANDARD].pipeline = compress_rd-&gt;compute_pipeline_create(cached_shaders[BETSY_SHADER_BC1_STANDARD].compiled);
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC1_STANDARD].pipeline.is_null());
+
+		// Dither BC1 variant. Unused, so comment out for now.
+		//cached_shaders[BETSY_SHADER_BC1_DITHER].compiled = compress_rd-&gt;shader_create_from_spirv(bc1_shader-&gt;get_spirv_stages(&quot;dithered&quot;));
+		//ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC1_DITHER].compiled.is_null());
+
+		//cached_shaders[BETSY_SHADER_BC1_DITHER].pipeline = compress_rd-&gt;compute_pipeline_create(cached_shaders[BETSY_SHADER_BC1_DITHER].compiled);
+		//ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC1_DITHER].pipeline.is_null());
+	}
+
+	{
+		Ref&lt;RDShaderFile&gt; bc4_shader;
+		bc4_shader.instantiate();
+		Error err = bc4_shader-&gt;parse_versions_from_text(bc4_shader_glsl);
+
+		if (err != OK) {
+			bc4_shader-&gt;print_errors(&quot;Betsy BC4 compress shader&quot;);
+		}
+
+		// Signed BC4 compression. Unused, so comment out for now.
+		//cached_shaders[BETSY_SHADER_BC4_SIGNED].compiled = compress_rd-&gt;shader_create_from_spirv(bc4_shader-&gt;get_spirv_stages(&quot;signed&quot;));
+		//ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC4_SIGNED].compiled.is_null());
+
+		//cached_shaders[BETSY_SHADER_BC4_SIGNED].pipeline = compress_rd-&gt;compute_pipeline_create(cached_shaders[BETSY_SHADER_BC4_SIGNED].compiled);
+		//ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC4_SIGNED].pipeline.is_null());
+
+		// Unsigned BC4 compression.
+		cached_shaders[BETSY_SHADER_BC4_UNSIGNED].compiled = compress_rd-&gt;shader_create_from_spirv(bc4_shader-&gt;get_spirv_stages(&quot;unsigned&quot;));
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC4_UNSIGNED].compiled.is_null());
+
+		cached_shaders[BETSY_SHADER_BC4_UNSIGNED].pipeline = compress_rd-&gt;compute_pipeline_create(cached_shaders[BETSY_SHADER_BC4_UNSIGNED].compiled);
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC4_UNSIGNED].pipeline.is_null());
+	}
+
+	{
+		Ref&lt;RDShaderFile&gt; bc6h_shader;
+		bc6h_shader.instantiate();
+		Error err = bc6h_shader-&gt;parse_versions_from_text(bc6h_shader_glsl);
+
+		if (err != OK) {
+			bc6h_shader-&gt;print_errors(&quot;Betsy BC6 compress shader&quot;);
+		}
+
+		// Signed BC6 compression.
+		cached_shaders[BETSY_SHADER_BC6_SIGNED].compiled = compress_rd-&gt;shader_create_from_spirv(bc6h_shader-&gt;get_spirv_stages(&quot;signed&quot;));
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC6_SIGNED].compiled.is_null());
+
+		cached_shaders[BETSY_SHADER_BC6_SIGNED].pipeline = compress_rd-&gt;compute_pipeline_create(cached_shaders[BETSY_SHADER_BC6_SIGNED].compiled);
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC6_SIGNED].pipeline.is_null());
+
+		// Unsigned BC6 compression.
+		cached_shaders[BETSY_SHADER_BC6_UNSIGNED].compiled = compress_rd-&gt;shader_create_from_spirv(bc6h_shader-&gt;get_spirv_stages(&quot;unsigned&quot;));
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC6_UNSIGNED].compiled.is_null());
+
+		cached_shaders[BETSY_SHADER_BC6_UNSIGNED].pipeline = compress_rd-&gt;compute_pipeline_create(cached_shaders[BETSY_SHADER_BC6_UNSIGNED].compiled);
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_BC6_UNSIGNED].pipeline.is_null());
+	}
+
+	{
+		Ref&lt;RDShaderFile&gt; alpha_stitch_shader;
+		alpha_stitch_shader.instantiate();
+		Error err = alpha_stitch_shader-&gt;parse_versions_from_text(alpha_stitch_shader_glsl);
+
+		if (err != OK) {
+			alpha_stitch_shader-&gt;print_errors(&quot;Betsy alpha stitch shader&quot;);
+		}
+		cached_shaders[BETSY_SHADER_ALPHA_STITCH].compiled = compress_rd-&gt;shader_create_from_spirv(alpha_stitch_shader-&gt;get_spirv_stages());
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_ALPHA_STITCH].compiled.is_null());
+
+		cached_shaders[BETSY_SHADER_ALPHA_STITCH].pipeline = compress_rd-&gt;compute_pipeline_create(cached_shaders[BETSY_SHADER_ALPHA_STITCH].compiled);
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_ALPHA_STITCH].pipeline.is_null());
+	}
+
+	{
+		Ref&lt;RDShaderFile&gt; rgb_to_rgba_shader;
+		rgb_to_rgba_shader.instantiate();
+		Error err = rgb_to_rgba_shader-&gt;parse_versions_from_text(rgb_to_rgba_shader_glsl);
+
+		if (err != OK) {
+			rgb_to_rgba_shader-&gt;print_errors(&quot;Betsy RGB to RGBA shader&quot;);
+		}
+
+		// Float32.
+		cached_shaders[BETSY_SHADER_RGB_TO_RGBA_FLOAT].compiled = compress_rd-&gt;shader_create_from_spirv(rgb_to_rgba_shader-&gt;get_spirv_stages(&quot;version_float&quot;));
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_RGB_TO_RGBA_FLOAT].compiled.is_null());
+
+		cached_shaders[BETSY_SHADER_RGB_TO_RGBA_FLOAT].pipeline = compress_rd-&gt;compute_pipeline_create(cached_shaders[BETSY_SHADER_RGB_TO_RGBA_FLOAT].compiled);
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_RGB_TO_RGBA_FLOAT].pipeline.is_null());
+
+		// Float16.
+		cached_shaders[BETSY_SHADER_RGB_TO_RGBA_HALF].compiled = compress_rd-&gt;shader_create_from_spirv(rgb_to_rgba_shader-&gt;get_spirv_stages(&quot;version_half&quot;));
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_RGB_TO_RGBA_HALF].compiled.is_null());
+
+		cached_shaders[BETSY_SHADER_RGB_TO_RGBA_HALF].pipeline = compress_rd-&gt;compute_pipeline_create(cached_shaders[BETSY_SHADER_RGB_TO_RGBA_HALF].compiled);
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_RGB_TO_RGBA_HALF].pipeline.is_null());
+
+		// Unorm8.
+		cached_shaders[BETSY_SHADER_RGB_TO_RGBA_UNORM8].compiled = compress_rd-&gt;shader_create_from_spirv(rgb_to_rgba_shader-&gt;get_spirv_stages(&quot;version_unorm8&quot;));
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_RGB_TO_RGBA_UNORM8].compiled.is_null());
+
+		cached_shaders[BETSY_SHADER_RGB_TO_RGBA_UNORM8].pipeline = compress_rd-&gt;compute_pipeline_create(cached_shaders[BETSY_SHADER_RGB_TO_RGBA_UNORM8].compiled);
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_RGB_TO_RGBA_UNORM8].pipeline.is_null());
+
+		// Unorm16.
+		cached_shaders[BETSY_SHADER_RGB_TO_RGBA_UNORM16].compiled = compress_rd-&gt;shader_create_from_spirv(rgb_to_rgba_shader-&gt;get_spirv_stages(&quot;version_unorm16&quot;));
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_RGB_TO_RGBA_UNORM16].compiled.is_null());
+
+		cached_shaders[BETSY_SHADER_RGB_TO_RGBA_UNORM16].pipeline = compress_rd-&gt;compute_pipeline_create(cached_shaders[BETSY_SHADER_RGB_TO_RGBA_UNORM16].compiled);
+		ERR_FAIL_COND(cached_shaders[BETSY_SHADER_RGB_TO_RGBA_UNORM16].pipeline.is_null());
+	}
+}</pre></details></section><section><h2 id="f1"><code>void BetsyCompressor::init()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp#L276-L282">Строки 276–282</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(task_id == tid);</code></p><p>Вызовы в исходнике · <code>BetsyCompressor::init</code>, <code>WorkerThreadPool::get_singleton</code>, <code>command_queue.set_pump_task_id</code>, <code>command_queue.push</code>, <code>command_queue.push_and_sync</code></p><details><summary>Текст исходника</summary><pre>void BetsyCompressor::init() {
+	WorkerThreadPool::TaskID tid = WorkerThreadPool::get_singleton()-&gt;add_task(callable_mp(this, &amp;BetsyCompressor::_thread_loop), true, &quot;Betsy pump task&quot;, true);
+	command_queue.set_pump_task_id(tid);
+	command_queue.push(this, &amp;BetsyCompressor::_assign_mt_ids, tid);
+	command_queue.push_and_sync(this, &amp;BetsyCompressor::_init);
+	DEV_ASSERT(task_id == tid);
+}</pre></details></section><section><h2 id="f2"><code>void BetsyCompressor::_assign_mt_ids(WorkerThreadPool::TaskID p_pump_task_id)</code></h2><p>Записывает <code>p_pump_task_id</code> в <code>task_id</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp#L284-L286">Строки 284–286</a> · Объявление или определение<p>Вызовы в исходнике · <code>BetsyCompressor::_assign_mt_ids</code></p><details><summary>Текст исходника</summary><pre>void BetsyCompressor::_assign_mt_ids(WorkerThreadPool::TaskID p_pump_task_id) {
+	task_id = p_pump_task_id;
+}</pre></details></section><section><h2 id="f3"><code>void BetsyCompressor::_thread_loop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp#L290-L295">Строки 290–295</a> · Объявление или определение<p>Вызовы в исходнике · <code>BetsyCompressor::_thread_loop</code>, <code>WorkerThreadPool::get_singleton</code>, <code>command_queue.flush_all</code></p><details><summary>Текст исходника</summary><pre>void BetsyCompressor::_thread_loop() {
+	while (!exit) {
+		WorkerThreadPool::get_singleton()-&gt;yield();
+		command_queue.flush_all();
+	}
+}</pre></details></section><section><h2 id="f4"><code>void BetsyCompressor::_thread_exit()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp#L297-L322">Строки 297–322</a> · Объявление или определение<p>Вызовы в исходнике · <code>BetsyCompressor::_thread_exit</code>, <code>dxt1_encoding_table_buffer.is_valid</code>, <code>compress_rd-&gt;free_rid</code>, <code>compiled.is_valid</code></p><details><summary>Текст исходника</summary><pre>void BetsyCompressor::_thread_exit() {
+	exit = true;
+
+	if (compress_rd != nullptr) {
+		if (dxt1_encoding_table_buffer.is_valid()) {
+			compress_rd-&gt;free_rid(dxt1_encoding_table_buffer);
+		}
+
+		compress_rd-&gt;free_rid(src_sampler);
+
+		// Clear the shader cache, pipelines will be unreferenced automatically.
+		for (int i = 0; i &lt; BETSY_SHADER_MAX; i++) {
+			if (cached_shaders[i].compiled.is_valid()) {
+				compress_rd-&gt;free_rid(cached_shaders[i].compiled);
+			}
+		}
+
+		// Free the RD (and RCD if necessary).
+		memdelete(compress_rd);
+		compress_rd = nullptr;
+		if (compress_rcd != nullptr) {
+			memdelete(compress_rcd);
+			compress_rcd = nullptr;
+		}
+	}
+}</pre></details></section><section><h2 id="f5"><code>void BetsyCompressor::finish()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp#L324-L330">Строки 324–330</a> · Объявление или определение<p>Вызовы в исходнике · <code>BetsyCompressor::finish</code>, <code>command_queue.push</code>, <code>WorkerThreadPool::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void BetsyCompressor::finish() {
+	command_queue.push(this, &amp;BetsyCompressor::_thread_exit);
+	if (task_id != WorkerThreadPool::INVALID_TASK_ID) {
+		WorkerThreadPool::get_singleton()-&gt;wait_for_task_completion(task_id);
+		task_id = WorkerThreadPool::INVALID_TASK_ID;
+	}
+}</pre></details></section><section><h2 id="f6"><code>int get_next_multiple(int n,int m)</code></h2><p>Возвращает <code>n + (m - (n % m))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp#L334-L336">Строки 334–336</a> · Объявление или определение<p>Выражения возврата · <code>n + (m - (n % m))</code></p><details><summary>Текст исходника</summary><pre>static int get_next_multiple(int n, int m) {
+	return n + (m - (n % m));
+}</pre></details></section><section><h2 id="f7"><code>Error get_src_texture_format(Image * r_img,RD::DataFormat &amp; r_format,bool &amp; r_is_rgb)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp#L338-L430">Строки 338–430</a> · Объявление или определение<p>Выражения возврата · <code>ERR_UNAVAILABLE</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>r_img-&gt;get_format</code>, <code>r_img-&gt;convert</code></p><details><summary>Текст исходника</summary><pre>static Error get_src_texture_format(Image *r_img, RD::DataFormat &amp;r_format, bool &amp;r_is_rgb) {
+	r_is_rgb = false;
+
+	switch (r_img-&gt;get_format()) {
+		case Image::FORMAT_L8:
+			r_img-&gt;convert(Image::FORMAT_RGBA8);
+			r_format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
+			break;
+
+		case Image::FORMAT_LA8:
+			r_img-&gt;convert(Image::FORMAT_RGBA8);
+			r_format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
+			break;
+
+		case Image::FORMAT_R8:
+			r_format = RD::DATA_FORMAT_R8_UNORM;
+			break;
+
+		case Image::FORMAT_RG8:
+			r_format = RD::DATA_FORMAT_R8G8_UNORM;
+			break;
+
+		case Image::FORMAT_RGB8:
+			r_is_rgb = true;
+			r_format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
+			break;
+
+		case Image::FORMAT_RGBA8:
+			r_format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
+			break;
+
+		case Image::FORMAT_RH:
+			r_format = RD::DATA_FORMAT_R16_SFLOAT;
+			break;
+
+		case Image::FORMAT_RGH:
+			r_format = RD::DATA_FORMAT_R16G16_SFLOAT;
+			break;
+
+		case Image::FORMAT_RGBH:
+			r_is_rgb = true;
+			r_format = RD::DATA_FORMAT_R16G16B16A16_SFLOAT;
+			break;
+
+		case Image::FORMAT_RGBAH:
+			r_format = RD::DATA_FORMAT_R16G16B16A16_SFLOAT;
+			break;
+
+		case Image::FORMAT_RF:
+			r_format = RD::DATA_FORMAT_R32_SFLOAT;
+			break;
+
+		case Image::FORMAT_RGF:
+			r_format = RD::DATA_FORMAT_R32G32_SFLOAT;
+			break;
+
+		case Image::FORMAT_RGBF:
+			r_is_rgb = true;
+			r_format = RD::DATA_FORMAT_R32G32B32A32_SFLOAT;
+			break;
+
+		case Image::FORMAT_RGBAF:
+			r_format = RD::DATA_FORMAT_R32G32B32A32_SFLOAT;
+			break;
+
+		case Image::FORMAT_RGBE9995:
+			r_format = RD::DATA_FORMAT_E5B9G9R9_UFLOAT_PACK32;
+			break;
+
+		case Image::FORMAT_R16:
+			r_format = RD::DATA_FORMAT_R16_UNORM;
+			break;
+
+		case Image::FORMAT_RG16:
+			r_format = RD::DATA_FORMAT_R16G16_UNORM;
+			break;
+
+		case Image::FORMAT_RGB16:
+			r_is_rgb = true;
+			r_format = RD::DATA_FORMAT_R16G16B16A16_UNORM;
+			break;
+
+		case Image::FORMAT_RGBA16:
+			r_format = RD::DATA_FORMAT_R16G16B16A16_UNORM;
+			break;
+
+		default: {
+			return ERR_UNAVAILABLE;
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f8"><code>Error BetsyCompressor::_compress(BetsyFormat p_format,Image * r_img)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp#L432-L856">Строки 432–856</a> · Объявление или определение<p>Выражения возврата · <code>ERR_CANT_CREATE</code>, <code>ERR_INVALID_DATA</code>, <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>BetsyCompressor::_compress</code>, <code>OS::get_singleton</code>, <code>r_img-&gt;is_compressed</code>, <code>r_img-&gt;get_width</code>, <code>r_img-&gt;get_height</code>, <code>dxt1_encoding_table_buffer.is_null</code>, <code>dxt1_encoding_table.resize</code>, <code>compress_rd-&gt;storage_buffer_create</code></p><details><summary>Текст исходника</summary><pre>Error BetsyCompressor::_compress(BetsyFormat p_format, Image *r_img) {
+	uint64_t start_time = OS::get_singleton()-&gt;get_ticks_msec();
+
+	// Return an error so that the compression can fall back to cpu compression
+	if (compress_rd == nullptr) {
+		return ERR_CANT_CREATE;
+	}
+
+	if (r_img-&gt;is_compressed()) {
+		return ERR_INVALID_DATA;
+	}
+
+	int img_width = r_img-&gt;get_width();
+	int img_height = r_img-&gt;get_height();
+	if (img_width % 4 != 0 || img_height % 4 != 0) {
+		img_width = img_width &lt;= 2 ? img_width : (img_width + 3) &amp; ~3;
+		img_height = img_height &lt;= 2 ? img_height : (img_height + 3) &amp; ~3;
+	}
+
+	Error err = OK;
+
+	// Destination format.
+	Image::Format dest_format = BETSY_TO_IMAGE_FORMAT[p_format];
+	RD::DataFormat dst_rd_format = BETSY_TO_RD_FORMAT[p_format];
+
+	BetsyShaderType shader_type = FORMAT_TO_TYPE[p_format];
+	BetsyShader shader = cached_shaders[shader_type];
+	BetsyShader secondary_shader; // The secondary shader is used for alpha blocks. For BC it&#x27;s BC4U and for ETC it&#x27;s ETC2_RU (8-bit variant).
+	BetsyShader stitch_shader;
+	bool needs_alpha_block = false;
+
+	switch (p_format) {
+		case BETSY_FORMAT_BC3:
+		case BETSY_FORMAT_BC5_UNSIGNED:
+			needs_alpha_block = true;
+			secondary_shader = cached_shaders[BETSY_SHADER_BC4_UNSIGNED];
+			stitch_shader = cached_shaders[BETSY_SHADER_ALPHA_STITCH];
+			break;
+		default:
+			break;
+	}
+
+	// src_texture format information.
+	RD::TextureFormat src_texture_format;
+	{
+		src_texture_format.array_layers = 1;
+		src_texture_format.depth = 1;
+		src_texture_format.mipmaps = 1;
+		src_texture_format.texture_type = RD::TEXTURE_TYPE_2D;
+		src_texture_format.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_UPDATE_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
+	}
+
+	bool needs_rgb_to_rgba = false;
+	err = get_src_texture_format(r_img, src_texture_format.format, needs_rgb_to_rgba);
+
+	if (err != OK) {
+		return err;
+	}
+
+	// For the destination format just copy the source format and change the usage bits.
+	RD::TextureFormat dst_texture_format = src_texture_format;
+	dst_texture_format.usage_bits = RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT | RD::TEXTURE_USAGE_CAN_UPDATE_BIT;
+	dst_texture_format.format = dst_rd_format;
+
+	RD::TextureFormat dst_texture_format_alpha;
+	RD::TextureFormat dst_texture_format_combined;
+
+	if (needs_alpha_block) {
+		dst_texture_format_combined = dst_texture_format;
+		dst_texture_format_combined.format = RD::DATA_FORMAT_R32G32B32A32_UINT;
+
+		dst_texture_format.usage_bits |= RD::TEXTURE_USAGE_SAMPLING_BIT;
+
+		dst_texture_format_alpha = dst_texture_format;
+		dst_texture_format_alpha.format = RD::DATA_FORMAT_R32G32_UINT;
+	}
+
+	// Encoding table setup.
+	if ((dest_format == Image::FORMAT_DXT1 || dest_format == Image::FORMAT_DXT5) &amp;&amp; dxt1_encoding_table_buffer.is_null()) {
+		LocalVector&lt;float&gt; dxt1_encoding_table;
+		dxt1_encoding_table.resize(256 * 4);
+
+		for (int i = 0; i &lt; 256; i++) {
+			dxt1_encoding_table[i * 2 + 0] = static_cast&lt;float&gt;(stb__OMatch5[i][0]);
+			dxt1_encoding_table[i * 2 + 1] = static_cast&lt;float&gt;(stb__OMatch5[i][1]);
+			dxt1_encoding_table[512 + (i * 2 + 0)] = static_cast&lt;float&gt;(stb__OMatch6[i][0]);
+			dxt1_encoding_table[512 + (i * 2 + 1)] = static_cast&lt;float&gt;(stb__OMatch6[i][1]);
+		}
+
+		dxt1_encoding_table_buffer = compress_rd-&gt;storage_buffer_create(dxt1_encoding_table.size() * sizeof(float), Span&lt;float&gt;(dxt1_encoding_table).reinterpret&lt;uint8_t&gt;());
+	}
+
+	const int mip_count = r_img-&gt;get_mipmap_count() + 1;
+
+	// Container for the compressed data.
+	Vector&lt;uint8_t&gt; dst_data;
+	dst_data.resize(Image::get_image_data_size(img_width, img_height, dest_format, r_img-&gt;has_mipmaps()));
+	uint8_t *dst_data_ptr = dst_data.ptrw();
+
+	Vector&lt;Vector&lt;uint8_t&gt;&gt; src_images;
+	src_images.push_back(Vector&lt;uint8_t&gt;());
+	Vector&lt;uint8_t&gt; *src_image_ptr = src_images.ptrw();
+
+	// Compress each mipmap.
+	for (int i = 0; i &lt; mip_count; i++) {
+		int width, height;
+		Image::get_image_mipmap_offset_and_dimensions(img_width, img_height, dest_format, i, width, height);
+
+		int64_t src_mip_ofs, src_mip_size;
+		int src_mip_w, src_mip_h;
+		r_img-&gt;get_mipmap_offset_size_and_dimensions(i, src_mip_ofs, src_mip_size, src_mip_w, src_mip_h);
+
+		// Set the source texture width and size.
+		src_texture_format.height = height;
+		src_texture_format.width = width;
+
+		// Set the destination texture width and size.
+		dst_texture_format.height = (height + 3) &gt;&gt; 2;
+		dst_texture_format.width = (width + 3) &gt;&gt; 2;
+
+		// Pad textures to nearest block by smearing.
+		if (width != src_mip_w || height != src_mip_h) {
+			const uint8_t *src_mip_read = r_img-&gt;ptr() + src_mip_ofs;
+
+			// Reserve the buffer for padded image data.
+			int px_size = Image::get_format_pixel_size(r_img-&gt;get_format());
+			src_image_ptr[0].resize(width * height * px_size);
+			uint8_t *ptrw = src_image_ptr[0].ptrw();
+
+			int x = 0, y = 0;
+			for (y = 0; y &lt; src_mip_h; y++) {
+				for (x = 0; x &lt; src_mip_w; x++) {
+					memcpy(ptrw + (width * y + x) * px_size, src_mip_read + (src_mip_w * y + x) * px_size, px_size);
+				}
+
+				// First, smear in x.
+				for (; x &lt; width; x++) {
+					memcpy(ptrw + (width * y + x) * px_size, ptrw + (width * y + x - 1) * px_size, px_size);
+				}
+			}
+
+			// Then, smear in y.
+			for (; y &lt; height; y++) {
+				for (x = 0; x &lt; width; x++) {
+					memcpy(ptrw + (width * y + x) * px_size, ptrw + (width * y + x - width) * px_size, px_size);
+				}
+			}
+		} else {
+			// Create a buffer filled with the source mip layer data.
+			src_image_ptr[0].resize(src_mip_size);
+			memcpy(src_image_ptr[0].ptrw(), r_img-&gt;ptr() + src_mip_ofs, src_mip_size);
+		}
+
+		// Create the textures on the GPU.
+		RID src_texture;
+		RID dst_texture_primary = compress_rd-&gt;texture_create(dst_texture_format, RD::TextureView());
+
+		if (needs_rgb_to_rgba) {
+			// RGB textures cannot be sampled directly on most hardware, so we do a little trick involving a compute shader
+			// which takes the input data as an SSBO and converts it directly into an RGBA image.
+			BetsyShaderType rgb_shader_type = BETSY_SHADER_MAX;
+
+			switch (r_img-&gt;get_format()) {
+				case Image::FORMAT_RGB8:
+					rgb_shader_type = BETSY_SHADER_RGB_TO_RGBA_UNORM8;
+					break;
+				case Image::FORMAT_RGBH:
+					rgb_shader_type = BETSY_SHADER_RGB_TO_RGBA_HALF;
+					break;
+				case Image::FORMAT_RGBF:
+					rgb_shader_type = BETSY_SHADER_RGB_TO_RGBA_FLOAT;
+					break;
+				case Image::FORMAT_RGB16:
+					rgb_shader_type = BETSY_SHADER_RGB_TO_RGBA_UNORM16;
+					break;
+				default:
+					break;
+			}
+
+			// The source &#x27;RGB&#x27; buffer.
+			RID source_buffer = compress_rd-&gt;storage_buffer_create(src_image_ptr[0].size(), src_image_ptr[0].span());
+
+			RD::TextureFormat rgba_texture_format = src_texture_format;
+			rgba_texture_format.usage_bits |= RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT | RD::TEXTURE_USAGE_CAN_UPDATE_BIT;
+			src_texture = compress_rd-&gt;texture_create(rgba_texture_format, RD::TextureView());
+
+			Vector&lt;RD::Uniform&gt; uniforms;
+			{
+				{
+					RD::Uniform u;
+					u.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
+					u.binding = 0;
+					u.append_id(source_buffer);
+					uniforms.push_back(u);
+				}
+				{
+					RD::Uniform u;
+					u.uniform_type = RD::UNIFORM_TYPE_IMAGE;
+					u.binding = 1;
+					u.append_id(src_texture);
+					uniforms.push_back(u);
+				}
+			}
+
+			BetsyShader &amp;rgb_shader = cached_shaders[rgb_shader_type];
+
+			RID uniform_set = compress_rd-&gt;uniform_set_create(uniforms, rgb_shader.compiled, 0);
+			RD::ComputeListID compute_list = compress_rd-&gt;compute_list_begin();
+
+			compress_rd-&gt;compute_list_bind_compute_pipeline(compute_list, rgb_shader.pipeline);
+			compress_rd-&gt;compute_list_bind_uniform_set(compute_list, uniform_set, 0);
+
+			// Prepare the push constant with the mipmap&#x27;s resolution.
+			RGBToRGBAPushConstant push_constant;
+			push_constant.width = width;
+			push_constant.height = height;
+
+			compress_rd-&gt;compute_list_set_push_constant(compute_list, &amp;push_constant, sizeof(RGBToRGBAPushConstant));
+			compress_rd-&gt;compute_list_dispatch(compute_list, get_next_multiple(width, 8) / 8, get_next_multiple(height, 8) / 8, 1);
+
+			compress_rd-&gt;compute_list_end();
+
+			compress_rd-&gt;free_rid(source_buffer);
+		} else {
+			src_texture = compress_rd-&gt;texture_create(src_texture_format, RD::TextureView(), src_images);
+		}
+
+		{
+			Vector&lt;RD::Uniform&gt; uniforms;
+			{
+				{
+					RD::Uniform u;
+					u.uniform_type = RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE;
+					u.binding = 0;
+					u.append_id(src_sampler);
+					u.append_id(src_texture);
+					uniforms.push_back(u);
+				}
+				{
+					RD::Uniform u;
+					u.uniform_type = RD::UNIFORM_TYPE_IMAGE;
+					u.binding = 1;
+					u.append_id(dst_texture_primary);
+					uniforms.push_back(u);
+				}
+
+				if (dest_format == Image::FORMAT_DXT1 || dest_format == Image::FORMAT_DXT5) {
+					RD::Uniform u;
+					u.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
+					u.binding = 2;
+					u.append_id(dxt1_encoding_table_buffer);
+					uniforms.push_back(u);
+				}
+			}
+
+			RID uniform_set = compress_rd-&gt;uniform_set_create(uniforms, shader.compiled, 0);
+			RD::ComputeListID compute_list = compress_rd-&gt;compute_list_begin();
+
+			compress_rd-&gt;compute_list_bind_compute_pipeline(compute_list, shader.pipeline);
+			compress_rd-&gt;compute_list_bind_uniform_set(compute_list, uniform_set, 0);
+
+			switch (shader_type) {
+				case BETSY_SHADER_BC6_SIGNED:
+				case BETSY_SHADER_BC6_UNSIGNED: {
+					BC6PushConstant push_constant;
+					push_constant.sizeX = 1.0f / width;
+					push_constant.sizeY = 1.0f / height;
+
+					compress_rd-&gt;compute_list_set_push_constant(compute_list, &amp;push_constant, sizeof(BC6PushConstant));
+					compress_rd-&gt;compute_list_dispatch(compute_list, get_next_multiple(width, 32) / 32, get_next_multiple(height, 32) / 32, 1);
+				} break;
+
+				case BETSY_SHADER_BC1_STANDARD: {
+					BC1PushConstant push_constant;
+					push_constant.num_refines = 2;
+
+					compress_rd-&gt;compute_list_set_push_constant(compute_list, &amp;push_constant, sizeof(BC1PushConstant));
+					compress_rd-&gt;compute_list_dispatch(compute_list, get_next_multiple(width, 32) / 32, get_next_multiple(height, 32) / 32, 1);
+				} break;
+
+				case BETSY_SHADER_BC4_UNSIGNED: {
+					BC4PushConstant push_constant;
+					push_constant.channel_idx = 0;
+
+					compress_rd-&gt;compute_list_set_push_constant(compute_list, &amp;push_constant, sizeof(BC4PushConstant));
+					compress_rd-&gt;compute_list_dispatch(compute_list, 1, get_next_multiple(width, 16) / 16, get_next_multiple(height, 16) / 16);
+				} break;
+
+				default: {
+				} break;
+			}
+
+			compress_rd-&gt;compute_list_end();
+
+			if (!needs_alpha_block) {
+				compress_rd-&gt;submit();
+				compress_rd-&gt;sync();
+			}
+		}
+
+		RID dst_texture_rid = dst_texture_primary;
+
+		if (needs_alpha_block) {
+			// Set the destination texture width and size.
+			dst_texture_format_alpha.height = (height + 3) &gt;&gt; 2;
+			dst_texture_format_alpha.width = (width + 3) &gt;&gt; 2;
+
+			RID dst_texture_alpha = compress_rd-&gt;texture_create(dst_texture_format_alpha, RD::TextureView());
+
+			{
+				Vector&lt;RD::Uniform&gt; uniforms;
+				{
+					{
+						RD::Uniform u;
+						u.uniform_type = RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE;
+						u.binding = 0;
+						u.append_id(src_sampler);
+						u.append_id(src_texture);
+						uniforms.push_back(u);
+					}
+					{
+						RD::Uniform u;
+						u.uniform_type = RD::UNIFORM_TYPE_IMAGE;
+						u.binding = 1;
+						u.append_id(dst_texture_alpha);
+						uniforms.push_back(u);
+					}
+				}
+
+				RID uniform_set = compress_rd-&gt;uniform_set_create(uniforms, secondary_shader.compiled, 0);
+				RD::ComputeListID compute_list = compress_rd-&gt;compute_list_begin();
+
+				compress_rd-&gt;compute_list_bind_compute_pipeline(compute_list, secondary_shader.pipeline);
+				compress_rd-&gt;compute_list_bind_uniform_set(compute_list, uniform_set, 0);
+
+				BC4PushConstant push_constant;
+				push_constant.channel_idx = dest_format == Image::FORMAT_DXT5 ? 3 : 1;
+
+				compress_rd-&gt;compute_list_set_push_constant(compute_list, &amp;push_constant, sizeof(BC4PushConstant));
+				compress_rd-&gt;compute_list_dispatch(compute_list, 1, get_next_multiple(width, 16) / 16, get_next_multiple(height, 16) / 16);
+
+				compress_rd-&gt;compute_list_end();
+			}
+
+			// Stitching
+
+			// Set the destination texture width and size.
+			dst_texture_format_combined.height = (height + 3) &gt;&gt; 2;
+			dst_texture_format_combined.width = (width + 3) &gt;&gt; 2;
+
+			RID dst_texture_combined = compress_rd-&gt;texture_create(dst_texture_format_combined, RD::TextureView());
+
+			{
+				Vector&lt;RD::Uniform&gt; uniforms;
+				{
+					{
+						RD::Uniform u;
+						u.uniform_type = RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE;
+						u.binding = 0;
+						u.append_id(src_sampler);
+						u.append_id(dest_format == Image::FORMAT_DXT5 ? dst_texture_alpha : dst_texture_primary);
+						uniforms.push_back(u);
+					}
+					{
+						RD::Uniform u;
+						u.uniform_type = RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE;
+						u.binding = 1;
+						u.append_id(src_sampler);
+						u.append_id(dest_format == Image::FORMAT_DXT5 ? dst_texture_primary : dst_texture_alpha);
+						uniforms.push_back(u);
+					}
+					{
+						RD::Uniform u;
+						u.uniform_type = RD::UNIFORM_TYPE_IMAGE;
+						u.binding = 2;
+						u.append_id(dst_texture_combined);
+						uniforms.push_back(u);
+					}
+				}
+
+				RID uniform_set = compress_rd-&gt;uniform_set_create(uniforms, stitch_shader.compiled, 0);
+				RD::ComputeListID compute_list = compress_rd-&gt;compute_list_begin();
+
+				compress_rd-&gt;compute_list_bind_compute_pipeline(compute_list, stitch_shader.pipeline);
+				compress_rd-&gt;compute_list_bind_uniform_set(compute_list, uniform_set, 0);
+				compress_rd-&gt;compute_list_dispatch(compute_list, get_next_multiple(width, 32) / 32, get_next_multiple(height, 32) / 32, 1);
+
+				compress_rd-&gt;compute_list_end();
+
+				compress_rd-&gt;submit();
+				compress_rd-&gt;sync();
+			}
+
+			dst_texture_rid = dst_texture_combined;
+
+			compress_rd-&gt;free_rid(dst_texture_primary);
+			compress_rd-&gt;free_rid(dst_texture_alpha);
+		}
+
+		// Copy data from the GPU to the buffer.
+		const Vector&lt;uint8_t&gt; texture_data = compress_rd-&gt;texture_get_data(dst_texture_rid, 0);
+		int64_t dst_ofs = Image::get_image_mipmap_offset(img_width, img_height, dest_format, i);
+
+		memcpy(dst_data_ptr + dst_ofs, texture_data.ptr(), texture_data.size());
+
+		// Free the source and dest texture.
+		compress_rd-&gt;free_rid(src_texture);
+		compress_rd-&gt;free_rid(dst_texture_rid);
+	}
+
+	src_images.clear();
+
+	// Set the compressed data to the image.
+	r_img-&gt;set_data(img_width, img_height, r_img-&gt;has_mipmaps(), dest_format, dst_data);
+
+	print_verbose(
+			vformat(&quot;Betsy: Encoding a %dx%d image with %d mipmaps as %s took %d ms.&quot;,
+					img_width,
+					img_height,
+					r_img-&gt;get_mipmap_count(),
+					Image::get_format_name(dest_format),
+					OS::get_singleton()-&gt;get_ticks_msec() - start_time));
+
+	return OK;
+}</pre></details></section><section><h2 id="f9"><code>void ensure_betsy_exists()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp#L858-L865">Строки 858–865</a> · Объявление или определение<p>Вызовы в исходнике · <code>betsy_mutex.lock</code>, <code>betsy-&gt;init</code>, <code>betsy_mutex.unlock</code></p><details><summary>Текст исходника</summary><pre>void ensure_betsy_exists() {
+	betsy_mutex.lock();
+	if (betsy == nullptr) {
+		betsy = memnew(BetsyCompressor);
+		betsy-&gt;init();
+	}
+	betsy_mutex.unlock();
+}</pre></details></section><section><h2 id="f10"><code>Error _betsy_compress_bptc(Image * r_img,Image::UsedChannels p_channels,Image::BPTCFormat p_bptc_format)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp#L867-L885">Строки 867–885</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>r_img-&gt;get_format</code>, <code>r_img-&gt;detect_signed</code>, <code>betsy-&gt;compress</code></p><details><summary>Текст исходника</summary><pre>Error _betsy_compress_bptc(Image *r_img, Image::UsedChannels p_channels, Image::BPTCFormat p_bptc_format) {
+	ensure_betsy_exists();
+	Image::Format format = r_img-&gt;get_format();
+	Error result = ERR_UNAVAILABLE;
+
+	if (format &gt;= Image::FORMAT_RF &amp;&amp; format &lt;= Image::FORMAT_RGBE9995) {
+		if ((p_bptc_format == Image::BPTC_DETECT &amp;&amp; r_img-&gt;detect_signed()) || p_bptc_format == Image::BPTC_FORCE_SIGNED) {
+			result = betsy-&gt;compress(BETSY_FORMAT_BC6_SIGNED, r_img);
+		} else {
+			result = betsy-&gt;compress(BETSY_FORMAT_BC6_UNSIGNED, r_img);
+		}
+	}
+
+	if (!GLOBAL_GET(&quot;rendering/textures/vram_compression/cache_gpu_compressor&quot;)) {
+		free_device();
+	}
+
+	return result;
+}</pre></details></section><section><h2 id="f11"><code>Error _betsy_compress_s3tc(Image * r_img,Image::UsedChannels p_channels)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp#L887-L919">Строки 887–919</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>betsy-&gt;compress</code></p><details><summary>Текст исходника</summary><pre>Error _betsy_compress_s3tc(Image *r_img, Image::UsedChannels p_channels) {
+	ensure_betsy_exists();
+	Error result = ERR_UNAVAILABLE;
+
+	switch (p_channels) {
+		case Image::USED_CHANNELS_RGB:
+		case Image::USED_CHANNELS_L:
+			result = betsy-&gt;compress(BETSY_FORMAT_BC1, r_img);
+			break;
+
+		case Image::USED_CHANNELS_RGBA:
+		case Image::USED_CHANNELS_LA:
+			result = betsy-&gt;compress(BETSY_FORMAT_BC3, r_img);
+			break;
+
+		case Image::USED_CHANNELS_R:
+			result = betsy-&gt;compress(BETSY_FORMAT_BC4_UNSIGNED, r_img);
+			break;
+
+		case Image::USED_CHANNELS_RG:
+			result = betsy-&gt;compress(BETSY_FORMAT_BC5_UNSIGNED, r_img);
+			break;
+
+		default:
+			break;
+	}
+
+	if (!GLOBAL_GET(&quot;rendering/textures/vram_compression/cache_gpu_compressor&quot;)) {
+		free_device();
+	}
+
+	return result;
+}</pre></details></section><section><h2 id="f12"><code>void free_device()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/image_compress_betsy.cpp#L921-L926">Строки 921–926</a> · Объявление или определение<p>Вызовы в исходнике · <code>betsy-&gt;finish</code></p><details><summary>Текст исходника</summary><pre>void free_device() {
+	if (betsy != nullptr) {
+		betsy-&gt;finish();
+		memdelete(betsy);
+	}
+}</pre></details></section></main></html>

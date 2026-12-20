@@ -1,0 +1,299 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/metal/metal_device_properties.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/metal/metal_device_properties.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/metal_device_properties.cpp">Файл в релизе</a><section><h2 id="f0"><code>operator --(MTL::GPUFamily &amp; p_family)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/metal_device_properties.cpp#L73-L80">Строки 73–80</a> · Объявление или определение<p>Выражения возврата · <code>p_family</code></p><details><summary>Текст исходника</summary><pre>MTL::GPUFamily &amp;operator--(MTL::GPUFamily &amp;p_family) {
+	p_family = static_cast&lt;MTL::GPUFamily&gt;(static_cast&lt;int&gt;(p_family) - 1);
+	if (p_family &lt; MTL::GPUFamilyApple1) {
+		p_family = GPUFamilyApple9;
+	}
+
+	return p_family;
+}</pre></details></section><section><h2 id="f1"><code>void MetalDeviceProperties::init_features(MTL::Device * p_device)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/metal_device_properties.cpp#L82-L189">Строки 82–189</a> · Объявление или определение<p>Вызовы в исходнике · <code>MetalDeviceProperties::init_features</code>, <code>CompileOptions::alloc</code>, <code>opts-&gt;languageVersion</code>, <code>opts-&gt;release</code>, <code>OS::get_singleton</code>, <code>version.is_empty</code>, <code>version.split</code>, <code>parts.size</code></p><details><summary>Текст исходника</summary><pre>void MetalDeviceProperties::init_features(MTL::Device *p_device) {
+	features = {};
+
+	MTL::CompileOptions *opts = MTL::CompileOptions::alloc()-&gt;init();
+	MTL::LanguageVersion lang_version = opts-&gt;languageVersion();
+	features.msl_max_version = make_msl_version((static_cast&lt;uint32_t&gt;(lang_version) &gt;&gt; 0x10) &amp; 0xff, (static_cast&lt;uint32_t&gt;(lang_version) &gt;&gt; 0x00) &amp; 0xff);
+	features.msl_target_version = features.msl_max_version;
+	opts-&gt;release();
+	if (String version = OS::get_singleton()-&gt;get_environment(&quot;GODOT_MTL_TARGET_VERSION&quot;); !version.is_empty()) {
+		if (version != &quot;max&quot;) {
+			Vector&lt;String&gt; parts = version.split(&quot;.&quot;, true, 2);
+			if (parts.size() == 2) {
+				uint32_t major = parts[0].to_int();
+				uint32_t minor = parts[1].to_int();
+				uint32_t msl_version = make_msl_version(major, minor);
+				if (msl_version &lt; MSL_VERSION_23 || msl_version &gt; MSL_VERSION_40) {
+					WARN_PRINT(vformat(&quot;GODOT_MTL_TARGET_VERSION: invalid MSL version &#x27;%d.%d&#x27;&quot;, major, minor));
+				} else {
+					print_line(vformat(&quot;Override: Targeting Metal version %d.%d&quot;, major, minor));
+					features.msl_target_version = msl_version;
+				}
+			} else {
+				WARN_PRINT(&quot;GODOT_MTL_TARGET_VERSION: invalid version string format. Expected major.minor or &#x27;max&#x27;.&quot;);
+			}
+		}
+	}
+
+	features.highestFamily = MTL::GPUFamilyApple1;
+	for (MTL::GPUFamily family = GPUFamilyApple9; family &gt;= MTL::GPUFamilyApple1; --family) {
+		if (p_device-&gt;supportsFamily(family)) {
+			features.highestFamily = family;
+			break;
+		}
+	}
+
+	if (__builtin_available(macOS 11, iOS 16.4, tvOS 16.4, *)) {
+		features.supportsBCTextureCompression = p_device-&gt;supportsBCTextureCompression();
+	} else {
+		features.supportsBCTextureCompression = false;
+	}
+
+#if TARGET_OS_OSX
+	features.supportsDepth24Stencil8 = p_device-&gt;isDepth24Stencil8PixelFormatSupported();
+#endif
+
+	if (__builtin_available(macOS 11.0, iOS 14.0, tvOS 14.0, *)) {
+		features.supports32BitFloatFiltering = p_device-&gt;supports32BitFloatFiltering();
+		features.supports32BitMSAA = p_device-&gt;supports32BitMSAA();
+	}
+
+	if (__builtin_available(macOS 13.0, iOS 16.0, tvOS 16.0, *)) {
+		features.supports_gpu_address = true;
+	}
+
+	features.hostMemoryPageSize = sysconf(_SC_PAGESIZE);
+
+	for (SampleCount sc = SampleCount1; sc &lt;= SampleCount64; sc &lt;&lt;= 1) {
+		if (p_device-&gt;supportsTextureSampleCount(sc)) {
+			features.supportedSampleCounts |= sc;
+		}
+	}
+
+	features.layeredRendering = p_device-&gt;supportsFamily(MTL::GPUFamilyApple5);
+	features.multisampleLayeredRendering = p_device-&gt;supportsFamily(MTL::GPUFamilyApple7);
+	features.tessellationShader = p_device-&gt;supportsFamily(MTL::GPUFamilyApple3);
+	features.imageCubeArray = p_device-&gt;supportsFamily(MTL::GPUFamilyApple3);
+	features.quadPermute = p_device-&gt;supportsFamily(MTL::GPUFamilyApple4);
+	features.simdPermute = p_device-&gt;supportsFamily(MTL::GPUFamilyApple6);
+	features.simdReduction = p_device-&gt;supportsFamily(MTL::GPUFamilyApple7);
+	features.supports_border_color = p_device-&gt;supportsFamily(MTL::GPUFamilyApple7);
+	features.argument_buffers_tier = p_device-&gt;argumentBuffersSupport();
+	features.supports_image_atomic_32_bit = p_device-&gt;supportsFamily(MTL::GPUFamilyApple6);
+	features.supports_image_atomic_64_bit = p_device-&gt;supportsFamily(GPUFamilyApple9) || (p_device-&gt;supportsFamily(MTL::GPUFamilyApple8) &amp;&amp; p_device-&gt;supportsFamily(MTL::GPUFamilyMac2));
+
+	if (features.msl_target_version &gt;= MSL_VERSION_31) {
+		// Native atomics are only supported on 3.1 and above.
+		if (__builtin_available(macOS 14.0, iOS 17.0, tvOS 17.0, visionOS 1.0, *)) {
+			features.supports_native_image_atomics = true;
+		}
+	}
+
+	if (OS::get_singleton()-&gt;get_environment(&quot;GODOT_MTL_DISABLE_IMAGE_ATOMICS&quot;) == &quot;1&quot;) {
+		features.supports_native_image_atomics = false;
+	}
+
+	if (__builtin_available(macOS 15.0, iOS 18.0, tvOS 18.0, visionOS 2.0, *)) {
+		features.supports_residency_sets = p_device-&gt;supportsFamily(MTL::GPUFamilyApple6);
+	} else {
+		features.supports_residency_sets = false;
+	}
+
+	if (__builtin_available(macOS 13.0, iOS 16.0, tvOS 16.0, *)) {
+		features.needs_arg_encoders = !(p_device-&gt;supportsFamily(MTL::GPUFamilyMetal3) &amp;&amp; features.argument_buffers_tier == MTL::ArgumentBuffersTier2);
+	}
+
+	if (String v = OS::get_singleton()-&gt;get_environment(&quot;GODOT_MTL_DISABLE_ARGUMENT_BUFFERS&quot;); v == &quot;1&quot;) {
+		features.use_argument_buffers = false;
+	}
+
+	if (__builtin_available(macOS 13.0, iOS 16.0, tvOS 16.0, *)) {
+		features.metal_fx_spatial = MTLFX::SpatialScalerDescriptor::supportsDevice(p_device);
+#ifdef METAL_MFXTEMPORAL_ENABLED
+		features.metal_fx_temporal = MTLFX::TemporalScalerDescriptor::supportsDevice(p_device);
+#else
+		features.metal_fx_temporal = false;
+#endif
+	}
+}</pre></details></section><section><h2 id="f2"><code>void MetalDeviceProperties::init_limits(MTL::Device * p_device)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/metal_device_properties.cpp#L191-L351">Строки 191–351</a> · Объявление или определение<p>Вызовы в исходнике · <code>MetalDeviceProperties::init_limits</code>, <code>p_device-&gt;supportsFamily</code>, <code>p_device-&gt;maxThreadsPerThreadgroup</code>, <code>subgroupSupportedShaderStages.set_flag</code>, <code>subgroupSupportedOperations.set_flag</code>, <code>p_device-&gt;maxBufferLength</code>, <code>TemporalScalerDescriptor::supportedInputContentMinScale</code>, <code>TemporalScalerDescriptor::supportedInputContentMaxScale</code></p><details><summary>Текст исходника</summary><pre>void MetalDeviceProperties::init_limits(MTL::Device *p_device) {
+	using std::max;
+	using std::min;
+
+	// FST: https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf
+
+	// FST: Maximum number of layers per 1D texture array, 2D texture array, or 3D texture.
+	limits.maxImageArrayLayers = 2048;
+	if (p_device-&gt;supportsFamily(MTL::GPUFamilyApple3)) {
+		// FST: Maximum 2D texture width and height.
+		limits.maxFramebufferWidth = 16384;
+		limits.maxFramebufferHeight = 16384;
+		limits.maxViewportDimensionX = 16384;
+		limits.maxViewportDimensionY = 16384;
+		// FST: Maximum 1D texture width.
+		limits.maxImageDimension1D = 16384;
+		// FST: Maximum 2D texture width and height.
+		limits.maxImageDimension2D = 16384;
+		// FST: Maximum cube map texture width and height.
+		limits.maxImageDimensionCube = 16384;
+	} else {
+		// FST: Maximum 2D texture width and height.
+		limits.maxFramebufferWidth = 8192;
+		limits.maxFramebufferHeight = 8192;
+		limits.maxViewportDimensionX = 8192;
+		limits.maxViewportDimensionY = 8192;
+		// FST: Maximum 1D texture width.
+		limits.maxImageDimension1D = 8192;
+		// FST: Maximum 2D texture width and height.
+		limits.maxImageDimension2D = 8192;
+		// FST: Maximum cube map texture width and height.
+		limits.maxImageDimensionCube = 8192;
+	}
+	// FST: Maximum 3D texture width, height, and depth.
+	limits.maxImageDimension3D = 2048;
+
+	limits.maxThreadsPerThreadGroup = p_device-&gt;maxThreadsPerThreadgroup();
+	// No effective limits.
+	limits.maxComputeWorkGroupCount = { std::numeric_limits&lt;uint32_t&gt;::max(), std::numeric_limits&lt;uint32_t&gt;::max(), std::numeric_limits&lt;uint32_t&gt;::max() };
+	// https://github.com/KhronosGroup/MoltenVK/blob/568cc3acc0e2299931fdaecaaa1fc3ec5b4af281/MoltenVK/MoltenVK/GPUObjects/MVKDevice.h#L85
+	limits.maxBoundDescriptorSets = SPIRV_CROSS_NAMESPACE::kMaxArgumentBuffers;
+	// FST: Maximum number of color render targets per render pass descriptor.
+	limits.maxColorAttachments = 8;
+
+	// Maximum number of textures the device can access, per stage, from an argument buffer.
+	if (p_device-&gt;supportsFamily(MTL::GPUFamilyApple6)) {
+		limits.maxTexturesPerArgumentBuffer = 1&#x27;000&#x27;000;
+	} else if (p_device-&gt;supportsFamily(MTL::GPUFamilyApple4)) {
+		limits.maxTexturesPerArgumentBuffer = 96;
+	} else {
+		limits.maxTexturesPerArgumentBuffer = 31;
+	}
+
+	// Maximum number of samplers the device can access, per stage, from an argument buffer.
+	if (p_device-&gt;supportsFamily(MTL::GPUFamilyApple6)) {
+		limits.maxSamplersPerArgumentBuffer = 1024;
+	} else {
+		limits.maxSamplersPerArgumentBuffer = 16;
+	}
+
+	// Maximum number of buffers the device can access, per stage, from an argument buffer.
+	if (p_device-&gt;supportsFamily(MTL::GPUFamilyApple6)) {
+		limits.maxBuffersPerArgumentBuffer = std::numeric_limits&lt;uint64_t&gt;::max();
+	} else if (p_device-&gt;supportsFamily(MTL::GPUFamilyApple4)) {
+		limits.maxBuffersPerArgumentBuffer = 96;
+	} else {
+		limits.maxBuffersPerArgumentBuffer = 31;
+	}
+
+	limits.minSubgroupSize = limits.maxSubgroupSize = 1;
+	// These values were taken from MoltenVK.
+	if (features.simdPermute) {
+		limits.minSubgroupSize = 4;
+		limits.maxSubgroupSize = 32;
+	} else if (features.quadPermute) {
+		limits.minSubgroupSize = limits.maxSubgroupSize = 4;
+	}
+
+	limits.subgroupSupportedShaderStages.set_flag(RDD::ShaderStage::SHADER_STAGE_COMPUTE_BIT);
+	if (features.tessellationShader) {
+		limits.subgroupSupportedShaderStages.set_flag(RDD::ShaderStage::SHADER_STAGE_TESSELATION_CONTROL_BIT);
+	}
+	limits.subgroupSupportedShaderStages.set_flag(RDD::ShaderStage::SHADER_STAGE_FRAGMENT_BIT);
+
+	limits.subgroupSupportedOperations.set_flag(RDD::SubgroupOperations::SUBGROUP_BASIC_BIT);
+	if (features.simdPermute || features.quadPermute) {
+		limits.subgroupSupportedOperations.set_flag(RDD::SubgroupOperations::SUBGROUP_VOTE_BIT);
+		limits.subgroupSupportedOperations.set_flag(RDD::SubgroupOperations::SUBGROUP_BALLOT_BIT);
+		limits.subgroupSupportedOperations.set_flag(RDD::SubgroupOperations::SUBGROUP_SHUFFLE_BIT);
+		limits.subgroupSupportedOperations.set_flag(RDD::SubgroupOperations::SUBGROUP_SHUFFLE_RELATIVE_BIT);
+	}
+
+	if (features.simdReduction) {
+		limits.subgroupSupportedOperations.set_flag(RDD::SubgroupOperations::SUBGROUP_ARITHMETIC_BIT);
+	}
+
+	if (features.quadPermute) {
+		limits.subgroupSupportedOperations.set_flag(RDD::SubgroupOperations::SUBGROUP_QUAD_BIT);
+	}
+
+	limits.maxBufferLength = p_device-&gt;maxBufferLength();
+
+	// FST: Maximum size of vertex descriptor layout stride.
+	limits.maxVertexDescriptorLayoutStride = std::numeric_limits&lt;uint64_t&gt;::max();
+
+	// Maximum number of viewports.
+	if (p_device-&gt;supportsFamily(MTL::GPUFamilyApple5)) {
+		limits.maxViewports = 16;
+	} else {
+		limits.maxViewports = 1;
+	}
+
+	limits.maxPerStageBufferCount = 31;
+	limits.maxPerStageSamplerCount = 16;
+	if (p_device-&gt;supportsFamily(MTL::GPUFamilyApple6)) {
+		limits.maxPerStageTextureCount = 128;
+	} else if (p_device-&gt;supportsFamily(MTL::GPUFamilyApple4)) {
+		limits.maxPerStageTextureCount = 96;
+	} else {
+		limits.maxPerStageTextureCount = 31;
+	}
+
+	limits.maxVertexInputAttributes = 31;
+	limits.maxVertexInputBindings = 31;
+	limits.maxVertexInputBindingStride = (2 * KIBI);
+	limits.maxShaderVaryings = 31; // Accurate on Apple4 and above. See: https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf
+
+	if (p_device-&gt;supportsFamily(MTL::GPUFamilyApple4)) {
+		limits.maxThreadGroupMemoryAllocation = 32768;
+	} else if (p_device-&gt;supportsFamily(MTL::GPUFamilyApple3)) {
+		limits.maxThreadGroupMemoryAllocation = 16384;
+	} else {
+		limits.maxThreadGroupMemoryAllocation = 16352;
+	}
+
+#if TARGET_OS_IOS &amp;&amp; !TARGET_OS_MACCATALYST
+	limits.minUniformBufferOffsetAlignment = 64;
+#endif
+
+#if TARGET_OS_OSX
+	// This is Apple Silicon specific.
+	limits.minUniformBufferOffsetAlignment = 16;
+#endif
+
+	limits.maxDrawIndexedIndexValue = std::numeric_limits&lt;uint32_t&gt;::max() - 1;
+
+#ifdef METAL_MFXTEMPORAL_ENABLED
+	if (__builtin_available(macOS 14.0, iOS 17.0, tvOS 17.0, *)) {
+		limits.temporalScalerInputContentMinScale = MTLFX::TemporalScalerDescriptor::supportedInputContentMinScale(p_device);
+		limits.temporalScalerInputContentMaxScale = MTLFX::TemporalScalerDescriptor::supportedInputContentMaxScale(p_device);
+	} else {
+		// Defaults taken from macOS 14+
+		limits.temporalScalerInputContentMinScale = 1.0;
+		limits.temporalScalerInputContentMaxScale = 3.0;
+	}
+#else
+	// Defaults taken from macOS 14+
+	limits.temporalScalerInputContentMinScale = 1.0;
+	limits.temporalScalerInputContentMaxScale = 3.0;
+#endif
+}</pre></details></section><section><h2 id="f3"><code>void MetalDeviceProperties::init_os_props()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/metal_device_properties.cpp#L353-L356">Строки 353–356</a> · Объявление или определение<p>Вызовы в исходнике · <code>MetalDeviceProperties::init_os_props</code>, <code>ProcessInfo::processInfo</code></p><details><summary>Текст исходника</summary><pre>void MetalDeviceProperties::init_os_props() {
+	NS::OperatingSystemVersion ver = NS::ProcessInfo::processInfo()-&gt;operatingSystemVersion();
+	os_version = (uint32_t)ver.majorVersion * 10000 + (uint32_t)ver.minorVersion * 100 + (uint32_t)ver.patchVersion;
+}</pre></details></section><section><h2 id="f4"><code>MetalDeviceProperties::MetalDeviceProperties(MTL::Device * p_device)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/metal_device_properties.cpp#L358-L362">Строки 358–362</a> · Объявление или определение<p>Вызовы в исходнике · <code>MetalDeviceProperties::MetalDeviceProperties</code></p><details><summary>Текст исходника</summary><pre>MetalDeviceProperties::MetalDeviceProperties(MTL::Device *p_device) {
+	init_features(p_device);
+	init_limits(p_device);
+	init_os_props();
+}</pre></details></section><section><h2 id="f5"><code>MetalDeviceProperties::~MetalDeviceProperties()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/metal_device_properties.cpp#L364-L365">Строки 364–365</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>MetalDeviceProperties::~MetalDeviceProperties() {
+}</pre></details></section><section><h2 id="f6"><code>SampleCount MetalDeviceProperties::find_nearest_supported_sample_count(RenderingDeviceCommons::TextureSamples p_samples) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/metal_device_properties.cpp#L367-L383">Строки 367–383</a> · Объявление или определение<p>Выражения возврата · <code>sample_count[p_samples]</code>, <code>requested_sample_count</code>, <code>SampleCount1</code></p><p>Вызовы в исходнике · <code>MetalDeviceProperties::find_nearest_supported_sample_count</code></p><details><summary>Текст исходника</summary><pre>SampleCount MetalDeviceProperties::find_nearest_supported_sample_count(RenderingDeviceCommons::TextureSamples p_samples) const {
+	SampleCount supported = features.supportedSampleCounts;
+	if (supported &amp; sample_count[p_samples]) {
+		return sample_count[p_samples];
+	}
+
+	SampleCount requested_sample_count = sample_count[p_samples];
+	// Find the nearest supported sample count.
+	while (requested_sample_count &gt; SampleCount1) {
+		if (supported &amp; requested_sample_count) {
+			return requested_sample_count;
+		}
+		requested_sample_count = (SampleCount)(requested_sample_count &gt;&gt; 1);
+	}
+
+	return SampleCount1;
+}</pre></details></section></main></html>

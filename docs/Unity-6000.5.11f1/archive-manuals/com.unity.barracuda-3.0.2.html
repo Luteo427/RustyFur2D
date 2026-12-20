@@ -1,0 +1,1510 @@
+<!doctype html><meta charset=utf-8><style>body{font:16px/1.5 system-ui;max-width:76rem;margin:2rem auto}pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}article{border-top:1px solid #ccc;padding:1rem}</style><title>com.unity.barracuda 3.0.2</title><nav><a href="../index.html">Справочник</a> · <a href="index.html">Архивы</a></nav><h1>com.unity.barracuda 3.0.2</h1><p>Исходный текст статей из Documentation~. Пути иллюстраций и относительных ссылок относятся к структуре пакета.</p><article id="p0"><h2>Advanced topics</h2><small>package/Documentation~/AdvancedTopics.md</small><pre># Advanced topics
+
+This section provides more information on the following topics:
+
+* [Supported operators](SupportedOperators.md): provides an overview of supported operators
+* [Supported platforms](SupportedPlatforms.md): provides an overview of supported platforms
+* [Supported architectures](SupportedArchitectures.md): provides an overview of supported architectures
+* [Exporting model to ONNX](Exporting.md): explains how to export a network to ONNX
+* [Loading model](Loading.md): explains how to load a ONNX network to Barracuda
+* [Using IWorker interface](Worker.md): explains how to run your model on different backends
+* [Model execution](ModelExecution.md): explains how to run a model
+* [Model outputs](ModelOutput.md): explains how to introspect the model and query outputs
+* [Tensors: handling data](TensorHandling.md): explains how to handle data in Barracuda
+* [Memory management](MemoryManagement.md): explains how memory is managed in Barracuda </pre></article><article id="p1"><h2>Exporting your model to ONNX format</h2><small>package/Documentation~/Exporting.md</small><pre># Exporting your model to ONNX format
+
+To use your trained neural network in Unity, you need to export it to the [ONNX](https://onnx.ai/) format. 
+
+ONNX (Open Neural Network Exchange) is an open format for ML models. It allows you to easily interchange models between various ML frameworks and tools. 
+
+You can export a neural network from the following Deep Learning APIs:
+*  Pytorch
+*  Tensorflow
+*  Keras
+
+For a list of the ONNX operators that Barracuda supports, see [Supported operators](SupportedOperators.md).
+
+## Pytorch
+
+It is easy to export a `Pytorch` model to ONNX because it is built into the API. The [Pytorch documentation](https://pytorch.org/docs/stable/onnx.html) provides a good example on how to perform this conversion.
+
+This is a simplified example:
+
+```Python
+# network
+net = ...
+
+# Input to the model
+x = torch.randn(1, 3, 256, 256)
+
+# Export the model
+torch.onnx.export(net,                       # model being run
+                  x,                         # model input (or a tuple for multiple inputs)
+                  &quot;example.onnx&quot;,            # where to save the model (can be a file or file-like object)
+                  export_params=True,        # store the trained parameter weights inside the model file
+                  opset_version=9,           # the ONNX version to export the model to
+                  do_constant_folding=True,  # whether to execute constant folding for optimization
+                  input_names = [&#x27;X&#x27;],       # the model&#x27;s input names
+                  output_names = [&#x27;Y&#x27;]       # the model&#x27;s output names
+                  )
+```
+
+
+## TensorFlow
+
+Exporting a TensorFlow neural network to ONNX takes a bit longer than with Pytorch, but it is still straightforward.
+
+Install [tf2onnx](https://github.com/onnx/tensorflow-onnx).
+
+These tutorials provide end-to-end examples:  
+- [Jupyter notebook tutorial](https://github.com/onnx/tutorials/blob/master/tutorials/TensorflowToOnnx-1.ipynb)
+- [Blog post on saving, loading and inferencing from TensorFlow frozen graph](https://leimao.github.io/blog/Save-Load-Inference-From-TF-Frozen-Graph)
+
+This is a simplified example:
+* First save your TensorFlow to [`.pd` format](https://www.tensorflow.org/guide/saved_model).  
+
+```Python
+# network
+net = ...
+
+# Export the model
+tf.saved_model.save(net, &quot;saved_model&quot;)
+# or
+tf.train.write_graph(self.sess.graph_def, directory,
+                     &#x27;saved_model.pb&#x27;, as_text=False)
+```
+
+* Second, convert the `.pb` file to `.onnx` with `tf2onnx`. 
+
+```Python
+# load saved network
+graph_def = tf.compat.v1.GraphDef()
+with open(modelPathIn, &#x27;rb&#x27;) as f:
+    graph_def.ParseFromString(f.read())
+
+with tf.Graph().as_default() as graph:
+    tf.import_graph_def(graph_def, name=&#x27;&#x27;)
+
+
+# optimize and save to ONNX
+# Note: tf appends :0 to layer names
+inputs[:] = [i+&quot;:0&quot; for i in inputs]
+outputs[:] = [o+&quot;:0&quot; for o in outputs]
+
+# optional step, but helpful to facilitate readability and import to Barracuda
+newGraphModel_Optimized = tf2onnx.tfonnx.tf_optimize(inputs, outputs, graph_def)
+
+# saving the model
+tf.compat.v1.reset_default_graph()
+tf.import_graph_def(newGraphModel_Optimized, name=&#x27;&#x27;)
+
+with tf.compat.v1.Session() as sess:
+    # inputs_as_nchw are optional, but with ONNX in NCHW and Tensorflow in NHWC format, it is best to add this option
+    g = tf2onnx.tfonnx.process_tf_graph(sess.graph,input_names=inputs, output_names=outputs, inputs_as_nchw=inputs)
+
+    model_proto = g.make_model(modelPathOut)
+    checker = onnx.checker.check_model(model_proto)
+
+    tf2onnx.utils.save_onnx_model(&quot;./&quot;, &quot;saved_model&quot;, feed_dict={}, model_proto=model_proto)
+
+
+# validate onnxruntime
+if(args.validate_onnx_runtime):
+    print(&quot;validating onnx runtime&quot;)
+    import onnxruntime as rt
+    sess = rt.InferenceSession(&quot;saved_model.onnx&quot;)
+```
+
+Alternatively, you can use the [command line](https://github.com/onnx/tensorflow-onnx#cli-reference) as follows:
+```Bash
+python -m tf2onnx.convert --graphdef model.pb --inputs=input:0 --outputs=output:0 --output model.onnx
+```
+
+Note that the flag `inputs_as_nchw` is optional, but with ONNX in `NCHW` and Tensorflow in `NHWC` format, it is best to add this option.
+
+## Keras
+To export a Keras neural network to ONNX you need [keras2onnx](https://github.com/onnx/keras-onnx).
+
+These two tutorials provide end-to-end examples:  
+- [Blog post on converting Keras model to ONNX](https://medium.com/analytics-vidhya/how-to-convert-your-keras-model-to-onnx-8d8b092c4e4f)
+- [Keras ONNX Github site](https://github.com/onnx/keras-onnx)
+
+Keras provides a Keras to ONNX format converter as a Python API. You must write a script to perform the conversion itself. See the Keras tutorials above for this API conversion script. The following code is an extract from that script: 
+
+```python
+# network
+net = ...
+
+# convert model to ONNX
+onnx_model = keras2onnx.convert_keras(net,         # keras model
+                         name=&quot;example&quot;,           # the converted ONNX model internal name                     
+                         target_opset=9,           # the ONNX version to export the model to
+                         channel_first_inputs=None # which inputs to transpose from NHWC to NCHW
+                         )
+
+onnx.save_model(onnx_model, &quot;example.onnx&quot;)
+```
+
+Note that the flag `inputs_as_nchw` is optional, but with ONNX in `NCHW` and Keras in `NHWC` format, it is best to add this option.
+
+
+## Notes
+* In most cases, use ONNX `opset=9`, because it has wider coverage in Barracuda.
+* When exporting from TensorFlow or Keras, use `TF-1` instead of `TF-2`.
+</pre></article><article id="p2"><h2>Frequently Asked Questions (FAQ)</h2><small>package/Documentation~/FAQ.md</small><pre># Frequently Asked Questions (FAQ)
+
+**Q.** Does Barracuda work on iPhone / Android / Magic Leap / Switch / PS4 / Xbox?
+
+* **A.** Yes. Barracuda supports all platforms that Unity supports. Some restrictions apply however: for more information see [Supported platforms](SupportedPlatforms.md).
+
+**Q.** Can I import my model from TensorFlow / Pytorch / Keras?
+
+* **A.** Yes. You must first convert it to ONNX and then load it into Unity.
+For more information see [Model exporting](Exporting.md).
+
+**Q.** What operators does Barracuda support?
+
+* **A.** See the [list of supported operators](SupportedOperators.md).
+
+**Q.** Does Barracuda support training?
+
+* **A.** No. Barracuda currently only supports inference.
+
+**Q.** Can Barracuda run on a GPU?
+
+* **A.** Yes. You must specify the GPU backend when [creating a `Worker`](Worker.md).
+
+**Q.** Can Barracuda run on a CPU?
+
+* **A.** Yes. You must specify the CPU backend when [creating a `Worker`](Worker.md).
+
+**Q.** What is the difference between `ComputeRef`,  `Compute` and `ComputePrecompiled`?
+
+* **A.** A `Compute&lt;***&gt;` `WorkerType` is a worker that operates on the GPU.  
+  * `ComputeRef` is a slow reference implementation. It is useful for debugging but uses more memory.  
+  * `Compute` is a fast GPU implementation. It has some CPU overhead but is flexible to a change of input dimensions.  
+  * `ComputePrecompiled` strips out all CPU overhead, but optimizes the execution for a given input dimension. If the input dimensions change, there is a compile overhead. 
+
+**Q.** What is the difference between `CSharpRef` , `CSharp` and`CSharpBurst`?
+
+* **A.** A `CSharp&lt;***&gt;` `WorkerType` is a worker that operates on the CPU. 
+  *  `CSharpRef` is a very slow reference implementation. It is useful for debugging.
+  * `CSharp` is a fast C# synchronous implementation.
+  * `CSharpBurst` is a very fast asynchronous CPU implementation.
+
+**Q.** My operator is not supported, what do I do?
+
+* **A.** Please post the issue on the [Barracuda GitHub repository](https://github.com/Unity-Technologies/barracuda-release/issues) and the Unity Barracuda team will do their best to help.
+
+**Q.** I found a bug. What do I do?
+
+* **A.** Please post the issue on the [Barracuda GitHub repository](https://github.com/Unity-Technologies/barracuda-release/issues) and the Unity Barracuda team will do their best to help.
+
+**Q.** Execution is slow.
+
+* **A.** 
+  * GPU execution can be slower than CPU inference on mobile.
+  * When reading back data from the GPU, there needs to be synchronization, which can induce lag. 
+  * Keep all data on the same pipe as much as possible.
+  * Please post the issue on the [Barracuda GitHub repository](https://github.com/Unity-Technologies/barracuda-release/issues) and the Unity Barracuda team will do their best to help.
+
+**Q.** I get a lot of garbage collection warnings when using Barracuda.
+
+* **A.** Ensure that you `Dispose` all allocated `Tensor` and `Worker` objects. For more information see [Memory management](MemoryManagement.md).
+</pre></article><article id="p3"><h2>Getting started with Barracuda</h2><small>package/Documentation~/GettingStarted.md</small><pre># Getting started with Barracuda
+
+This guide provides a brief overview on how to use Barracuda and run neural networks in Unity.
+
+Barracuda is an inference library. It allows you to execute a pre-trained neural network in Unity. To integrate Barracuda into your project:
+1. Export your neural net from its Pytorch, TensorFlow or Keras framework to the [ONNX](https://onnx.ai) file format.
+1. Add the .onnx file to your project: it behaves like a regular asset.
+1. Load the model from the asset.
+1. Create the inference engine (the worker).
+1. Execute the model.
+1. Fetch the results.
+
+
+## Loading your neural network
+
+Loading a trained model is divided into two steps:
+1. Exporting a trained model from an external tool like Pytorch, TensorFlow or Keras to ONNX format. For information on how to export your existing model to this format, see [Exporting](Exporting.md).
+2. Importing and loading the ONNX asset into Barracuda. 
+
+To load an ONNX model, add its .onnx file to your project&#x27;s `Asset` folder. The model is imported and shows up as an asset of type `NNModel`.
+
+![Assets](images/Assets.png) 
+
+![Inspector](images/Inspector.png)
+
+
+You can then reference this asset directly in your script as follows:
+
+```Csharp
+public NNModel modelAsset;
+```
+
+This allows you to assign a specific asset in the Editor UI. 
+
+A model is an asset wrapper. It stores the model in binary format. Load and compile it into a run-time model (of type `Model`) like this:
+
+```Csharp
+public NNModel modelAsset;
+private Model m_RuntimeModel;
+
+void Start()
+{	
+    m_RuntimeModel = ModelLoader.Load(modelAsset);
+}    
+```
+
+## Running your neural network
+
+
+#### Creating the inference engine (Worker)
+The core interface into the Barracuda engine is called `IWorker`.  A `Worker` breaks down the model into executable tasks and schedules them on the GPU or CPU. See the list of [Supported platforms](SupportedPlatforms.md).
+
+
+```Csharp
+var worker = WorkerFactory.CreateWorker(&lt;WorkerFactory.Type&gt;, m_RuntimeModel);   
+```
+For more details see [Using IWorker interface](Worker.md).
+
+#### Executing the model
+When you have loaded the model and created the `IWorker` interface, you can execute the model. You can provide inputs either as a sole `Tensor` object (if the model has a single input) or as a dictionary of name and `Tensor` pairs. 
+
+For the single input scenario:
+```Csharp	
+    Tensor input = new Tensor(batch, height, width, channels); 
+    worker.Execute(input);
+```
+
+If your network requires multiple inputs, place them into a `Dictionary` using the input name as a key:
+```Csharp
+    var inputs = new Dictionary&lt;string, Tensor&gt;();
+    inputs[name1] = new Tensor(batch, height1, width1, channels1);
+    inputs[name2] = new Tensor(batch, height2, width2, channels2);
+    worker.Execute(inputs);
+```
+For more details on how to manipulate and initialize `Tensors` see [Handling data](TensorHandling.md).
+
+Execution is asynchronous for GPU backends. Execution is also asynchronous for a CPU-Burst worker but synchronous for the rest of the CPU backends. For more detailed information see [Model execution](ModelExecution.md).
+
+
+##  Fetching outputs
+
+If the model has a single output, you can use `worker.PeekOutput()` . Otherwise, provide output names.
+```Csharp
+Tensor output = m_Worker.PeekOutput(outputName);
+```
+**Note:** `worker.PeekOutput()` returns the reference to the output tensor without transferring ownership to you. Calling `worker.PeekOutput()` guarantees that there are no additional memory allocations. However, it means that tensor values are lost after the next call to `worker.Execute()` or after the call to `worker.Dispose()`.
+
+If you want to hold on to a tensor for a longer amount of time, call `worker.CopyOutput()` instead, but remember to `Dispose()` it after you are done.
+
+Also, you must manually dispose all input tensors that you allocate.
+For more detailed information see [Managing memory](MemoryManagement.md) and [Managing Barracuda outputs](ModelOutput.md).
+
+## Putting it all together
+
+By now your code should look like this:
+```Csharp
+public NNModel modelAsset;
+private Model m_RuntimeModel;
+
+void Start()
+{	
+    m_RuntimeModel = ModelLoader.Load(modelAsset);
+    m_Worker = WorkerFactory.CreateWorker(&lt;WorkerFactory.Type&gt;, m_RuntimeModel);
+}
+
+void Update()
+{
+    Tensor input = new Tensor(batch, height, width, channels); 
+    m_Worker.Execute(input);
+    Tensor O = m_Worker.PeekOutput(&quot;output_layer_name&quot;);
+    input.Dispose();
+}
+```
+
+## Advanced features
+
+For information on advanced Barracuda features see:
+
+* [Exporting to ONNX](Exporting.md)
+* [Data handling](TensorHandling.md)
+* [Memory management](MemoryManagement.md)
+* [Model execution](ModelExecution.md)
+* [IWorker interface](Worker.md)
+* [Model outputs](ModelOutput.md)
+
+</pre></article><article id="p4"><h2>Installing Barracuda</h2><small>package/Documentation~/Installing.md</small><pre># Installing Barracuda
+
+You can get Barracuda from: 
+* Unity Package Manager
+* GitHub
+
+## Unity Package Manager
+
+In the Unity Editor, open the [Package Manager window](https://docs.unity3d.com/Manual/upm-ui.html), select Barracuda and install it:
+
+![Install packages](images/InstallPackages.png)
+
+
+If you want a more recent (un-verified) version, enable `preview` packages:
+
+![Install preview packages](images/InstallPreviewPackages.png)
+
+Note: in Unity 2020.3 and later Barracuda is not visible in the Package Manager UI. It can be enabled by manually editing your project&#x27;s `Packages/manifest.json` and adding a `com.unity.barracuda` entry there. Starting in 2021.1 you can add the package directly through the Package Manager interface by selecting `+` and then `Add package by name...`
+
+## GitHub
+
+If you want to edit source code or pull from a specific branch, it&#x27;s best to clone the repository. There are two ways to do this:
+
+* Edit your Unity project&#x27;s `Packages/manifest.json` and add the following dependency to the Barracuda GitHub repo: 
+```json
+	&quot;com.unity.barracuda&quot; : &quot;https://github.com/Unity-Technologies/barracuda-release.git[#&lt;revision&gt;]&quot;
+```
+* If you have downloaded the repository, manually connect to it via the `Unity Package Manager`. To do this, open the Package Manager, select the **Add(+)** button, and select **Add package from disk**.
+
+![Install packages locally](images/InstallPackagesLocally.png)
+
+This is the `manifest.json` equivalence:
+
+```json
+&quot;com.unity.barracuda&quot;: &quot;file:&lt;PATH_TO_BARRACUDA_FOLDER&gt;/UnityProject/Assets/Barracuda&quot;
+```
+
+## Resources
+
+For more information, see the [Git URLs](https://docs.unity3d.com/Manual/upm-git.html) documentation.
+</pre></article><article id="p5"><h2>Importing a trained model</h2><small>package/Documentation~/Loading.md</small><pre># Importing a trained model
+
+Before you import a trained model, you must have [exported your model to the ONNX format](Exporting.md).
+
+## Resource loading
+
+When you have a valid ONNX model, import it into your project; to do this, add the `.onnx` file to your project&#x27;s `Assets` folder. Unity imports the model as an `NNModel` asset:
+
+![Assets](images/Assets.png) 
+
+![Assets](images/Inspector.png)
+
+See also [Visualizing Model](VisualizingModel.md).
+
+You can then reference this asset directly in your script as follows:
+
+```Csharp
+public NNModel modelAsset;
+```
+
+A model is an asset wrapper and is stored in binary format. You must compile it into a run-time model (of type `Model`) like this:
+
+```Csharp
+public NNModel modelAsset;
+private Model m_RuntimeModel;
+
+void Start()
+{	
+    m_RuntimeModel = ModelLoader.Load(modelAsset);
+}    
+```
+
+## Runtime loading
+
+You can also use the `ModelLoader` to directly load the asset from a specified path:
+```Csharp
+Model model = ModelLoader.Load(modelPath);
+```
+For more information see [Loading resources at runtime](https://docs.unity3d.com/Manual/LoadingResourcesatRuntime.html).
+</pre></article><article id="p6"><h2>Memory management</h2><small>package/Documentation~/MemoryManagement.md</small><pre># Memory management
+As a Barracuda user you are responsible for calling `Dispose()` on any worker, inputs and sometimes outputs. You must call `Dispose()` on outputs if you obtain them via `worker.CopyOutput()` or if you take ownership of them by calling `tensor.TakeOwnership()`.  
+
+**Note:** Calling `Dispose()` is necessary to properly free up GPU resources.
+
+Here is an example:
+```Csharp
+public void OnDestroy()
+{
+    worker?.Dispose();
+
+    // Assuming model with multiple inputs that were passed as a Dictionary
+    foreach (var key in inputs.Keys)
+    {
+        inputs[key].Dispose();
+    }
+    
+    inputs.Clear();
+}
+```
+**Note:** You don&#x27;t need to call `Dispose()` for tensors that you received via the `worker.PeekOutput()` call.</pre></article><article id="p7"><h2>Model execution</h2><small>package/Documentation~/ModelExecution.md</small><pre># Model execution
+
+In order to execute a model in Barracuda you must first [load the model](Loading.md) and [create a `Worker`](Worker.md).
+
+## Basic execution
+You can provide inputs either as a sole `Tensor` object (if the model has a single input) or as a dictionary of name and `Tensor` pairs.
+
+```Csharp	
+    Tensor input = new Tensor(batch, height, width, channels); 
+    worker.Execute(input);
+```
+```Csharp
+    var inputs = new Dictionary&lt;string, Tensor&gt;();
+    inputs[name1] = new Tensor(batch, height1, width1, channels1);
+    inputs[name2] = new Tensor(batch, height2, width2, channels2);
+    worker.Execute(inputs);
+```
+Execution is asynchronous for GPU backends. Execution is asynchronous for CPU burst backends and synchronous for the rest of the CPU backends.
+
+
+## Scheduled execution
+
+Execution can be scheduled over a few frames. You can schedule your worker with the following code:
+```Csharp
+Tensor ExecuteInParts(IWorker worker, Tensor I, int syncEveryNthLayer = 5)
+{
+    var executor = worker.ExecuteAsync(I);
+    var it = 0;
+    bool hasMoreWork;
+
+    do
+    {
+        hasMoreWork = executor.MoveNext();
+        if (++it % syncEveryNthLayer == 0)
+            worker.WaitForCompletion();
+
+    } while (hasMoreWork);
+
+    return worker.CopyOutput();
+}
+```
+
+### Burst backend (scheduled execution)
+
+For the `CSharpBurst` backend you may sometimes see warnings of the form (or some variant thereof):
+`JobTempAlloc has allocations that are more than 4 frames old`
+
+These warnings from the job system are benign and are meant mainly to help developers catch when memory is leaking. In the case of Barracuda this might occur when running a model via [`StartManualExecution`](https://docs.unity3d.com/Packages/com.unity.barracuda@1.0/api/Unity.Barracuda.GenericWorker.html#Unity_Barracuda_GenericWorker_StartManualSchedule), which only executes a single layer at a time in any given frame. We use a memory allocator that keeps previously allocated buffers around for re-use, so when that memory finally gets released from a previous job it may warn about it. _No memory is actually leaking in this case, though_.
+
+If you are wanting to clear up these warnings, then you could either execute your model synchronously via (as mentioned in _Basic execution_):
+
+```csharp
+worker.Execute(inputs);
+```
+
+or choose to complete jobs and flush memory every 4 frames (similar to the general example above):
+
+```csharp
+var workerExecution = worker.StartManualSchedule(inputs);
+int frameCount = 0;
+while (workerExecution.MoveNext())
+{
+    frameCount++;
+    if (frameCount == 4)
+    {
+        frameCount = 0;
+        worker.FlushSchedule(true);
+        yield return null;
+    }
+}
+worker.FlushSchedule(true);
+```
+
+However, be aware that both approaches may affect the performance of your application.
+
+## LSTM execution
+
+Models with LSTM nodes can use either explicit cellular and hidden memory inputs or they can be implicit. In the former case you have no choice but to specify these inputs. In the latter case you can either rely on implicit initialization or override initialization. You can obtain the implicit names of the LSTM memories by iterating over `model.memories`. Please note that in the case of implicit memories, the memories will maintain state across execution of the worker. An example of overriding implicit initialization is below:
+
+```Csharp
+    var inputs = new Dictionary&lt;string, Tensor&gt;();
+    
+    // Standard inputs
+    inputs[name1] = new Tensor(batch, height1, width1, channels1);
+    inputs[name2] = new Tensor(batch, height2, width2, channels2);
+    
+    // Override implicit memory initialization
+    foreach (var m in model.memories)
+    {
+        Tensor memory = new Tensor(m.shape);
+        // ...
+        inputs.Add(m.input, memory);
+    }
+
+    worker.Execute(inputs);
+```</pre></article><article id="p8"><h2>Working with outputs</h2><small>package/Documentation~/ModelOutput.md</small><pre># Working with outputs
+
+After [executing a model](ModelExecution.md) you can then retrieve outputs or intermediate information.
+
+## Fetching outputs
+If the model has a single output, you can use  `worker.PeekOutput()`. Otherwise, provide output names:
+
+```Csharp
+var output = worker.PeekOutput(outputName);
+// or
+var output = worker.PeekOutput(); // warning: returns outputs[0]
+```
+**Note:** `worker.PeekOutput()` does not transfer ownership of the tensor to you: it is still owned by the `worker`. Calling `worker.PeekOutput()` is preferable and reduces memory allocations. However, if you expect to use the tensor for a long period, call `worker.Fetch()` . Otherwise, tensor values are lost after the next call to `worker.Execute()` or after the call to `worker.Dispose()`.
+
+
+## Introspecting intermediate nodes
+
+You can also analyse intermediate node values by passing a list of node names that you want to query when creating the `worker`.
+```Csharp
+// list of nodes to querry
+var additionalOutputs = new string[] {&quot;layer0&quot;, &quot;layer1&quot;}
+m_Worker = WorkerFactory.CreateWorker(&lt;WorkerFactory.Type&gt;, m_RuntimeModel, additionalOutputs);
+...
+var outputLayer0 = worker.PeekOutput(&quot;layer0&quot;);
+var outputLayer1 = worker.PeekOutput(&quot;layer1&quot;);
+// you can also querry the original output of the network
+var output = worker.PeekOutput(outputName);
+```
+
+## Introspecting the Barracuda model
+The Barracuda model has simple memory representation. When the model loads you can query for inputs and outputs:
+```Csharp
+string[] inputNames = model.inputs;   // query model inputs
+string[] outputNames = model.outputs; // query model outputs
+```
+Alternatively, you can directly iterate through the layers and investigate what the model is going to do:
+```Csharp
+foreach (var layer in model.layers)
+	Debug.Log(layer.name + &quot; does &quot; + layer.type);
+```
+
+You can also query constants:
+```Csharp
+Tensor[] constants = worker.PeekConstants(layerName);
+```
+
+
+## Verbose mode
+You can enable verbose mode for different parts of Barracuda:
+```Csharp
+bool verbose = true;
+var model = ModelLoader.LoadModel(onnxAsset, verbose); // verbose loader
+var worker = WorkerFactory.CreateWorker(WorkerFactory.Type.ComputePrecompiled, model, verbose); // verbose execution
+```
+</pre></article><article id="p9"><h2>Supported neural architectures and models</h2><small>package/Documentation~/SupportedArchitectures.md</small><pre># Supported neural architectures and models
+
+Barracuda currently supports the following neural architectures and models: 
+
+- All [ML-Agents](https://github.com/Unity-Technologies/ml-agents) models
+- [MobileNet v1/v2](https://github.com/tensorflow/models/blob/master/research/slim/nets/mobilenet_v1.md) image classifiers
+- [Tiny YOLO v2](https://pjreddie.com/darknet/yolov2/) object detector
+- U-Net models
+- Fully convolutional models
+- Fully dense models
+- [Spade](https://nvlabs.github.io/SPADE/) architecture
+</pre></article><article id="p10"><h2>Supported ONNX operators</h2><small>package/Documentation~/SupportedOperators.md</small><pre># Supported ONNX operators
+
+Barracuda currently supports the following [ONNX operators](https://github.com/onnx/onnx/blob/master/docs/Operators.md) and parameters. If an operator is not  on the list and you need it, please create a ticket on the [Unity Barracuda GitHub](https://github.com/Unity-Technologies/barracuda-release/issues).
+
+### Operations
+* &lt;a href=&quot;#Add&quot;&gt;Add&lt;/a&gt;
+* &lt;a href=&quot;#And&quot;&gt;And&lt;/a&gt;
+* &lt;a href=&quot;#ArgMax&quot;&gt;ArgMax&lt;/a&gt;
+* &lt;a href=&quot;#ArgMin&quot;&gt;ArgMin&lt;/a&gt;
+* &lt;a href=&quot;#AveragePool&quot;&gt;AveragePool&lt;/a&gt;
+* &lt;a href=&quot;#BatchNormalization&quot;&gt;BatchNormalization&lt;/a&gt;
+* &lt;a href=&quot;#Cast&quot;&gt;Cast&lt;/a&gt;
+* &lt;a href=&quot;#Concat&quot;&gt;Concat&lt;/a&gt;
+* &lt;a href=&quot;#Constant&quot;&gt;Constant&lt;/a&gt;
+* &lt;a href=&quot;#ConstantOfShape&quot;&gt;ConstantOfShape&lt;/a&gt;
+* &lt;a href=&quot;#Conv&quot;&gt;Conv&lt;/a&gt;
+* &lt;a href=&quot;#ConvTranspose&quot;&gt;ConvTranspose&lt;/a&gt;
+* &lt;a href=&quot;#DepthToSpace&quot;&gt;DepthToSpace&lt;/a&gt;
+* &lt;a href=&quot;#Div&quot;&gt;Div&lt;/a&gt;
+* &lt;a href=&quot;#Dropout&quot;&gt;Dropout&lt;/a&gt;
+* &lt;a href=&quot;#Equal&quot;&gt;Equal&lt;/a&gt;
+* &lt;a href=&quot;#Expand&quot;&gt;Expand&lt;/a&gt;
+* &lt;a href=&quot;#Flatten&quot;&gt;Flatten&lt;/a&gt;
+* &lt;a href=&quot;#Gather&quot;&gt;Gather&lt;/a&gt;
+* &lt;a href=&quot;#Gemm&quot;&gt;Gemm&lt;/a&gt;
+* &lt;a href=&quot;#GlobalAveragePool&quot;&gt;GlobalAveragePool&lt;/a&gt;
+* &lt;a href=&quot;#GlobalMaxPool&quot;&gt;GlobalMaxPool&lt;/a&gt;
+* &lt;a href=&quot;#Greater&quot;&gt;Greater&lt;/a&gt;
+* &lt;a href=&quot;#Identity&quot;&gt;Identity&lt;/a&gt;
+* &lt;a href=&quot;#ImageScaler&quot;&gt;ImageScaler&lt;/a&gt;
+* &lt;a href=&quot;#InstanceNormalization&quot;&gt;InstanceNormalization&lt;/a&gt;
+* &lt;a href=&quot;#Less&quot;&gt;Less&lt;/a&gt;
+* &lt;a href=&quot;#LessOrEqual&quot;&gt;LessOrEqual&lt;/a&gt;
+* &lt;a href=&quot;#LRN&quot;&gt;LRN&lt;/a&gt;
+* &lt;a href=&quot;#LSTM&quot;&gt;LSTM  (ML-Agents models only)&lt;/a&gt;
+* &lt;a href=&quot;#MatMul&quot;&gt;MatMul&lt;/a&gt;
+* &lt;a href=&quot;#Max&quot;&gt;Max&lt;/a&gt;
+* &lt;a href=&quot;#MaxPool&quot;&gt;MaxPool&lt;/a&gt;
+* &lt;a href=&quot;#Mean&quot;&gt;Mean&lt;/a&gt;
+* &lt;a href=&quot;#Min&quot;&gt;Min&lt;/a&gt;
+* &lt;a href=&quot;#Mul&quot;&gt;Mul&lt;/a&gt;
+* &lt;a href=&quot;#Multinomial&quot;&gt;Multinomial&lt;/a&gt;
+* &lt;a href=&quot;#NonMaxSuppression&quot;&gt;NonMaxSuppression&lt;/a&gt;
+* &lt;a href=&quot;#NonZero&quot;&gt;NonZero&lt;/a&gt;
+* &lt;a href=&quot;#Not&quot;&gt;Not&lt;/a&gt;
+* &lt;a href=&quot;#OneHot&quot;&gt;OneHot&lt;/a&gt;
+* &lt;a href=&quot;#Or&quot;&gt;Or&lt;/a&gt;
+* &lt;a href=&quot;#Pad&quot;&gt;Pad&lt;/a&gt;
+* &lt;a href=&quot;#Pow&quot;&gt;Pow&lt;/a&gt;
+* &lt;a href=&quot;#RandomNormal&quot;&gt;RandomNormal&lt;/a&gt;
+* &lt;a href=&quot;#RandomNormalLike&quot;&gt;RandomNormalLike&lt;/a&gt;
+* &lt;a href=&quot;#RandomUniform&quot;&gt;RandomUniform&lt;/a&gt;
+* &lt;a href=&quot;#RandomUniformLike&quot;&gt;RandomUniformLike&lt;/a&gt;
+* &lt;a href=&quot;#ReduceMax&quot;&gt;ReduceMax&lt;/a&gt;
+* &lt;a href=&quot;#ReduceMean&quot;&gt;ReduceMean&lt;/a&gt;
+* &lt;a href=&quot;#ReduceMin&quot;&gt;ReduceMin&lt;/a&gt;
+* &lt;a href=&quot;#ReduceProd&quot;&gt;ReduceProd&lt;/a&gt;
+* &lt;a href=&quot;#ReduceSum&quot;&gt;ReduceSum&lt;/a&gt;
+* &lt;a href=&quot;#Reshape&quot;&gt;Reshape&lt;/a&gt;
+* &lt;a href=&quot;#Resize&quot;&gt;Resize&lt;/a&gt;
+* &lt;a href=&quot;#Shape&quot;&gt;Shape&lt;/a&gt;
+* &lt;a href=&quot;#Slice&quot;&gt;Slice&lt;/a&gt;
+* &lt;a href=&quot;#SpaceToDepth&quot;&gt;SpaceToDepth&lt;/a&gt;
+* &lt;a href=&quot;#Split&quot;&gt;Split&lt;/a&gt;
+* &lt;a href=&quot;#Squeeze&quot;&gt;Squeeze&lt;/a&gt;
+* &lt;a href=&quot;#Sub&quot;&gt;Sub&lt;/a&gt;
+* &lt;a href=&quot;#Sum&quot;&gt;Sum&lt;/a&gt;
+* &lt;a href=&quot;#Tile&quot;&gt;Tile&lt;/a&gt;
+* &lt;a href=&quot;#TopK&quot;&gt;TopK&lt;/a&gt;
+* &lt;a href=&quot;#Transpose&quot;&gt;Transpose&lt;/a&gt;
+* &lt;a href=&quot;#Unsqueeze&quot;&gt;Unsqueeze&lt;/a&gt;
+* &lt;a href=&quot;#Upsample&quot;&gt;Upsample&lt;/a&gt;
+* &lt;a href=&quot;#Where&quot;&gt;Where&lt;/a&gt;
+* &lt;a href=&quot;#Xor&quot;&gt;Xor&lt;/a&gt;
+
+
+### Activations
+* &lt;a href=&quot;#Abs&quot;&gt;Abs&lt;/a&gt;
+* &lt;a href=&quot;#Acos&quot;&gt;Acos&lt;/a&gt;
+* &lt;a href=&quot;#Acosh&quot;&gt;Acosh&lt;/a&gt;
+* &lt;a href=&quot;#Asin&quot;&gt;Asin&lt;/a&gt;
+* &lt;a href=&quot;#Asinh&quot;&gt;Asinh&lt;/a&gt;
+* &lt;a href=&quot;#Atan&quot;&gt;Atan&lt;/a&gt;
+* &lt;a href=&quot;#Atanh&quot;&gt;Atanh&lt;/a&gt;
+* &lt;a href=&quot;#Ceil&quot;&gt;Ceil&lt;/a&gt;
+* &lt;a href=&quot;#Clip&quot;&gt;Clip&lt;/a&gt;
+* &lt;a href=&quot;#Cos&quot;&gt;Cos&lt;/a&gt;
+* &lt;a href=&quot;#Cosh&quot;&gt;Cosh&lt;/a&gt;
+* &lt;a href=&quot;#Elu&quot;&gt;Elu&lt;/a&gt;
+* &lt;a href=&quot;#Exp&quot;&gt;Exp&lt;/a&gt;
+* &lt;a href=&quot;#Floor&quot;&gt;Floor&lt;/a&gt;
+* &lt;a href=&quot;#LeakyRelu&quot;&gt;LeakyRelu&lt;/a&gt;
+* &lt;a href=&quot;#Log&quot;&gt;Log&lt;/a&gt;
+* &lt;a href=&quot;#LogSoftmax&quot;&gt;LogSoftmax&lt;/a&gt;
+* &lt;a href=&quot;#Neg&quot;&gt;Neg&lt;/a&gt;
+* &lt;a href=&quot;#PRelu&quot;&gt;PRelu &lt;/a&gt;
+* &lt;a href=&quot;#Reciprocal&quot;&gt;Reciprocal&lt;/a&gt;
+* &lt;a href=&quot;#Relu&quot;&gt;Relu&lt;/a&gt;
+* &lt;a href=&quot;#Round&quot;&gt;Round&lt;/a&gt;
+* &lt;a href=&quot;#Selu&quot;&gt;Selu&lt;/a&gt;
+* &lt;a href=&quot;#Sigmoid&quot;&gt;Sigmoid&lt;/a&gt;
+* &lt;a href=&quot;#Sin&quot;&gt;Sin&lt;/a&gt;
+* &lt;a href=&quot;#Sinh&quot;&gt;Sinh&lt;/a&gt;
+* &lt;a href=&quot;#Softmax&quot;&gt;Softmax&lt;/a&gt;
+* &lt;a href=&quot;#Sqrt&quot;&gt;Sqrt&lt;/a&gt;
+* &lt;a href=&quot;#Tan&quot;&gt;Tan&lt;/a&gt;
+* &lt;a href=&quot;#Tanh&quot;&gt;Tanh&lt;/a&gt;
+
+
+
+
+### Operations details
+##### &lt;a name=&quot;Add&quot;&gt;Add&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Add)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Add&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;And&quot;&gt;And&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#And)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;LogicalAnd&lt;/tt&gt;&lt;br&gt;
+
+##### &lt;a name=&quot;ArgMax&quot;&gt;ArgMax&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#ArgMax)&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;select_last_index&lt;/tt&gt;&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Reduce&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;ArgMin&quot;&gt;ArgMin&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#ArgMin)&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;select_last_index&lt;/tt&gt;&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Reduce&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;AveragePool&quot;&gt;AveragePool&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#AveragePool)&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;ceil_mode, count_include_pad&lt;/tt&gt;&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;AvgPool2D&lt;/tt&gt;&lt;br&gt;
+* Notes: No spatial 3D support.&lt;br&gt;
+
+
+##### &lt;a name=&quot;BatchNormalization&quot;&gt;BatchNormalization&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#BatchNormalization)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;ScaleBias&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Cast&quot;&gt;Cast&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Cast)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Identity&lt;/tt&gt;&lt;br&gt;
+* Notes: No-op during inference.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Concat&quot;&gt;Concat&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Concat)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Concat&lt;/tt&gt;&lt;br&gt;
+* Notes: GPU path support up to 4D, will fallback to CPU if tensors have more dimensions.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Constant&quot;&gt;Constant&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Constant)&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;sparse_value&lt;/tt&gt;&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Const&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;ConstantOfShape&quot;&gt;ConstantOfShape&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#ConstantOfShape)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Const&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Conv&quot;&gt;Conv&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Conv)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;DepthwiseConv2D, Conv2D, Conv3D&lt;/tt&gt;&lt;br&gt;
+* Notes: Depthwise convolution 3D not supported.&lt;br&gt;
+
+
+##### &lt;a name=&quot;ConvTranspose&quot;&gt;ConvTranspose&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#ConvTranspose)&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;dilatations, group, output_shape&lt;/tt&gt;&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Conv2DTrans&lt;/tt&gt;&lt;br&gt;
+* Notes: No spatial 3D support.&lt;br&gt;
+
+
+##### &lt;a name=&quot;DepthToSpace&quot;&gt;DepthToSpace&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#DepthToSpace)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;DepthToSpace&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Div&quot;&gt;Div&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Div)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Div&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Dropout&quot;&gt;Dropout&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Dropout)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Identity&lt;/tt&gt;&lt;br&gt;
+* Notes: No-op during inference.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Equal&quot;&gt;Equal&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Equal)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Equal&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Expand&quot;&gt;Expand&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Expand)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Expand&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Flatten&quot;&gt;Flatten&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Flatten)&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;axis&lt;/tt&gt;&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Flatten&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Gather&quot;&gt;Gather&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Gather)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Gather&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Gemm&quot;&gt;Gemm&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Gemm)&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;alpha, beta, transA&lt;/tt&gt;&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Dense&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;GlobalAveragePool&quot;&gt;GlobalAveragePool&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#GlobalAveragePool)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;GlobalAvgPool2D&lt;/tt&gt;&lt;br&gt;
+* Notes: No spatial 3D support.&lt;br&gt;
+
+
+##### &lt;a name=&quot;GlobalMaxPool&quot;&gt;GlobalMaxPool&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#GlobalMaxPool)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;GlobalMaxPool2D&lt;/tt&gt;&lt;br&gt;
+* Notes: No spatial 3D support.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Greater&quot;&gt;Greater&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Greater)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Greater&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Identity&quot;&gt;Identity&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Identity)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Identity&lt;/tt&gt;&lt;br&gt;
+* Notes: No-op during inference.&lt;br&gt;
+
+
+##### &lt;a name=&quot;ImageScaler&quot;&gt;ImageScaler&lt;/a&gt;
+* Maps to Barracuda op: &lt;tt&gt;ScaleBias&lt;/tt&gt;&lt;br&gt;
+* Notes: Was removed from recent ONNX versions.
+
+
+##### &lt;a name=&quot;InstanceNormalization&quot;&gt;InstanceNormalization&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#InstanceNormalization)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Normalization&lt;/tt&gt;&lt;br&gt;
+* Notes: Support up to 4D.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Less&quot;&gt;Less&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Less)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Less&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;LessOrEqual&quot;&gt;LessOrEqual&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#LessOrEqual)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;LessEqual&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;LRN&quot;&gt;LRN&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#LRN)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;LRN&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;LSTM&quot;&gt;LSTM&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#LSTM)&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;activation_alpha&lt;/tt&gt;&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;activation_beta&lt;/tt&gt;&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;activations&lt;/tt&gt;&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;clip&lt;/tt&gt;&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;direction&lt;/tt&gt;&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;input_forget&lt;/tt&gt;&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;activation_beta&lt;/tt&gt;&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;LSTM&lt;/tt&gt;&lt;br&gt;
+* Notes: Only ML-Agents models are supported.&lt;br&gt;See additional information about [execution](ModelExecution.md#LSTM-Execution).&lt;br&gt;
+
+
+##### &lt;a name=&quot;MatMul&quot;&gt;MatMul&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#MatMul)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;MatMul, Dense&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Max&quot;&gt;Max&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Max)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Max&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;MaxPool&quot;&gt;MaxPool&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#MaxPool)&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;ceil_mode, dilatations, storage_order&lt;/tt&gt;&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;MaxPool2D&lt;/tt&gt;&lt;br&gt;
+* Notes: No spatial 3D support.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Mean&quot;&gt;Mean&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Mean)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Mean&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Min&quot;&gt;Min&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Min)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Min&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Mul&quot;&gt;Mul&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Mul)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Mul&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Multinomial&quot;&gt;Multinomial&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Multinomial)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Multinomial&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;NonMaxSuppression&quot;&gt;NonMaxSuppression&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#NonMaxSuppression)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;NonMaxSuppression&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;NonZero&quot;&gt;NonZero&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#NonZero)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;NonZero&lt;/tt&gt;&lt;br&gt;
+* Notes: Known bug for non const inputs with at least one dimension of size 1.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Not&quot;&gt;Not&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Not)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;LogicalNot&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;OneHot&quot;&gt;OneHot&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#OneHot)&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;axis&lt;/tt&gt;&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Onehot&lt;/tt&gt;&lt;br&gt;
+* Notes: Support up to 6D.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Or&quot;&gt;Or&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Or)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;LogicalOr&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Pad&quot;&gt;Pad&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Pad)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Border2D, Border3D, Pad2DReflect, Pad2DEdge&lt;/tt&gt;&lt;br&gt;
+* Notes: Only &#x27;constant&#x27; mode have spatial 3D support.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Pow&quot;&gt;Pow&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Pow)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Pow&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;RandomNormal&quot;&gt;RandomNormal&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#RandomNormal)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;RandomNormal&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;RandomNormalLike&quot;&gt;RandomNormalLike&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#RandomNormalLike)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;RandomNormal&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;RandomUniform&quot;&gt;RandomUniform&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#RandomUniform)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;RandomUniform&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;RandomUniformLike&quot;&gt;RandomUniformLike&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#RandomUniformLike)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;RandomUniform&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;ReduceMax&quot;&gt;ReduceMax&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#ReduceMax)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;ReduceMax&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;ReduceMean&quot;&gt;ReduceMean&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#ReduceMean)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;ReduceMean&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;ReduceMin&quot;&gt;ReduceMin&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#ReduceMin)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;ReduceMin&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;ReduceProd&quot;&gt;ReduceProd&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#ReduceProd)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;ReduceProd&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;ReduceSum&quot;&gt;ReduceSum&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#ReduceSum)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;ReduceSum&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Reshape&quot;&gt;Reshape&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Reshape)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Reshape&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Resize&quot;&gt;Resize&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Resize)&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;coordinate_transformation_mode, cubic_coeff_a, exclude_outside, extrapolation_value, nearest_mode&lt;/tt&gt;&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Resample2D, Upsample2D, Upsample3D, AvgPool2D&lt;/tt&gt;&lt;br&gt;
+* Notes: No spatial 3D downsampling support.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Shape&quot;&gt;Shape&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Shape)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Const&lt;/tt&gt;&lt;br&gt;
+* Notes: Only support constant shapes.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Slice&quot;&gt;Slice&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Slice)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;StridedSlice&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;SpaceToDepth&quot;&gt;SpaceToDepth&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#SpaceToDepth)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;SpaceToDepth&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Split&quot;&gt;Split&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Split)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;StridedSlice&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Squeeze&quot;&gt;Squeeze&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Squeeze)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Transpose&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Sub&quot;&gt;Sub&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Sub)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Sub&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Sum&quot;&gt;Sum&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Sum)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Sum&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Tile&quot;&gt;Tile&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Tile)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Tile&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;TopK&quot;&gt;TopK&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#TopK)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;TopKIndices,TopKValues&lt;/tt&gt;&lt;br&gt;
+* Notes: Support up to 4D.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Transpose&quot;&gt;Transpose&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Transpose)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Transpose&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Unsqueeze&quot;&gt;Unsqueeze&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Unsqueeze)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Transpose&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Upsample&quot;&gt;Upsample&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Upsample)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Upsample2D, Upsample3D, AvgPool2D&lt;/tt&gt;&lt;br&gt;
+* Notes: No spatial 3D downsampling support.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Where&quot;&gt;Where&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Where)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Where&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Xor&quot;&gt;Xor&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Xor)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;LogicalXor&lt;/tt&gt;&lt;br&gt;
+
+
+
+### Activations details
+
+##### &lt;a name=&quot;Abs&quot;&gt;Abs&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Abs)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Abs&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Acos&quot;&gt;Acos&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Acos)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Acos&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Acosh&quot;&gt;Acosh&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Acosh)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Acosh&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Asin&quot;&gt;Asin&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Asin)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Asin&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Asinh&quot;&gt;Asinh&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Asinh)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Asinh&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Atan&quot;&gt;Atan&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Atan)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Atan&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Atanh&quot;&gt;Atanh&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Atanh)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Atanh&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Ceil&quot;&gt;Ceil&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Ceil)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Ceil&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Clip&quot;&gt;Clip&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Clip)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Clip&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Cos&quot;&gt;Cos&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Cos)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Cos&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Cosh&quot;&gt;Cosh&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Cosh)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Cosh&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Elu&quot;&gt;Elu&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Elu)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Elu&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Exp&quot;&gt;Exp&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Exp)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Exp&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Floor&quot;&gt;Floor&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Floor)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Floor&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;LeakyRelu&quot;&gt;LeakyRelu&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#LeakyRelu)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;LeykyRelu&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Log&quot;&gt;Log&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Log)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Log&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;LogSoftmax&quot;&gt;LogSoftmax&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#LogSoftmax)&lt;br&gt;
+* Unsupported attribute: &lt;tt&gt;axis&lt;/tt&gt;&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;LogSoftmax&lt;/tt&gt;&lt;br&gt;
+* Notes: Support up to 6D.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Neg&quot;&gt;Neg&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Neg)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Neg&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;PRelu&quot;&gt;PRelu &lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#PRelu )&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;PRelu&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Reciprocal&quot;&gt;Reciprocal&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Reciprocal)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Reciprocal&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Relu&quot;&gt;Relu&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Relu)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Relu&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Round&quot;&gt;Round&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Round)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Round&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Selu&quot;&gt;Selu&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Selu)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Selu&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Sigmoid&quot;&gt;Sigmoid&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Sigmoid)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Sigmoid&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Sin&quot;&gt;Sin&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Sin)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Sin&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Sinh&quot;&gt;Sinh&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Sinh)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Sinh&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Softmax&quot;&gt;Softmax&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Softmax)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Softmax&lt;/tt&gt;&lt;br&gt;
+* Notes: Support up to 6D.&lt;br&gt;
+
+
+##### &lt;a name=&quot;Sqrt&quot;&gt;Sqrt&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Sqrt)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Sqrt&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Tan&quot;&gt;Tan&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Tan)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Tan&lt;/tt&gt;&lt;br&gt;
+
+
+##### &lt;a name=&quot;Tanh&quot;&gt;Tanh&lt;/a&gt;
+* [ONNX specification](https://github.com/onnx/onnx/blob/master/docs/Operators.md#Tanh)&lt;br&gt;
+* Maps to Barracuda op: &lt;tt&gt;Tanh&lt;/tt&gt;&lt;br&gt;
+
+
+</pre></article><article id="p11"><h2>Supported platforms</h2><small>package/Documentation~/SupportedPlatforms.md</small><pre># Supported platforms
+
+Barracuda supports the following platforms: 
+
+- CPU inference: all Unity platforms are supported.
+
+- GPU inference: all Unity platforms are supported except: 
+  - `OpenGL ES` on `Android/iOS`: use Vulkan/Metal.
+  - `OpenGL Core` on `Mac`: use Metal.
+  - `WebGL`: use CPU inference.
+</pre></article><article id="p12"><h2>TableOfContents</h2><small>package/Documentation~/TableOfContents.md</small><pre>* [About Barracuda](index.md)
+    * [Getting started with Barracuda](GettingStarted.md)
+    * [Installing Barracuda](Installing.md)
+    * [FAQ](FAQ.md)
+* [Advanced topics](AdvancedTopics.md)
+    * [Supported operators](SupportedOperators.md)
+    * [Supported platforms](SupportedPlatforms.md)
+    * [Supported architectures](SupportedArchitectures.md)
+    * [Exporting model to ONNX](Exporting.md)
+    * [Loading model](Loading.md)
+    * [Visualizing model](VisualizingModel.md)
+    * [Using IWorker interface](Worker.md)
+    * [Model execution](ModelExecution.md)
+    * [Model outputs](ModelOutput.md)
+    * [Tensors: handling data](TensorHandling.md)
+    * [Memory management](MemoryManagement.md)
+</pre></article><article id="p13"><h2>Working with data</h2><small>package/Documentation~/TensorHandling.md</small><pre># Working with data
+
+## Tensor
+In Barracuda, Tensor values can be accessed using channels-last layout.
+
+Four dimensional (or less) tensors should be prefered for performance reasons where possible. They can be accessed using `batch`, `height`, `width`, `channels` dimensions.
+
+However up to 8 dimensional tensors are supported. The full set of supported dimensions is `sequence`, `direction`, `batch`, `extraDimension`, `depth`, `height`, `width`, `channels`.
+
+Here is an exemple of Barracuda memory layout with a 4 dimensional NHWC tensor.
+![Channels last](images/ChannelsLast.png)
+**Note:**  The native ONNX data layout is channels-first. Barracuda automatically converts ONNX models to channel-last layout.
+
+### Data access
+
+You can interact with `Tensor` data via multi-dimensional array operators:
+```Csharp
+var tensor4D = new Tensor(batchCount, height, width, channelCount);
+
+// As N batches of 3 dimensional data: N x {H, W, C}
+// ie accessing element at index [0,0,N,0,0,H,W,C] in this Tensor.
+tensor4D[n, h, w, c] = 1.0f;
+
+// As N batches of 1 dimensional data: N x {C}.
+// ie accessing element at index [0,0,N,0,0,0,0,C] in this Tensor.
+tensor4D[n,       c] = 2.0f; 
+
+// As a flat array. 
+// accessing element at offset `index` in this Tensor.
+tensor4D[         i] = 3.0f;
+
+// Additionally for tensor with more than 4D dimension one can access data using:
+var tensor8D = new Tensor(new TensorShape(sequence, direction, batchCount, time, depth, height, width, channelCount));
+
+// As SxRxN batches of 5 dimensional data: SxRxN x {T, D, H, W, C}
+// ie accessing  element at index [S,R,N,T,D,H,W,C] in this Tensor.
+tensor8D[s, r , n, t, d, h, w, c] = 1.0f;
+
+// As N batches of 4 dimensional data: N x {D, H, W, C}
+// ie accessing element at index [0,0,N,0,D,H,W,C] in this Tensor.
+tensor8D[n, d, h, w, c] = 1.0f;
+```
+
+### Constructor
+Multiple `Tensor` constructors cover a variety of scenarios up to 8 dimensions. By default tensors initialize with `0` upon construction, unless you provide an initialization `Array`:
+```Csharp
+// batch of 1 dimensional data, 0 initialized: batchCount x {elementCount}
+tensor = new Tensor(batchCount, elementCount);
+// batch of 3 dimensional data, 0 initialized: batchCount x {height, width, channelCount}
+tensor = new Tensor(batchCount, height, width, channelCount);
+// sequence * direction * batch of 5 dimensional data, 0 initialized: sequence * direction * batchCount x {time, depth, height, width, channelCount}
+tensor = new Tensor(new TensorShape(sequence, direction, batchCount, time, depth, height, width, channelCount));
+```
+```Csharp
+var stridedArray = new float[batchCount * elementCount] { ... };
+// batch of 1 dimensional data, initialized from strided array
+tensor = new Tensor(batchCount, elementCount, stridedArray);     
+```
+```Csharp
+var jaggedArray = new float[batchCount][elementCount] { ... };
+// batch of 1 dimensional data, initialized from jagged array
+tensor = new Tensor(batchCount, elementCount, jaggedArray);      
+```
+```Csharp
+Texture2D texture = ...;
+// tensor initialized with texture data: 1 x { texture.width, texture.height, 3}
+tensor = new Tensor(texture);                                    
+```
+
+You can query the shape of the `Tensor` object, but you cannot change the shape of the `Tensor`. If you need a different shape of `Tensor`, you must construct a new instance of the `Tensor` object:
+
+```C#
+var shape = tensor.shape;
+Debug.Log(shape + &quot; or &quot; + shape.sequenceLength + shape.numberOfDirections + shape.batch + shape.extraDimension + shape.depth +shape.height + shape.width + shape.channels);
+```
+
+## Texture constructor
+You can create a `Tensor` from an input `Texture` or save a `Tensor` to a `Texture` directly. 
+
+**Note:** When you do this, pixel values are in the range [0,1]. Convert data accordingly if your network is expecting values between [0,255], for example.
+
+### Texture as input
+You can directly pass `Texture2D`, `Texture2DArray`, `Texture3D` or `RenderTexture` to Barracuda without accessing individual pixels on the CPU:
+```Csharp
+// you can treat input pixels as 1 (grayscale), 3 (color) or 4 (color with alpha) channels
+var channelCount = 3; 
+var tensor = new Tensor(texture, channelCount);
+```
+You can batch multiple textures into the single `Tensor` object:
+```Csharp
+// these textures form a batch
+var textures = new [] { texture0, texture1, texture2, texture3 }; 
+var tensor = new Tensor(textures, channelCount);
+```
+**Note:** All textures in a batch must have the same width and height dimensions.
+
+### Texture as output
+If you want to use Barracuda execution results further in the graphics pipeline, you can copy data from `Tensor` into a `RenderTexture` without stalling the CPU or GPU:
+```Csharp
+var tensor = worker.PeekOutput();
+var texture = BarracudaTextureUtils.TensorToRenderTexture(tensor);
+```
+You can reuse the same `RenderTexture` multiple times:
+```Csharp
+var texture = new RenderTexture(width, height, 0);
+// ...
+tensor = worker.PeekOutput();
+BarracudaTextureUtils.TensorToRenderTexture(tensor, texture);
+```
+
+
+## Cleanup
+As a Barracuda user you are responsible for calling `Dispose()` on inputs, outputs and any data that you created, received via `worker.Fetch()` or have taken ownership of by calling `tensor.TakeOwnership()`.  
+
+**Note:** This is necessary to free up GPU resources properly.
+
+```C#
+tensor.Dispose();
+```
+**Note:** You do not need to call `Dispose()` on tensors that you received via the ``worker.PeekOutput()`` call.</pre></article><article id="p14"><h2>Visualizing Model</h2><small>package/Documentation~/VisualizingModel.md</small><pre># Visualizing Model
+
+It can be useful to visualize a model both before and after it is imported into Barracuda.
+
+[Netron](https://github.com/lutzroeder/netron) is a popular viewer for neural network models, it support both ONNX and Barracuda file format (and many others). 
+
+
+
+As a consequence once Netron is [installed](https://github.com/lutzroeder/netron/releases) one can open those files natively:
+
+* To open the ONNX model: `double click` or press `Enter` on the asset in the Project Explorer.
+
+* To open the Barracuda model: press the `Open imported NN model as temp file` button in the Inspector.
+
+  ![Assets](images/ModelOpenVisualization.png)
+
+
+
+Here in Netron both the ONNX model (on the left) and the Barracuda model (on the right) have been opened side by side.
+
+![Assets](images/ModelDiffVisualization.png)
+
+</pre></article><article id="p15"><h2>IWorker interface: core of the engine</h2><small>package/Documentation~/Worker.md</small><pre># IWorker interface: core of the engine
+
+The core engine interface in Barracuda is called `IWorker`. `IWorker` breaks down the model into executable tasks and schedules them on GPU or CPU.
+
+**Warning:**  Some platforms might not support some backends. See [Supported platforms](SupportedPlatforms.md) for more info.
+
+## Create the inference engine (Worker)
+You can create a `Worker` from the `WorkerFactory`. You must specify a backend and a [loaded model](Loading.md).
+```Csharp
+Model model = ...
+
+// GPU
+var worker = WorkerFactory.CreateWorker(WorkerFactory.Type.ComputePrecompiled, model)
+var worker = WorkerFactory.CreateWorker(WorkerFactory.Type.Compute, model)
+// slow - GPU path
+var worker = WorkerFactory.CreateWorker(WorkerFactory.Type.ComputeRef, model)
+
+// CPU
+var worker = WorkerFactory.CreateWorker(WorkerFactory.Type.CSharpBurst, model)
+var worker = WorkerFactory.CreateWorker(WorkerFactory.Type.CSharp, model)
+// very slow - CPU path
+var worker = WorkerFactory.CreateWorker(WorkerFactory.Type.CSharpRef, model)
+```
+
+
+## Worker type
+
+There a number of different backends you can choose to run your network:
+* CPU
+    * `CSharpBurst` : highly efficient, jobified and parallelized CPU code compiled via [Burst](https://docs.unity3d.com/Packages/com.unity.burst@0.2/manual/index.html).
+    * `CSharp` : slightly less efficient CPU code.
+    * `CSharpRef`: a less efficient but more stable reference implementation.
+* GPU
+  * `ComputePrecompiled` : highly efficient GPU code with all overhead code stripped away and precompiled into the worker.
+  * `Compute` : highly efficient GPU but with some logic overhead.
+  * `ComputeRef` : a less efficient but more stable reference implementation.
+* Auto 
+  * At the moment defaults to GPU
+
+**Note**:  You can use reference implementations as a stable baseline for comparison with other implementations. 
+
+If you notice a bug or incorrect inference, see if choosing a simpler worker solves the issue. Please report any bugs in the [Barracuda GitHub repository](https://github.com/Unity-Technologies/barracuda-release/issues).
+</pre></article><article id="p16"><h2>Introduction to Barracuda</h2><small>package/Documentation~/index.md</small><pre>![Barracuda landing image](images/BarracudaLanding.png)
+
+# Introduction to Barracuda
+
+**Note:** The Barracuda package has been replaced by the `Sentis` package, which is in a closed beta phase. Refer to the [Sentis documentation](https://docs.unity3d.com/Packages/com.unity.sentis@1.0) for more information.
+You can [sign up for the closed beta](https://create.unity.com/ai-beta).
+
+The Barracuda package is a lightweight cross-platform [neural network](https://en.wikipedia.org/wiki/Neural_network) inference library for Unity.  
+
+Barracuda can run neural networks on both the GPU and CPU. For details, see [Supported platforms](SupportedPlatforms.md).
+
+Currently Barracuda is production-ready for use with [machine learning (ML) agents](https://github.com/Unity-Technologies/ml-agents) and number of [other network architectures](SupportedArchitectures.md). When you use Barracuda in other scenarios, it is in the preview development stage.
+
+# Getting started
+This documentation assumes that you are familiar with neural networks and have already trained a network that needs to be integrated into a Unity-based project. 
+
+Barracuda is a simple, developer-friendly API for neural network execution. You can start using Barracuda with as little code as this:
+
+```Csharp
+var model = ModelLoader.Load(filename);
+var engine = WorkerFactory.CreateWorker(model, WorkerFactory.Device.GPU);
+
+var input = new Tensor(1, 1, 1, 10);
+var output = engine.Execute(input).PeekOutput();
+```
+The Barracuda neural network import pipeline is built on the [ONNX](https://onnx.ai/) (Open Neural Network Exchange) format, which lets you bring in neural network models from a variety of external frameworks, including Pytorch, TensorFlow, and Keras.
+
+The [Getting started](GettingStarted.md) guide takes you through a short, complete tutorial on how to run your network in Unity with Barracuda. [Barracuda Starter Kit](https://github.com/Unity-Technologies/barracuda-starter-kit) contains Barracuda usage examples.
+
+The [FAQ](FAQ.md) provides answers about the design, implementation, and usage of Barracuda.
+
+# Advanced topics
+This section provides more information on the following topics:
+
+* [Supported operators](SupportedOperators.md): provides an overview of supported operators
+* [Supported platforms](SupportedPlatforms.md): provides an overview of supported platforms
+* [Supported architectures](SupportedArchitectures.md): provides an overview of supported architectures
+* [Exporting model to ONNX](Exporting.md): explains how to export a network to ONNX
+* [Loading model](Loading.md): explains how to load a ONNX network to Barracuda
+* [Visualizing model](VisualizingModel.md): explains how to vizualize ONNX and Barracuda networks
+* [Using IWorker interface](Worker.md): explains how to run your model on different backends
+* [Model execution](ModelExecution.md): explains how to run a model
+* [Model outputs](ModelOutput.md): explains how to introspect the model and query outputs
+* [Tensors: handling data](TensorHandling.md): explains how to handle data in Barracuda
+* [Memory management](MemoryManagement.md): explains how memory is managed in Barracuda 
+
+## Reporting issues
+
+If you have issues running Barracuda in your Unity project, please report them on the [Barracuda GitHub repository](https://github.com/Unity-Technologies/barracuda-release/issues).
+
+## Requirements
+The current version of Barracuda is compatible with the following versions of the Unity Editor:
+
+* 2019.4.29f1 and later
+
+</pre></article>

@@ -1,0 +1,98 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/unix/ip_unix.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/unix/ip_unix.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/ip_unix.cpp">Файл в релизе</a><section><h2 id="f0"><code>IPAddress _sockaddr2ip(struct sockaddr * p_addr)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/ip_unix.cpp#L57-L69">Строки 57–69</a> · Объявление или определение<p>Выражения возврата · <code>ip</code></p><p>Вызовы в исходнике · <code>ip.set_ipv4</code>, <code>ip.set_ipv6</code></p><details><summary>Текст исходника</summary><pre>static IPAddress _sockaddr2ip(struct sockaddr *p_addr) {
+	IPAddress ip;
+
+	if (p_addr-&gt;sa_family == AF_INET) {
+		struct sockaddr_in *addr = (struct sockaddr_in *)p_addr;
+		ip.set_ipv4((uint8_t *)&amp;(addr-&gt;sin_addr));
+	} else if (p_addr-&gt;sa_family == AF_INET6) {
+		struct sockaddr_in6 *addr6 = (struct sockaddr_in6 *)p_addr;
+		ip.set_ipv6(addr6-&gt;sin6_addr.s6_addr);
+	}
+
+	return ip;
+}</pre></details></section><section><h2 id="f1"><code>void IPUnix::_resolve_hostname(List&lt;IPAddress&gt; &amp; r_addresses,const String &amp; p_hostname,Type p_type) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/ip_unix.cpp#L71-L116">Строки 71–116</a> · Объявление или определение<p>Вызовы в исходнике · <code>IPUnix::_resolve_hostname</code>, <code>p_hostname.utf8</code>, <code>ip.is_valid</code>, <code>r_addresses.find</code>, <code>r_addresses.push_back</code></p><details><summary>Текст исходника</summary><pre>void IPUnix::_resolve_hostname(List&lt;IPAddress&gt; &amp;r_addresses, const String &amp;p_hostname, Type p_type) const {
+	struct addrinfo hints;
+	struct addrinfo *result = nullptr;
+
+	memset(&amp;hints, 0, sizeof(struct addrinfo));
+	if (p_type == TYPE_IPV4) {
+		hints.ai_family = AF_INET;
+	} else if (p_type == TYPE_IPV6) {
+		hints.ai_family = AF_INET6;
+		hints.ai_flags = 0;
+	} else {
+		hints.ai_family = AF_UNSPEC;
+		hints.ai_flags = AI_ADDRCONFIG;
+	}
+	hints.ai_flags &amp;= ~AI_NUMERICHOST;
+
+	int s = getaddrinfo(p_hostname.utf8().get_data(), nullptr, &amp;hints, &amp;result);
+	if (s != 0) {
+		print_verbose(&quot;getaddrinfo failed! Cannot resolve hostname.&quot;);
+		return;
+	}
+
+	if (result == nullptr || result-&gt;ai_addr == nullptr) {
+		print_verbose(&quot;Invalid response from getaddrinfo.&quot;);
+		if (result) {
+			freeaddrinfo(result);
+		}
+		return;
+	}
+
+	struct addrinfo *next = result;
+
+	do {
+		if (next-&gt;ai_addr == nullptr) {
+			next = next-&gt;ai_next;
+			continue;
+		}
+		IPAddress ip = _sockaddr2ip(next-&gt;ai_addr);
+		if (ip.is_valid() &amp;&amp; !r_addresses.find(ip)) {
+			r_addresses.push_back(ip);
+		}
+		next = next-&gt;ai_next;
+	} while (next);
+
+	freeaddrinfo(result);
+}</pre></details></section><section><h2 id="f2"><code>void IPUnix::get_local_interfaces(HashMap&lt;String,Interface_Info&gt; * r_interfaces) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/ip_unix.cpp#L118-L153">Строки 118–153</a> · Объявление или определение<p>Вызовы в исходнике · <code>IPUnix::get_local_interfaces</code>, <code>r_interfaces-&gt;find</code>, <code>String::num_uint64</code>, <code>r_interfaces-&gt;insert</code>, <code>ip_addresses.push_front</code></p><details><summary>Текст исходника</summary><pre>void IPUnix::get_local_interfaces(HashMap&lt;String, Interface_Info&gt; *r_interfaces) const {
+	struct ifaddrs *ifAddrStruct = nullptr;
+	struct ifaddrs *ifa = nullptr;
+	int family;
+
+	getifaddrs(&amp;ifAddrStruct);
+
+	for (ifa = ifAddrStruct; ifa != nullptr; ifa = ifa-&gt;ifa_next) {
+		if (!ifa-&gt;ifa_addr) {
+			continue;
+		}
+
+		family = ifa-&gt;ifa_addr-&gt;sa_family;
+
+		if (family != AF_INET &amp;&amp; family != AF_INET6) {
+			continue;
+		}
+
+		HashMap&lt;String, Interface_Info&gt;::Iterator E = r_interfaces-&gt;find(ifa-&gt;ifa_name);
+		if (!E) {
+			Interface_Info info;
+			info.name = ifa-&gt;ifa_name;
+			info.name_friendly = ifa-&gt;ifa_name;
+			info.index = String::num_uint64(if_nametoindex(ifa-&gt;ifa_name));
+			E = r_interfaces-&gt;insert(ifa-&gt;ifa_name, info);
+			ERR_CONTINUE(!E);
+		}
+
+		Interface_Info &amp;info = E-&gt;value;
+		info.ip_addresses.push_front(_sockaddr2ip(ifa-&gt;ifa_addr));
+	}
+
+	if (ifAddrStruct != nullptr) {
+		freeifaddrs(ifAddrStruct);
+	}
+}</pre></details></section><section><h2 id="f3"><code>void IPUnix::make_default()</code></h2><p>Записывает <code>_create_unix</code> в <code>_create</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/ip_unix.cpp#L155-L157">Строки 155–157</a> · Объявление или определение<p>Вызовы в исходнике · <code>IPUnix::make_default</code></p><details><summary>Текст исходника</summary><pre>void IPUnix::make_default() {
+	_create = _create_unix;
+}</pre></details></section><section><h2 id="f4"><code>IP * IPUnix::_create_unix()</code></h2><p>Возвращает <code>memnew(IPUnix)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/ip_unix.cpp#L159-L161">Строки 159–161</a> · Объявление или определение<p>Выражения возврата · <code>memnew(IPUnix)</code></p><p>Вызовы в исходнике · <code>IPUnix::_create_unix</code></p><details><summary>Текст исходника</summary><pre>IP *IPUnix::_create_unix() {
+	return memnew(IPUnix);
+}</pre></details></section><section><h2 id="f5"><code>IPUnix::IPUnix()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/ip_unix.cpp#L163-L164">Строки 163–164</a> · Объявление или определение<p>Вызовы в исходнике · <code>IPUnix::IPUnix</code></p><details><summary>Текст исходника</summary><pre>IPUnix::IPUnix() {
+}</pre></details></section></main></html>

@@ -1,0 +1,419 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/mono/glue/GodotSharp/Godot.SourceGenerators.Internal/UnmanagedCallbacksGenerator.cs</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/mono/glue/GodotSharp/Godot.SourceGenerators.Internal/UnmanagedCallbacksGenerator.cs</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/Godot.SourceGenerators.Internal/UnmanagedCallbacksGenerator.cs">Файл в релизе</a><section><h2 id="f0"><code>UnmanagedCallbacksGenerator::Initialize(GeneratorInitializationContext context)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/Godot.SourceGenerators.Internal/UnmanagedCallbacksGenerator.cs#L13-L16">Строки 13–16</a> · Объявление или определение<p>Вызовы в исходнике · <code>context.RegisterForPostInitialization</code></p><details><summary>Текст исходника</summary><pre>    public void Initialize(GeneratorInitializationContext context)
+    {
+        context.RegisterForPostInitialization(ctx =&gt; { GenerateAttribute(ctx); });
+    }</pre></details></section><section><h2 id="f1"><code>UnmanagedCallbacksGenerator::Execute(GeneratorExecutionContext context)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/Godot.SourceGenerators.Internal/UnmanagedCallbacksGenerator.cs#L18-L70">Строки 18–70</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>tree.GetRoot</code>, <code>cds.IsPartial</code>, <code>cds.IsNested</code>, <code>cds.AreAllOuterTypesPartial</code>, <code>Common.ReportNonPartialUnmanagedCallbacksOuterClass</code>, <code>Common.ReportNonPartialUnmanagedCallbacksClass</code>, <code>symbol.GetGenerateUnmanagedCallbacksAttribute</code>, <code>Debug.Fail</code></p><details><summary>Текст исходника</summary><pre>    public void Execute(GeneratorExecutionContext context)
+    {
+        INamedTypeSymbol[] unmanagedCallbacksClasses = context
+            .Compilation.SyntaxTrees
+            .SelectMany(tree =&gt;
+                tree.GetRoot().DescendantNodes()
+                    .OfType&lt;ClassDeclarationSyntax&gt;()
+                    .SelectUnmanagedCallbacksClasses(context.Compilation)
+                    // Report and skip non-partial classes
+                    .Where(x =&gt;
+                    {
+                        if (x.cds.IsPartial())
+                        {
+                            if (x.cds.IsNested() &amp;&amp; !x.cds.AreAllOuterTypesPartial(out var typeMissingPartial))
+                            {
+                                Common.ReportNonPartialUnmanagedCallbacksOuterClass(context, typeMissingPartial!);
+                                return false;
+                            }
+
+                            return true;
+                        }
+
+                        Common.ReportNonPartialUnmanagedCallbacksClass(context, x.cds, x.symbol);
+                        return false;
+                    })
+                    .Select(x =&gt; x.symbol)
+            )
+            .Distinct&lt;INamedTypeSymbol&gt;(SymbolEqualityComparer.Default)
+            .ToArray();
+
+        foreach (var symbol in unmanagedCallbacksClasses)
+        {
+            var attr = symbol.GetGenerateUnmanagedCallbacksAttribute();
+            if (attr == null || attr.ConstructorArguments.Length != 1)
+            {
+                // TODO: Report error or throw exception, this is an invalid case and should never be reached
+                System.Diagnostics.Debug.Fail(&quot;FAILED!&quot;);
+                continue;
+            }
+
+            var funcStructType = (INamedTypeSymbol?)attr.ConstructorArguments[0].Value;
+            if (funcStructType == null)
+            {
+                // TODO: Report error or throw exception, this is an invalid case and should never be reached
+                System.Diagnostics.Debug.Fail(&quot;FAILED!&quot;);
+                continue;
+            }
+
+            var data = new CallbacksData(symbol, funcStructType);
+            GenerateInteropMethodImplementations(context, data);
+            GenerateUnmanagedCallbacksStruct(context, data);
+        }
+    }</pre></details></section><section><h2 id="f2"><code>UnmanagedCallbacksGenerator::GenerateAttribute(GeneratorPostInitializationContext context)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/Godot.SourceGenerators.Internal/UnmanagedCallbacksGenerator.cs#L72-L91">Строки 72–91</a> · Объявление или определение<p>Вызовы в исходнике · <code>context.AddSource</code>, <code>SourceText.From</code></p><details><summary>Текст исходника</summary><pre>    private void GenerateAttribute(GeneratorPostInitializationContext context)
+    {
+        string source = @&quot;using System;
+
+namespace Godot.SourceGenerators.Internal
+{
+internal class GenerateUnmanagedCallbacksAttribute : Attribute
+{
+    public Type FuncStructType { get; }
+
+    public GenerateUnmanagedCallbacksAttribute(Type funcStructType)
+    {
+        FuncStructType = funcStructType;
+    }
+}
+}&quot;;
+
+        context.AddSource(&quot;GenerateUnmanagedCallbacksAttribute.generated&quot;,
+            SourceText.From(source, Encoding.UTF8));
+    }</pre></details></section><section><h2 id="f3"><code>UnmanagedCallbacksGenerator::GenerateInteropMethodImplementations(GeneratorExecutionContext context, CallbacksData data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/Godot.SourceGenerators.Internal/UnmanagedCallbacksGenerator.cs#L93-L278">Строки 93–278</a> · Объявление или определение<p>Вызовы в исходнике · <code>namespaceSymbol.FullQualifiedNameOmitGlobal</code>, <code>source.Append</code>, <code>containingType.GetDeclarationKeyword</code>, <code>containingType.ToDisplayString</code>, <code>FuncStructSymbol.FullQualifiedNameIncludeGlobal</code>, <code>methodSource.Clear</code>, <code>methodCallArguments.Clear</code>, <code>methodSourceAfterCall.Clear</code></p><details><summary>Текст исходника</summary><pre>    private void GenerateInteropMethodImplementations(GeneratorExecutionContext context, CallbacksData data)
+    {
+        var symbol = data.NativeTypeSymbol;
+
+        INamespaceSymbol namespaceSymbol = symbol.ContainingNamespace;
+        string classNs = namespaceSymbol != null &amp;&amp; !namespaceSymbol.IsGlobalNamespace ?
+            namespaceSymbol.FullQualifiedNameOmitGlobal() :
+            string.Empty;
+        bool hasNamespace = classNs.Length != 0;
+        bool isInnerClass = symbol.ContainingType != null;
+
+        var source = new StringBuilder();
+        var methodSource = new StringBuilder();
+        var methodCallArguments = new StringBuilder();
+        var methodSourceAfterCall = new StringBuilder();
+
+        source.Append(
+            @&quot;using System;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Godot.Bridge;
+using Godot.NativeInterop;
+
+#pragma warning disable CA1707 // Disable warning: Identifiers should not contain underscores
+
+&quot;);
+
+        if (hasNamespace)
+        {
+            source.Append(&quot;namespace &quot;);
+            source.Append(classNs);
+            source.Append(&quot;\n{\n&quot;);
+        }
+
+        if (isInnerClass)
+        {
+            var containingType = symbol.ContainingType;
+            AppendPartialContainingTypeDeclarations(containingType);
+
+            void AppendPartialContainingTypeDeclarations(INamedTypeSymbol? containingType)
+            {
+                if (containingType == null)
+                    return;
+
+                AppendPartialContainingTypeDeclarations(containingType.ContainingType);
+
+                source.Append(&quot;partial &quot;);
+                source.Append(containingType.GetDeclarationKeyword());
+                source.Append(&quot; &quot;);
+                source.Append(containingType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
+                source.Append(&quot;\n{\n&quot;);
+            }
+        }
+
+        source.Append(&quot;[System.Runtime.CompilerServices.SkipLocalsInit]\n&quot;);
+        source.Append($&quot;unsafe partial class {symbol.Name}\n&quot;);
+        source.Append(&quot;{\n&quot;);
+        source.Append($&quot;    private static {data.FuncStructSymbol.FullQualifiedNameIncludeGlobal()} _unmanagedCallbacks;\n\n&quot;);
+
+        foreach (var callback in data.Methods)
+        {
+            methodSource.Clear();
+            methodCallArguments.Clear();
+            methodSourceAfterCall.Clear();
+
+            source.Append(&quot;    [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]\n&quot;);
+            source.Append($&quot;    {SyntaxFacts.GetText(callback.DeclaredAccessibility)} &quot;);
+
+            if (callback.IsStatic)
+                source.Append(&quot;static &quot;);
+
+            source.Append(&quot;partial &quot;);
+            source.Append(callback.ReturnType.FullQualifiedNameIncludeGlobal());
+            source.Append(&#x27; &#x27;);
+            source.Append(callback.Name);
+            source.Append(&#x27;(&#x27;);
+
+            for (int i = 0; i &lt; callback.Parameters.Length; i++)
+            {
+                var parameter = callback.Parameters[i];
+
+                AppendRefKind(source, parameter.RefKind, parameter.ScopedKind);
+                source.Append(&#x27; &#x27;);
+                source.Append(parameter.Type.FullQualifiedNameIncludeGlobal());
+                source.Append(&#x27; &#x27;);
+                source.Append(parameter.Name);
+
+                if (parameter.RefKind == RefKind.Out)
+                {
+                    // Only assign default if the parameter won&#x27;t be passed by-ref or copied later.
+                    if (IsGodotInteropStruct(parameter.Type))
+                        methodSource.Append($&quot;        {parameter.Name} = default;\n&quot;);
+                }
+
+                if (IsByRefParameter(parameter))
+                {
+                    if (IsGodotInteropStruct(parameter.Type))
+                    {
+                        methodSource.Append(&quot;        &quot;);
+                        AppendCustomUnsafeAsPointer(methodSource, parameter, out string varName);
+                        methodCallArguments.Append(varName);
+                    }
+                    else if (parameter.Type.IsValueType)
+                    {
+                        methodSource.Append(&quot;        &quot;);
+                        AppendCopyToStackAndGetPointer(methodSource, parameter, out string varName);
+                        methodCallArguments.Append($&quot;&amp;{varName}&quot;);
+
+                        if (parameter.RefKind is RefKind.Out or RefKind.Ref)
+                        {
+                            methodSourceAfterCall.Append($&quot;        {parameter.Name} = {varName};\n&quot;);
+                        }
+                    }
+                    else
+                    {
+                        // If it&#x27;s a by-ref param and we can&#x27;t get the pointer
+                        // just pass it by-ref and let it be pinned.
+                        AppendRefKind(methodCallArguments, parameter.RefKind, parameter.ScopedKind)
+                            .Append(&#x27; &#x27;)
+                            .Append(parameter.Name);
+                    }
+                }
+                else
+                {
+                    methodCallArguments.Append(parameter.Name);
+                }
+
+                if (i &lt; callback.Parameters.Length - 1)
+                {
+                    source.Append(&quot;, &quot;);
+                    methodCallArguments.Append(&quot;, &quot;);
+                }
+            }
+
+            source.Append(&quot;)\n&quot;);
+            source.Append(&quot;    {\n&quot;);
+
+            source.Append(methodSource);
+            source.Append(&quot;        &quot;);
+
+            if (!callback.ReturnsVoid)
+            {
+                if (methodSourceAfterCall.Length != 0)
+                    source.Append($&quot;{callback.ReturnType.FullQualifiedNameIncludeGlobal()} ret = &quot;);
+                else
+                    source.Append(&quot;return &quot;);
+            }
+
+            source.Append($&quot;_unmanagedCallbacks.{callback.Name}(&quot;);
+            source.Append(methodCallArguments);
+            source.Append(&quot;);\n&quot;);
+
+            if (methodSourceAfterCall.Length != 0)
+            {
+                source.Append(methodSourceAfterCall);
+
+                if (!callback.ReturnsVoid)
+                    source.Append(&quot;        return ret;\n&quot;);
+            }
+
+            source.Append(&quot;    }\n\n&quot;);
+        }
+
+        source.Append(&quot;}\n&quot;);
+
+        if (isInnerClass)
+        {
+            var containingType = symbol.ContainingType;
+
+            while (containingType != null)
+            {
+                source.Append(&quot;}\n&quot;); // outer class
+
+                containingType = containingType.ContainingType;
+            }
+        }
+
+        if (hasNamespace)
+            source.Append(&quot;\n}&quot;);
+
+        source.Append(&quot;\n\n#pragma warning restore CA1707\n&quot;);
+
+        context.AddSource($&quot;{data.NativeTypeSymbol.FullQualifiedNameOmitGlobal().SanitizeQualifiedNameForUniqueHint()}.generated&quot;,
+            SourceText.From(source.ToString(), Encoding.UTF8));
+    }</pre></details></section><section><h2 id="f4"><code>UnmanagedCallbacksGenerator::GenerateUnmanagedCallbacksStruct(GeneratorExecutionContext context, CallbacksData data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/Godot.SourceGenerators.Internal/UnmanagedCallbacksGenerator.cs#L280-L387">Строки 280–387</a> · Объявление или определение<p>Вызовы в исходнике · <code>namespaceSymbol.FullQualifiedNameOmitGlobal</code>, <code>source.Append</code>, <code>containingType.GetDeclarationKeyword</code>, <code>containingType.ToDisplayString</code>, <code>Type.FullQualifiedNameIncludeGlobal</code>, <code>ReturnType.FullQualifiedNameIncludeGlobal</code>, <code>context.AddSource</code>, <code>symbol.FullQualifiedNameOmitGlobal</code></p><details><summary>Текст исходника</summary><pre>    private void GenerateUnmanagedCallbacksStruct(GeneratorExecutionContext context, CallbacksData data)
+    {
+        var symbol = data.FuncStructSymbol;
+
+        INamespaceSymbol namespaceSymbol = symbol.ContainingNamespace;
+        string classNs = namespaceSymbol != null &amp;&amp; !namespaceSymbol.IsGlobalNamespace ?
+            namespaceSymbol.FullQualifiedNameOmitGlobal() :
+            string.Empty;
+        bool hasNamespace = classNs.Length != 0;
+        bool isInnerClass = symbol.ContainingType != null;
+
+        var source = new StringBuilder();
+
+        source.Append(
+            @&quot;using System.Runtime.InteropServices;
+using Godot.NativeInterop;
+
+#pragma warning disable CA1707 // Disable warning: Identifiers should not contain underscores
+
+&quot;);
+        if (hasNamespace)
+        {
+            source.Append(&quot;namespace &quot;);
+            source.Append(classNs);
+            source.Append(&quot;\n{\n&quot;);
+        }
+
+        if (isInnerClass)
+        {
+            var containingType = symbol.ContainingType;
+            AppendPartialContainingTypeDeclarations(containingType);
+
+            void AppendPartialContainingTypeDeclarations(INamedTypeSymbol? containingType)
+            {
+                if (containingType == null)
+                    return;
+
+                AppendPartialContainingTypeDeclarations(containingType.ContainingType);
+
+                source.Append(&quot;partial &quot;);
+                source.Append(containingType.GetDeclarationKeyword());
+                source.Append(&quot; &quot;);
+                source.Append(containingType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
+                source.Append(&quot;\n{\n&quot;);
+            }
+        }
+
+        source.Append(&quot;[StructLayout(LayoutKind.Sequential)]\n&quot;);
+        source.Append($&quot;unsafe partial struct {symbol.Name}\n{{\n&quot;);
+
+        foreach (var callback in data.Methods)
+        {
+            source.Append(&quot;    &quot;);
+            source.Append(callback.DeclaredAccessibility == Accessibility.Public ? &quot;public &quot; : &quot;internal &quot;);
+
+            source.Append(&quot;delegate* unmanaged&lt;&quot;);
+
+            foreach (var parameter in callback.Parameters)
+            {
+                if (IsByRefParameter(parameter))
+                {
+                    if (IsGodotInteropStruct(parameter.Type) || parameter.Type.IsValueType)
+                    {
+                        AppendPointerType(source, parameter.Type);
+                    }
+                    else
+                    {
+                        // If it&#x27;s a by-ref param and we can&#x27;t get the pointer
+                        // just pass it by-ref and let it be pinned.
+                        AppendRefKind(source, parameter.RefKind, parameter.ScopedKind)
+                            .Append(&#x27; &#x27;)
+                            .Append(parameter.Type.FullQualifiedNameIncludeGlobal());
+                    }
+                }
+                else
+                {
+                    source.Append(parameter.Type.FullQualifiedNameIncludeGlobal());
+                }
+
+                source.Append(&quot;, &quot;);
+            }
+
+            source.Append(callback.ReturnType.FullQualifiedNameIncludeGlobal());
+            source.Append($&quot;&gt; {callback.Name};\n&quot;);
+        }
+
+        source.Append(&quot;}\n&quot;);
+
+        if (isInnerClass)
+        {
+            var containingType = symbol.ContainingType;
+
+            while (containingType != null)
+            {
+                source.Append(&quot;}\n&quot;); // outer class
+
+                containingType = containingType.ContainingType;
+            }
+        }
+
+        if (hasNamespace)
+            source.Append(&quot;}\n&quot;);
+
+        source.Append(&quot;\n#pragma warning restore CA1707\n&quot;);
+
+        context.AddSource($&quot;{symbol.FullQualifiedNameOmitGlobal().SanitizeQualifiedNameForUniqueHint()}.generated&quot;,
+            SourceText.From(source.ToString(), Encoding.UTF8));
+    }</pre></details></section><section><h2 id="f5"><code>UnmanagedCallbacksGenerator::AppendRefKind(StringBuilder source, RefKind refKind, ScopedKind scopedKind)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/Godot.SourceGenerators.Internal/UnmanagedCallbacksGenerator.cs#L395-L406">Строки 395–406</a> · Объявление или определение<p>Вызовы в исходнике · <code>source.Append</code></p><details><summary>Текст исходника</summary><pre>    private static StringBuilder AppendRefKind(StringBuilder source, RefKind refKind, ScopedKind scopedKind)
+    {
+        return (refKind, scopedKind) switch
+        {
+            (RefKind.Out, _) =&gt; source.Append(&quot;out&quot;),
+            (RefKind.In, ScopedKind.ScopedRef) =&gt; source.Append(&quot;scoped in&quot;),
+            (RefKind.In, _) =&gt; source.Append(&quot;in&quot;),
+            (RefKind.Ref, ScopedKind.ScopedRef) =&gt; source.Append(&quot;scoped ref&quot;),
+            (RefKind.Ref, _) =&gt; source.Append(&quot;ref&quot;),
+            _ =&gt; source,
+        };
+    }</pre></details></section><section><h2 id="f6"><code>UnmanagedCallbacksGenerator::AppendPointerType(StringBuilder source, ITypeSymbol type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/Godot.SourceGenerators.Internal/UnmanagedCallbacksGenerator.cs#L408-L412">Строки 408–412</a> · Объявление или определение<p>Вызовы в исходнике · <code>source.Append</code>, <code>type.FullQualifiedNameIncludeGlobal</code></p><details><summary>Текст исходника</summary><pre>    private static void AppendPointerType(StringBuilder source, ITypeSymbol type)
+    {
+        source.Append(type.FullQualifiedNameIncludeGlobal());
+        source.Append(&#x27;*&#x27;);
+    }</pre></details></section><section><h2 id="f7"><code>UnmanagedCallbacksGenerator::AppendCustomUnsafeAsPointer(StringBuilder source, IParameterSymbol parameter, out string varName)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/Godot.SourceGenerators.Internal/UnmanagedCallbacksGenerator.cs#L414-L436">Строки 414–436</a> · Объявление или определение<p>Вызовы в исходнике · <code>source.Append</code>, <code>CustomUnsafe.ReadOnlyRefAsPointer</code>, <code>CustomUnsafe.AsPointer</code></p><details><summary>Текст исходника</summary><pre>    private static void AppendCustomUnsafeAsPointer(StringBuilder source, IParameterSymbol parameter,
+        out string varName)
+    {
+        varName = $&quot;{parameter.Name}_ptr&quot;;
+
+        AppendPointerType(source, parameter.Type);
+        source.Append(&#x27; &#x27;);
+        source.Append(varName);
+        source.Append(&quot; = &quot;);
+
+        source.Append(&#x27;(&#x27;);
+        AppendPointerType(source, parameter.Type);
+        source.Append(&#x27;)&#x27;);
+
+        if (parameter.RefKind == RefKind.In)
+            source.Append(&quot;CustomUnsafe.ReadOnlyRefAsPointer(in &quot;);
+        else
+            source.Append(&quot;CustomUnsafe.AsPointer(ref &quot;);
+
+        source.Append(parameter.Name);
+
+        source.Append(&quot;);\n&quot;);
+    }</pre></details></section><section><h2 id="f8"><code>UnmanagedCallbacksGenerator::AppendCopyToStackAndGetPointer(StringBuilder source, IParameterSymbol parameter, out string varName)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/Godot.SourceGenerators.Internal/UnmanagedCallbacksGenerator.cs#L438-L453">Строки 438–453</a> · Объявление или определение<p>Вызовы в исходнике · <code>source.Append</code>, <code>Type.FullQualifiedNameIncludeGlobal</code></p><details><summary>Текст исходника</summary><pre>    private static void AppendCopyToStackAndGetPointer(StringBuilder source, IParameterSymbol parameter,
+        out string varName)
+    {
+        varName = $&quot;{parameter.Name}_copy&quot;;
+
+        source.Append(parameter.Type.FullQualifiedNameIncludeGlobal());
+        source.Append(&#x27; &#x27;);
+        source.Append(varName);
+        if (parameter.RefKind is RefKind.In or RefKind.Ref)
+        {
+            source.Append(&quot; = &quot;);
+            source.Append(parameter.Name);
+        }
+
+        source.Append(&quot;;\n&quot;);
+    }</pre></details></section></main></html>

@@ -1,0 +1,490 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/export/macho.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/export/macho.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp">Файл в релизе</a><section><h2 id="f0"><code>uint32_t MachO::seg_align(uint64_t p_vmaddr,uint32_t p_min,uint32_t p_max)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L35-L47">Строки 35–47</a> · Объявление или определение<p>Выражения возврата · <code>salign</code></p><p>Вызовы в исходнике · <code>MachO::seg_align</code></p><details><summary>Текст исходника</summary><pre>uint32_t MachO::seg_align(uint64_t p_vmaddr, uint32_t p_min, uint32_t p_max) {
+	uint32_t salign = p_max;
+	if (p_vmaddr != 0) {
+		uint64_t seg_align = 1;
+		salign = 0;
+		while ((seg_align &amp; p_vmaddr) == 0) {
+			seg_align = seg_align &lt;&lt; 1;
+			salign++;
+		}
+		salign = CLAMP(salign, p_min, p_max);
+	}
+	return salign;
+}</pre></details></section><section><h2 id="f1"><code>bool MachO::alloc_signature(uint64_t p_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L49-L101">Строки 49–101</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), false, &quot;MachO: File not opened.&quot;);</code>, <code>ERR_FAIL_V_MSG(false, &quot;MachO: Can&#x27;t allocate signature load command, please use \&quot;codesign_allocate\&quot; utility first.&quot;);</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>MachO::alloc_signature</code>, <code>fa.is_null</code>, <code>fa-&gt;seek</code>, <code>fa-&gt;store_buffer</code>, <code>fa-&gt;get_length</code>, <code>fa-&gt;store_32</code>, <code>fa-&gt;get_32</code></p><details><summary>Текст исходника</summary><pre>bool MachO::alloc_signature(uint64_t p_size) {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), false, &quot;MachO: File not opened.&quot;);
+	if (signature_offset != 0) {
+		// Nothing to do, already have signature load command.
+		return true;
+	}
+	if (lc_limit == 0 || lc_limit + 16 &gt; exe_base) {
+		ERR_FAIL_V_MSG(false, &quot;MachO: Can&#x27;t allocate signature load command, please use \&quot;codesign_allocate\&quot; utility first.&quot;);
+	} else {
+		// Add signature load command.
+		signature_offset = lc_limit;
+
+		fa-&gt;seek(lc_limit);
+		LoadCommandHeader lc;
+		lc.cmd = LC_CODE_SIGNATURE;
+		lc.cmdsize = 16;
+		if (swap) {
+			lc.cmdsize = BSWAP32(lc.cmdsize);
+		}
+		fa-&gt;store_buffer((const uint8_t *)&amp;lc, sizeof(LoadCommandHeader));
+
+		uint32_t lc_offset = fa-&gt;get_length() + PAD(fa-&gt;get_length(), 16);
+		uint32_t lc_size = 0;
+		if (swap) {
+			lc_offset = BSWAP32(lc_offset);
+			lc_size = BSWAP32(lc_size);
+		}
+		fa-&gt;store_32(lc_offset);
+		fa-&gt;store_32(lc_size);
+
+		// Write new command number.
+		fa-&gt;seek(0x10);
+		uint32_t ncmds = fa-&gt;get_32();
+		uint32_t cmdssize = fa-&gt;get_32();
+		if (swap) {
+			ncmds = BSWAP32(ncmds);
+			cmdssize = BSWAP32(cmdssize);
+		}
+		ncmds += 1;
+		cmdssize += 16;
+		if (swap) {
+			ncmds = BSWAP32(ncmds);
+			cmdssize = BSWAP32(cmdssize);
+		}
+		fa-&gt;seek(0x10);
+		fa-&gt;store_32(ncmds);
+		fa-&gt;store_32(cmdssize);
+
+		lc_limit = lc_limit + sizeof(LoadCommandHeader) + 8;
+
+		return true;
+	}
+}</pre></details></section><section><h2 id="f2"><code>bool MachO::is_macho(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L103-L108">Строки 103–108</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fb.is_null(), false, vformat(&quot;MachO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));</code></p><p>Выражения возврата · <code>(magic == 0xcefaedfe || magic == 0xfeedface || magic == 0xcffaedfe || magic == 0xfeedfacf)</code></p><p>Вызовы в исходнике · <code>MachO::is_macho</code>, <code>FileAccess::open</code>, <code>fb.is_null</code>, <code>fb-&gt;get_32</code></p><details><summary>Текст исходника</summary><pre>bool MachO::is_macho(const String &amp;p_path) {
+	Ref&lt;FileAccess&gt; fb = FileAccess::open(p_path, FileAccess::READ);
+	ERR_FAIL_COND_V_MSG(fb.is_null(), false, vformat(&quot;MachO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));
+	uint32_t magic = fb-&gt;get_32();
+	return (magic == 0xcefaedfe || magic == 0xfeedface || magic == 0xcffaedfe || magic == 0xfeedfacf);
+}</pre></details></section><section><h2 id="f3"><code>uint32_t MachO::get_filetype(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L110-L128">Строки 110–128</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), 0, vformat(&quot;MachO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));</code>, <code>ERR_FAIL_V_MSG(0, vformat(&quot;MachO: File is not a valid MachO binary: \&quot;%s\&quot;.&quot;, p_path));</code></p><p>Выражения возврата · <code>mach_header.filetype</code></p><p>Вызовы в исходнике · <code>MachO::get_filetype</code>, <code>FileAccess::open</code>, <code>fa.is_null</code>, <code>fa-&gt;get_32</code>, <code>fa-&gt;get_buffer</code></p><details><summary>Текст исходника</summary><pre>uint32_t MachO::get_filetype(const String &amp;p_path) {
+	Ref&lt;FileAccess&gt; fa = FileAccess::open(p_path, FileAccess::READ);
+	ERR_FAIL_COND_V_MSG(fa.is_null(), 0, vformat(&quot;MachO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));
+	uint32_t magic = fa-&gt;get_32();
+	MachHeader mach_header;
+
+	// Read MachO header.
+	if (magic == 0xcefaedfe || magic == 0xfeedface) {
+		// Thin 32-bit binary.
+		fa-&gt;get_buffer((uint8_t *)&amp;mach_header, sizeof(MachHeader));
+	} else if (magic == 0xcffaedfe || magic == 0xfeedfacf) {
+		// Thin 64-bit binary.
+		fa-&gt;get_buffer((uint8_t *)&amp;mach_header, sizeof(MachHeader));
+		fa-&gt;get_32(); // Skip extra reserved field.
+	} else {
+		ERR_FAIL_V_MSG(0, vformat(&quot;MachO: File is not a valid MachO binary: \&quot;%s\&quot;.&quot;, p_path));
+	}
+	return mach_header.filetype;
+}</pre></details></section><section><h2 id="f4"><code>bool MachO::open_file(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L130-L250">Строки 130–250</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), false, vformat(&quot;MachO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));</code>, <code>ERR_FAIL_V_MSG(false, vformat(&quot;MachO: File is not a valid MachO binary: \&quot;%s\&quot;.&quot;, p_path));</code>, <code>ERR_FAIL_V_MSG(false, vformat(&quot;MachO: No load commands or executable code found: \&quot;%s\&quot;.&quot;, p_path));</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>MachO::open_file</code>, <code>FileAccess::open</code>, <code>fa.is_null</code>, <code>fa-&gt;get_32</code>, <code>fa-&gt;get_buffer</code>, <code>fa-&gt;get_position</code>, <code>fa-&gt;seek</code></p><details><summary>Текст исходника</summary><pre>bool MachO::open_file(const String &amp;p_path) {
+	fa = FileAccess::open(p_path, FileAccess::READ_WRITE);
+	ERR_FAIL_COND_V_MSG(fa.is_null(), false, vformat(&quot;MachO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));
+	uint32_t magic = fa-&gt;get_32();
+	MachHeader mach_header;
+
+	// Read MachO header.
+	swap = (magic == 0xcffaedfe || magic == 0xcefaedfe);
+	if (magic == 0xcefaedfe || magic == 0xfeedface) {
+		// Thin 32-bit binary.
+		fa-&gt;get_buffer((uint8_t *)&amp;mach_header, sizeof(MachHeader));
+	} else if (magic == 0xcffaedfe || magic == 0xfeedfacf) {
+		// Thin 64-bit binary.
+		fa-&gt;get_buffer((uint8_t *)&amp;mach_header, sizeof(MachHeader));
+		fa-&gt;get_32(); // Skip extra reserved field.
+	} else {
+		ERR_FAIL_V_MSG(false, vformat(&quot;MachO: File is not a valid MachO binary: \&quot;%s\&quot;.&quot;, p_path));
+	}
+
+	if (swap) {
+		mach_header.ncmds = BSWAP32(mach_header.ncmds);
+		mach_header.cpusubtype = BSWAP32(mach_header.cpusubtype);
+		mach_header.cputype = BSWAP32(mach_header.cputype);
+	}
+	cpusubtype = mach_header.cpusubtype;
+	cputype = mach_header.cputype;
+	align = 0;
+	exe_base = std::numeric_limits&lt;uint64_t&gt;::max();
+	exe_limit = 0;
+	lc_limit = 0;
+	link_edit_offset = 0;
+	signature_offset = 0;
+
+	// Read load commands.
+	for (uint32_t i = 0; i &lt; mach_header.ncmds; i++) {
+		LoadCommandHeader lc;
+		fa-&gt;get_buffer((uint8_t *)&amp;lc, sizeof(LoadCommandHeader));
+		if (swap) {
+			lc.cmd = BSWAP32(lc.cmd);
+			lc.cmdsize = BSWAP32(lc.cmdsize);
+		}
+		uint64_t ps = fa-&gt;get_position();
+		switch (lc.cmd) {
+			case LC_SEGMENT: {
+				LoadCommandSegment lc_seg;
+				fa-&gt;get_buffer((uint8_t *)&amp;lc_seg, sizeof(LoadCommandSegment));
+				if (swap) {
+					lc_seg.nsects = BSWAP32(lc_seg.nsects);
+					lc_seg.vmaddr = BSWAP32(lc_seg.vmaddr);
+					lc_seg.vmsize = BSWAP32(lc_seg.vmsize);
+				}
+				align = MAX(align, seg_align(lc_seg.vmaddr, 2, 15));
+				if (String(lc_seg.segname) == &quot;__TEXT&quot;) {
+					exe_limit = MAX(exe_limit, lc_seg.vmsize);
+					for (uint32_t j = 0; j &lt; lc_seg.nsects; j++) {
+						Section lc_sect;
+						fa-&gt;get_buffer((uint8_t *)&amp;lc_sect, sizeof(Section));
+						if (String(lc_sect.sectname) == &quot;__text&quot;) {
+							if (swap) {
+								exe_base = MIN(exe_base, BSWAP32(lc_sect.offset));
+							} else {
+								exe_base = MIN(exe_base, lc_sect.offset);
+							}
+						}
+						if (swap) {
+							align = MAX(align, BSWAP32(lc_sect.align));
+						} else {
+							align = MAX(align, lc_sect.align);
+						}
+					}
+				} else if (String(lc_seg.segname) == &quot;__LINKEDIT&quot;) {
+					link_edit_offset = ps - 8;
+				}
+			} break;
+			case LC_SEGMENT_64: {
+				LoadCommandSegment64 lc_seg;
+				fa-&gt;get_buffer((uint8_t *)&amp;lc_seg, sizeof(LoadCommandSegment64));
+				if (swap) {
+					lc_seg.nsects = BSWAP32(lc_seg.nsects);
+					lc_seg.vmaddr = BSWAP64(lc_seg.vmaddr);
+					lc_seg.vmsize = BSWAP64(lc_seg.vmsize);
+				}
+				align = MAX(align, seg_align(lc_seg.vmaddr, 3, 15));
+				if (String(lc_seg.segname) == &quot;__TEXT&quot;) {
+					exe_limit = MAX(exe_limit, lc_seg.vmsize);
+					for (uint32_t j = 0; j &lt; lc_seg.nsects; j++) {
+						Section64 lc_sect;
+						fa-&gt;get_buffer((uint8_t *)&amp;lc_sect, sizeof(Section64));
+						if (String(lc_sect.sectname) == &quot;__text&quot;) {
+							if (swap) {
+								exe_base = MIN(exe_base, BSWAP32(lc_sect.offset));
+							} else {
+								exe_base = MIN(exe_base, lc_sect.offset);
+							}
+							if (swap) {
+								align = MAX(align, BSWAP32(lc_sect.align));
+							} else {
+								align = MAX(align, lc_sect.align);
+							}
+						}
+					}
+				} else if (String(lc_seg.segname) == &quot;__LINKEDIT&quot;) {
+					link_edit_offset = ps - 8;
+				}
+			} break;
+			case LC_CODE_SIGNATURE: {
+				signature_offset = ps - 8;
+			} break;
+			default: {
+			} break;
+		}
+		fa-&gt;seek(ps + lc.cmdsize - 8);
+		lc_limit = ps + lc.cmdsize - 8;
+	}
+
+	if (exe_limit == 0 || lc_limit == 0) {
+		ERR_FAIL_V_MSG(false, vformat(&quot;MachO: No load commands or executable code found: \&quot;%s\&quot;.&quot;, p_path));
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f5"><code>uint64_t MachO::get_exe_base()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L252-L255">Строки 252–255</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);</code></p><p>Выражения возврата · <code>exe_base</code></p><p>Вызовы в исходнике · <code>MachO::get_exe_base</code>, <code>fa.is_null</code></p><details><summary>Текст исходника</summary><pre>uint64_t MachO::get_exe_base() {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);
+	return exe_base;
+}</pre></details></section><section><h2 id="f6"><code>uint64_t MachO::get_exe_limit()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L257-L260">Строки 257–260</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);</code></p><p>Выражения возврата · <code>exe_limit</code></p><p>Вызовы в исходнике · <code>MachO::get_exe_limit</code>, <code>fa.is_null</code></p><details><summary>Текст исходника</summary><pre>uint64_t MachO::get_exe_limit() {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);
+	return exe_limit;
+}</pre></details></section><section><h2 id="f7"><code>int32_t MachO::get_align()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L262-L265">Строки 262–265</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);</code></p><p>Выражения возврата · <code>align</code></p><p>Вызовы в исходнике · <code>MachO::get_align</code>, <code>fa.is_null</code></p><details><summary>Текст исходника</summary><pre>int32_t MachO::get_align() {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);
+	return align;
+}</pre></details></section><section><h2 id="f8"><code>uint32_t MachO::get_cputype()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L267-L270">Строки 267–270</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);</code></p><p>Выражения возврата · <code>cputype</code></p><p>Вызовы в исходнике · <code>MachO::get_cputype</code>, <code>fa.is_null</code></p><details><summary>Текст исходника</summary><pre>uint32_t MachO::get_cputype() {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);
+	return cputype;
+}</pre></details></section><section><h2 id="f9"><code>uint32_t MachO::get_cpusubtype()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L272-L275">Строки 272–275</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);</code></p><p>Выражения возврата · <code>cpusubtype</code></p><p>Вызовы в исходнике · <code>MachO::get_cpusubtype</code>, <code>fa.is_null</code></p><details><summary>Текст исходника</summary><pre>uint32_t MachO::get_cpusubtype() {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);
+	return cpusubtype;
+}</pre></details></section><section><h2 id="f10"><code>uint64_t MachO::get_size()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L277-L280">Строки 277–280</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);</code></p><p>Выражения возврата · <code>fa-&gt;get_length()</code></p><p>Вызовы в исходнике · <code>MachO::get_size</code>, <code>fa.is_null</code>, <code>fa-&gt;get_length</code></p><details><summary>Текст исходника</summary><pre>uint64_t MachO::get_size() {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);
+	return fa-&gt;get_length();
+}</pre></details></section><section><h2 id="f11"><code>uint64_t MachO::get_signature_offset()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L282-L292">Строки 282–292</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(signature_offset == 0, 0, &quot;MachO: No signature load command.&quot;);</code></p><p>Выражения возврата · <code>BSWAP32(fa-&gt;get_32())</code>, <code>fa-&gt;get_32()</code></p><p>Вызовы в исходнике · <code>MachO::get_signature_offset</code>, <code>fa.is_null</code>, <code>fa-&gt;seek</code>, <code>fa-&gt;get_32</code></p><details><summary>Текст исходника</summary><pre>uint64_t MachO::get_signature_offset() {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);
+	ERR_FAIL_COND_V_MSG(signature_offset == 0, 0, &quot;MachO: No signature load command.&quot;);
+
+	fa-&gt;seek(signature_offset + 8);
+	if (swap) {
+		return BSWAP32(fa-&gt;get_32());
+	} else {
+		return fa-&gt;get_32();
+	}
+}</pre></details></section><section><h2 id="f12"><code>uint64_t MachO::get_code_limit()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L294-L302">Строки 294–302</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);</code></p><p>Выражения возврата · <code>fa-&gt;get_length() + PAD(fa-&gt;get_length(), 16)</code>, <code>get_signature_offset()</code></p><p>Вызовы в исходнике · <code>MachO::get_code_limit</code>, <code>fa.is_null</code>, <code>fa-&gt;get_length</code></p><details><summary>Текст исходника</summary><pre>uint64_t MachO::get_code_limit() {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);
+
+	if (signature_offset == 0) {
+		return fa-&gt;get_length() + PAD(fa-&gt;get_length(), 16);
+	} else {
+		return get_signature_offset();
+	}
+}</pre></details></section><section><h2 id="f13"><code>uint64_t MachO::get_signature_size()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L304-L314">Строки 304–314</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(signature_offset == 0, 0, &quot;MachO: No signature load command.&quot;);</code></p><p>Выражения возврата · <code>BSWAP32(fa-&gt;get_32())</code>, <code>fa-&gt;get_32()</code></p><p>Вызовы в исходнике · <code>MachO::get_signature_size</code>, <code>fa.is_null</code>, <code>fa-&gt;seek</code>, <code>fa-&gt;get_32</code></p><details><summary>Текст исходника</summary><pre>uint64_t MachO::get_signature_size() {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;MachO: File not opened.&quot;);
+	ERR_FAIL_COND_V_MSG(signature_offset == 0, 0, &quot;MachO: No signature load command.&quot;);
+
+	fa-&gt;seek(signature_offset + 12);
+	if (swap) {
+		return BSWAP32(fa-&gt;get_32());
+	} else {
+		return fa-&gt;get_32();
+	}
+}</pre></details></section><section><h2 id="f14"><code>bool MachO::is_signed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L316-L343">Строки 316–343</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), false, &quot;MachO: File not opened.&quot;);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>MachO::is_signed</code>, <code>fa.is_null</code>, <code>fa-&gt;seek</code>, <code>fa-&gt;get_32</code></p><details><summary>Текст исходника</summary><pre>bool MachO::is_signed() {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), false, &quot;MachO: File not opened.&quot;);
+	if (signature_offset == 0) {
+		return false;
+	}
+
+	fa-&gt;seek(get_signature_offset());
+	uint32_t magic = BSWAP32(fa-&gt;get_32());
+	if (magic != 0xfade0cc0) {
+		return false; // No SuperBlob found.
+	}
+	fa-&gt;get_32(); // Skip size field, unused.
+	uint32_t count = BSWAP32(fa-&gt;get_32());
+	for (uint32_t i = 0; i &lt; count; i++) {
+		uint32_t index_type = BSWAP32(fa-&gt;get_32());
+		uint32_t offset = BSWAP32(fa-&gt;get_32());
+		if (index_type == 0x00000000) { // CodeDirectory index type.
+			fa-&gt;seek(get_signature_offset() + offset + 12);
+			uint32_t flags = BSWAP32(fa-&gt;get_32());
+			if (flags &amp; 0x20000) {
+				return false; // Found CD, linker-signed.
+			} else {
+				return true; // Found CD, not linker-signed.
+			}
+		}
+	}
+	return false; // No CD found.
+}</pre></details></section><section><h2 id="f15"><code>PackedByteArray MachO::get_cdhash_sha1()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L345-L390">Строки 345–390</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), PackedByteArray(), &quot;MachO: File not opened.&quot;);</code></p><p>Выражения возврата · <code>PackedByteArray()</code>, <code>hash</code></p><p>Вызовы в исходнике · <code>MachO::get_cdhash_sha1</code>, <code>fa.is_null</code>, <code>fa-&gt;seek</code>, <code>fa-&gt;get_32</code>, <code>fa-&gt;get_position</code>, <code>fa-&gt;get_8</code>, <code>hash.resize</code>, <code>blob.resize</code></p><details><summary>Текст исходника</summary><pre>PackedByteArray MachO::get_cdhash_sha1() {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), PackedByteArray(), &quot;MachO: File not opened.&quot;);
+	if (signature_offset == 0) {
+		return PackedByteArray();
+	}
+
+	fa-&gt;seek(get_signature_offset());
+	uint32_t magic = BSWAP32(fa-&gt;get_32());
+	if (magic != 0xfade0cc0) {
+		return PackedByteArray(); // No SuperBlob found.
+	}
+	fa-&gt;get_32(); // Skip size field, unused.
+	uint32_t count = BSWAP32(fa-&gt;get_32());
+	for (uint32_t i = 0; i &lt; count; i++) {
+		fa-&gt;get_32(); // Index type, skip.
+		uint32_t offset = BSWAP32(fa-&gt;get_32());
+		uint64_t pos = fa-&gt;get_position();
+
+		fa-&gt;seek(get_signature_offset() + offset);
+		uint32_t cdmagic = BSWAP32(fa-&gt;get_32());
+		uint32_t cdsize = BSWAP32(fa-&gt;get_32());
+		if (cdmagic == 0xfade0c02) { // CodeDirectory.
+			fa-&gt;seek(get_signature_offset() + offset + 36);
+			uint8_t hash_size = fa-&gt;get_8();
+			uint8_t hash_type = fa-&gt;get_8();
+			if (hash_size == 0x14 &amp;&amp; hash_type == 0x01) { /* SHA-1 */
+				PackedByteArray hash;
+				hash.resize(0x14);
+
+				fa-&gt;seek(get_signature_offset() + offset);
+				PackedByteArray blob;
+				blob.resize(cdsize);
+				fa-&gt;get_buffer(blob.ptrw(), cdsize);
+
+				CryptoCore::SHA1Context ctx;
+				ctx.start();
+				ctx.update(blob.ptr(), blob.size());
+				ctx.finish(hash.ptrw());
+
+				return hash;
+			}
+		}
+		fa-&gt;seek(pos);
+	}
+	return PackedByteArray();
+}</pre></details></section><section><h2 id="f16"><code>PackedByteArray MachO::get_cdhash_sha256()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L392-L437">Строки 392–437</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), PackedByteArray(), &quot;MachO: File not opened.&quot;);</code></p><p>Выражения возврата · <code>PackedByteArray()</code>, <code>hash</code></p><p>Вызовы в исходнике · <code>MachO::get_cdhash_sha256</code>, <code>fa.is_null</code>, <code>fa-&gt;seek</code>, <code>fa-&gt;get_32</code>, <code>fa-&gt;get_position</code>, <code>fa-&gt;get_8</code>, <code>hash.resize</code>, <code>blob.resize</code></p><details><summary>Текст исходника</summary><pre>PackedByteArray MachO::get_cdhash_sha256() {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), PackedByteArray(), &quot;MachO: File not opened.&quot;);
+	if (signature_offset == 0) {
+		return PackedByteArray();
+	}
+
+	fa-&gt;seek(get_signature_offset());
+	uint32_t magic = BSWAP32(fa-&gt;get_32());
+	if (magic != 0xfade0cc0) {
+		return PackedByteArray(); // No SuperBlob found.
+	}
+	fa-&gt;get_32(); // Skip size field, unused.
+	uint32_t count = BSWAP32(fa-&gt;get_32());
+	for (uint32_t i = 0; i &lt; count; i++) {
+		fa-&gt;get_32(); // Index type, skip.
+		uint32_t offset = BSWAP32(fa-&gt;get_32());
+		uint64_t pos = fa-&gt;get_position();
+
+		fa-&gt;seek(get_signature_offset() + offset);
+		uint32_t cdmagic = BSWAP32(fa-&gt;get_32());
+		uint32_t cdsize = BSWAP32(fa-&gt;get_32());
+		if (cdmagic == 0xfade0c02) { // CodeDirectory.
+			fa-&gt;seek(get_signature_offset() + offset + 36);
+			uint8_t hash_size = fa-&gt;get_8();
+			uint8_t hash_type = fa-&gt;get_8();
+			if (hash_size == 0x20 &amp;&amp; hash_type == 0x02) { /* SHA-256 */
+				PackedByteArray hash;
+				hash.resize(0x20);
+
+				fa-&gt;seek(get_signature_offset() + offset);
+				PackedByteArray blob;
+				blob.resize(cdsize);
+				fa-&gt;get_buffer(blob.ptrw(), cdsize);
+
+				CryptoCore::SHA256Context ctx;
+				ctx.start();
+				ctx.update(blob.ptr(), blob.size());
+				ctx.finish(hash.ptrw());
+
+				return hash;
+			}
+		}
+		fa-&gt;seek(pos);
+	}
+	return PackedByteArray();
+}</pre></details></section><section><h2 id="f17"><code>PackedByteArray MachO::get_requirements()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L439-L470">Строки 439–470</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), PackedByteArray(), &quot;MachO: File not opened.&quot;);</code></p><p>Выражения возврата · <code>PackedByteArray()</code>, <code>blob</code></p><p>Вызовы в исходнике · <code>MachO::get_requirements</code>, <code>fa.is_null</code>, <code>fa-&gt;seek</code>, <code>fa-&gt;get_32</code>, <code>fa-&gt;get_position</code>, <code>blob.resize</code>, <code>fa-&gt;get_buffer</code>, <code>blob.ptrw</code></p><details><summary>Текст исходника</summary><pre>PackedByteArray MachO::get_requirements() {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), PackedByteArray(), &quot;MachO: File not opened.&quot;);
+	if (signature_offset == 0) {
+		return PackedByteArray();
+	}
+
+	fa-&gt;seek(get_signature_offset());
+	uint32_t magic = BSWAP32(fa-&gt;get_32());
+	if (magic != 0xfade0cc0) {
+		return PackedByteArray(); // No SuperBlob found.
+	}
+	fa-&gt;get_32(); // Skip size field, unused.
+	uint32_t count = BSWAP32(fa-&gt;get_32());
+	for (uint32_t i = 0; i &lt; count; i++) {
+		fa-&gt;get_32(); // Index type, skip.
+		uint32_t offset = BSWAP32(fa-&gt;get_32());
+		uint64_t pos = fa-&gt;get_position();
+
+		fa-&gt;seek(get_signature_offset() + offset);
+		uint32_t rqmagic = BSWAP32(fa-&gt;get_32());
+		uint32_t rqsize = BSWAP32(fa-&gt;get_32());
+		if (rqmagic == 0xfade0c01) { // Requirements.
+			PackedByteArray blob;
+			fa-&gt;seek(get_signature_offset() + offset);
+			blob.resize(rqsize);
+			fa-&gt;get_buffer(blob.ptrw(), rqsize);
+			return blob;
+		}
+		fa-&gt;seek(pos);
+	}
+	return PackedByteArray();
+}</pre></details></section><section><h2 id="f18"><code>const Ref&lt;FileAccess&gt; MachO::get_file() const</code></h2><p>Возвращает <code>fa</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L472-L474">Строки 472–474</a> · Объявление или определение<p>Выражения возврата · <code>fa</code></p><p>Вызовы в исходнике · <code>MachO::get_file</code></p><details><summary>Текст исходника</summary><pre>const Ref&lt;FileAccess&gt; MachO::get_file() const {
+	return fa;
+}</pre></details></section><section><h2 id="f19"><code>Ref&lt;FileAccess&gt; MachO::get_file()</code></h2><p>Возвращает <code>fa</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L476-L478">Строки 476–478</a> · Объявление или определение<p>Выражения возврата · <code>fa</code></p><p>Вызовы в исходнике · <code>MachO::get_file</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;FileAccess&gt; MachO::get_file() {
+	return fa;
+}</pre></details></section><section><h2 id="f20"><code>bool MachO::set_signature_size(uint64_t p_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/macho.cpp#L480-L564">Строки 480–564</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), false, &quot;MachO: File not opened.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(link_edit_offset == 0, false, &quot;MachO: No __LINKEDIT segment found.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(!alloc_signature(p_size), false, &quot;MachO: Can&#x27;t allocate signature load command.&quot;);</code>, <code>ERR_FAIL_V_MSG(false, &quot;MachO: Invalid __LINKEDIT segment type.&quot;);</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>MachO::set_signature_size</code>, <code>fa.is_null</code>, <code>fa-&gt;seek</code>, <code>fa-&gt;store_8</code>, <code>fa-&gt;store_32</code>, <code>fa-&gt;get_buffer</code>, <code>fa-&gt;store_buffer</code></p><details><summary>Текст исходника</summary><pre>bool MachO::set_signature_size(uint64_t p_size) {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), false, &quot;MachO: File not opened.&quot;);
+
+	// Ensure signature load command exists.
+	ERR_FAIL_COND_V_MSG(link_edit_offset == 0, false, &quot;MachO: No __LINKEDIT segment found.&quot;);
+	ERR_FAIL_COND_V_MSG(!alloc_signature(p_size), false, &quot;MachO: Can&#x27;t allocate signature load command.&quot;);
+
+	// Update signature load command.
+	uint64_t old_size = get_signature_size();
+	uint64_t new_size = p_size + PAD(p_size, 16384);
+
+	if (new_size &lt;= old_size) {
+		fa-&gt;seek(get_signature_offset());
+		for (uint64_t i = 0; i &lt; old_size; i++) {
+			fa-&gt;store_8(0x00);
+		}
+		return true;
+	}
+
+	fa-&gt;seek(signature_offset + 12);
+	if (swap) {
+		fa-&gt;store_32(BSWAP32(new_size));
+	} else {
+		fa-&gt;store_32(new_size);
+	}
+
+	uint64_t end = get_signature_offset() + new_size;
+
+	// Update &quot;__LINKEDIT&quot; segment.
+	LoadCommandHeader lc;
+	fa-&gt;seek(link_edit_offset);
+	fa-&gt;get_buffer((uint8_t *)&amp;lc, sizeof(LoadCommandHeader));
+	if (swap) {
+		lc.cmd = BSWAP32(lc.cmd);
+		lc.cmdsize = BSWAP32(lc.cmdsize);
+	}
+	switch (lc.cmd) {
+		case LC_SEGMENT: {
+			LoadCommandSegment lc_seg;
+			fa-&gt;get_buffer((uint8_t *)&amp;lc_seg, sizeof(LoadCommandSegment));
+			if (swap) {
+				lc_seg.vmsize = BSWAP32(lc_seg.vmsize);
+				lc_seg.filesize = BSWAP32(lc_seg.filesize);
+				lc_seg.fileoff = BSWAP32(lc_seg.fileoff);
+			}
+
+			lc_seg.vmsize = end - lc_seg.fileoff;
+			lc_seg.vmsize += PAD(lc_seg.vmsize, 4096);
+			lc_seg.filesize = end - lc_seg.fileoff;
+
+			if (swap) {
+				lc_seg.vmsize = BSWAP32(lc_seg.vmsize);
+				lc_seg.filesize = BSWAP32(lc_seg.filesize);
+			}
+			fa-&gt;seek(link_edit_offset + 8);
+			fa-&gt;store_buffer((const uint8_t *)&amp;lc_seg, sizeof(LoadCommandSegment));
+		} break;
+		case LC_SEGMENT_64: {
+			LoadCommandSegment64 lc_seg;
+			fa-&gt;get_buffer((uint8_t *)&amp;lc_seg, sizeof(LoadCommandSegment64));
+			if (swap) {
+				lc_seg.vmsize = BSWAP64(lc_seg.vmsize);
+				lc_seg.filesize = BSWAP64(lc_seg.filesize);
+				lc_seg.fileoff = BSWAP64(lc_seg.fileoff);
+			}
+			lc_seg.vmsize = end - lc_seg.fileoff;
+			lc_seg.vmsize += PAD(lc_seg.vmsize, 4096);
+			lc_seg.filesize = end - lc_seg.fileoff;
+			if (swap) {
+				lc_seg.vmsize = BSWAP64(lc_seg.vmsize);
+				lc_seg.filesize = BSWAP64(lc_seg.filesize);
+			}
+			fa-&gt;seek(link_edit_offset + 8);
+			fa-&gt;store_buffer((const uint8_t *)&amp;lc_seg, sizeof(LoadCommandSegment64));
+		} break;
+		default: {
+			ERR_FAIL_V_MSG(false, &quot;MachO: Invalid __LINKEDIT segment type.&quot;);
+		} break;
+	}
+	fa-&gt;seek(get_signature_offset());
+	for (uint64_t i = 0; i &lt; new_size; i++) {
+		fa-&gt;store_8(0x00);
+	}
+	return true;
+}</pre></details></section></main></html>

@@ -1,0 +1,157 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/gles3/shaders/canvas_sdf.glsl</title><link rel="stylesheet" href="../../reader/docs.css"><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30rem;overflow:auto}article{border-top:1px solid #888}</style><main><nav><a href="../../index.html">Общий поиск</a> · <a href="../index.html">Нативные функции</a> · <a href="index.html">Шейдеры</a></nav><h1>drivers/gles3/shaders/canvas_sdf.glsl</h1><p>Требуется выбор соответствующего шейдера или включение этого файла в компилируемую стадию. Ветви внутри тела остаются видны в исходном коде.</p><article id="L23"><h2><code>main</code></h2><pre>void main()</pre><p>Точка входа стадии vertex. Среди записываемых величин: gl_Position.</p><p>Стадия · vertex. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/canvas_sdf.glsl#L23">drivers/gles3/shaders/canvas_sdf.glsl · 23</a><details><summary>Тело функции</summary><pre>{
+	gl_Position = vec4(vertex_attrib, 1.0, 1.0);
+}</pre></details></article><article id="L49"><h2><code>float_to_vec4</code></h2><pre>vec4 float_to_vec4(float p_float)</pre><p>Вспомогательная функция. Тип результата — vec4.</p><p>Стадия · fragment. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/canvas_sdf.glsl#L49">drivers/gles3/shaders/canvas_sdf.glsl · 49</a><details><summary>Тело функции</summary><pre>{
+    highp vec4 comp = fract(p_float * vec4(255.0 * 255.0 * 255.0, 255.0 * 255.0, 255.0, 1.0));
+	comp -= comp.xxyz * vec4(0.0, 1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0);
+	return comp;
+}</pre></details></article><article id="L55"><h2><code>main</code></h2><pre>void main()</pre><p>Точка входа стадии fragment.</p><p>Стадия · fragment. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/canvas_sdf.glsl#L55">drivers/gles3/shaders/canvas_sdf.glsl · 55</a><details><summary>Тело функции</summary><pre>{
+	ivec2 pos = ivec2(gl_FragCoord.xy);
+
+#ifdef MODE_LOAD
+
+	bool solid = texelFetch(src_pixels, pos, 0).r &gt; 0.5;
+	distance_field = solid ? ivec4(ivec2(-32767), 0, 0) : ivec4(ivec2(32767), 0, 0);
+#endif
+
+#ifdef MODE_LOAD_SHRINK
+
+	int s = 1 &lt;&lt; shift;
+	ivec2 base = pos &lt;&lt; shift;
+	ivec2 center = base + ivec2(shift);
+
+	ivec2 rel = ivec2(32767);
+	float d = 1e20;
+	int found = 0;
+	int solid_found = 0;
+	for (int i = 0; i &lt; s; i++) {
+		for (int j = 0; j &lt; s; j++) {
+			ivec2 src_pos = base + ivec2(i, j);
+			if (any(greaterThanEqual(src_pos, base_size))) {
+				continue;
+			}
+			bool solid = texelFetch(src_pixels, src_pos, 0).r &gt; 0.5;
+			if (solid) {
+				float dist = length(vec2(src_pos - center));
+				if (dist &lt; d) {
+					d = dist;
+					rel = src_pos;
+				}
+				solid_found++;
+			}
+			found++;
+		}
+	}
+
+	if (solid_found == found) {
+		//mark solid only if all are solid
+		rel = ivec2(-32767);
+	}
+
+	distance_field = ivec4(rel, 0, 0);
+#endif
+
+#ifdef MODE_PROCESS
+
+	ivec2 base = pos &lt;&lt; shift;
+	ivec2 center = base + ivec2(shift);
+
+	ivec2 rel = texelFetch(src_process, pos, 0).xy;
+
+	bool solid = rel.x &lt; 0;
+
+	if (solid) {
+		rel = -rel - ivec2(1);
+	}
+
+	if (center != rel) {
+		//only process if it does not point to itself
+		const int ofs_table_size = 8;
+		const ivec2 ofs_table[ofs_table_size] = ivec2[](
+				ivec2(-1, -1),
+				ivec2(0, -1),
+				ivec2(+1, -1),
+
+				ivec2(-1, 0),
+				ivec2(+1, 0),
+
+				ivec2(-1, +1),
+				ivec2(0, +1),
+				ivec2(+1, +1));
+
+		float dist = length(vec2(rel - center));
+		for (int i = 0; i &lt; ofs_table_size; i++) {
+			ivec2 src_pos = pos + ofs_table[i] * stride;
+			if (any(lessThan(src_pos, ivec2(0))) || any(greaterThanEqual(src_pos, size))) {
+				continue;
+			}
+			ivec2 src_rel = texelFetch(src_process, src_pos, 0).xy;
+			bool src_solid = src_rel.x &lt; 0;
+			if (src_solid) {
+				src_rel = -src_rel - ivec2(1);
+			}
+
+			if (src_solid != solid) {
+				src_rel = ivec2(src_pos &lt;&lt; shift); //point to itself if of different type
+			}
+
+			float src_dist = length(vec2(src_rel - center));
+			if (src_dist &lt; dist) {
+				dist = src_dist;
+				rel = src_rel;
+			}
+		}
+	}
+
+	if (solid) {
+		rel = -rel - ivec2(1);
+	}
+
+	distance_field = ivec4(rel, 0, 0);
+#endif
+
+#ifdef MODE_STORE
+
+	ivec2 rel = texelFetch(src_process, pos, 0).xy;
+
+	bool solid = rel.x &lt; 0;
+
+	if (solid) {
+		rel = -rel - ivec2(1);
+	}
+
+	float d = length(vec2(rel - pos));
+
+	if (solid) {
+		d = -d;
+	}
+
+	d /= SDF_MAX_LENGTH;
+	d = clamp(d, -1.0, 1.0);
+	distance_field = float_to_vec4(d*0.5+0.5);
+
+#endif
+
+#ifdef MODE_STORE_SHRINK
+
+	ivec2 base = pos &lt;&lt; shift;
+	ivec2 center = base + ivec2(shift);
+
+	ivec2 rel = texelFetch(src_process, pos, 0).xy;
+
+	bool solid = rel.x &lt; 0;
+
+	if (solid) {
+		rel = -rel - ivec2(1);
+	}
+
+	float d = length(vec2(rel - center));
+
+	if (solid) {
+		d = -d;
+	}
+	d /= SDF_MAX_LENGTH;
+	d = clamp(d, -1.0, 1.0);
+	distance_field = float_to_vec4(d*0.5+0.5);
+
+#endif
+}</pre></details></article></main></html>

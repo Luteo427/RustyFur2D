@@ -1,0 +1,214 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/audio/effects/audio_effect_delay.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/audio/effects/audio_effect_delay.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp">Файл в релизе</a><section><h2 id="f0"><code>void AudioEffectDelayInstance::process(const AudioFrame * p_src_frames,AudioFrame * p_dst_frames,int p_frame_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L37-L50">Строки 37–50</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectDelayInstance::process</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelayInstance::process(const AudioFrame *p_src_frames, AudioFrame *p_dst_frames, int p_frame_count) {
+	int todo = p_frame_count;
+
+	while (todo) {
+		int to_mix = MIN(todo, 256); //can&#x27;t mix too much
+
+		_process_chunk(p_src_frames, p_dst_frames, to_mix);
+
+		p_src_frames += to_mix;
+		p_dst_frames += to_mix;
+
+		todo -= to_mix;
+	}
+}</pre></details></section><section><h2 id="f1"><code>void AudioEffectDelayInstance::_process_chunk(const AudioFrame * p_src_frames,AudioFrame * p_dst_frames,int p_frame_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L52-L111">Строки 52–111</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectDelayInstance::_process_chunk</code>, <code>AudioServer::get_singleton</code>, <code>Math::db_to_linear</code>, <code>std::exp</code>, <code>ring_buffer.ptrw</code>, <code>feedback_buffer.ptrw</code>, <code>fb_in.undenormalize</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelayInstance::_process_chunk(const AudioFrame *p_src_frames, AudioFrame *p_dst_frames, int p_frame_count) {
+	float main_level_f = base-&gt;dry;
+
+	float mix_rate = AudioServer::get_singleton()-&gt;get_mix_rate();
+
+	float tap_1_level_f = base-&gt;tap_1_active ? Math::db_to_linear(base-&gt;tap_1_level) : 0.0;
+	int tap_1_delay_frames = int((base-&gt;tap_1_delay_ms / 1000.0) * mix_rate);
+
+	float tap_2_level_f = base-&gt;tap_2_active ? Math::db_to_linear(base-&gt;tap_2_level) : 0.0;
+	int tap_2_delay_frames = int((base-&gt;tap_2_delay_ms / 1000.0) * mix_rate);
+
+	float feedback_level_f = base-&gt;feedback_active ? Math::db_to_linear(base-&gt;feedback_level) : 0.0;
+	unsigned int feedback_delay_frames = int((base-&gt;feedback_delay_ms / 1000.0) * mix_rate);
+
+	AudioFrame tap1_vol = AudioFrame(tap_1_level_f, tap_1_level_f);
+
+	tap1_vol.left *= CLAMP(1.0 - base-&gt;tap_1_pan, 0, 1);
+	tap1_vol.right *= CLAMP(1.0 + base-&gt;tap_1_pan, 0, 1);
+
+	AudioFrame tap2_vol = AudioFrame(tap_2_level_f, tap_2_level_f);
+
+	tap2_vol.left *= CLAMP(1.0 - base-&gt;tap_2_pan, 0, 1);
+	tap2_vol.right *= CLAMP(1.0 + base-&gt;tap_2_pan, 0, 1);
+
+	// feedback lowpass here
+	float lpf_c = std::exp(-Math::TAU * base-&gt;feedback_lowpass / mix_rate); // 0 .. 10khz
+	float lpf_ic = 1.0 - lpf_c;
+
+	const AudioFrame *src = p_src_frames;
+	AudioFrame *dst = p_dst_frames;
+	AudioFrame *rb_buf = ring_buffer.ptrw();
+	AudioFrame *fb_buf = feedback_buffer.ptrw();
+
+	for (int i = 0; i &lt; p_frame_count; i++) {
+		rb_buf[ring_buffer_pos &amp; ring_buffer_mask] = src[i];
+
+		AudioFrame main_val = src[i] * main_level_f;
+		AudioFrame tap_1_val = rb_buf[(ring_buffer_pos - tap_1_delay_frames) &amp; ring_buffer_mask] * tap1_vol;
+		AudioFrame tap_2_val = rb_buf[(ring_buffer_pos - tap_2_delay_frames) &amp; ring_buffer_mask] * tap2_vol;
+
+		AudioFrame out = main_val + tap_1_val + tap_2_val;
+
+		out += fb_buf[feedback_buffer_pos];
+
+		//apply lowpass and feedback gain
+		AudioFrame fb_in = out * feedback_level_f * lpf_ic + h * lpf_c;
+		fb_in.undenormalize(); //avoid denormals
+
+		h = fb_in;
+		fb_buf[feedback_buffer_pos] = fb_in;
+
+		dst[i] = out;
+
+		ring_buffer_pos++;
+
+		if ((++feedback_buffer_pos) &gt;= feedback_delay_frames) {
+			feedback_buffer_pos = 0;
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>Ref&lt;AudioEffectInstance&gt; AudioEffectDelay::instantiate()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L113-L143">Строки 113–143</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>ins</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::instantiate</code>, <code>ins.instantiate</code>, <code>AudioServer::get_singleton</code>, <code>ring_buffer.resize</code>, <code>feedback_buffer.resize</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioEffectInstance&gt; AudioEffectDelay::instantiate() {
+	Ref&lt;AudioEffectDelayInstance&gt; ins;
+	ins.instantiate();
+	ins-&gt;base = Ref&lt;AudioEffectDelay&gt;(this);
+
+	float ring_buffer_max_size = MAX_DELAY_MS + 100; //add 100ms of extra room, just in case
+	ring_buffer_max_size /= 1000.0; //convert to seconds
+	ring_buffer_max_size *= AudioServer::get_singleton()-&gt;get_mix_rate();
+
+	int ringbuff_size = ring_buffer_max_size;
+
+	int bits = 0;
+
+	while (ringbuff_size &gt; 0) {
+		bits++;
+		ringbuff_size /= 2;
+	}
+
+	ringbuff_size = 1 &lt;&lt; bits;
+	ins-&gt;ring_buffer_mask = ringbuff_size - 1;
+	ins-&gt;ring_buffer_pos = 0;
+
+	ins-&gt;ring_buffer.resize(ringbuff_size);
+	ins-&gt;feedback_buffer.resize(ringbuff_size);
+
+	ins-&gt;feedback_buffer_pos = 0;
+
+	ins-&gt;h = AudioFrame(0, 0);
+
+	return ins;
+}</pre></details></section><section><h2 id="f3"><code>void AudioEffectDelay::set_dry(float p_dry)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-c65f7518ed983e">AudioEffectDelay.set_dry</a></p><p>Записывает <code>p_dry</code> в <code>dry</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L145-L147">Строки 145–147</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::set_dry</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::set_dry(float p_dry) {
+	dry = p_dry;
+}</pre></details></section><section><h2 id="f4"><code>float AudioEffectDelay::get_dry()</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-6440786be0917e">AudioEffectDelay.get_dry</a></p><p>Возвращает <code>dry</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L149-L151">Строки 149–151</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>dry</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::get_dry</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDelay::get_dry() {
+	return dry;
+}</pre></details></section><section><h2 id="f5"><code>void AudioEffectDelay::set_tap1_active(bool p_active)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-e1025bc5d1118e">AudioEffectDelay.set_tap1_active</a></p><p>Записывает <code>p_active</code> в <code>tap_1_active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L153-L155">Строки 153–155</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::set_tap1_active</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::set_tap1_active(bool p_active) {
+	tap_1_active = p_active;
+}</pre></details></section><section><h2 id="f6"><code>bool AudioEffectDelay::is_tap1_active() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-2d534eae1885fd">AudioEffectDelay.is_tap1_active</a></p><p>Возвращает <code>tap_1_active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L157-L159">Строки 157–159</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>tap_1_active</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::is_tap1_active</code></p><details><summary>Текст исходника</summary><pre>bool AudioEffectDelay::is_tap1_active() const {
+	return tap_1_active;
+}</pre></details></section><section><h2 id="f7"><code>void AudioEffectDelay::set_tap1_delay_ms(float p_delay_ms)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-f5562e8badb429">AudioEffectDelay.set_tap1_delay_ms</a></p><p>Записывает <code>p_delay_ms</code> в <code>tap_1_delay_ms</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L161-L163">Строки 161–163</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::set_tap1_delay_ms</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::set_tap1_delay_ms(float p_delay_ms) {
+	tap_1_delay_ms = p_delay_ms;
+}</pre></details></section><section><h2 id="f8"><code>float AudioEffectDelay::get_tap1_delay_ms() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-c357d5343b9b86">AudioEffectDelay.get_tap1_delay_ms</a></p><p>Возвращает <code>tap_1_delay_ms</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L165-L167">Строки 165–167</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>tap_1_delay_ms</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::get_tap1_delay_ms</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDelay::get_tap1_delay_ms() const {
+	return tap_1_delay_ms;
+}</pre></details></section><section><h2 id="f9"><code>void AudioEffectDelay::set_tap1_level_db(float p_level_db)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-0cc72ecb204f17">AudioEffectDelay.set_tap1_level_db</a></p><p>Записывает <code>p_level_db</code> в <code>tap_1_level</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L169-L171">Строки 169–171</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::set_tap1_level_db</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::set_tap1_level_db(float p_level_db) {
+	tap_1_level = p_level_db;
+}</pre></details></section><section><h2 id="f10"><code>float AudioEffectDelay::get_tap1_level_db() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-864a1077c74efa">AudioEffectDelay.get_tap1_level_db</a></p><p>Возвращает <code>tap_1_level</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L173-L175">Строки 173–175</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>tap_1_level</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::get_tap1_level_db</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDelay::get_tap1_level_db() const {
+	return tap_1_level;
+}</pre></details></section><section><h2 id="f11"><code>void AudioEffectDelay::set_tap1_pan(float p_pan)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-c387bc1ca78ca7">AudioEffectDelay.set_tap1_pan</a></p><p>Записывает <code>p_pan</code> в <code>tap_1_pan</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L177-L179">Строки 177–179</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::set_tap1_pan</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::set_tap1_pan(float p_pan) {
+	tap_1_pan = p_pan;
+}</pre></details></section><section><h2 id="f12"><code>float AudioEffectDelay::get_tap1_pan() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-88ac7749786346">AudioEffectDelay.get_tap1_pan</a></p><p>Возвращает <code>tap_1_pan</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L181-L183">Строки 181–183</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>tap_1_pan</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::get_tap1_pan</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDelay::get_tap1_pan() const {
+	return tap_1_pan;
+}</pre></details></section><section><h2 id="f13"><code>void AudioEffectDelay::set_tap2_active(bool p_active)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-614690377da1b6">AudioEffectDelay.set_tap2_active</a></p><p>Записывает <code>p_active</code> в <code>tap_2_active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L185-L187">Строки 185–187</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::set_tap2_active</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::set_tap2_active(bool p_active) {
+	tap_2_active = p_active;
+}</pre></details></section><section><h2 id="f14"><code>bool AudioEffectDelay::is_tap2_active() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-3b1d869eb1205a">AudioEffectDelay.is_tap2_active</a></p><p>Возвращает <code>tap_2_active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L189-L191">Строки 189–191</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>tap_2_active</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::is_tap2_active</code></p><details><summary>Текст исходника</summary><pre>bool AudioEffectDelay::is_tap2_active() const {
+	return tap_2_active;
+}</pre></details></section><section><h2 id="f15"><code>void AudioEffectDelay::set_tap2_delay_ms(float p_delay_ms)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-ad53be4f2fbc6e">AudioEffectDelay.set_tap2_delay_ms</a></p><p>Записывает <code>p_delay_ms</code> в <code>tap_2_delay_ms</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L193-L195">Строки 193–195</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::set_tap2_delay_ms</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::set_tap2_delay_ms(float p_delay_ms) {
+	tap_2_delay_ms = p_delay_ms;
+}</pre></details></section><section><h2 id="f16"><code>float AudioEffectDelay::get_tap2_delay_ms() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-b96a5eaa2b6579">AudioEffectDelay.get_tap2_delay_ms</a></p><p>Возвращает <code>tap_2_delay_ms</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L197-L199">Строки 197–199</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>tap_2_delay_ms</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::get_tap2_delay_ms</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDelay::get_tap2_delay_ms() const {
+	return tap_2_delay_ms;
+}</pre></details></section><section><h2 id="f17"><code>void AudioEffectDelay::set_tap2_level_db(float p_level_db)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-3fa3ea1240dd25">AudioEffectDelay.set_tap2_level_db</a></p><p>Записывает <code>p_level_db</code> в <code>tap_2_level</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L201-L203">Строки 201–203</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::set_tap2_level_db</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::set_tap2_level_db(float p_level_db) {
+	tap_2_level = p_level_db;
+}</pre></details></section><section><h2 id="f18"><code>float AudioEffectDelay::get_tap2_level_db() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-93c9aa72cce6d3">AudioEffectDelay.get_tap2_level_db</a></p><p>Возвращает <code>tap_2_level</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L205-L207">Строки 205–207</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>tap_2_level</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::get_tap2_level_db</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDelay::get_tap2_level_db() const {
+	return tap_2_level;
+}</pre></details></section><section><h2 id="f19"><code>void AudioEffectDelay::set_tap2_pan(float p_pan)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-fba377b0212ddf">AudioEffectDelay.set_tap2_pan</a></p><p>Записывает <code>p_pan</code> в <code>tap_2_pan</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L209-L211">Строки 209–211</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::set_tap2_pan</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::set_tap2_pan(float p_pan) {
+	tap_2_pan = p_pan;
+}</pre></details></section><section><h2 id="f20"><code>float AudioEffectDelay::get_tap2_pan() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-4c27f8015dc973">AudioEffectDelay.get_tap2_pan</a></p><p>Возвращает <code>tap_2_pan</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L213-L215">Строки 213–215</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>tap_2_pan</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::get_tap2_pan</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDelay::get_tap2_pan() const {
+	return tap_2_pan;
+}</pre></details></section><section><h2 id="f21"><code>void AudioEffectDelay::set_feedback_active(bool p_active)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-d3b9239d8e9be9">AudioEffectDelay.set_feedback_active</a></p><p>Записывает <code>p_active</code> в <code>feedback_active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L217-L219">Строки 217–219</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::set_feedback_active</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::set_feedback_active(bool p_active) {
+	feedback_active = p_active;
+}</pre></details></section><section><h2 id="f22"><code>bool AudioEffectDelay::is_feedback_active() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-706eda31d05f16">AudioEffectDelay.is_feedback_active</a></p><p>Возвращает <code>feedback_active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L221-L223">Строки 221–223</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>feedback_active</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::is_feedback_active</code></p><details><summary>Текст исходника</summary><pre>bool AudioEffectDelay::is_feedback_active() const {
+	return feedback_active;
+}</pre></details></section><section><h2 id="f23"><code>void AudioEffectDelay::set_feedback_delay_ms(float p_delay_ms)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-5cc1d6567074d3">AudioEffectDelay.set_feedback_delay_ms</a></p><p>Записывает <code>p_delay_ms</code> в <code>feedback_delay_ms</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L225-L227">Строки 225–227</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::set_feedback_delay_ms</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::set_feedback_delay_ms(float p_delay_ms) {
+	feedback_delay_ms = p_delay_ms;
+}</pre></details></section><section><h2 id="f24"><code>float AudioEffectDelay::get_feedback_delay_ms() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-7a4276c32eb3d3">AudioEffectDelay.get_feedback_delay_ms</a></p><p>Возвращает <code>feedback_delay_ms</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L229-L231">Строки 229–231</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>feedback_delay_ms</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::get_feedback_delay_ms</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDelay::get_feedback_delay_ms() const {
+	return feedback_delay_ms;
+}</pre></details></section><section><h2 id="f25"><code>void AudioEffectDelay::set_feedback_level_db(float p_level_db)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-bdd91945f1b9c2">AudioEffectDelay.set_feedback_level_db</a></p><p>Записывает <code>p_level_db</code> в <code>feedback_level</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L233-L235">Строки 233–235</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::set_feedback_level_db</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::set_feedback_level_db(float p_level_db) {
+	feedback_level = p_level_db;
+}</pre></details></section><section><h2 id="f26"><code>float AudioEffectDelay::get_feedback_level_db() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-0c6072f90baa59">AudioEffectDelay.get_feedback_level_db</a></p><p>Возвращает <code>feedback_level</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L237-L239">Строки 237–239</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>feedback_level</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::get_feedback_level_db</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDelay::get_feedback_level_db() const {
+	return feedback_level;
+}</pre></details></section><section><h2 id="f27"><code>void AudioEffectDelay::set_feedback_lowpass(float p_lowpass)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-55f5f11f05b675">AudioEffectDelay.set_feedback_lowpass</a></p><p>Записывает <code>p_lowpass</code> в <code>feedback_lowpass</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L241-L243">Строки 241–243</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::set_feedback_lowpass</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::set_feedback_lowpass(float p_lowpass) {
+	feedback_lowpass = p_lowpass;
+}</pre></details></section><section><h2 id="f28"><code>float AudioEffectDelay::get_feedback_lowpass() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDelay.html#entry-ac906540e7ef49">AudioEffectDelay.get_feedback_lowpass</a></p><p>Возвращает <code>feedback_lowpass</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L245-L247">Строки 245–247</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Выражения возврата · <code>feedback_lowpass</code></p><p>Вызовы в исходнике · <code>AudioEffectDelay::get_feedback_lowpass</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDelay::get_feedback_lowpass() const {
+	return feedback_lowpass;
+}</pre></details></section><section><h2 id="f29"><code>void AudioEffectDelay::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_delay.cpp#L249-L308">Строки 249–308</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDelay.html">Справка AudioEffectDelay</a></p><p>Вызовы в исходнике · <code>AudioEffectDelay::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDelay::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_dry&quot;, &quot;amount&quot;), &amp;AudioEffectDelay::set_dry);
+	ClassDB::bind_method(D_METHOD(&quot;get_dry&quot;), &amp;AudioEffectDelay::get_dry);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_tap1_active&quot;, &quot;amount&quot;), &amp;AudioEffectDelay::set_tap1_active);
+	ClassDB::bind_method(D_METHOD(&quot;is_tap1_active&quot;), &amp;AudioEffectDelay::is_tap1_active);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_tap1_delay_ms&quot;, &quot;amount&quot;), &amp;AudioEffectDelay::set_tap1_delay_ms);
+	ClassDB::bind_method(D_METHOD(&quot;get_tap1_delay_ms&quot;), &amp;AudioEffectDelay::get_tap1_delay_ms);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_tap1_level_db&quot;, &quot;amount&quot;), &amp;AudioEffectDelay::set_tap1_level_db);
+	ClassDB::bind_method(D_METHOD(&quot;get_tap1_level_db&quot;), &amp;AudioEffectDelay::get_tap1_level_db);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_tap1_pan&quot;, &quot;amount&quot;), &amp;AudioEffectDelay::set_tap1_pan);
+	ClassDB::bind_method(D_METHOD(&quot;get_tap1_pan&quot;), &amp;AudioEffectDelay::get_tap1_pan);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_tap2_active&quot;, &quot;amount&quot;), &amp;AudioEffectDelay::set_tap2_active);
+	ClassDB::bind_method(D_METHOD(&quot;is_tap2_active&quot;), &amp;AudioEffectDelay::is_tap2_active);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_tap2_delay_ms&quot;, &quot;amount&quot;), &amp;AudioEffectDelay::set_tap2_delay_ms);
+	ClassDB::bind_method(D_METHOD(&quot;get_tap2_delay_ms&quot;), &amp;AudioEffectDelay::get_tap2_delay_ms);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_tap2_level_db&quot;, &quot;amount&quot;), &amp;AudioEffectDelay::set_tap2_level_db);
+	ClassDB::bind_method(D_METHOD(&quot;get_tap2_level_db&quot;), &amp;AudioEffectDelay::get_tap2_level_db);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_tap2_pan&quot;, &quot;amount&quot;), &amp;AudioEffectDelay::set_tap2_pan);
+	ClassDB::bind_method(D_METHOD(&quot;get_tap2_pan&quot;), &amp;AudioEffectDelay::get_tap2_pan);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_feedback_active&quot;, &quot;amount&quot;), &amp;AudioEffectDelay::set_feedback_active);
+	ClassDB::bind_method(D_METHOD(&quot;is_feedback_active&quot;), &amp;AudioEffectDelay::is_feedback_active);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_feedback_delay_ms&quot;, &quot;amount&quot;), &amp;AudioEffectDelay::set_feedback_delay_ms);
+	ClassDB::bind_method(D_METHOD(&quot;get_feedback_delay_ms&quot;), &amp;AudioEffectDelay::get_feedback_delay_ms);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_feedback_level_db&quot;, &quot;amount&quot;), &amp;AudioEffectDelay::set_feedback_level_db);
+	ClassDB::bind_method(D_METHOD(&quot;get_feedback_level_db&quot;), &amp;AudioEffectDelay::get_feedback_level_db);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_feedback_lowpass&quot;, &quot;amount&quot;), &amp;AudioEffectDelay::set_feedback_lowpass);
+	ClassDB::bind_method(D_METHOD(&quot;get_feedback_lowpass&quot;), &amp;AudioEffectDelay::get_feedback_lowpass);
+
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;dry&quot;, PROPERTY_HINT_RANGE, &quot;0,1,0.01&quot;), &quot;set_dry&quot;, &quot;get_dry&quot;);
+
+	ADD_GROUP(&quot;Tap 1&quot;, &quot;tap1_&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;tap1_active&quot;), &quot;set_tap1_active&quot;, &quot;is_tap1_active&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;tap1_delay_ms&quot;, PROPERTY_HINT_RANGE, &quot;0,1500,1,suffix:ms&quot;), &quot;set_tap1_delay_ms&quot;, &quot;get_tap1_delay_ms&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;tap1_level_db&quot;, PROPERTY_HINT_RANGE, &quot;-60,0,0.01,suffix:dB&quot;), &quot;set_tap1_level_db&quot;, &quot;get_tap1_level_db&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;tap1_pan&quot;, PROPERTY_HINT_RANGE, &quot;-1,1,0.01&quot;), &quot;set_tap1_pan&quot;, &quot;get_tap1_pan&quot;);
+
+	ADD_GROUP(&quot;Tap 2&quot;, &quot;tap2_&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;tap2_active&quot;), &quot;set_tap2_active&quot;, &quot;is_tap2_active&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;tap2_delay_ms&quot;, PROPERTY_HINT_RANGE, &quot;0,1500,1,suffix:ms&quot;), &quot;set_tap2_delay_ms&quot;, &quot;get_tap2_delay_ms&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;tap2_level_db&quot;, PROPERTY_HINT_RANGE, &quot;-60,0,0.01,suffix:dB&quot;), &quot;set_tap2_level_db&quot;, &quot;get_tap2_level_db&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;tap2_pan&quot;, PROPERTY_HINT_RANGE, &quot;-1,1,0.01&quot;), &quot;set_tap2_pan&quot;, &quot;get_tap2_pan&quot;);
+
+	ADD_GROUP(&quot;Feedback&quot;, &quot;feedback_&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;feedback_active&quot;), &quot;set_feedback_active&quot;, &quot;is_feedback_active&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;feedback_delay_ms&quot;, PROPERTY_HINT_RANGE, &quot;0,1500,1,suffix:ms&quot;), &quot;set_feedback_delay_ms&quot;, &quot;get_feedback_delay_ms&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;feedback_level_db&quot;, PROPERTY_HINT_RANGE, &quot;-60,0,0.01,suffix:dB&quot;), &quot;set_feedback_level_db&quot;, &quot;get_feedback_level_db&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;feedback_lowpass&quot;, PROPERTY_HINT_RANGE, &quot;1,16000,1&quot;), &quot;set_feedback_lowpass&quot;, &quot;get_feedback_lowpass&quot;);
+}</pre></details></section></main></html>

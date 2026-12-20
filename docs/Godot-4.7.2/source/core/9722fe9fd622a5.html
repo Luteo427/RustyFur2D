@@ -1,0 +1,163 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/object/make_virtuals.py</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/object/make_virtuals.py</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/object/make_virtuals.py">Файл в релизе</a><section><h2 id="f0"><code>generate_version(argcount, const=False, returns=False, required=False, compat=False)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/object/make_virtuals.py#L67-L190">Строки 67–190</a> · Объявление или определение<p>Вызовы в исходнике · <code>s.replace</code>, <code>VariantInternal::make</code></p><details><summary>Текст исходника</summary><pre>def generate_version(argcount, const=False, returns=False, required=False, compat=False):
+    s = proto
+    if compat:
+        s = s.replace(&quot;$SCRIPTCALL&quot;, &quot;&quot;)
+        s = s.replace(&quot;$SCRIPTHASMETHOD&quot;, &quot;&quot;)
+    else:
+        s = s.replace(&quot;$SCRIPTCALL&quot;, script_call)
+        s = s.replace(&quot;$SCRIPTHASMETHOD&quot;, script_has_method)
+
+    sproto = str(argcount)
+    method_info = &quot;&quot;
+    method_flags = &quot;METHOD_FLAG_VIRTUAL&quot;
+    if returns:
+        sproto += &quot;R&quot;
+        s = s.replace(&quot;$RET&quot;, &quot;m_ret,&quot;)
+        s = s.replace(&quot;$RVOID&quot;, &quot;(void)r_ret;&quot;)  # If required, may lead to uninitialized errors
+        s = s.replace(&quot;$CALLPTRRETDEF&quot;, &quot;PtrToArg&lt;m_ret&gt;::EncodeT ret;&quot;)
+        method_info += &quot;method_info.return_val = GetTypeInfo&lt;m_ret&gt;::get_class_info();\\\n&quot;
+        method_info += &quot;\t\tmethod_info.return_val_metadata = GetTypeInfo&lt;m_ret&gt;::METADATA;&quot;
+    else:
+        s = s.replace(&quot;$RET &quot;, &quot;&quot;)
+        s = s.replace(&quot;\t\t$RVOID\\\n&quot;, &quot;&quot;)
+        s = s.replace(&quot;\t\t\t$CALLPTRRETDEF\\\n&quot;, &quot;&quot;)
+
+    if const:
+        sproto += &quot;C&quot;
+        method_flags += &quot; | METHOD_FLAG_CONST&quot;
+        s = s.replace(&quot;$CONST&quot;, &quot;const&quot;)
+    else:
+        s = s.replace(&quot;$CONST &quot;, &quot;&quot;)
+
+    if required:
+        sproto += &quot;_REQUIRED&quot;
+        method_flags += &quot; | METHOD_FLAG_VIRTUAL_REQUIRED&quot;
+        s = s.replace(
+            &quot;$REQCHECK&quot;,
+            &#x27;ERR_PRINT_ONCE(&quot;Required virtual method &quot; + get_class() + &quot;::&quot; + #m_name + &quot; must be overridden before calling.&quot;);&#x27;,
+        )
+    else:
+        s = s.replace(&quot;\t\t$REQCHECK\\\n&quot;, &quot;&quot;)
+
+    if compat:
+        sproto += &quot;_COMPAT&quot;
+        s = s.replace(&quot;$COMPAT&quot;, &quot;true&quot;)
+        s = s.replace(&quot;$ALIAS&quot;, &quot;m_alias,&quot;)
+        s = s.replace(&quot;$VARNAME&quot;, &quot;m_alias&quot;)
+    else:
+        s = s.replace(&quot;$COMPAT&quot;, &quot;false&quot;)
+        s = s.replace(&quot;$ALIAS &quot;, &quot;&quot;)
+        s = s.replace(&quot;$VARNAME&quot;, &quot;m_name&quot;)
+
+    s = s.replace(&quot;$METHOD_FLAGS&quot;, method_flags)
+    s = s.replace(&quot;$VER&quot;, sproto)
+    argtext = &quot;&quot;
+    callargtext = &quot;&quot;
+    callsiargs = &quot;&quot;
+    callsiargptrs = &quot;&quot;
+    callptrargsptr = &quot;&quot;
+    if argcount &gt; 0:
+        argtext += &quot;, &quot;
+        callsiargs = f&quot;Variant vargs[{argcount}] = {{ &quot;
+        callsiargptrs = f&quot;\t\t\tconst Variant *vargptrs[{argcount}] = {{ &quot;
+        callptrargsptr = f&quot;\t\t\tGDExtensionConstTypePtr argptrs[{argcount}] = {{ &quot;
+
+        if method_info:
+            method_info += &quot;\\\n\t\t&quot;
+        method_info += (
+            &quot;_gdvirtual_set_method_info_args&lt;&quot;
+            + &quot;, &quot;.join(f&quot;m_type{i + 1}&quot; for i in range(argcount))
+            + &quot;&gt;(method_info);&quot;
+        )
+
+    callptrargs = &quot;&quot;
+    for i in range(argcount):
+        if i &gt; 0:
+            argtext += &quot;, &quot;
+            callargtext += &quot;, &quot;
+            callsiargs += &quot;, &quot;
+            callsiargptrs += &quot;, &quot;
+            callptrargs += &quot;\t\t\t&quot;
+            callptrargsptr += &quot;, &quot;
+        argtext += f&quot;m_type{i + 1}&quot;
+        callargtext += f&quot;m_type{i + 1} arg{i + 1}&quot;
+        callsiargs += f&quot;VariantInternal::make(arg{i + 1})&quot;
+        callsiargptrs += f&quot;&amp;vargs[{i}]&quot;
+        callptrargs += f&quot;PtrToArg&lt;m_type{i + 1}&gt;::EncodeT argval{i + 1}; PtrToArg&lt;m_type{i + 1}&gt;::encode(arg{i + 1}, &amp;argval{i + 1});\\\n&quot;
+        callptrargsptr += f&quot;&amp;argval{i + 1}&quot;
+
+    if argcount:
+        callsiargs += &quot; };\\\n&quot;
+        callsiargptrs += &quot; };&quot;
+        s = s.replace(&quot;$CALLSIARGS&quot;, callsiargs + callsiargptrs)
+        s = s.replace(&quot;$CALLSIARGPASS&quot;, f&quot;(const Variant **)vargptrs, {argcount}&quot;)
+        callptrargsptr += &quot; };&quot;
+        s = s.replace(&quot;$CALLPTRARGS&quot;, callptrargs + callptrargsptr)
+        s = s.replace(&quot;$CALLPTRARGPASS&quot;, &quot;reinterpret_cast&lt;GDExtensionConstTypePtr *&gt;(argptrs)&quot;)
+    else:
+        s = s.replace(&quot;\t\t\t$CALLSIARGS\\\n&quot;, &quot;&quot;)
+        s = s.replace(&quot;$CALLSIARGPASS&quot;, &quot;nullptr, 0&quot;)
+        s = s.replace(&quot;\t\t\t$CALLPTRARGS\\\n&quot;, &quot;&quot;)
+        s = s.replace(&quot;$CALLPTRARGPASS&quot;, &quot;nullptr&quot;)
+
+    if returns:
+        if argcount &gt; 0:
+            callargtext += &quot;, &quot;
+        callargtext += &quot;m_ret &amp;r_ret&quot;
+        s = s.replace(&quot;$CALLSIBEGIN&quot;, &quot;Variant ret = &quot;)
+        s = s.replace(&quot;$CALLSIRET&quot;, &quot;r_ret = VariantCaster&lt;m_ret&gt;::cast(ret);&quot;)
+        s = s.replace(&quot;$CALLPTRRETPASS&quot;, &quot;&amp;ret&quot;)
+        s = s.replace(&quot;$CALLPTRRET&quot;, &quot;r_ret = (m_ret)ret;&quot;)
+    else:
+        s = s.replace(&quot;$CALLSIBEGIN&quot;, &quot;&quot;)
+        s = s.replace(&quot;\t\t\t\t$CALLSIRET\\\n&quot;, &quot;&quot;)
+        s = s.replace(&quot;$CALLPTRRETPASS&quot;, &quot;nullptr&quot;)
+        s = s.replace(&quot;\t\t\t\t$CALLPTRRET\\\n&quot;, &quot;&quot;)
+
+    s = s.replace(&quot; $ARG&quot;, argtext)
+    s = s.replace(&quot;$CALLARGS&quot;, callargtext)
+    if method_info:
+        s = s.replace(&quot;$FILL_METHOD_INFO&quot;, method_info)
+    else:
+        s = s.replace(&quot;\t\t$FILL_METHOD_INFO\\\n&quot;, method_info)
+
+    return s</pre></details></section><section><h2 id="f1"><code>run(target, source, env)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/object/make_virtuals.py#L193-L232">Строки 193–232</a> · Объявление или определение<p>Вызовы в исходнике · <code>f.write</code></p><details><summary>Текст исходника</summary><pre>def run(target, source, env):
+    max_versions = 12
+
+    txt = &quot;&quot;&quot;/* THIS FILE IS GENERATED DO NOT EDIT */
+#pragma once
+
+// IWYU pragma: begin_keep
+#include &quot;core/object/script_instance.h&quot;
+#include &quot;core/variant/method_ptrcall.h&quot;
+#include &quot;core/variant/variant_caster.h&quot;
+#include &quot;core/variant/variant_internal.h&quot;
+// IWYU pragma: end_keep
+
+inline constexpr uintptr_t _INVALID_GDVIRTUAL_FUNC_ADDR = static_cast&lt;uintptr_t&gt;(-1);
+
+template &lt;typename... Args&gt;
+void _gdvirtual_set_method_info_args(MethodInfo &amp;p_method_info) {
+	p_method_info.arguments = { GetTypeInfo&lt;Args&gt;::get_class_info()... };
+	p_method_info.arguments_metadata = { GetTypeInfo&lt;Args&gt;::METADATA... };
+}
+
+&quot;&quot;&quot;
+
+    for i in range(max_versions + 1):
+        txt += f&quot;/* {i} Arguments */\n\n&quot;
+        txt += generate_version(i, False, False)
+        txt += generate_version(i, False, True)
+        txt += generate_version(i, True, False)
+        txt += generate_version(i, True, True)
+        txt += generate_version(i, False, False, True)
+        txt += generate_version(i, False, True, True)
+        txt += generate_version(i, True, False, True)
+        txt += generate_version(i, True, True, True)
+        txt += generate_version(i, False, False, False, True)
+        txt += generate_version(i, False, True, False, True)
+        txt += generate_version(i, True, False, False, True)
+        txt += generate_version(i, True, True, False, True)
+
+    with open(str(target[0]), &quot;w&quot;, encoding=&quot;utf-8&quot;, newline=&quot;\n&quot;) as f:
+        f.write(txt)</pre></details></section></main></html>

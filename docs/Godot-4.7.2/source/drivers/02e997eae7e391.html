@@ -1,0 +1,704 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/apple_embedded/display_server_apple_embedded.mm</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/apple_embedded/display_server_apple_embedded.mm</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm">Файл в релизе</a><section><h2 id="f0"><code>get_singleton</code></h2><p>Возвращает <code>(DisplayServerAppleEmbedded *)DisplayServer::get_singleton()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L51-L53">Строки 51–53</a> · Объявление или определение<p>Выражения возврата · <code>(DisplayServerAppleEmbedded *)DisplayServer::get_singleton()</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::get_singleton</code>, <code>DisplayServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>DisplayServerAppleEmbedded *DisplayServerAppleEmbedded::get_singleton() {
+	return (DisplayServerAppleEmbedded *)DisplayServer::get_singleton();
+}</pre></details></section><section><h2 id="f1"><code>DisplayServerAppleEmbedded</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L55-L180">Строки 55–180</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_MSG(&quot;Failed to create iOS Vulkan rendering layer.&quot;);</code>, <code>ERR_FAIL_MSG(&quot;Failed to create iOS OpenGLES rendering layer.&quot;);</code>, <code>ERR_FAIL_COND_MSG(!has_made_render_compositor_current, vformat(&quot;Failed to make RendererCompositor current for rendering driver %s&quot;, rendering_driver));</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::DisplayServerAppleEmbedded</code>, <code>KeyMappingAppleEmbedded::initialize</code>, <code>OS::get_singleton</code>, <code>rendering_context-&gt;initialize</code>, <code>rendering_context-&gt;window_create</code>, <code>rendering_context-&gt;window_set_size</code>, <code>rendering_context-&gt;window_set_vsync_mode</code>, <code>rendering_device-&gt;initialize</code></p><details><summary>Текст исходника</summary><pre>DisplayServerAppleEmbedded::DisplayServerAppleEmbedded(const String &amp;p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &amp;p_resolution, int p_screen, DisplayServerEnums::Context p_context, int64_t p_parent_window, Error &amp;r_error) {
+	KeyMappingAppleEmbedded::initialize();
+
+	rendering_driver = p_rendering_driver;
+
+	// Init TTS
+	bool tts_enabled = GLOBAL_GET(&quot;audio/general/text_to_speech&quot;);
+	if (tts_enabled) {
+		initialize_tts();
+	}
+	native_menu = memnew(NativeMenu);
+
+	bool has_made_render_compositor_current = false;
+
+#if defined(RD_ENABLED)
+	rendering_context = nullptr;
+	rendering_device = nullptr;
+
+	CALayer *layer = nullptr;
+
+	union {
+#ifdef VULKAN_ENABLED
+		RenderingContextDriverVulkanAppleEmbedded::WindowPlatformData vulkan;
+#endif
+#ifdef METAL_ENABLED
+		GODOT_CLANG_WARNING_PUSH_AND_IGNORE(&quot;-Wunguarded-availability&quot;)
+		// Eliminate &quot;RenderingContextDriverMetal is only available on iOS 14.0 or newer&quot;.
+		RenderingContextDriverMetal::WindowPlatformData metal;
+		GODOT_CLANG_WARNING_POP
+#endif
+	} wpd;
+
+#if defined(VULKAN_ENABLED)
+	if (rendering_driver == &quot;vulkan&quot;) {
+		layer = [GDTAppDelegateService.viewController.godotView initializeRenderingForDriver:@&quot;vulkan&quot;];
+		if (!layer) {
+			ERR_FAIL_MSG(&quot;Failed to create iOS Vulkan rendering layer.&quot;);
+		}
+		wpd.vulkan.layer_ptr = (CAMetalLayer *const *)&amp;layer;
+		rendering_context = memnew(RenderingContextDriverVulkanAppleEmbedded);
+	}
+#endif
+#ifdef METAL_ENABLED
+	if (rendering_driver == &quot;metal&quot;) {
+		if (@available(iOS 14.0, *)) {
+			layer = [GDTAppDelegateService.viewController.godotView initializeRenderingForDriver:@&quot;metal&quot;];
+			wpd.metal.layer = (__bridge CA::MetalLayer *)layer;
+			rendering_context = memnew(RenderingContextDriverMetal);
+		} else {
+			OS::get_singleton()-&gt;alert(&quot;Metal is only supported on iOS 14.0 and later.&quot;);
+			r_error = ERR_UNAVAILABLE;
+			return;
+		}
+	}
+#endif
+	if (rendering_context) {
+		if (rendering_context-&gt;initialize() != OK) {
+			memdelete(rendering_context);
+			rendering_context = nullptr;
+#if defined(GLES3_ENABLED)
+			bool fallback_to_opengl3 = GLOBAL_GET(&quot;rendering/rendering_device/fallback_to_opengl3&quot;);
+			if (fallback_to_opengl3 &amp;&amp; rendering_driver != &quot;opengl3&quot;) {
+				WARN_PRINT(&quot;Your device does not seem to support MoltenVK or Metal, switching to OpenGL 3.&quot;);
+				rendering_driver = &quot;opengl3&quot;;
+				OS::get_singleton()-&gt;set_current_rendering_method(&quot;gl_compatibility&quot;, OS::RENDERING_SOURCE_FALLBACK);
+				OS::get_singleton()-&gt;set_current_rendering_driver_name(rendering_driver, OS::RENDERING_SOURCE_FALLBACK);
+			} else
+#endif
+			{
+				ERR_PRINT(vformat(&quot;Failed to initialize %s context&quot;, rendering_driver));
+				r_error = ERR_UNAVAILABLE;
+				return;
+			}
+		}
+	}
+
+	if (rendering_context) {
+		if (rendering_context-&gt;window_create(DisplayServerEnums::MAIN_WINDOW_ID, &amp;wpd) != OK) {
+			ERR_PRINT(vformat(&quot;Failed to create %s window.&quot;, rendering_driver));
+			memdelete(rendering_context);
+			rendering_context = nullptr;
+			r_error = ERR_UNAVAILABLE;
+			return;
+		}
+
+		Size2i size = Size2i(layer.bounds.size.width, layer.bounds.size.height) * screen_get_max_scale();
+		rendering_context-&gt;window_set_size(DisplayServerEnums::MAIN_WINDOW_ID, size.width, size.height);
+		rendering_context-&gt;window_set_vsync_mode(DisplayServerEnums::MAIN_WINDOW_ID, p_vsync_mode);
+
+		rendering_device = memnew(RenderingDevice);
+		if (rendering_device-&gt;initialize(rendering_context, DisplayServerEnums::MAIN_WINDOW_ID) != OK) {
+			rendering_device = nullptr;
+			memdelete(rendering_context);
+			rendering_context = nullptr;
+			r_error = ERR_UNAVAILABLE;
+			return;
+		}
+		rendering_device-&gt;screen_create(DisplayServerEnums::MAIN_WINDOW_ID);
+
+		RendererCompositorRD::make_current();
+		has_made_render_compositor_current = true;
+	}
+#endif
+
+#if defined(GLES3_ENABLED)
+	if (rendering_driver == &quot;opengl3&quot;) {
+		CALayer *layer = [GDTAppDelegateService.viewController.godotView initializeRenderingForDriver:@&quot;opengl3&quot;];
+
+		if (!layer) {
+			ERR_FAIL_MSG(&quot;Failed to create iOS OpenGLES rendering layer.&quot;);
+		}
+
+		RasterizerGLES3::make_current(false);
+		has_made_render_compositor_current = true;
+	}
+#endif
+
+	ERR_FAIL_COND_MSG(!has_made_render_compositor_current, vformat(&quot;Failed to make RendererCompositor current for rendering driver %s&quot;, rendering_driver));
+
+	bool keep_screen_on = bool(GLOBAL_GET(&quot;display/window/energy_saving/keep_screen_on&quot;));
+	screen_set_keep_on(keep_screen_on);
+
+	Input::get_singleton()-&gt;set_event_dispatch_function(_dispatch_input_events);
+
+	r_error = OK;
+}</pre></details></section><section><h2 id="f2"><code>DisplayServerAppleEmbedded</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L182">Строки 182–182</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>DisplayServerAppleEmbedded::~DisplayServerAppleEmbedded() {</pre></details></section><section><h2 id="f3"><code>DisplayServerAppleEmbedded::~DisplayServerAppleEmbedded()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L182-L201">Строки 182–201</a> · Объявление или определение<p>Вызовы в исходнике · <code>rendering_device-&gt;screen_free</code>, <code>rendering_context-&gt;window_destroy</code></p><details><summary>Текст исходника</summary><pre>DisplayServerAppleEmbedded::~DisplayServerAppleEmbedded() {
+	if (native_menu) {
+		memdelete(native_menu);
+		native_menu = nullptr;
+	}
+
+#if defined(RD_ENABLED)
+	if (rendering_device) {
+		rendering_device-&gt;screen_free(DisplayServerEnums::MAIN_WINDOW_ID);
+		memdelete(rendering_device);
+		rendering_device = nullptr;
+	}
+
+	if (rendering_context) {
+		rendering_context-&gt;window_destroy(DisplayServerEnums::MAIN_WINDOW_ID);
+		memdelete(rendering_context);
+		rendering_context = nullptr;
+	}
+#endif
+}</pre></details></section><section><h2 id="f4"><code>get_rendering_drivers_func</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L203-L219">Строки 203–219</a> · Объявление или определение<p>Выражения возврата · <code>drivers</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::get_rendering_drivers_func</code>, <code>drivers.push_back</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; DisplayServerAppleEmbedded::get_rendering_drivers_func() {
+	Vector&lt;String&gt; drivers;
+
+#if defined(VULKAN_ENABLED)
+	drivers.push_back(&quot;vulkan&quot;);
+#endif
+#if defined(METAL_ENABLED)
+	if (@available(ios 14.0, *)) {
+		drivers.push_back(&quot;metal&quot;);
+	}
+#endif
+#if defined(GLES3_ENABLED)
+	drivers.push_back(&quot;opengl3&quot;);
+#endif
+
+	return drivers;
+}</pre></details></section><section><h2 id="f5"><code>window_set_rect_changed_callback</code></h2><p>Записывает <code>p_callable</code> в <code>window_resize_callback</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L223-L225">Строки 223–225</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_rect_changed_callback</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_rect_changed_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {
+	window_resize_callback = p_callable;
+}</pre></details></section><section><h2 id="f6"><code>window_set_window_event_callback</code></h2><p>Записывает <code>p_callable</code> в <code>window_event_callback</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L227-L229">Строки 227–229</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_window_event_callback</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_window_event_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {
+	window_event_callback = p_callable;
+}</pre></details></section><section><h2 id="f7"><code>window_set_input_event_callback</code></h2><p>Записывает <code>p_callable</code> в <code>input_event_callback</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L230-L232">Строки 230–232</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_input_event_callback</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_input_event_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {
+	input_event_callback = p_callable;
+}</pre></details></section><section><h2 id="f8"><code>window_set_input_text_callback</code></h2><p>Записывает <code>p_callable</code> в <code>input_text_callback</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L234-L236">Строки 234–236</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_input_text_callback</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_input_text_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {
+	input_text_callback = p_callable;
+}</pre></details></section><section><h2 id="f9"><code>window_set_drop_files_callback</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L238-L240">Строки 238–240</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_drop_files_callback</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_drop_files_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {
+	// Probably not supported for iOS
+}</pre></details></section><section><h2 id="f10"><code>process_events</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L242-L244">Строки 242–244</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::process_events</code>, <code>Input::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::process_events() {
+	Input::get_singleton()-&gt;flush_buffered_events();
+}</pre></details></section><section><h2 id="f11"><code>_dispatch_input_events</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L246-L248">Строки 246–248</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::_dispatch_input_events</code>, <code>DisplayServerAppleEmbedded::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::_dispatch_input_events(const Ref&lt;InputEvent&gt; &amp;p_event) {
+	DisplayServerAppleEmbedded::get_singleton()-&gt;send_input_event(p_event);
+}</pre></details></section><section><h2 id="f12"><code>send_input_event</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L250-L252">Строки 250–252</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::send_input_event</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::send_input_event(const Ref&lt;InputEvent&gt; &amp;p_event) const {
+	_window_callback(input_event_callback, p_event);
+}</pre></details></section><section><h2 id="f13"><code>send_input_text</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L254-L256">Строки 254–256</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::send_input_text</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::send_input_text(const String &amp;p_text) const {
+	_window_callback(input_text_callback, p_text);
+}</pre></details></section><section><h2 id="f14"><code>send_window_event</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L258-L260">Строки 258–260</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::send_window_event</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::send_window_event(DisplayServerEnums::WindowEvent p_event) const {
+	_window_callback(window_event_callback, int(p_event));
+}</pre></details></section><section><h2 id="f15"><code>_window_callback</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L262-L266">Строки 262–266</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::_window_callback</code>, <code>p_callable.is_valid</code>, <code>p_callable.call</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::_window_callback(const Callable &amp;p_callable, const Variant &amp;p_arg) const {
+	if (p_callable.is_valid()) {
+		p_callable.call(p_arg);
+	}
+}</pre></details></section><section><h2 id="f16"><code>touch_press</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L272-L281">Строки 272–281</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::touch_press</code>, <code>ev.instantiate</code>, <code>ev-&gt;set_index</code>, <code>ev-&gt;set_pressed</code>, <code>ev-&gt;set_position</code>, <code>ev-&gt;set_double_tap</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::touch_press(int p_idx, int p_x, int p_y, bool p_pressed, bool p_double_click) {
+	Ref&lt;InputEventScreenTouch&gt; ev;
+	ev.instantiate();
+
+	ev-&gt;set_index(p_idx);
+	ev-&gt;set_pressed(p_pressed);
+	ev-&gt;set_position(Vector2(p_x, p_y));
+	ev-&gt;set_double_tap(p_double_click);
+	perform_event(ev);
+}</pre></details></section><section><h2 id="f17"><code>touch_drag</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L283-L293">Строки 283–293</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::touch_drag</code>, <code>ev.instantiate</code>, <code>ev-&gt;set_index</code>, <code>ev-&gt;set_pressure</code>, <code>ev-&gt;set_tilt</code>, <code>ev-&gt;set_position</code>, <code>ev-&gt;set_relative</code>, <code>ev-&gt;set_relative_screen_position</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::touch_drag(int p_idx, int p_prev_x, int p_prev_y, int p_x, int p_y, float p_pressure, Vector2 p_tilt) {
+	Ref&lt;InputEventScreenDrag&gt; ev;
+	ev.instantiate();
+	ev-&gt;set_index(p_idx);
+	ev-&gt;set_pressure(p_pressure);
+	ev-&gt;set_tilt(p_tilt);
+	ev-&gt;set_position(Vector2(p_x, p_y));
+	ev-&gt;set_relative(Vector2(p_x - p_prev_x, p_y - p_prev_y));
+	ev-&gt;set_relative_screen_position(ev-&gt;get_relative());
+	perform_event(ev);
+}</pre></details></section><section><h2 id="f18"><code>perform_event</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L295-L302">Строки 295–302</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::perform_event</code>, <code>Input::get_singleton</code>, <code>input_singleton-&gt;parse_input_event</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::perform_event(const Ref&lt;InputEvent&gt; &amp;p_event) {
+	Input *input_singleton = Input::get_singleton();
+	if (input_singleton == nullptr) {
+		return;
+	}
+
+	input_singleton-&gt;parse_input_event(p_event);
+}</pre></details></section><section><h2 id="f19"><code>touches_canceled</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L304-L306">Строки 304–306</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::touches_canceled</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::touches_canceled(int p_idx) {
+	touch_press(p_idx, -1, -1, false, false);
+}</pre></details></section><section><h2 id="f20"><code>key</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L310-L335">Строки 310–335</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::key</code>, <code>ev.instantiate</code>, <code>ev-&gt;set_echo</code>, <code>ev-&gt;set_pressed</code>, <code>ev-&gt;set_keycode</code>, <code>ev-&gt;set_shift_pressed</code>, <code>ev-&gt;set_ctrl_pressed</code>, <code>ev-&gt;set_alt_pressed</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::key(Key p_key, char32_t p_char, Key p_unshifted, Key p_physical, NSInteger p_modifier, bool p_pressed, KeyLocation p_location) {
+	Ref&lt;InputEventKey&gt; ev;
+	ev.instantiate();
+	ev-&gt;set_echo(false);
+	ev-&gt;set_pressed(p_pressed);
+	ev-&gt;set_keycode(fix_keycode(p_char, p_key));
+	if (@available(iOS 13.4, *)) {
+		if (p_key != Key::SHIFT) {
+			ev-&gt;set_shift_pressed(p_modifier &amp; UIKeyModifierShift);
+		}
+		if (p_key != Key::CTRL) {
+			ev-&gt;set_ctrl_pressed(p_modifier &amp; UIKeyModifierControl);
+		}
+		if (p_key != Key::ALT) {
+			ev-&gt;set_alt_pressed(p_modifier &amp; UIKeyModifierAlternate);
+		}
+		if (p_key != Key::META) {
+			ev-&gt;set_meta_pressed(p_modifier &amp; UIKeyModifierCommand);
+		}
+	}
+	ev-&gt;set_key_label(p_unshifted);
+	ev-&gt;set_physical_keycode(p_physical);
+	ev-&gt;set_unicode(fix_unicode(p_char));
+	ev-&gt;set_location(p_location);
+	perform_event(ev);
+}</pre></details></section><section><h2 id="f21"><code>update_gravity</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L339-L341">Строки 339–341</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::update_gravity</code>, <code>Input::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::update_gravity(const Vector3 &amp;p_gravity) {
+	Input::get_singleton()-&gt;set_gravity(p_gravity);
+}</pre></details></section><section><h2 id="f22"><code>update_accelerometer</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L343-L345">Строки 343–345</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::update_accelerometer</code>, <code>Input::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::update_accelerometer(const Vector3 &amp;p_accelerometer) {
+	Input::get_singleton()-&gt;set_accelerometer(p_accelerometer / kDisplayServerIOSAcceleration);
+}</pre></details></section><section><h2 id="f23"><code>update_magnetometer</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L347-L349">Строки 347–349</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::update_magnetometer</code>, <code>Input::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::update_magnetometer(const Vector3 &amp;p_magnetometer) {
+	Input::get_singleton()-&gt;set_magnetometer(p_magnetometer);
+}</pre></details></section><section><h2 id="f24"><code>update_gyroscope</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L351-L353">Строки 351–353</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::update_gyroscope</code>, <code>Input::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::update_gyroscope(const Vector3 &amp;p_gyroscope) {
+	Input::get_singleton()-&gt;set_gyroscope(p_gyroscope);
+}</pre></details></section><section><h2 id="f25"><code>has_feature</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L357-L389">Строки 357–389</a> · Объявление или определение<p>Выражения возврата · <code>(native_menu &amp;&amp; native_menu-&gt;has_feature(NativeMenu::FEATURE_GLOBAL_MENU))</code>, <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::has_feature</code>, <code>native_menu-&gt;has_feature</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::has_feature(DisplayServerEnums::Feature p_feature) const {
+	switch (p_feature) {
+#ifndef DISABLE_DEPRECATED
+		case DisplayServerEnums::FEATURE_GLOBAL_MENU: {
+			return (native_menu &amp;&amp; native_menu-&gt;has_feature(NativeMenu::FEATURE_GLOBAL_MENU));
+		} break;
+#endif
+		// case DisplayServerEnums::FEATURE_CURSOR_SHAPE:
+		// case DisplayServerEnums::FEATURE_CUSTOM_CURSOR_SHAPE:
+		// case DisplayServerEnums::FEATURE_HIDPI:
+		// case DisplayServerEnums::FEATURE_ICON:
+		// case DisplayServerEnums::FEATURE_IME:
+		// case DisplayServerEnums::FEATURE_MOUSE:
+		// case DisplayServerEnums::FEATURE_MOUSE_WARP:
+		// case DisplayServerEnums::FEATURE_NATIVE_DIALOG:
+		// case DisplayServerEnums::FEATURE_NATIVE_DIALOG_INPUT:
+		// case DisplayServerEnums::FEATURE_NATIVE_DIALOG_FILE:
+		// case DisplayServerEnums::FEATURE_NATIVE_DIALOG_FILE_EXTRA:
+		// case DisplayServerEnums::FEATURE_NATIVE_DIALOG_FILE_MIME:
+		// case DisplayServerEnums::FEATURE_NATIVE_ICON:
+		// case DisplayServerEnums::FEATURE_WINDOW_TRANSPARENCY:
+		case DisplayServerEnums::FEATURE_CLIPBOARD:
+		case DisplayServerEnums::FEATURE_HDR_OUTPUT:
+		case DisplayServerEnums::FEATURE_KEEP_SCREEN_ON:
+		case DisplayServerEnums::FEATURE_ORIENTATION:
+		case DisplayServerEnums::FEATURE_TOUCHSCREEN:
+		case DisplayServerEnums::FEATURE_VIRTUAL_KEYBOARD:
+		case DisplayServerEnums::FEATURE_TEXT_TO_SPEECH:
+			return true;
+		default:
+			return false;
+	}
+}</pre></details></section><section><h2 id="f26"><code>initialize_tts</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L391-L393">Строки 391–393</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::initialize_tts</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::initialize_tts() const {
+	const_cast&lt;DisplayServerAppleEmbedded *&gt;(this)-&gt;tts = [[GDTTTS alloc] init];
+}</pre></details></section><section><h2 id="f27"><code>tts_is_speaking</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L395-L401">Строки 395–401</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(tts, false);</code></p><p>Выражения возврата · <code>[tts isSpeaking]</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::tts_is_speaking</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::tts_is_speaking() const {
+	if (unlikely(!tts)) {
+		initialize_tts();
+	}
+	ERR_FAIL_NULL_V(tts, false);
+	return [tts isSpeaking];
+}</pre></details></section><section><h2 id="f28"><code>tts_is_paused</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L403-L409">Строки 403–409</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(tts, false);</code></p><p>Выражения возврата · <code>[tts isPaused]</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::tts_is_paused</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::tts_is_paused() const {
+	if (unlikely(!tts)) {
+		initialize_tts();
+	}
+	ERR_FAIL_NULL_V(tts, false);
+	return [tts isPaused];
+}</pre></details></section><section><h2 id="f29"><code>tts_get_voices</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L411-L417">Строки 411–417</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(tts, TypedArray&lt;Dictionary&gt;());</code></p><p>Выражения возврата · <code>[tts getVoices]</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::tts_get_voices</code></p><details><summary>Текст исходника</summary><pre>TypedArray&lt;Dictionary&gt; DisplayServerAppleEmbedded::tts_get_voices() const {
+	if (unlikely(!tts)) {
+		initialize_tts();
+	}
+	ERR_FAIL_NULL_V(tts, TypedArray&lt;Dictionary&gt;());
+	return [tts getVoices];
+}</pre></details></section><section><h2 id="f30"><code>tts_speak</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L419-L425">Строки 419–425</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(tts);</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::tts_speak</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::tts_speak(const String &amp;p_text, const String &amp;p_voice, int p_volume, float p_pitch, float p_rate, int64_t p_utterance_id, bool p_interrupt) {
+	if (unlikely(!tts)) {
+		initialize_tts();
+	}
+	ERR_FAIL_NULL(tts);
+	[tts speak:p_text voice:p_voice volume:p_volume pitch:p_pitch rate:p_rate utterance_id:p_utterance_id interrupt:p_interrupt];
+}</pre></details></section><section><h2 id="f31"><code>tts_pause</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L427-L433">Строки 427–433</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(tts);</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::tts_pause</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::tts_pause() {
+	if (unlikely(!tts)) {
+		initialize_tts();
+	}
+	ERR_FAIL_NULL(tts);
+	[tts pauseSpeaking];
+}</pre></details></section><section><h2 id="f32"><code>tts_resume</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L435-L441">Строки 435–441</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(tts);</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::tts_resume</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::tts_resume() {
+	if (unlikely(!tts)) {
+		initialize_tts();
+	}
+	ERR_FAIL_NULL(tts);
+	[tts resumeSpeaking];
+}</pre></details></section><section><h2 id="f33"><code>tts_stop</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L443-L449">Строки 443–449</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(tts);</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::tts_stop</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::tts_stop() {
+	if (unlikely(!tts)) {
+		initialize_tts();
+	}
+	ERR_FAIL_NULL(tts);
+	[tts stopSpeaking];
+}</pre></details></section><section><h2 id="f34"><code>is_dark_mode_supported</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L451-L457">Строки 451–457</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::is_dark_mode_supported</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::is_dark_mode_supported() const {
+	if (@available(iOS 13.0, *)) {
+		return true;
+	} else {
+		return false;
+	}
+}</pre></details></section><section><h2 id="f35"><code>is_dark_mode</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L459-L465">Строки 459–465</a> · Объявление или определение<p>Выражения возврата · <code>[UITraitCollection currentTraitCollection].userInterfaceStyle == UIUserInterfaceStyleDark</code>, <code>false</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::is_dark_mode</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::is_dark_mode() const {
+	if (@available(iOS 13.0, *)) {
+		return [UITraitCollection currentTraitCollection].userInterfaceStyle == UIUserInterfaceStyleDark;
+	} else {
+		return false;
+	}
+}</pre></details></section><section><h2 id="f36"><code>set_system_theme_change_callback</code></h2><p>Записывает <code>p_callable</code> в <code>system_theme_changed</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L467-L469">Строки 467–469</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::set_system_theme_change_callback</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::set_system_theme_change_callback(const Callable &amp;p_callable) {
+	system_theme_changed = p_callable;
+}</pre></details></section><section><h2 id="f37"><code>emit_system_theme_changed</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L471-L480">Строки 471–480</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::emit_system_theme_changed</code>, <code>system_theme_changed.is_valid</code>, <code>system_theme_changed.callp</code>, <code>Variant::get_callable_error_text</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::emit_system_theme_changed() {
+	if (system_theme_changed.is_valid()) {
+		Variant ret;
+		Callable::CallError ce;
+		system_theme_changed.callp(nullptr, 0, ret, ce);
+		if (ce.error != Callable::CallError::CALL_OK) {
+			ERR_PRINT(vformat(&quot;Failed to execute system theme changed callback: %s.&quot;, Variant::get_callable_error_text(system_theme_changed, nullptr, 0, ce)));
+		}
+	}
+}</pre></details></section><section><h2 id="f38"><code>get_display_safe_area</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L482-L492">Строки 482–492</a> · Объявление или определение<p>Выражения возврата · <code>Rect2i(screen_get_position() + insets_position, screen_get_size() - insets_size)</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::get_display_safe_area</code></p><details><summary>Текст исходника</summary><pre>Rect2i DisplayServerAppleEmbedded::get_display_safe_area() const {
+	UIEdgeInsets insets = UIEdgeInsetsZero;
+	UIView *view = GDTAppDelegateService.viewController.godotView;
+	if ([view respondsToSelector:@selector(safeAreaInsets)]) {
+		insets = [view safeAreaInsets];
+	}
+	float scale = screen_get_scale();
+	Size2i insets_position = Size2i(insets.left, insets.top) * scale;
+	Size2i insets_size = Size2i(insets.left + insets.right, insets.top + insets.bottom) * scale;
+	return Rect2i(screen_get_position() + insets_position, screen_get_size() - insets_size);
+}</pre></details></section><section><h2 id="f39"><code>get_screen_count</code></h2><p>Возвращает <code>1</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L494-L496">Строки 494–496</a> · Объявление или определение<p>Выражения возврата · <code>1</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::get_screen_count</code></p><details><summary>Текст исходника</summary><pre>int DisplayServerAppleEmbedded::get_screen_count() const {
+	return 1;
+}</pre></details></section><section><h2 id="f40"><code>get_primary_screen</code></h2><p>Возвращает <code>0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L498-L500">Строки 498–500</a> · Объявление или определение<p>Выражения возврата · <code>0</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::get_primary_screen</code></p><details><summary>Текст исходника</summary><pre>int DisplayServerAppleEmbedded::get_primary_screen() const {
+	return 0;
+}</pre></details></section><section><h2 id="f41"><code>screen_get_position</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L502-L508">Строки 502–508</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_screen, screen_count, Point2i());</code></p><p>Выражения возврата · <code>Point2i(0, 0)</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::screen_get_position</code></p><details><summary>Текст исходника</summary><pre>Point2i DisplayServerAppleEmbedded::screen_get_position(int p_screen) const {
+	p_screen = _get_screen_index(p_screen);
+	int screen_count = get_screen_count();
+	ERR_FAIL_INDEX_V(p_screen, screen_count, Point2i());
+
+	return Point2i(0, 0);
+}</pre></details></section><section><h2 id="f42"><code>screen_get_size</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L510-L522">Строки 510–522</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_screen, screen_count, Size2i());</code></p><p>Выражения возврата · <code>Size2i()</code>, <code>Size2i(layer.bounds.size.width, layer.bounds.size.height) * screen_get_scale(p_screen)</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::screen_get_size</code></p><details><summary>Текст исходника</summary><pre>Size2i DisplayServerAppleEmbedded::screen_get_size(int p_screen) const {
+	p_screen = _get_screen_index(p_screen);
+	int screen_count = get_screen_count();
+	ERR_FAIL_INDEX_V(p_screen, screen_count, Size2i());
+
+	CALayer *layer = GDTAppDelegateService.viewController.godotView.renderingLayer;
+
+	if (!layer) {
+		return Size2i();
+	}
+
+	return Size2i(layer.bounds.size.width, layer.bounds.size.height) * screen_get_scale(p_screen);
+}</pre></details></section><section><h2 id="f43"><code>screen_get_usable_rect</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L524-L530">Строки 524–530</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_screen, screen_count, Rect2i());</code></p><p>Выражения возврата · <code>Rect2i(screen_get_position(p_screen), screen_get_size(p_screen))</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::screen_get_usable_rect</code></p><details><summary>Текст исходника</summary><pre>Rect2i DisplayServerAppleEmbedded::screen_get_usable_rect(int p_screen) const {
+	p_screen = _get_screen_index(p_screen);
+	int screen_count = get_screen_count();
+	ERR_FAIL_INDEX_V(p_screen, screen_count, Rect2i());
+
+	return Rect2i(screen_get_position(p_screen), screen_get_size(p_screen));
+}</pre></details></section><section><h2 id="f44"><code>get_window_list</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L532-L536">Строки 532–536</a> · Объявление или определение<p>Выражения возврата · <code>list</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::get_window_list</code>, <code>list.push_back</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;DisplayServerEnums::WindowID&gt; DisplayServerAppleEmbedded::get_window_list() const {
+	Vector&lt;DisplayServerEnums::WindowID&gt; list;
+	list.push_back(DisplayServerEnums::MAIN_WINDOW_ID);
+	return list;
+}</pre></details></section><section><h2 id="f45"><code>get_window_at_screen_position</code></h2><p>Возвращает <code>DisplayServerEnums::MAIN_WINDOW_ID</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L538-L540">Строки 538–540</a> · Объявление или определение<p>Выражения возврата · <code>DisplayServerEnums::MAIN_WINDOW_ID</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::get_window_at_screen_position</code></p><details><summary>Текст исходника</summary><pre>DisplayServerEnums::WindowID DisplayServerAppleEmbedded::get_window_at_screen_position(const Point2i &amp;p_position) const {
+	return DisplayServerEnums::MAIN_WINDOW_ID;
+}</pre></details></section><section><h2 id="f46"><code>window_get_native_handle</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L542-L558">Строки 542–558</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(p_window != DisplayServerEnums::MAIN_WINDOW_ID, 0);</code></p><p>Выражения возврата · <code>0</code>, <code>(int64_t)GDTAppDelegateService.viewController</code>, <code>(int64_t)GDTAppDelegateService.viewController.godotView</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_native_handle</code></p><details><summary>Текст исходника</summary><pre>int64_t DisplayServerAppleEmbedded::window_get_native_handle(DisplayServerEnums::HandleType p_handle_type, DisplayServerEnums::WindowID p_window) const {
+	ERR_FAIL_COND_V(p_window != DisplayServerEnums::MAIN_WINDOW_ID, 0);
+	switch (p_handle_type) {
+		case DisplayServerEnums::DISPLAY_HANDLE: {
+			return 0; // Not supported.
+		}
+		case DisplayServerEnums::WINDOW_HANDLE: {
+			return (int64_t)GDTAppDelegateService.viewController;
+		}
+		case DisplayServerEnums::WINDOW_VIEW: {
+			return (int64_t)GDTAppDelegateService.viewController.godotView;
+		}
+		default: {
+			return 0;
+		}
+	}
+}</pre></details></section><section><h2 id="f47"><code>window_attach_instance_id</code></h2><p>Записывает <code>p_instance</code> в <code>window_attached_instance_id</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L560-L562">Строки 560–562</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_attach_instance_id</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_attach_instance_id(ObjectID p_instance, DisplayServerEnums::WindowID p_window) {
+	window_attached_instance_id = p_instance;
+}</pre></details></section><section><h2 id="f48"><code>window_get_attached_instance_id</code></h2><p>Возвращает <code>window_attached_instance_id</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L564-L566">Строки 564–566</a> · Объявление или определение<p>Выражения возврата · <code>window_attached_instance_id</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_attached_instance_id</code></p><details><summary>Текст исходника</summary><pre>ObjectID DisplayServerAppleEmbedded::window_get_attached_instance_id(DisplayServerEnums::WindowID p_window) const {
+	return window_attached_instance_id;
+}</pre></details></section><section><h2 id="f49"><code>window_set_title</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L568-L570">Строки 568–570</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_title</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_title(const String &amp;p_title, DisplayServerEnums::WindowID p_window) {
+	// Probably not supported for iOS
+}</pre></details></section><section><h2 id="f50"><code>window_get_current_screen</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L572-L575">Строки 572–575</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(p_window != DisplayServerEnums::MAIN_WINDOW_ID, DisplayServerEnums::INVALID_SCREEN);</code></p><p>Выражения возврата · <code>0</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_current_screen</code></p><details><summary>Текст исходника</summary><pre>int DisplayServerAppleEmbedded::window_get_current_screen(DisplayServerEnums::WindowID p_window) const {
+	ERR_FAIL_COND_V(p_window != DisplayServerEnums::MAIN_WINDOW_ID, DisplayServerEnums::INVALID_SCREEN);
+	return 0;
+}</pre></details></section><section><h2 id="f51"><code>window_set_current_screen</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L577-L579">Строки 577–579</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_current_screen</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_current_screen(int p_screen, DisplayServerEnums::WindowID p_window) {
+	// Probably not supported for iOS
+}</pre></details></section><section><h2 id="f52"><code>window_get_position</code></h2><p>Возвращает <code>Point2i()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L581-L583">Строки 581–583</a> · Объявление или определение<p>Выражения возврата · <code>Point2i()</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_position</code></p><details><summary>Текст исходника</summary><pre>Point2i DisplayServerAppleEmbedded::window_get_position(DisplayServerEnums::WindowID p_window) const {
+	return Point2i();
+}</pre></details></section><section><h2 id="f53"><code>window_get_position_with_decorations</code></h2><p>Возвращает <code>Point2i()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L585-L587">Строки 585–587</a> · Объявление или определение<p>Выражения возврата · <code>Point2i()</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_position_with_decorations</code></p><details><summary>Текст исходника</summary><pre>Point2i DisplayServerAppleEmbedded::window_get_position_with_decorations(DisplayServerEnums::WindowID p_window) const {
+	return Point2i();
+}</pre></details></section><section><h2 id="f54"><code>window_set_position</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L589-L591">Строки 589–591</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_position</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_position(const Point2i &amp;p_position, DisplayServerEnums::WindowID p_window) {
+	// Probably not supported for single window iOS app
+}</pre></details></section><section><h2 id="f55"><code>window_set_transient</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L593-L595">Строки 593–595</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_transient</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_transient(DisplayServerEnums::WindowID p_window, DisplayServerEnums::WindowID p_parent) {
+	// Probably not supported for iOS
+}</pre></details></section><section><h2 id="f56"><code>window_set_max_size</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L597-L599">Строки 597–599</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_max_size</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_max_size(const Size2i p_size, DisplayServerEnums::WindowID p_window) {
+	// Probably not supported for iOS
+}</pre></details></section><section><h2 id="f57"><code>window_get_max_size</code></h2><p>Возвращает <code>Size2i()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L601-L603">Строки 601–603</a> · Объявление или определение<p>Выражения возврата · <code>Size2i()</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_max_size</code></p><details><summary>Текст исходника</summary><pre>Size2i DisplayServerAppleEmbedded::window_get_max_size(DisplayServerEnums::WindowID p_window) const {
+	return Size2i();
+}</pre></details></section><section><h2 id="f58"><code>window_set_min_size</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L605-L607">Строки 605–607</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_min_size</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_min_size(const Size2i p_size, DisplayServerEnums::WindowID p_window) {
+	// Probably not supported for iOS
+}</pre></details></section><section><h2 id="f59"><code>window_get_min_size</code></h2><p>Возвращает <code>Size2i()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L609-L611">Строки 609–611</a> · Объявление или определение<p>Выражения возврата · <code>Size2i()</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_min_size</code></p><details><summary>Текст исходника</summary><pre>Size2i DisplayServerAppleEmbedded::window_get_min_size(DisplayServerEnums::WindowID p_window) const {
+	return Size2i();
+}</pre></details></section><section><h2 id="f60"><code>window_set_size</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L613-L615">Строки 613–615</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_size</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_size(const Size2i p_size, DisplayServerEnums::WindowID p_window) {
+	// Probably not supported for iOS
+}</pre></details></section><section><h2 id="f61"><code>window_get_size</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L617-L620">Строки 617–620</a> · Объявление или определение<p>Выражения возврата · <code>Size2i(viewBounds.size.width, viewBounds.size.height) * screen_get_max_scale()</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_size</code></p><details><summary>Текст исходника</summary><pre>Size2i DisplayServerAppleEmbedded::window_get_size(DisplayServerEnums::WindowID p_window) const {
+	CGRect viewBounds = GDTAppDelegateService.viewController.view.bounds;
+	return Size2i(viewBounds.size.width, viewBounds.size.height) * screen_get_max_scale();
+}</pre></details></section><section><h2 id="f62"><code>window_get_size_with_decorations</code></h2><p>Возвращает <code>window_get_size(p_window)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L622-L624">Строки 622–624</a> · Объявление или определение<p>Выражения возврата · <code>window_get_size(p_window)</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_size_with_decorations</code></p><details><summary>Текст исходника</summary><pre>Size2i DisplayServerAppleEmbedded::window_get_size_with_decorations(DisplayServerEnums::WindowID p_window) const {
+	return window_get_size(p_window);
+}</pre></details></section><section><h2 id="f63"><code>window_set_mode</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L626-L628">Строки 626–628</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_mode</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_mode(DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::WindowID p_window) {
+	// Probably not supported for iOS
+}</pre></details></section><section><h2 id="f64"><code>window_get_mode</code></h2><p>Возвращает <code>DisplayServerEnums::WindowMode::WINDOW_MODE_FULLSCREEN</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L630-L632">Строки 630–632</a> · Объявление или определение<p>Выражения возврата · <code>DisplayServerEnums::WindowMode::WINDOW_MODE_FULLSCREEN</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_mode</code></p><details><summary>Текст исходника</summary><pre>DisplayServerEnums::WindowMode DisplayServerAppleEmbedded::window_get_mode(DisplayServerEnums::WindowID p_window) const {
+	return DisplayServerEnums::WindowMode::WINDOW_MODE_FULLSCREEN;
+}</pre></details></section><section><h2 id="f65"><code>window_is_maximize_allowed</code></h2><p>Возвращает <code>false</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L634-L636">Строки 634–636</a> · Объявление или определение<p>Выражения возврата · <code>false</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_is_maximize_allowed</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::window_is_maximize_allowed(DisplayServerEnums::WindowID p_window) const {
+	return false;
+}</pre></details></section><section><h2 id="f66"><code>window_set_flag</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L638-L640">Строки 638–640</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_flag</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_flag(DisplayServerEnums::WindowFlags p_flag, bool p_enabled, DisplayServerEnums::WindowID p_window) {
+	// Probably not supported for iOS
+}</pre></details></section><section><h2 id="f67"><code>window_get_flag</code></h2><p>Возвращает <code>false</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L642-L644">Строки 642–644</a> · Объявление или определение<p>Выражения возврата · <code>false</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_flag</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::window_get_flag(DisplayServerEnums::WindowFlags p_flag, DisplayServerEnums::WindowID p_window) const {
+	return false;
+}</pre></details></section><section><h2 id="f68"><code>window_request_attention</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L646-L648">Строки 646–648</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_request_attention</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_request_attention(DisplayServerEnums::WindowID p_window) {
+	// Probably not supported for iOS
+}</pre></details></section><section><h2 id="f69"><code>window_move_to_foreground</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L650-L652">Строки 650–652</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_move_to_foreground</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_move_to_foreground(DisplayServerEnums::WindowID p_window) {
+	// Probably not supported for iOS
+}</pre></details></section><section><h2 id="f70"><code>window_is_focused</code></h2><p>Возвращает <code>true</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L654-L656">Строки 654–656</a> · Объявление или определение<p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_is_focused</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::window_is_focused(DisplayServerEnums::WindowID p_window) const {
+	return true;
+}</pre></details></section><section><h2 id="f71"><code>screen_get_max_scale</code></h2><p>Возвращает <code>screen_get_scale(DisplayServerEnums::SCREEN_OF_MAIN_WINDOW)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L658-L660">Строки 658–660</a> · Объявление или определение<p>Выражения возврата · <code>screen_get_scale(DisplayServerEnums::SCREEN_OF_MAIN_WINDOW)</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::screen_get_max_scale</code></p><details><summary>Текст исходника</summary><pre>float DisplayServerAppleEmbedded::screen_get_max_scale() const {
+	return screen_get_scale(DisplayServerEnums::SCREEN_OF_MAIN_WINDOW);
+}</pre></details></section><section><h2 id="f72"><code>screen_set_orientation</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L662-L690">Строки 662–690</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_screen, screen_count);</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::screen_set_orientation</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::screen_set_orientation(DisplayServerEnums::ScreenOrientation p_orientation, int p_screen) {
+	p_screen = _get_screen_index(p_screen);
+	int screen_count = get_screen_count();
+	ERR_FAIL_INDEX(p_screen, screen_count);
+
+	screen_orientation = p_orientation;
+#ifdef IOS_ENABLED
+	// Under the SwiftUI app lifecycle, GDTViewController is wrapped by a UIHostingController
+	// that is the window&#x27;s root VC. iOS queries the root VC for orientation preferences, so we
+	// must install the selectors on the hosting class before requesting an orientation update.
+	GDTViewController *vc = GDTAppDelegateService.viewController;
+	if (!vc) {
+		return;
+	}
+	[vc propagateUIPreferencesToRootViewController];
+
+	UIViewController *rootViewController = vc.view.window.rootViewController ?: vc;
+	if (@available(iOS 16.0, *)) {
+		[rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
+		UIWindowScene *windowScene = rootViewController.view.window.windowScene;
+		if (windowScene) {
+			UIWindowSceneGeometryPreferencesIOS *preferences = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:[rootViewController supportedInterfaceOrientations]];
+			[windowScene requestGeometryUpdateWithPreferences:preferences errorHandler:nil];
+		}
+	} else {
+		[UIViewController attemptRotationToDeviceOrientation];
+	}
+#endif
+}</pre></details></section><section><h2 id="f73"><code>screen_get_orientation</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L692-L698">Строки 692–698</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_screen, screen_count, DisplayServerEnums::SCREEN_LANDSCAPE);</code></p><p>Выражения возврата · <code>screen_orientation</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::screen_get_orientation</code></p><details><summary>Текст исходника</summary><pre>DisplayServerEnums::ScreenOrientation DisplayServerAppleEmbedded::screen_get_orientation(int p_screen) const {
+	p_screen = _get_screen_index(p_screen);
+	int screen_count = get_screen_count();
+	ERR_FAIL_INDEX_V(p_screen, screen_count, DisplayServerEnums::SCREEN_LANDSCAPE);
+
+	return screen_orientation;
+}</pre></details></section><section><h2 id="f74"><code>window_can_draw</code></h2><p>Возвращает <code>true</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L700-L702">Строки 700–702</a> · Объявление или определение<p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_can_draw</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::window_can_draw(DisplayServerEnums::WindowID p_window) const {
+	return true;
+}</pre></details></section><section><h2 id="f75"><code>can_any_window_draw</code></h2><p>Возвращает <code>true</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L704-L706">Строки 704–706</a> · Объявление или определение<p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::can_any_window_draw</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::can_any_window_draw() const {
+	return true;
+}</pre></details></section><section><h2 id="f76"><code>is_touchscreen_available</code></h2><p>Возвращает <code>true</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L708-L710">Строки 708–710</a> · Объявление или определение<p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::is_touchscreen_available</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::is_touchscreen_available() const {
+	return true;
+}</pre></details></section><section><h2 id="f77"><code>_convert_utf32_offset_to_utf16</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L712-L720">Строки 712–720</a> · Объявление или определение<p>Выражения возврата · <code>limit</code></p><p>Вызовы в исходнике · <code>p_existing_text.length</code></p><details><summary>Текст исходника</summary><pre>_FORCE_INLINE_ int _convert_utf32_offset_to_utf16(const String &amp;p_existing_text, int p_pos) {
+	int limit = p_pos;
+	for (int i = 0; i &lt; MIN(p_existing_text.length(), p_pos); i++) {
+		if (p_existing_text[i] &gt; 0xffff) {
+			limit++;
+		}
+	}
+	return limit;
+}</pre></details></section><section><h2 id="f78"><code>virtual_keyboard_show</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L722-L762">Строки 722–762</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::virtual_keyboard_show</code>, <code>initWithUTF8String:p_existing_text.utf8</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::virtual_keyboard_show(const String &amp;p_existing_text, const Rect2 &amp;p_screen_rect, DisplayServerEnums::VirtualKeyboardType p_type, int p_max_length, int p_cursor_start, int p_cursor_end) {
+	NSString *existingString = [[NSString alloc] initWithUTF8String:p_existing_text.utf8().get_data()];
+
+	GDTAppDelegateService.viewController.keyboardView.keyboardType = UIKeyboardTypeDefault;
+	GDTAppDelegateService.viewController.keyboardView.textContentType = nil;
+	switch (p_type) {
+		case DisplayServerEnums::KEYBOARD_TYPE_DEFAULT: {
+			GDTAppDelegateService.viewController.keyboardView.keyboardType = UIKeyboardTypeDefault;
+		} break;
+		case DisplayServerEnums::KEYBOARD_TYPE_MULTILINE: {
+			GDTAppDelegateService.viewController.keyboardView.keyboardType = UIKeyboardTypeDefault;
+		} break;
+		case DisplayServerEnums::KEYBOARD_TYPE_NUMBER: {
+			GDTAppDelegateService.viewController.keyboardView.keyboardType = UIKeyboardTypeNumberPad;
+		} break;
+		case DisplayServerEnums::KEYBOARD_TYPE_NUMBER_DECIMAL: {
+			GDTAppDelegateService.viewController.keyboardView.keyboardType = UIKeyboardTypeDecimalPad;
+		} break;
+		case DisplayServerEnums::KEYBOARD_TYPE_PHONE: {
+			GDTAppDelegateService.viewController.keyboardView.keyboardType = UIKeyboardTypePhonePad;
+			GDTAppDelegateService.viewController.keyboardView.textContentType = UITextContentTypeTelephoneNumber;
+		} break;
+		case DisplayServerEnums::KEYBOARD_TYPE_EMAIL_ADDRESS: {
+			GDTAppDelegateService.viewController.keyboardView.keyboardType = UIKeyboardTypeEmailAddress;
+			GDTAppDelegateService.viewController.keyboardView.textContentType = UITextContentTypeEmailAddress;
+		} break;
+		case DisplayServerEnums::KEYBOARD_TYPE_PASSWORD: {
+			GDTAppDelegateService.viewController.keyboardView.keyboardType = UIKeyboardTypeDefault;
+			GDTAppDelegateService.viewController.keyboardView.textContentType = UITextContentTypePassword;
+		} break;
+		case DisplayServerEnums::KEYBOARD_TYPE_URL: {
+			GDTAppDelegateService.viewController.keyboardView.keyboardType = UIKeyboardTypeWebSearch;
+			GDTAppDelegateService.viewController.keyboardView.textContentType = UITextContentTypeURL;
+		} break;
+	}
+
+	[GDTAppDelegateService.viewController.keyboardView
+			becomeFirstResponderWithString:existingString
+							   cursorStart:_convert_utf32_offset_to_utf16(p_existing_text, p_cursor_start)
+								 cursorEnd:_convert_utf32_offset_to_utf16(p_existing_text, p_cursor_end)];
+}</pre></details></section><section><h2 id="f79"><code>is_keyboard_active</code></h2><p>Возвращает <code>[GDTAppDelegateService.viewController.keyboardView isFirstResponder]</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L764-L766">Строки 764–766</a> · Объявление или определение<p>Выражения возврата · <code>[GDTAppDelegateService.viewController.keyboardView isFirstResponder]</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::is_keyboard_active</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::is_keyboard_active() const {
+	return [GDTAppDelegateService.viewController.keyboardView isFirstResponder];
+}</pre></details></section><section><h2 id="f80"><code>virtual_keyboard_hide</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L768-L770">Строки 768–770</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::virtual_keyboard_hide</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::virtual_keyboard_hide() {
+	[GDTAppDelegateService.viewController.keyboardView resignFirstResponder];
+}</pre></details></section><section><h2 id="f81"><code>virtual_keyboard_set_height</code></h2><p>Записывает <code>height * screen_get_max_scale()</code> в <code>virtual_keyboard_height</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L772-L774">Строки 772–774</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::virtual_keyboard_set_height</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::virtual_keyboard_set_height(int height) {
+	virtual_keyboard_height = height * screen_get_max_scale();
+}</pre></details></section><section><h2 id="f82"><code>virtual_keyboard_get_height</code></h2><p>Возвращает <code>virtual_keyboard_height</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L776-L778">Строки 776–778</a> · Объявление или определение<p>Выражения возврата · <code>virtual_keyboard_height</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::virtual_keyboard_get_height</code></p><details><summary>Текст исходника</summary><pre>int DisplayServerAppleEmbedded::virtual_keyboard_get_height() const {
+	return virtual_keyboard_height;
+}</pre></details></section><section><h2 id="f83"><code>has_hardware_keyboard</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L780-L786">Строки 780–786</a> · Объявление или определение<p>Выражения возврата · <code>[GCKeyboard coalescedKeyboard]</code>, <code>false</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::has_hardware_keyboard</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::has_hardware_keyboard() const {
+	if (@available(iOS 14.0, *)) {
+		return [GCKeyboard coalescedKeyboard];
+	} else {
+		return false;
+	}
+}</pre></details></section><section><h2 id="f84"><code>clipboard_set</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L788-L790">Строки 788–790</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::clipboard_set</code>, <code>stringWithUTF8String:p_text.utf8</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::clipboard_set(const String &amp;p_text) {
+	[UIPasteboard generalPasteboard].string = [NSString stringWithUTF8String:p_text.utf8().get_data()];
+}</pre></details></section><section><h2 id="f85"><code>clipboard_get</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L792-L796">Строки 792–796</a> · Объявление или определение<p>Выражения возврата · <code>String::utf8([text UTF8String])</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::clipboard_get</code>, <code>String::utf8</code></p><details><summary>Текст исходника</summary><pre>String DisplayServerAppleEmbedded::clipboard_get() const {
+	NSString *text = [UIPasteboard generalPasteboard].string;
+
+	return String::utf8([text UTF8String]);
+}</pre></details></section><section><h2 id="f86"><code>screen_set_keep_on</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L798-L800">Строки 798–800</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::screen_set_keep_on</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::screen_set_keep_on(bool p_enable) {
+	[UIApplication sharedApplication].idleTimerDisabled = p_enable;
+}</pre></details></section><section><h2 id="f87"><code>screen_is_kept_on</code></h2><p>Возвращает <code>[UIApplication sharedApplication].idleTimerDisabled</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L802-L804">Строки 802–804</a> · Объявление или определение<p>Выражения возврата · <code>[UIApplication sharedApplication].idleTimerDisabled</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::screen_is_kept_on</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::screen_is_kept_on() const {
+	return [UIApplication sharedApplication].idleTimerDisabled;
+}</pre></details></section><section><h2 id="f88"><code>resize_window</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L806-L817">Строки 806–817</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::resize_window</code>, <code>rendering_context-&gt;window_set_size</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::resize_window(CGSize viewSize) {
+	Size2i size = Size2i(viewSize.width, viewSize.height) * screen_get_max_scale();
+
+#if defined(RD_ENABLED)
+	if (rendering_context) {
+		rendering_context-&gt;window_set_size(DisplayServerEnums::MAIN_WINDOW_ID, size.x, size.y);
+	}
+#endif
+
+	Variant resize_rect = Rect2i(Point2i(), size);
+	_window_callback(window_resize_callback, resize_rect);
+}</pre></details></section><section><h2 id="f89"><code>window_set_vsync_mode</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L819-L826">Строки 819–826</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_vsync_mode</code>, <code>rendering_context-&gt;window_set_vsync_mode</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_vsync_mode(DisplayServerEnums::VSyncMode p_vsync_mode, DisplayServerEnums::WindowID p_window) {
+	_THREAD_SAFE_METHOD_
+#if defined(RD_ENABLED)
+	if (rendering_context) {
+		rendering_context-&gt;window_set_vsync_mode(p_window, p_vsync_mode);
+	}
+#endif
+}</pre></details></section><section><h2 id="f90"><code>window_get_vsync_mode</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L828-L836">Строки 828–836</a> · Объявление или определение<p>Выражения возврата · <code>rendering_context-&gt;window_get_vsync_mode(p_window)</code>, <code>DisplayServerEnums::VSYNC_ENABLED</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_vsync_mode</code>, <code>rendering_context-&gt;window_get_vsync_mode</code></p><details><summary>Текст исходника</summary><pre>DisplayServerEnums::VSyncMode DisplayServerAppleEmbedded::window_get_vsync_mode(DisplayServerEnums::WindowID p_window) const {
+	_THREAD_SAFE_METHOD_
+#if defined(RD_ENABLED)
+	if (rendering_context) {
+		return rendering_context-&gt;window_get_vsync_mode(p_window);
+	}
+#endif
+	return DisplayServerEnums::VSYNC_ENABLED;
+}</pre></details></section><section><h2 id="f91"><code>_update_hdr_output</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L840-L863">Строки 840–863</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::_update_hdr_output</code>, <code>rendering_context-&gt;window_get_hdr_output_enabled</code>, <code>rendering_context-&gt;window_set_hdr_output_enabled</code>, <code>rendering_context-&gt;window_set_hdr_output_reference_luminance</code>, <code>rendering_context-&gt;window_set_hdr_output_linear_luminance_scale</code>, <code>rendering_context-&gt;window_set_hdr_output_max_luminance</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::_update_hdr_output(bool edr_headroom_changed) {
+#ifdef RD_ENABLED
+	if (!rendering_context) {
+		return;
+	}
+
+	bool desired = edr_requested &amp;&amp; _screen_hdr_is_supported();
+	bool hdr_state_changed = rendering_context-&gt;window_get_hdr_output_enabled(DisplayServerEnums::MAIN_WINDOW_ID) != desired;
+	if (hdr_state_changed) {
+		rendering_context-&gt;window_set_hdr_output_enabled(DisplayServerEnums::MAIN_WINDOW_ID, desired);
+	}
+
+	float reference_luminance = _calculate_current_reference_luminance();
+	rendering_context-&gt;window_set_hdr_output_reference_luminance(DisplayServerEnums::MAIN_WINDOW_ID, reference_luminance);
+	rendering_context-&gt;window_set_hdr_output_linear_luminance_scale(DisplayServerEnums::MAIN_WINDOW_ID, reference_luminance);
+
+	float max_luminance = _screen_potential_edr_headroom() * hardware_reference_luminance_nits;
+	rendering_context-&gt;window_set_hdr_output_max_luminance(DisplayServerEnums::MAIN_WINDOW_ID, max_luminance);
+
+	if (hdr_state_changed || edr_headroom_changed) {
+		send_window_event(DisplayServerEnums::WINDOW_EVENT_OUTPUT_MAX_LINEAR_VALUE_CHANGED);
+	}
+#endif
+}</pre></details></section><section><h2 id="f92"><code>current_edr_headroom_changed</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L865-L867">Строки 865–867</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::current_edr_headroom_changed</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::current_edr_headroom_changed() {
+	_update_hdr_output(true);
+}</pre></details></section><section><h2 id="f93"><code>window_is_hdr_output_supported</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L869-L887">Строки 869–887</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>_screen_hdr_is_supported()</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_is_hdr_output_supported</code>, <code>rendering_device-&gt;has_feature</code>, <code>rendering_device-&gt;screen_get_hdr_output_supported</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::window_is_hdr_output_supported(DisplayServerEnums::WindowID p_window) const {
+	bool renderer_supports_hdr_output = false;
+	bool surface_supports_hdr_output = false;
+#if defined(RD_ENABLED)
+	if (rendering_device &amp;&amp; rendering_device-&gt;has_feature(RenderingDevice::Features::SUPPORTS_HDR_OUTPUT)) {
+		renderer_supports_hdr_output = true;
+		surface_supports_hdr_output = rendering_device-&gt;screen_get_hdr_output_supported(p_window);
+	}
+#endif
+	if (!renderer_supports_hdr_output) {
+		return false;
+	}
+
+	if (!surface_supports_hdr_output) {
+		return false;
+	}
+
+	return _screen_hdr_is_supported();
+}</pre></details></section><section><h2 id="f94"><code>window_request_hdr_output</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L889-L912">Строки 889–912</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_request_hdr_output</code>, <code>rendering_device-&gt;has_feature</code>, <code>rendering_device-&gt;screen_get_hdr_output_supported</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_request_hdr_output(const bool p_enabled, DisplayServerEnums::WindowID p_window) {
+	if (p_enabled) {
+		bool renderer_supports_hdr_output = false;
+		bool surface_supports_hdr_output = false;
+#if defined(RD_ENABLED)
+		if (rendering_device &amp;&amp; rendering_device-&gt;has_feature(RenderingDevice::Features::SUPPORTS_HDR_OUTPUT)) {
+			renderer_supports_hdr_output = true;
+			surface_supports_hdr_output = rendering_device-&gt;screen_get_hdr_output_supported(p_window);
+		}
+#endif
+		if (!renderer_supports_hdr_output) {
+			WARN_PRINT(&quot;HDR output requested, but is not supported by the renderer or rendering device driver.&quot;);
+			return;
+		}
+
+		if (!surface_supports_hdr_output) {
+			WARN_PRINT(&quot;HDR output requested, but the window does not support an HDR format.&quot;);
+			return;
+		}
+	}
+
+	edr_requested = p_enabled;
+	_update_hdr_output(false);
+}</pre></details></section><section><h2 id="f95"><code>window_is_hdr_output_requested</code></h2><p>Возвращает <code>edr_requested</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L914-L916">Строки 914–916</a> · Объявление или определение<p>Выражения возврата · <code>edr_requested</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_is_hdr_output_requested</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::window_is_hdr_output_requested(DisplayServerEnums::WindowID p_window) const {
+	return edr_requested;
+}</pre></details></section><section><h2 id="f96"><code>window_is_hdr_output_enabled</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L918-L925">Строки 918–925</a> · Объявление или определение<p>Выражения возврата · <code>rendering_context-&gt;window_get_hdr_output_enabled(p_window)</code>, <code>false</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_is_hdr_output_enabled</code>, <code>rendering_context-&gt;window_get_hdr_output_enabled</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerAppleEmbedded::window_is_hdr_output_enabled(DisplayServerEnums::WindowID p_window) const {
+#if defined(RD_ENABLED)
+	if (rendering_context) {
+		return rendering_context-&gt;window_get_hdr_output_enabled(p_window);
+	}
+#endif
+	return false;
+}</pre></details></section><section><h2 id="f97"><code>window_set_hdr_output_reference_luminance</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L927-L929">Строки 927–929</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_hdr_output_reference_luminance</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_hdr_output_reference_luminance(const float p_reference_luminance, DisplayServerEnums::WindowID p_window) {
+	ERR_PRINT_ONCE(&quot;Manually setting reference white luminance is not supported on Apple devices, as they provide a user-facing brightness setting that directly controls reference white luminance.&quot;);
+}</pre></details></section><section><h2 id="f98"><code>window_get_hdr_output_reference_luminance</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L931-L933">Строки 931–933</a> · Объявление или определение<p>Выражения возврата · <code>-1.0f</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_hdr_output_reference_luminance</code></p><details><summary>Текст исходника</summary><pre>float DisplayServerAppleEmbedded::window_get_hdr_output_reference_luminance(DisplayServerEnums::WindowID p_window) const {
+	return -1.0f; // Always auto-adjusted by the OS on Apple platforms.
+}</pre></details></section><section><h2 id="f99"><code>_calculate_current_reference_luminance</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L935-L939">Строки 935–939</a> · Объявление или определение<p>Выражения возврата · <code>potential * hardware_reference_luminance_nits / current</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::_calculate_current_reference_luminance</code></p><details><summary>Текст исходника</summary><pre>float DisplayServerAppleEmbedded::_calculate_current_reference_luminance() const {
+	float potential = _screen_potential_edr_headroom();
+	float current = _screen_current_edr_headroom();
+	return potential * hardware_reference_luminance_nits / current;
+}</pre></details></section><section><h2 id="f100"><code>window_get_hdr_output_current_reference_luminance</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L941-L948">Строки 941–948</a> · Объявление или определение<p>Выражения возврата · <code>rendering_context-&gt;window_get_hdr_output_reference_luminance(p_window)</code>, <code>200.0f</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_hdr_output_current_reference_luminance</code>, <code>rendering_context-&gt;window_get_hdr_output_reference_luminance</code></p><details><summary>Текст исходника</summary><pre>float DisplayServerAppleEmbedded::window_get_hdr_output_current_reference_luminance(DisplayServerEnums::WindowID p_window) const {
+#if defined(RD_ENABLED)
+	if (rendering_context) {
+		return rendering_context-&gt;window_get_hdr_output_reference_luminance(p_window);
+	}
+#endif
+	return 200.0f;
+}</pre></details></section><section><h2 id="f101"><code>window_set_hdr_output_max_luminance</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L950-L952">Строки 950–952</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_set_hdr_output_max_luminance</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::window_set_hdr_output_max_luminance(const float p_max_luminance, DisplayServerEnums::WindowID p_window) {
+	ERR_PRINT_ONCE(&quot;Manually setting max luminance is not supported on Apple embedded devices as they provide accurate max luminance values for their built-in screens.&quot;);
+}</pre></details></section><section><h2 id="f102"><code>window_get_hdr_output_max_luminance</code></h2><p>Возвращает <code>-1.0f</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L954-L956">Строки 954–956</a> · Объявление или определение<p>Выражения возврата · <code>-1.0f</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_hdr_output_max_luminance</code></p><details><summary>Текст исходника</summary><pre>float DisplayServerAppleEmbedded::window_get_hdr_output_max_luminance(DisplayServerEnums::WindowID p_window) const {
+	return -1.0f;
+}</pre></details></section><section><h2 id="f103"><code>window_get_hdr_output_current_max_luminance</code></h2><p>Возвращает <code>_screen_potential_edr_headroom() * hardware_reference_luminance_nits</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L958-L960">Строки 958–960</a> · Объявление или определение<p>Выражения возврата · <code>_screen_potential_edr_headroom() * hardware_reference_luminance_nits</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_hdr_output_current_max_luminance</code></p><details><summary>Текст исходника</summary><pre>float DisplayServerAppleEmbedded::window_get_hdr_output_current_max_luminance(DisplayServerEnums::WindowID p_window) const {
+	return _screen_potential_edr_headroom() * hardware_reference_luminance_nits;
+}</pre></details></section><section><h2 id="f104"><code>window_get_output_max_linear_value</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L962-L969">Строки 962–969</a> · Объявление или определение<p>Выражения возврата · <code>rendering_context-&gt;window_get_output_max_linear_value(p_window)</code>, <code>1.0f</code></p><p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::window_get_output_max_linear_value</code>, <code>rendering_context-&gt;window_get_output_max_linear_value</code></p><details><summary>Текст исходника</summary><pre>float DisplayServerAppleEmbedded::window_get_output_max_linear_value(DisplayServerEnums::WindowID p_window) const {
+#if defined(RD_ENABLED)
+	if (rendering_context) {
+		return rendering_context-&gt;window_get_output_max_linear_value(p_window);
+	}
+#endif
+	return 1.0f;
+}</pre></details></section><section><h2 id="f105"><code>set_native_icon</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L971-L973">Строки 971–973</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::set_native_icon</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::set_native_icon(const String &amp;p_filename) {
+	// Not supported on Apple embedded platforms.
+}</pre></details></section><section><h2 id="f106"><code>set_icon</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/apple_embedded/display_server_apple_embedded.mm#L975-L977">Строки 975–977</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerAppleEmbedded::set_icon</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerAppleEmbedded::set_icon(const Ref&lt;Image&gt; &amp;p_icon) {
+	// Not supported on Apple embedded platforms.
+}</pre></details></section></main></html>

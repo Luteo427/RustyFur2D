@@ -1,0 +1,136 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/gdscript/language_server/scene_cache.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/gdscript/language_server/scene_cache.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/scene_cache.cpp">Файл в релизе</a><section><h2 id="f0"><code>void SceneCache::_get_owner_paths(EditorFileSystemDirectory * p_dir,const String &amp; p_script_path,LocalVector&lt;String&gt; &amp; r_owner_paths)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/scene_cache.cpp#L39-L53">Строки 39–53</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneCache::_get_owner_paths</code>, <code>p_dir-&gt;get_subdir_count</code>, <code>p_dir-&gt;get_subdir</code>, <code>p_dir-&gt;get_file_count</code>, <code>p_dir-&gt;get_file_deps</code>, <code>r_owner_paths.push_back</code>, <code>p_dir-&gt;get_file_path</code></p><details><summary>Текст исходника</summary><pre>void SceneCache::_get_owner_paths(EditorFileSystemDirectory *p_dir, const String &amp;p_script_path, LocalVector&lt;String&gt; &amp;r_owner_paths) {
+	if (!p_dir) {
+		return;
+	}
+
+	for (int i = 0; i &lt; p_dir-&gt;get_subdir_count(); i++) {
+		_get_owner_paths(p_dir-&gt;get_subdir(i), p_script_path, r_owner_paths);
+	}
+
+	for (int i = 0; i &lt; p_dir-&gt;get_file_count(); i++) {
+		if (p_dir-&gt;get_file_deps(i).has(p_script_path)) {
+			r_owner_paths.push_back(p_dir-&gt;get_file_path(i));
+		}
+	}
+}</pre></details></section><section><h2 id="f1"><code>void SceneCache::_finalize_scene_load()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/scene_cache.cpp#L55-L71">Строки 55–71</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(current_loaded_owner.is_empty() || script_path_queue.is_empty());</code></p><p>Вызовы в исходнике · <code>SceneCache::_finalize_scene_load</code>, <code>current_loaded_owner.is_empty</code>, <code>script_path_queue.is_empty</code>, <code>ResourceLoader::load_threaded_get</code>, <code>scene_res.is_valid</code>, <code>scene_res-&gt;instantiate</code>, <code>script_path_queue.size</code>, <code>script_path_queue.remove_at</code></p><details><summary>Текст исходника</summary><pre>void SceneCache::_finalize_scene_load() {
+	ERR_FAIL_COND(current_loaded_owner.is_empty() || script_path_queue.is_empty());
+
+	Ref&lt;PackedScene&gt; scene_res = ResourceLoader::load_threaded_get(current_loaded_owner);
+
+	if (scene_res.is_valid()) {
+		cache[script_path_queue[0]] = scene_res-&gt;instantiate();
+	} else {
+		cache[script_path_queue[0]] = nullptr;
+	}
+
+	LOG_LSP(&quot;Scene cached for script:&quot;, script_path_queue[0]);
+	LOG_LSP(&quot;pending_script_queue length:&quot;, script_path_queue.size() - 1);
+
+	script_path_queue.remove_at(0);
+	current_loaded_owner = String();
+}</pre></details></section><section><h2 id="f2"><code>void SceneCache::poll()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/scene_cache.cpp#L73-L118">Строки 73–118</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(script_path_queue.is_empty());</code></p><p>Вызовы в исходнике · <code>SceneCache::poll</code>, <code>current_loaded_owner.is_empty</code>, <code>EditorFileSystem::get_singleton</code>, <code>script_path_queue.is_empty</code>, <code>ResourceLoader::load_threaded_request</code>, <code>script_path_queue.remove_at</code>, <code>script_path_queue.size</code>, <code>ResourceLoader::load_threaded_get_status</code></p><details><summary>Текст исходника</summary><pre>void SceneCache::poll() {
+	if (current_loaded_owner.is_empty()) {
+		// No load ongoing, start the next one.
+
+		if (EditorFileSystem::get_singleton()-&gt;is_scanning() || script_path_queue.is_empty()) {
+			return;
+		}
+
+		LocalVector&lt;String&gt; owners;
+		_get_owner_paths(EditorFileSystem::get_singleton()-&gt;get_filesystem(), script_path_queue[0], owners);
+		for (const String &amp;owner : owners) {
+			if (ResourceLoader::load_threaded_request(owner) == Error::OK) {
+				current_loaded_owner = owner;
+				LOG_LSP(&quot;Scene load started for:&quot;, current_loaded_owner);
+				break;
+			}
+		}
+
+		if (current_loaded_owner.is_empty()) {
+			cache[script_path_queue[0]] = nullptr;
+			LOG_LSP(&quot;No scene found for script:&quot;, script_path_queue[0]);
+			script_path_queue.remove_at(0);
+			LOG_LSP(&quot;pending_script_queue length:&quot;, script_path_queue.size());
+		}
+	} else {
+		ERR_FAIL_COND(script_path_queue.is_empty());
+
+		// There is an ongoing load. Check the status.
+
+		ResourceLoader::ThreadLoadStatus status = ResourceLoader::load_threaded_get_status(current_loaded_owner);
+
+		if (status == ResourceLoader::THREAD_LOAD_IN_PROGRESS) {
+			return;
+		}
+
+		if (status == ResourceLoader::THREAD_LOAD_LOADED) {
+			_finalize_scene_load();
+		} else {
+			LOG_LSP(&quot;Scene load failure for:&quot;, current_loaded_owner);
+			cache[script_path_queue[0]] = nullptr;
+
+			script_path_queue.remove_at(0);
+			current_loaded_owner = String();
+		}
+	}
+}</pre></details></section><section><h2 id="f3"><code>Node * SceneCache::get(const String &amp; p_script_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/scene_cache.cpp#L120-L147">Строки 120–147</a> · Объявление или определение<p>Выражения возврата · <code>*entry</code>, <code>instance</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>SceneCache::get</code>, <code>script_path_queue.is_empty</code>, <code>current_loaded_owner.is_empty</code>, <code>script_path_queue.erase</code>, <code>cache.getptr</code>, <code>EditorFileSystem::get_singleton</code>, <code>ResourceLoader::load</code>, <code>scene.is_valid</code></p><details><summary>Текст исходника</summary><pre>Node *SceneCache::get(const String &amp;p_script_path) {
+	if (!script_path_queue.is_empty() &amp;&amp; script_path_queue[0] == p_script_path &amp;&amp; !current_loaded_owner.is_empty()) {
+		_finalize_scene_load();
+	} else {
+		script_path_queue.erase(p_script_path);
+	}
+
+	if (Node **entry = cache.getptr(p_script_path)) {
+		return *entry;
+	}
+
+	// Fallback to blocking load. This could happen if the open request was only recently sent.
+	// TODO: This could also happen when multiple clients are connected.
+
+	LocalVector&lt;String&gt; owners;
+	_get_owner_paths(EditorFileSystem::get_singleton()-&gt;get_filesystem(), p_script_path, owners);
+	for (const String &amp;owner : owners) {
+		Ref&lt;PackedScene&gt; scene = ResourceLoader::load(owner);
+		if (scene.is_valid()) {
+			Node *instance = scene-&gt;instantiate();
+			cache[p_script_path] = instance;
+			return instance;
+		}
+	}
+
+	cache[p_script_path] = nullptr;
+	return nullptr;
+}</pre></details></section><section><h2 id="f4"><code>void SceneCache::request_load(const String &amp; p_script_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/scene_cache.cpp#L149-L155">Строки 149–155</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneCache::request_load</code>, <code>cache.has</code>, <code>script_path_queue.has</code>, <code>script_path_queue.push_back</code>, <code>script_path_queue.size</code></p><details><summary>Текст исходника</summary><pre>void SceneCache::request_load(const String &amp;p_script_path) {
+	if (!cache.has(p_script_path) &amp;&amp; !script_path_queue.has(p_script_path)) {
+		script_path_queue.push_back(p_script_path);
+		LOG_LSP(&quot;Scene load requested for:&quot;, p_script_path);
+		LOG_LSP(&quot;pending_script_queue length:&quot;, script_path_queue.size());
+	}
+}</pre></details></section><section><h2 id="f5"><code>void SceneCache::unload(const String &amp; p_script_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/scene_cache.cpp#L157-L173">Строки 157–173</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneCache::unload</code>, <code>script_path_queue.is_empty</code>, <code>current_loaded_owner.is_empty</code>, <code>ResourceLoader::load_threaded_get</code>, <code>script_path_queue.remove_at</code>, <code>script_path_queue.erase</code>, <code>cache.has</code>, <code>cache.erase</code></p><details><summary>Текст исходника</summary><pre>void SceneCache::unload(const String &amp;p_script_path) {
+	if (!script_path_queue.is_empty() &amp;&amp; script_path_queue[0] == p_script_path &amp;&amp; !current_loaded_owner.is_empty()) {
+		_ALLOW_DISCARD_ ResourceLoader::load_threaded_get(current_loaded_owner);
+
+		script_path_queue.remove_at(0);
+		current_loaded_owner = String();
+	} else {
+		script_path_queue.erase(p_script_path);
+	}
+
+	if (!cache.has(p_script_path)) {
+		return;
+	}
+	memdelete_notnull(cache[p_script_path]);
+	cache.erase(p_script_path);
+	LOG_LSP(&quot;Cache cleared for path:&quot;, p_script_path);
+}</pre></details></section><section><h2 id="f6"><code>void SceneCache::clear()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/scene_cache.cpp#L175-L186">Строки 175–186</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneCache::clear</code>, <code>current_loaded_owner.is_empty</code>, <code>ResourceLoader::load_threaded_get</code>, <code>script_path_queue.clear</code>, <code>cache.clear</code></p><details><summary>Текст исходника</summary><pre>void SceneCache::clear() {
+	if (!current_loaded_owner.is_empty()) {
+		_ALLOW_DISCARD_ ResourceLoader::load_threaded_get(current_loaded_owner);
+		current_loaded_owner = String();
+	}
+	script_path_queue.clear();
+	for (const KeyValue&lt;String, Node *&gt; &amp;E : cache) {
+		memdelete_notnull(E.value);
+	}
+	cache.clear();
+	LOG_LSP(&quot;Cache cleared.&quot;);
+}</pre></details></section></main></html>

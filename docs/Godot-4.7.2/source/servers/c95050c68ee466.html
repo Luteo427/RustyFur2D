@@ -1,0 +1,83 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/rendering/renderer_rd/effects/sort_effects.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/rendering/renderer_rd/effects/sort_effects.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/effects/sort_effects.cpp">Файл в релизе</a><section><h2 id="f0"><code>SortEffects::SortEffects()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/effects/sort_effects.cpp#L36-L49">Строки 36–49</a> · Объявление или определение<p>Вызовы в исходнике · <code>SortEffects::SortEffects</code>, <code>sort_modes.push_back</code>, <code>shader.initialize</code>, <code>shader.version_create</code>, <code>RD::get_singleton</code>, <code>shader.version_get_shader</code></p><details><summary>Текст исходника</summary><pre>SortEffects::SortEffects() {
+	Vector&lt;String&gt; sort_modes;
+	sort_modes.push_back(&quot;\n#define MODE_SORT_BLOCK\n&quot;);
+	sort_modes.push_back(&quot;\n#define MODE_SORT_STEP\n&quot;);
+	sort_modes.push_back(&quot;\n#define MODE_SORT_INNER\n&quot;);
+
+	shader.initialize(sort_modes);
+
+	shader_version = shader.version_create();
+
+	for (int i = 0; i &lt; SORT_MODE_MAX; i++) {
+		pipelines[i] = RD::get_singleton()-&gt;compute_pipeline_create(shader.version_get_shader(shader_version, i));
+	}
+}</pre></details></section><section><h2 id="f1"><code>SortEffects::~SortEffects()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/effects/sort_effects.cpp#L51-L53">Строки 51–53</a> · Объявление или определение<p>Вызовы в исходнике · <code>shader.version_free</code></p><details><summary>Текст исходника</summary><pre>SortEffects::~SortEffects() {
+	shader.version_free(shader_version);
+}</pre></details></section><section><h2 id="f2"><code>void SortEffects::sort_buffer(RID p_uniform_set,int p_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/effects/sort_effects.cpp#L55-L122">Строки 55–122</a> · Объявление или определение<p>Вызовы в исходнике · <code>SortEffects::sort_buffer</code>, <code>RD::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void SortEffects::sort_buffer(RID p_uniform_set, int p_size) {
+	PushConstant push_constant;
+	push_constant.total_elements = p_size;
+
+	bool done = true;
+
+	int numThreadGroups = ((p_size - 1) &gt;&gt; 9) + 1;
+
+	if (numThreadGroups &gt; 1) {
+		done = false;
+	}
+
+	RD::ComputeListID compute_list = RD::get_singleton()-&gt;compute_list_begin();
+
+	RD::get_singleton()-&gt;compute_list_bind_compute_pipeline(compute_list, pipelines[SORT_MODE_BLOCK]);
+	RD::get_singleton()-&gt;compute_list_bind_uniform_set(compute_list, p_uniform_set, 1);
+	RD::get_singleton()-&gt;compute_list_set_push_constant(compute_list, &amp;push_constant, sizeof(PushConstant));
+	RD::get_singleton()-&gt;compute_list_dispatch(compute_list, numThreadGroups, 1, 1);
+
+	int presorted = 512;
+
+	while (!done) {
+		RD::get_singleton()-&gt;compute_list_add_barrier(compute_list);
+
+		done = true;
+		RD::get_singleton()-&gt;compute_list_bind_compute_pipeline(compute_list, pipelines[SORT_MODE_STEP]);
+
+		numThreadGroups = 0;
+
+		if (p_size &gt; presorted) {
+			if (p_size &gt; presorted * 2) {
+				done = false;
+			}
+
+			int pow2 = presorted;
+			while (pow2 &lt; p_size) {
+				pow2 *= 2;
+			}
+			numThreadGroups = pow2 &gt;&gt; 9;
+		}
+
+		unsigned int nMergeSize = presorted * 2;
+
+		for (unsigned int nMergeSubSize = nMergeSize &gt;&gt; 1; nMergeSubSize &gt; 256; nMergeSubSize = nMergeSubSize &gt;&gt; 1) {
+			push_constant.job_params[0] = nMergeSubSize;
+			if (nMergeSubSize == nMergeSize &gt;&gt; 1) {
+				push_constant.job_params[1] = (2 * nMergeSubSize - 1);
+				push_constant.job_params[2] = -1;
+			} else {
+				push_constant.job_params[1] = nMergeSubSize;
+				push_constant.job_params[2] = 1;
+			}
+			push_constant.job_params[3] = 0;
+
+			RD::get_singleton()-&gt;compute_list_set_push_constant(compute_list, &amp;push_constant, sizeof(PushConstant));
+			RD::get_singleton()-&gt;compute_list_dispatch(compute_list, numThreadGroups, 1, 1);
+			RD::get_singleton()-&gt;compute_list_add_barrier(compute_list);
+		}
+
+		RD::get_singleton()-&gt;compute_list_bind_compute_pipeline(compute_list, pipelines[SORT_MODE_INNER]);
+		RD::get_singleton()-&gt;compute_list_set_push_constant(compute_list, &amp;push_constant, sizeof(PushConstant));
+		RD::get_singleton()-&gt;compute_list_dispatch(compute_list, numThreadGroups, 1, 1);
+
+		presorted *= 2;
+	}
+
+	RD::get_singleton()-&gt;compute_list_end();
+}</pre></details></section></main></html>

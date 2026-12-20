@@ -1,0 +1,123 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/export/project_zip_packer.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/export/project_zip_packer.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/project_zip_packer.cpp">Файл в релизе</a><section><h2 id="f0"><code>String ProjectZIPPacker::get_project_zip_safe_name()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/project_zip_packer.cpp#L41-L52">Строки 41–52</a> · Объявление или определение<p>Выражения возврата · <code>output_name</code></p><p>Вызовы в исходнике · <code>ProjectZIPPacker::get_project_zip_safe_name</code>, <code>project_name.to_lower</code>, <code>Time::get_singleton</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>String ProjectZIPPacker::get_project_zip_safe_name() {
+	// Name the downloaded ZIP file to contain the project name and download date for easier organization.
+	// Replace characters not allowed (or risky) in Windows file names with safe characters.
+	// In the project name, all invalid characters become an empty string so that a name
+	// like &quot;Platformer 2: Godette&#x27;s Revenge&quot; becomes &quot;platformer_2-_godette-s_revenge&quot;.
+	const String project_name = GLOBAL_GET(&quot;application/config/name&quot;);
+	const String project_name_safe = project_name.to_lower().replace_char(&#x27; &#x27;, &#x27;_&#x27;);
+	const String datetime_safe =
+			Time::get_singleton()-&gt;get_datetime_string_from_system(false, true).replace_char(&#x27; &#x27;, &#x27;_&#x27;);
+	const String output_name = OS::get_singleton()-&gt;get_safe_dir_name(vformat(&quot;%s_%s.zip&quot;, project_name_safe, datetime_safe));
+	return output_name;
+}</pre></details></section><section><h2 id="f1"><code>void ProjectZIPPacker::pack_project_zip(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/project_zip_packer.cpp#L54-L64">Строки 54–64</a> · Объявление или определение<p>Вызовы в исходнике · <code>ProjectZIPPacker::pack_project_zip</code>, <code>ProjectSettings::get_singleton</code>, <code>resource_path.substr</code>, <code>resource_path.rfind_char</code>, <code>p_path.utf8</code></p><details><summary>Текст исходника</summary><pre>void ProjectZIPPacker::pack_project_zip(const String &amp;p_path) {
+	Ref&lt;FileAccess&gt; io_fa;
+	zlib_filefunc_def io = zipio_create_io(&amp;io_fa);
+
+	String resource_path = ProjectSettings::get_singleton()-&gt;get_resource_path();
+	const String base_path = resource_path.substr(0, resource_path.rfind_char(&#x27;/&#x27;)) + &quot;/&quot;;
+
+	zipFile zip = zipOpen2(p_path.utf8().get_data(), APPEND_STATUS_CREATE, nullptr, &amp;io);
+	_zip_recursive(resource_path, base_path, zip);
+	zipClose(zip, nullptr);
+}</pre></details></section><section><h2 id="f2"><code>void ProjectZIPPacker::_zip_file(const String &amp; p_path,const String &amp; p_base_path,zipFile p_zip)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/project_zip_packer.cpp#L66-L127">Строки 66–127</a> · Объявление или определение<p>Вызовы в исходнике · <code>ProjectZIPPacker::_zip_file</code>, <code>FileAccess::open</code>, <code>f.is_null</code>, <code>f-&gt;get_length</code>, <code>data.resize</code>, <code>f-&gt;get_buffer</code>, <code>data.ptrw</code>, <code>FileAccess::get_modified_time</code></p><details><summary>Текст исходника</summary><pre>void ProjectZIPPacker::_zip_file(const String &amp;p_path, const String &amp;p_base_path, zipFile p_zip) {
+	Ref&lt;FileAccess&gt; f = FileAccess::open(p_path, FileAccess::READ);
+	if (f.is_null()) {
+		WARN_PRINT(&quot;Unable to open file for zipping: &quot; + p_path);
+		return;
+	}
+	Vector&lt;uint8_t&gt; data;
+	uint64_t len = f-&gt;get_length();
+	data.resize(len);
+	f-&gt;get_buffer(data.ptrw(), len);
+
+	uint64_t time = FileAccess::get_modified_time(p_path);
+	if (time == 0) {
+		time = Time::get_singleton()-&gt;get_unix_time_from_system();
+	}
+	Dictionary tz = Time::get_singleton()-&gt;get_time_zone_from_system();
+	time += tz[&quot;bias&quot;].operator int() * 60;
+	Dictionary dt = Time::get_singleton()-&gt;get_datetime_dict_from_unix_time(time);
+
+	zip_fileinfo zipfi;
+	zipfi.tmz_date.tm_year = dt[&quot;year&quot;];
+	zipfi.tmz_date.tm_mon = dt[&quot;month&quot;].operator int() - 1; // Note: &quot;tm&quot; month range - 0..11, Godot month range - 1..12, https://www.cplusplus.com/reference/ctime/tm/
+	zipfi.tmz_date.tm_mday = dt[&quot;day&quot;];
+	zipfi.tmz_date.tm_hour = dt[&quot;hour&quot;];
+	zipfi.tmz_date.tm_min = dt[&quot;minute&quot;];
+	zipfi.tmz_date.tm_sec = dt[&quot;second&quot;];
+	zipfi.dosDate = 0;
+
+	// 0100000: regular file type
+	// 0000755: permissions rwxr-xr-x
+	// 0000644: permissions rw-r--r--
+	uint32_t _mode = FileAccess::get_unix_permissions(p_path);
+	if (_mode == 0) {
+		_mode = 0100644;
+	} else {
+		_mode |= 0100000;
+	}
+	zipfi.external_fa = (_mode &lt;&lt; 16L) | ((_mode &amp; 0200) ? 0 : 1); // UUUUUUUUUUUUUUUU0000000000ADVSHR: Unix permissions (U) + DOS read-only flag (R).
+	zipfi.internal_fa = 0;
+
+	String path = p_path.trim_prefix(p_base_path);
+	zipOpenNewFileInZip4(p_zip,
+			path.utf8().get_data(),
+			&amp;zipfi,
+			nullptr,
+			0,
+			nullptr,
+			0,
+			nullptr,
+			Z_DEFLATED,
+			Z_DEFAULT_COMPRESSION,
+			0,
+			-MAX_WBITS,
+			DEF_MEM_LEVEL,
+			Z_DEFAULT_STRATEGY,
+			nullptr,
+			0,
+			0x0314, // &quot;version made by&quot;, 0x03 - Unix, 0x14 - ZIP specification version 2.0, required to store Unix file permissions
+			1 &lt;&lt; 11); // Bit 11 is the language encoding flag. When set, filename and comment fields must be encoded using UTF-8.
+	zipWriteInFileInZip(p_zip, data.ptr(), data.size());
+	zipCloseFileInZip(p_zip);
+}</pre></details></section><section><h2 id="f3"><code>void ProjectZIPPacker::_zip_recursive(const String &amp; p_path,const String &amp; p_base_path,zipFile p_zip)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/project_zip_packer.cpp#L129-L169">Строки 129–169</a> · Объявление или определение<p>Вызовы в исходнике · <code>ProjectZIPPacker::_zip_recursive</code>, <code>DirAccess::open</code>, <code>dir.is_null</code>, <code>dir-&gt;list_dir_begin</code>, <code>dir-&gt;get_next</code>, <code>ProjectSettings::get_singleton</code>, <code>cur.is_empty</code>, <code>p_path.path_join</code></p><details><summary>Текст исходника</summary><pre>void ProjectZIPPacker::_zip_recursive(const String &amp;p_path, const String &amp;p_base_path, zipFile p_zip) {
+	Ref&lt;DirAccess&gt; dir = DirAccess::open(p_path);
+	if (dir.is_null()) {
+		WARN_PRINT(&quot;Unable to open directory for zipping: &quot; + p_path);
+		return;
+	}
+	dir-&gt;list_dir_begin();
+	String cur = dir-&gt;get_next();
+	String project_data_dir_name = ProjectSettings::get_singleton()-&gt;get_project_data_dir_name();
+	while (!cur.is_empty()) {
+		String cs = p_path.path_join(cur);
+		if (cur == &quot;.&quot; || cur == &quot;..&quot; || cur == project_data_dir_name) {
+			// Skip
+		} else if (dir-&gt;current_is_dir()) {
+			String path = cs.trim_prefix(p_base_path) + &quot;/&quot;;
+			zipOpenNewFileInZip4(p_zip,
+					path.utf8().get_data(),
+					nullptr,
+					nullptr,
+					0,
+					nullptr,
+					0,
+					nullptr,
+					Z_DEFLATED,
+					Z_DEFAULT_COMPRESSION,
+					0,
+					-MAX_WBITS,
+					DEF_MEM_LEVEL,
+					Z_DEFAULT_STRATEGY,
+					nullptr,
+					0,
+					0x0314, // &quot;version made by&quot;, 0x03 - Unix, 0x14 - ZIP specification version 2.0, required to store Unix file permissions
+					1 &lt;&lt; 11); // Bit 11 is the language encoding flag. When set, filename and comment fields must be encoded using UTF-8.
+			zipCloseFileInZip(p_zip);
+			_zip_recursive(cs, p_base_path, p_zip);
+		} else {
+			_zip_file(cs, p_base_path, p_zip);
+		}
+		cur = dir-&gt;get_next();
+	}
+}</pre></details></section></main></html>

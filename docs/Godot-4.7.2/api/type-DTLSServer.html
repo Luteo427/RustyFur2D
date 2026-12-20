@@ -1,0 +1,153 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DTLSServer · Godot 4.7.2</title><link rel="stylesheet" href="../reader/docs.css"><nav><a href="../index.html">Поиск по Godot 4.7.2</a> · <a href="../README.html">Содержание</a></nav><main><h1>DTLSServer</h1>
+<p><a href="README.html">Указатель типов</a></p>
+<p>Наследование от ближайшего предка к корню — <a href="type-RefCounted.html">RefCounted</a> → <a href="type-Object.html">Object</a></p>
+<p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/classes/DTLSServer.xml">Исходная карточка</a></p>
+<p>Вспомогательный класс для реализации сервера DTLS.</p>
+<p>Этот класс используется для хранения состояния сервера DTLS. После <code>setup</code> он преобразует подключенные <a href="type-PacketPeerUDP.html">PacketPeerUDP</a> в <a href="type-PacketPeerDTLS.html">PacketPeerDTLS</a>, принимая их через <code>take_connection</code> как клиентов DTLS. Под капотом этот класс используется для хранения состояния DTLS и файлов cookie сервера. Причина, по которой необходимы состояние и файлы cookie, выходит за рамки этой документации.
+Ниже приведен небольшой пример того, как его использовать:</p>
+<pre><code class="language-gdscript"># server_node.gd
+extends Node
+
+var dtls = DTLSServer.new()
+var server = UDPServer.new()
+var peers = []
+
+func _ready():
+	server.listen(4242)
+	var key = load(&quot;key.key&quot;) # Ваш закрытый ключ.
+	var cert = load(&quot;cert.crt&quot;) # Ваш сертификат X509.
+	dtls.setup(TlsOptions.server(key, cert))
+
+func _process(delta):
+	while server.is_connection_available():
+		var peer = server.take_connection()
+		var dtls_peer = dtls.take_connection(peer)
+		if dtls_peer.get_status() != PacketPeerDTLS.STATUS_HANDSHAKING:
+			continue # It is normal that 50% of the connections fails due to cookie exchange.
+		print(&quot;Peer connected!&quot;)
+		peers.append(dtls_peer)
+
+	for p in peers:
+		p.poll() # Must poll to update the state.
+		if p.get_status() == PacketPeerDTLS.STATUS_CONNECTED:
+			while p.get_available_packet_count() &gt; 0:
+				print(&quot;Received message from client: %s&quot; % p.get_packet().get_string_from_utf8())
+				p.put_packet(&quot;Hello DTLS client&quot;.to_utf8_buffer())
+</code></pre>
+<pre><code class="language-csharp">// ServerNode.cs
+using Godot;
+
+public partial class ServerNode : Node
+{
+	private DtlsServer _dtls = new DtlsServer();
+	private UdpServer _server = new UdpServer();
+	private Godot.Collections.Array&lt;PacketPeerDtls&gt; _peers = [];
+
+	public override void _Ready()
+	{
+		_server.Listen(4242);
+		var key = GD.Load&lt;CryptoKey&gt;(&quot;key.key&quot;); // Ваш закрытый ключ.
+		var cert = GD.Load&lt;X509Certificate&gt;(&quot;cert.crt&quot;); // Ваш сертификат X509.
+		_dtls.Setup(TlsOptions.Server(key, cert));
+	}
+
+	public override void _Process(double delta)
+	{
+		while (_server.IsConnectionAvailable())
+		{
+			PacketPeerUdp peer = _server.TakeConnection();
+			PacketPeerDtls dtlsPeer = _dtls.TakeConnection(peer);
+			if (dtlsPeer.GetStatus() != PacketPeerDtls.Status.Handshaking)
+			{
+				continue; // It is normal that 50% of the connections fails due to cookie exchange.
+			}
+			GD.Print(&quot;Peer connected!&quot;);
+			_peers.Add(dtlsPeer);
+		}
+
+		foreach (var p in _peers)
+		{
+			p.Poll(); // Must poll to update the state.
+			if (p.GetStatus() == PacketPeerDtls.Status.Connected)
+			{
+				while (p.GetAvailablePacketCount() &gt; 0)
+				{
+					GD.Print($&quot;Received Message From Client: {p.GetPacket().GetStringFromUtf8()}&quot;);
+					p.PutPacket(&quot;Hello DTLS Client&quot;.ToUtf8Buffer());
+				}
+			}
+		}
+	}
+}
+</code></pre>
+<pre><code class="language-gdscript"># client_node.gd
+extends Node
+
+var dtls = PacketPeerDTLS.new()
+var udp = PacketPeerUDP.new()
+var connected = false
+
+func _ready():
+	udp.connect_to_host(&quot;127.0.0.1&quot;, 4242)
+	dtls.connect_to_peer(udp, false) # Используйте true в производстве для проверки сертификата!
+
+func _process(delta):
+	dtls.poll()
+	if dtls.get_status() == PacketPeerDTLS.STATUS_CONNECTED:
+		if !connected:
+			# Попробуйте связаться с сервером
+			dtls.put_packet(&quot;The answer is... 42!&quot;.to_utf8_buffer())
+		while dtls.get_available_packet_count() &gt; 0:
+			print(&quot;Connected: %s&quot; % dtls.get_packet().get_string_from_utf8())
+			connected = true
+</code></pre>
+<pre><code class="language-csharp">// ClientNode.cs
+using Godot;
+using System.Text;
+
+public partial class ClientNode : Node
+{
+	private PacketPeerDtls _dtls = new PacketPeerDtls();
+	private PacketPeerUdp _udp = new PacketPeerUdp();
+	private bool _connected = false;
+
+	public override void _Ready()
+	{
+		_udp.ConnectToHost(&quot;127.0.0.1&quot;, 4242);
+		_dtls.ConnectToPeer(_udp, validateCerts: false); // Используйте true в производстве для проверки сертификата!
+	}
+
+	public override void _Process(double delta)
+	{
+		_dtls.Poll();
+		if (_dtls.GetStatus() == PacketPeerDtls.Status.Connected)
+		{
+			if (!_connected)
+			{
+				// Попробуйте связаться с сервером
+				_dtls.PutPacket(&quot;The Answer Is..42!&quot;.ToUtf8Buffer());
+			}
+			while (_dtls.GetAvailablePacketCount() &gt; 0)
+			{
+				GD.Print($&quot;Connected: {_dtls.GetPacket().GetStringFromUtf8()}&quot;);
+				_connected = true;
+			}
+		}
+	}
+}
+</code></pre>
+<p>core · Создание экземпляра через ClassDB доступно · Объект со счётчиком ссылок</p>
+<h2>Методы</h2>
+<a id="entry-29182ff2bff018"></a>
+<h3><code>setup(server_options: TLSOptions) → int</code></h3>
+<p>Перечисление результата <code>Error</code></p>
+<p>Настройте сервер DTLS для использования указанного <code>server_options</code>. См. <code>TLSOptions.server</code>.</p>
+<a id="entry-3a37f0077e047b"></a>
+<h3><code>take_connection(udp_peer: PacketPeerUDP) → PacketPeerDTLS</code></h3>
+<p>Попробуйте инициировать рукопожатие DTLS с заданным <code>udp_peer</code>, который должен быть уже подключен (см. <code>PacketPeerUDP.connect_to_host</code>).
+<strong>Примечание:</strong> Вы должны проверить, что состояние возвращаемого PacketPeerUDP равно <code>PacketPeerDTLS.STATUS_HANDSHAKING</code>, так как нормально, что 50% новых подключений будут недействительными из-за обмена cookie-файлами.</p>
+<h2>Реализация в исходниках</h2>
+<ul>
+<li><a href="../source/core/22b9647d1b0cde.html">core/io/dtls_server.cpp</a></li>
+</ul>
+</main></html>

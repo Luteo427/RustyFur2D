@@ -1,0 +1,243 @@
+# J
+
+[Все буквы](README.md)
+
+- [PhysicsServer2DExtension · `_joint_clear(joint: RID) → void`](../api/type-PhysicsServer2DExtension.md#entry-12c07fd91ba95c) — Методы
+- [PhysicsServer3DExtension · `_joint_clear(joint: RID) → void`](../api/type-PhysicsServer3DExtension.md#entry-12c07fd91ba95c) — Методы
+- [PhysicsServer2DExtension · `_joint_create() → RID`](../api/type-PhysicsServer2DExtension.md#entry-9f38b4c58b8492) — Методы
+- [PhysicsServer3DExtension · `_joint_create() → RID`](../api/type-PhysicsServer3DExtension.md#entry-9f38b4c58b8492) — Методы
+- [PhysicsServer2DExtension · `_joint_disable_collisions_between_bodies(joint: RID, disable: bool) → void`](../api/type-PhysicsServer2DExtension.md#entry-e78e3c9bb0fc31) — Методы
+- [PhysicsServer3DExtension · `_joint_disable_collisions_between_bodies(joint: RID, disable: bool) → void`](../api/type-PhysicsServer3DExtension.md#entry-e78e3c9bb0fc31) — Методы
+- [PhysicsServer2DExtension · `_joint_get_param(joint: RID, param: int) → float`](../api/type-PhysicsServer2DExtension.md#entry-8fa4cb95091e43) — Методы
+- [PhysicsServer3DExtension · `_joint_get_solver_priority(joint: RID) → int`](../api/type-PhysicsServer3DExtension.md#entry-d27be62d33e66f) — Методы
+- [PhysicsServer2DExtension · `_joint_get_type(joint: RID) → int`](../api/type-PhysicsServer2DExtension.md#entry-b29664ababaf5b) — Методы
+- [PhysicsServer3DExtension · `_joint_get_type(joint: RID) → int`](../api/type-PhysicsServer3DExtension.md#entry-b29664ababaf5b) — Методы
+- [PhysicsServer2DExtension · `_joint_is_disabled_collisions_between_bodies(joint: RID) → bool`](../api/type-PhysicsServer2DExtension.md#entry-451eccc9f7bfe6) — Методы
+- [PhysicsServer3DExtension · `_joint_is_disabled_collisions_between_bodies(joint: RID) → bool`](../api/type-PhysicsServer3DExtension.md#entry-451eccc9f7bfe6) — Методы
+- [PhysicsServer3DExtension · `_joint_make_cone_twist(joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) → void`](../api/type-PhysicsServer3DExtension.md#entry-0888d247ec4963) — Методы
+- [PhysicsServer2DExtension · `_joint_make_damped_spring(joint: RID, anchor_a: Vector2, anchor_b: Vector2, body_a: RID, body_b: RID) → void`](../api/type-PhysicsServer2DExtension.md#entry-293c17f96c6be2) — Методы
+- [PhysicsServer3DExtension · `_joint_make_generic_6dof(joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) → void`](../api/type-PhysicsServer3DExtension.md#entry-0c2ae4a0ee730d) — Методы
+- [PhysicsServer2DExtension · `_joint_make_groove(joint: RID, a_groove1: Vector2, a_groove2: Vector2, b_anchor: Vector2, body_a: RID, body_b: RID) → void`](../api/type-PhysicsServer2DExtension.md#entry-18be478d22cf5f) — Методы
+- [PhysicsServer3DExtension · `_joint_make_hinge(joint: RID, body_A: RID, hinge_A: Transform3D, body_B: RID, hinge_B: Transform3D) → void`](../api/type-PhysicsServer3DExtension.md#entry-831c5508d16c26) — Методы
+- [PhysicsServer3DExtension · `_joint_make_hinge_simple(joint: RID, body_A: RID, pivot_A: Vector3, axis_A: Vector3, body_B: RID, pivot_B: Vector3, axis_B: Vector3) → void`](../api/type-PhysicsServer3DExtension.md#entry-41a32bd3fd6d53) — Методы
+- [PhysicsServer2DExtension · `_joint_make_pin(joint: RID, anchor: Vector2, body_a: RID, body_b: RID) → void`](../api/type-PhysicsServer2DExtension.md#entry-12973efd7f50b6) — Методы
+- [PhysicsServer3DExtension · `_joint_make_pin(joint: RID, body_A: RID, local_A: Vector3, body_B: RID, local_B: Vector3) → void`](../api/type-PhysicsServer3DExtension.md#entry-46873fa379d4a9) — Методы
+- [PhysicsServer3DExtension · `_joint_make_slider(joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) → void`](../api/type-PhysicsServer3DExtension.md#entry-64713cd854a4bc) — Методы
+- [PhysicsServer2DExtension · `_joint_set_param(joint: RID, param: int, value: float) → void`](../api/type-PhysicsServer2DExtension.md#entry-60a5faf23d2d4e) — Методы
+- [PhysicsServer3DExtension · `_joint_set_solver_priority(joint: RID, priority: int) → void`](../api/type-PhysicsServer3DExtension.md#entry-2294f7b28b1795) — Методы
+- [@GlobalScope · `JavaClassWrapper`](../api/type-@GlobalScope.md#entry-f60b851f91cc85) — Свойства
+- [@GlobalScope · `JavaScriptBridge`](../api/type-@GlobalScope.md#entry-a799c9b8a2254b) — Свойства
+- [SkeletonModification2DJiggle · `jiggle_data_chain_length`](../api/type-SkeletonModification2DJiggle.md#entry-4a60129455c268) — Свойства
+- [Projection · `jitter_offseted(offset: Vector2) → Projection`](../api/type-Projection.md#entry-d3b4852daf874b) — Методы
+- [String · `join(parts: PackedStringArray) → String`](../api/type-String.md#entry-ac99cdb6453ea7) — Методы
+- [StringName · `join(parts: PackedStringArray) → String`](../api/type-StringName.md#entry-ac99cdb6453ea7) — Методы
+- [CodeEdit · `join_lines(line_ending: String = " ") → void`](../api/type-CodeEdit.md#entry-333bac7ff34634) — Методы
+- [Geometry2D · `JOIN_MITER`](../api/type-Geometry2D.md#entry-f939b476d72867) — Константы и перечисления
+- [PacketPeerUDP · `join_multicast_group(multicast_address: String, interface_name: String) → int`](../api/type-PacketPeerUDP.md#entry-235c3a64f0a60b) — Методы
+- [Geometry2D · `JOIN_ROUND`](../api/type-Geometry2D.md#entry-5eafeec25282ef) — Константы и перечисления
+- [Geometry2D · `JOIN_SQUARE`](../api/type-Geometry2D.md#entry-f903623214e018) — Константы и перечисления
+- [XRBodyTracker · `JOINT_CHEST`](../api/type-XRBodyTracker.md#entry-d6f9f22591dd24) — Константы и перечисления
+- [PhysicsServer2D · `joint_clear(joint: RID) → void`](../api/type-PhysicsServer2D.md#entry-7a0be944c47006) — Методы
+- [PhysicsServer3D · `joint_clear(joint: RID) → void`](../api/type-PhysicsServer3D.md#entry-7a0be944c47006) — Методы
+- [LimitAngularVelocityModifier3D · `joint_count`](../api/type-LimitAngularVelocityModifier3D.md#entry-689e5f3330cc4d) — Свойства
+- [PhysicsServer2D · `joint_create() → RID`](../api/type-PhysicsServer2D.md#entry-2aa2d175201128) — Методы
+- [PhysicsServer3D · `joint_create() → RID`](../api/type-PhysicsServer3D.md#entry-2aa2d175201128) — Методы
+- [PhysicsServer2D · `joint_disable_collisions_between_bodies(joint: RID, disable: bool) → void`](../api/type-PhysicsServer2D.md#entry-c08a235715434d) — Методы
+- [PhysicsServer3D · `joint_disable_collisions_between_bodies(joint: RID, disable: bool) → void`](../api/type-PhysicsServer3D.md#entry-c08a235715434d) — Методы
+- [XRBodyTracker · `JOINT_FLAG_ORIENTATION_TRACKED`](../api/type-XRBodyTracker.md#entry-ac4c640ddb1157) — Константы и перечисления
+- [XRBodyTracker · `JOINT_FLAG_ORIENTATION_VALID`](../api/type-XRBodyTracker.md#entry-80000a0515aa55) — Константы и перечисления
+- [XRBodyTracker · `JOINT_FLAG_POSITION_TRACKED`](../api/type-XRBodyTracker.md#entry-d8ef261ba628e1) — Константы и перечисления
+- [XRBodyTracker · `JOINT_FLAG_POSITION_VALID`](../api/type-XRBodyTracker.md#entry-b59af4d66d9ccf) — Константы и перечисления
+- [PhysicsServer2D · `joint_get_param(joint: RID, param: int) → float`](../api/type-PhysicsServer2D.md#entry-bf1264f80af458) — Методы
+- [PhysicsServer3D · `joint_get_solver_priority(joint: RID) → int`](../api/type-PhysicsServer3D.md#entry-367af305670389) — Методы
+- [PhysicsServer2D · `joint_get_type(joint: RID) → int`](../api/type-PhysicsServer2D.md#entry-3a3606d75dfd29) — Методы
+- [PhysicsServer3D · `joint_get_type(joint: RID) → int`](../api/type-PhysicsServer3D.md#entry-3a3606d75dfd29) — Методы
+- [XRBodyTracker · `JOINT_HEAD`](../api/type-XRBodyTracker.md#entry-345be25baa842e) — Константы и перечисления
+- [XRBodyTracker · `JOINT_HEAD_TIP`](../api/type-XRBodyTracker.md#entry-ec200dd48fdaf1) — Константы и перечисления
+- [XRBodyTracker · `JOINT_HIPS`](../api/type-XRBodyTracker.md#entry-51128e04bf7d44) — Константы и перечисления
+- [PhysicsServer2D · `joint_is_disabled_collisions_between_bodies(joint: RID) → bool`](../api/type-PhysicsServer2D.md#entry-a0ec626495ac75) — Методы
+- [PhysicsServer3D · `joint_is_disabled_collisions_between_bodies(joint: RID) → bool`](../api/type-PhysicsServer3D.md#entry-a0ec626495ac75) — Методы
+- [XRBodyTracker · `JOINT_LEFT_FOOT`](../api/type-XRBodyTracker.md#entry-3c076a3d55e493) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_FOOT_TWIST`](../api/type-XRBodyTracker.md#entry-8146cccc9f1be2) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_HAND`](../api/type-XRBodyTracker.md#entry-c523a98878e7c7) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_HEEL`](../api/type-XRBodyTracker.md#entry-ff3a3712777a80) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_INDEX_FINGER_METACARPAL`](../api/type-XRBodyTracker.md#entry-568aba042623db) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_INDEX_FINGER_PHALANX_DISTAL`](../api/type-XRBodyTracker.md#entry-bbc8cc786b8fa1) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_INDEX_FINGER_PHALANX_INTERMEDIATE`](../api/type-XRBodyTracker.md#entry-af1840a4db87e7) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_INDEX_FINGER_PHALANX_PROXIMAL`](../api/type-XRBodyTracker.md#entry-1f3fecd5e859dd) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_INDEX_FINGER_TIP`](../api/type-XRBodyTracker.md#entry-29422fe519e21f) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_LOWER_ARM`](../api/type-XRBodyTracker.md#entry-fd9eec3c1b3274) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_LOWER_LEG`](../api/type-XRBodyTracker.md#entry-866817713b5d37) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_MIDDLE_FINGER_METACARPAL`](../api/type-XRBodyTracker.md#entry-961f15ef17a6e2) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_MIDDLE_FINGER_PHALANX_DISTAL`](../api/type-XRBodyTracker.md#entry-b98d059845d978) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_MIDDLE_FINGER_PHALANX_INTERMEDIATE`](../api/type-XRBodyTracker.md#entry-3c63a5360cf6af) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_MIDDLE_FINGER_PHALANX_PROXIMAL`](../api/type-XRBodyTracker.md#entry-6b350b48a0e5a4) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_MIDDLE_FINGER_TIP`](../api/type-XRBodyTracker.md#entry-6a56499ffb7791) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_MIDDLE_FOOT`](../api/type-XRBodyTracker.md#entry-c262497e777499) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_PALM`](../api/type-XRBodyTracker.md#entry-0d76b3870236d8) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_PINKY_FINGER_METACARPAL`](../api/type-XRBodyTracker.md#entry-b79122bbaeb9dc) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_PINKY_FINGER_PHALANX_DISTAL`](../api/type-XRBodyTracker.md#entry-1d4897f36a9236) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_PINKY_FINGER_PHALANX_INTERMEDIATE`](../api/type-XRBodyTracker.md#entry-ed2ddd6f73f186) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_PINKY_FINGER_PHALANX_PROXIMAL`](../api/type-XRBodyTracker.md#entry-c7d12220771b87) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_PINKY_FINGER_TIP`](../api/type-XRBodyTracker.md#entry-78ae3f5eb0f1db) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_RING_FINGER_METACARPAL`](../api/type-XRBodyTracker.md#entry-c9b72f23fc1157) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_RING_FINGER_PHALANX_DISTAL`](../api/type-XRBodyTracker.md#entry-4fd6286a98acb3) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_RING_FINGER_PHALANX_INTERMEDIATE`](../api/type-XRBodyTracker.md#entry-ac296fea8eeaba) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_RING_FINGER_PHALANX_PROXIMAL`](../api/type-XRBodyTracker.md#entry-d3afe73c054b7d) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_RING_FINGER_TIP`](../api/type-XRBodyTracker.md#entry-2d30182f69b6e9) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_SCAPULA`](../api/type-XRBodyTracker.md#entry-1f2ee40e91c130) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_SHOULDER`](../api/type-XRBodyTracker.md#entry-00f9ac6941d7a5) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_THUMB_METACARPAL`](../api/type-XRBodyTracker.md#entry-749b6614746382) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_THUMB_PHALANX_DISTAL`](../api/type-XRBodyTracker.md#entry-39c984b35ab7b9) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_THUMB_PHALANX_PROXIMAL`](../api/type-XRBodyTracker.md#entry-e6ee0aa47f8b57) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_THUMB_TIP`](../api/type-XRBodyTracker.md#entry-495991ebb44a06) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_TOES`](../api/type-XRBodyTracker.md#entry-51903127524543) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_UPPER_ARM`](../api/type-XRBodyTracker.md#entry-c3b3fdf33de936) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_UPPER_LEG`](../api/type-XRBodyTracker.md#entry-c5e4fd39d54142) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_WRIST`](../api/type-XRBodyTracker.md#entry-11728098e5da10) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LEFT_WRIST_TWIST`](../api/type-XRBodyTracker.md#entry-49043766801a6c) — Константы и перечисления
+- [XRBodyTracker · `JOINT_LOWER_CHEST`](../api/type-XRBodyTracker.md#entry-bc527201e746c1) — Константы и перечисления
+- [PhysicsServer3D · `joint_make_cone_twist(joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) → void`](../api/type-PhysicsServer3D.md#entry-e2b854bf6c8bbc) — Методы
+- [PhysicsServer2D · `joint_make_damped_spring(joint: RID, anchor_a: Vector2, anchor_b: Vector2, body_a: RID, body_b: RID = RID()) → void`](../api/type-PhysicsServer2D.md#entry-d151d188f238b9) — Методы
+- [PhysicsServer3D · `joint_make_generic_6dof(joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) → void`](../api/type-PhysicsServer3D.md#entry-cd7fe950940cb6) — Методы
+- [PhysicsServer2D · `joint_make_groove(joint: RID, groove1_a: Vector2, groove2_a: Vector2, anchor_b: Vector2, body_a: RID = RID(), body_b: RID = RID()) → void`](../api/type-PhysicsServer2D.md#entry-853f97fa0fbab3) — Методы
+- [PhysicsServer3D · `joint_make_hinge(joint: RID, body_A: RID, hinge_A: Transform3D, body_B: RID, hinge_B: Transform3D) → void`](../api/type-PhysicsServer3D.md#entry-e941fe24afce02) — Методы
+- [PhysicsServer2D · `joint_make_pin(joint: RID, anchor: Vector2, body_a: RID, body_b: RID = RID()) → void`](../api/type-PhysicsServer2D.md#entry-b6eabed4f6def1) — Методы
+- [PhysicsServer3D · `joint_make_pin(joint: RID, body_A: RID, local_A: Vector3, body_B: RID, local_B: Vector3) → void`](../api/type-PhysicsServer3D.md#entry-26f91e7de9bc14) — Методы
+- [PhysicsServer3D · `joint_make_slider(joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) → void`](../api/type-PhysicsServer3D.md#entry-10cee3e001d901) — Методы
+- [XRBodyTracker · `JOINT_MAX`](../api/type-XRBodyTracker.md#entry-d21c4cdb3760aa) — Константы и перечисления
+- [Line2D · `joint_mode`](../api/type-Line2D.md#entry-2f1e17a97c568e) — Свойства
+- [XRBodyTracker · `JOINT_NECK`](../api/type-XRBodyTracker.md#entry-d6322a349f4569) — Константы и перечисления
+- [PhysicalBone3D · `joint_offset`](../api/type-PhysicalBone3D.md#entry-22d4ebf5211358) — Свойства
+- [PhysicsServer2D · `JOINT_PARAM_BIAS`](../api/type-PhysicsServer2D.md#entry-e03b052c5e2d51) — Константы и перечисления
+- [PhysicsServer2D · `JOINT_PARAM_MAX_BIAS`](../api/type-PhysicsServer2D.md#entry-949f1a2c2319d8) — Константы и перечисления
+- [PhysicsServer2D · `JOINT_PARAM_MAX_FORCE`](../api/type-PhysicsServer2D.md#entry-05913e94217a52) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_FOOT`](../api/type-XRBodyTracker.md#entry-1727e450b43829) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_FOOT_TWIST`](../api/type-XRBodyTracker.md#entry-17a5338e27df3c) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_HAND`](../api/type-XRBodyTracker.md#entry-a9641e5699af60) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_HEEL`](../api/type-XRBodyTracker.md#entry-349f16bf288552) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_INDEX_FINGER_METACARPAL`](../api/type-XRBodyTracker.md#entry-2dbeebf27dcb28) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_INDEX_FINGER_PHALANX_DISTAL`](../api/type-XRBodyTracker.md#entry-f43b7037d33ba8) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_INDEX_FINGER_PHALANX_INTERMEDIATE`](../api/type-XRBodyTracker.md#entry-c1fd62178147f7) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_INDEX_FINGER_PHALANX_PROXIMAL`](../api/type-XRBodyTracker.md#entry-d87dc017dc9918) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_INDEX_FINGER_TIP`](../api/type-XRBodyTracker.md#entry-e2f2da45a357f6) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_LOWER_ARM`](../api/type-XRBodyTracker.md#entry-c814fbc54601c1) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_LOWER_LEG`](../api/type-XRBodyTracker.md#entry-b28e599d3d65a5) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_MIDDLE_FINGER_METACARPAL`](../api/type-XRBodyTracker.md#entry-3db8c53a2fe12e) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_MIDDLE_FINGER_PHALANX_DISTAL`](../api/type-XRBodyTracker.md#entry-183092f3d704d7) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_MIDDLE_FINGER_PHALANX_INTERMEDIATE`](../api/type-XRBodyTracker.md#entry-8fe804d2d302b0) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_MIDDLE_FINGER_PHALANX_PROXIMAL`](../api/type-XRBodyTracker.md#entry-bb8822608012d2) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_MIDDLE_FINGER_TIP`](../api/type-XRBodyTracker.md#entry-2c603655dee8ad) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_MIDDLE_FOOT`](../api/type-XRBodyTracker.md#entry-904967926aba07) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_PALM`](../api/type-XRBodyTracker.md#entry-28f5fa9e8e012e) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_PINKY_FINGER_METACARPAL`](../api/type-XRBodyTracker.md#entry-7dbb4eb587622d) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_PINKY_FINGER_PHALANX_DISTAL`](../api/type-XRBodyTracker.md#entry-b0005f81c10daa) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_PINKY_FINGER_PHALANX_INTERMEDIATE`](../api/type-XRBodyTracker.md#entry-98b0e775be8d53) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_PINKY_FINGER_PHALANX_PROXIMAL`](../api/type-XRBodyTracker.md#entry-b9b21ef9ec1fd3) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_PINKY_FINGER_TIP`](../api/type-XRBodyTracker.md#entry-be389912b538ae) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_RING_FINGER_METACARPAL`](../api/type-XRBodyTracker.md#entry-4c4e5ff1f76797) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_RING_FINGER_PHALANX_DISTAL`](../api/type-XRBodyTracker.md#entry-15dbe8e9066684) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_RING_FINGER_PHALANX_INTERMEDIATE`](../api/type-XRBodyTracker.md#entry-ead9878f8e1134) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_RING_FINGER_PHALANX_PROXIMAL`](../api/type-XRBodyTracker.md#entry-7d675550df1bf4) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_RING_FINGER_TIP`](../api/type-XRBodyTracker.md#entry-dc6073e1840ccd) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_SCAPULA`](../api/type-XRBodyTracker.md#entry-1e6bf2b5940b86) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_SHOULDER`](../api/type-XRBodyTracker.md#entry-24c3aaa75c296d) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_THUMB_METACARPAL`](../api/type-XRBodyTracker.md#entry-5b3e2ffb3d68f3) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_THUMB_PHALANX_DISTAL`](../api/type-XRBodyTracker.md#entry-27de24dfbc0c61) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_THUMB_PHALANX_PROXIMAL`](../api/type-XRBodyTracker.md#entry-5fdd841c6a1b3a) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_THUMB_TIP`](../api/type-XRBodyTracker.md#entry-627f8e925f8384) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_TOES`](../api/type-XRBodyTracker.md#entry-19f579534951d8) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_UPPER_ARM`](../api/type-XRBodyTracker.md#entry-583f8c715dce81) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_UPPER_LEG`](../api/type-XRBodyTracker.md#entry-30a4843049f606) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_WRIST`](../api/type-XRBodyTracker.md#entry-e9b611bedfe7e0) — Константы и перечисления
+- [XRBodyTracker · `JOINT_RIGHT_WRIST_TWIST`](../api/type-XRBodyTracker.md#entry-8211ea6e02c546) — Константы и перечисления
+- [XRBodyTracker · `JOINT_ROOT`](../api/type-XRBodyTracker.md#entry-0da4dec49c958d) — Константы и перечисления
+- [PhysicalBone3D · `joint_rotation`](../api/type-PhysicalBone3D.md#entry-f416a8d979e2a9) — Свойства
+- [PhysicsServer2D · `joint_set_param(joint: RID, param: int, value: float) → void`](../api/type-PhysicsServer2D.md#entry-90ab5ec7e9ad09) — Методы
+- [PhysicsServer3D · `joint_set_solver_priority(joint: RID, priority: int) → void`](../api/type-PhysicsServer3D.md#entry-ee1df47ddb6dac) — Методы
+- [XRBodyTracker · `JOINT_SPINE`](../api/type-XRBodyTracker.md#entry-ea8ef5240d91ef) — Константы и перечисления
+- [PhysicalBone3D · `joint_type`](../api/type-PhysicalBone3D.md#entry-9fba3e00cb9f5c) — Свойства
+- [PhysicalBone3D · `JOINT_TYPE_6DOF`](../api/type-PhysicalBone3D.md#entry-dc0b1b7aaa33e5) — Константы и перечисления
+- [PhysicsServer3D · `JOINT_TYPE_6DOF`](../api/type-PhysicsServer3D.md#entry-dc0b1b7aaa33e5) — Константы и перечисления
+- [PhysicalBone3D · `JOINT_TYPE_CONE`](../api/type-PhysicalBone3D.md#entry-9ffe7e45230b70) — Константы и перечисления
+- [PhysicsServer3D · `JOINT_TYPE_CONE_TWIST`](../api/type-PhysicsServer3D.md#entry-c0171103165a6b) — Константы и перечисления
+- [PhysicsServer2D · `JOINT_TYPE_DAMPED_SPRING`](../api/type-PhysicsServer2D.md#entry-c99ba198ada6e0) — Константы и перечисления
+- [PhysicsServer2D · `JOINT_TYPE_GROOVE`](../api/type-PhysicsServer2D.md#entry-43e8ae7b3d2ebb) — Константы и перечисления
+- [PhysicalBone3D · `JOINT_TYPE_HINGE`](../api/type-PhysicalBone3D.md#entry-789c5344be7c0c) — Константы и перечисления
+- [PhysicsServer3D · `JOINT_TYPE_HINGE`](../api/type-PhysicsServer3D.md#entry-789c5344be7c0c) — Константы и перечисления
+- [PhysicsServer2D · `JOINT_TYPE_MAX`](../api/type-PhysicsServer2D.md#entry-e297d6ff3f4b48) — Константы и перечисления
+- [PhysicsServer3D · `JOINT_TYPE_MAX`](../api/type-PhysicsServer3D.md#entry-e297d6ff3f4b48) — Константы и перечисления
+- [PhysicalBone3D · `JOINT_TYPE_NONE`](../api/type-PhysicalBone3D.md#entry-f2be76b112d693) — Константы и перечисления
+- [PhysicalBone3D · `JOINT_TYPE_PIN`](../api/type-PhysicalBone3D.md#entry-4637066ccfd2c2) — Константы и перечисления
+- [PhysicsServer2D · `JOINT_TYPE_PIN`](../api/type-PhysicsServer2D.md#entry-4637066ccfd2c2) — Константы и перечисления
+- [PhysicsServer3D · `JOINT_TYPE_PIN`](../api/type-PhysicsServer3D.md#entry-4637066ccfd2c2) — Константы и перечисления
+- [PhysicalBone3D · `JOINT_TYPE_SLIDER`](../api/type-PhysicalBone3D.md#entry-a5e3a2b4595d5c) — Константы и перечисления
+- [PhysicsServer3D · `JOINT_TYPE_SLIDER`](../api/type-PhysicsServer3D.md#entry-a5e3a2b4595d5c) — Константы и перечисления
+- [XRBodyTracker · `JOINT_UPPER_CHEST`](../api/type-XRBodyTracker.md#entry-04b71a7f906905) — Константы и перечисления
+- [GLTFSkeleton · `joints`](../api/type-GLTFSkeleton.md#entry-d1f13c4cdbce4a) — Свойства
+- [GLTFSkin · `joints`](../api/type-GLTFSkin.md#entry-d1f13c4cdbce4a) — Свойства
+- [GLTFSkin · `joints_original`](../api/type-GLTFSkin.md#entry-98971c83729554) — Свойства
+- [@GlobalScope · `JOY_AXIS_INVALID`](../api/type-@GlobalScope.md#entry-f3bb9dd3d51c2e) — Константы и перечисления
+- [@GlobalScope · `JOY_AXIS_LEFT_X`](../api/type-@GlobalScope.md#entry-a1e5547bef3286) — Константы и перечисления
+- [@GlobalScope · `JOY_AXIS_LEFT_Y`](../api/type-@GlobalScope.md#entry-21230ff934cfa1) — Константы и перечисления
+- [@GlobalScope · `JOY_AXIS_MAX`](../api/type-@GlobalScope.md#entry-fe0f0fd0a067d1) — Константы и перечисления
+- [@GlobalScope · `JOY_AXIS_RIGHT_X`](../api/type-@GlobalScope.md#entry-6f5b539ff66acb) — Константы и перечисления
+- [@GlobalScope · `JOY_AXIS_RIGHT_Y`](../api/type-@GlobalScope.md#entry-78598a250e6f7d) — Константы и перечисления
+- [@GlobalScope · `JOY_AXIS_SDL_MAX`](../api/type-@GlobalScope.md#entry-4cf89d8049e472) — Константы и перечисления
+- [@GlobalScope · `JOY_AXIS_TRIGGER_LEFT`](../api/type-@GlobalScope.md#entry-698ff98788dac0) — Константы и перечисления
+- [@GlobalScope · `JOY_AXIS_TRIGGER_RIGHT`](../api/type-@GlobalScope.md#entry-fe29ebcea00c81) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_A`](../api/type-@GlobalScope.md#entry-8f7bff9f351f78) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_B`](../api/type-@GlobalScope.md#entry-01b19d756133e6) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_BACK`](../api/type-@GlobalScope.md#entry-63e837d1ff25c9) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_DPAD_DOWN`](../api/type-@GlobalScope.md#entry-da0cf5256aef55) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_DPAD_LEFT`](../api/type-@GlobalScope.md#entry-7be64cd0495d77) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_DPAD_RIGHT`](../api/type-@GlobalScope.md#entry-67f647de50e0e4) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_DPAD_UP`](../api/type-@GlobalScope.md#entry-66e6831c7d2c17) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_GUIDE`](../api/type-@GlobalScope.md#entry-ecc07a260cfd17) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_INVALID`](../api/type-@GlobalScope.md#entry-dca63c548e5f01) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_LEFT_SHOULDER`](../api/type-@GlobalScope.md#entry-4142ca39359a06) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_LEFT_STICK`](../api/type-@GlobalScope.md#entry-219d8647273c2f) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_MAX`](../api/type-@GlobalScope.md#entry-744952ecf213a1) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_MISC1`](../api/type-@GlobalScope.md#entry-0cd0521d667619) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_MISC2`](../api/type-@GlobalScope.md#entry-3315ff83b264da) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_MISC3`](../api/type-@GlobalScope.md#entry-1b53b017d56338) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_MISC4`](../api/type-@GlobalScope.md#entry-d1b00051e87a45) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_MISC5`](../api/type-@GlobalScope.md#entry-ba64c2e95837b2) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_MISC6`](../api/type-@GlobalScope.md#entry-5ee2fdac554429) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_PADDLE1`](../api/type-@GlobalScope.md#entry-2fcb987556cf76) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_PADDLE2`](../api/type-@GlobalScope.md#entry-03498936301bc3) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_PADDLE3`](../api/type-@GlobalScope.md#entry-efb485bfcb6220) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_PADDLE4`](../api/type-@GlobalScope.md#entry-2773b693ab46af) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_RIGHT_SHOULDER`](../api/type-@GlobalScope.md#entry-0ba1f7210f6ecf) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_RIGHT_STICK`](../api/type-@GlobalScope.md#entry-704b213cf0c708) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_SDL_MAX`](../api/type-@GlobalScope.md#entry-7e7d865f7bd7df) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_START`](../api/type-@GlobalScope.md#entry-9896853573112f) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_TOUCHPAD`](../api/type-@GlobalScope.md#entry-fd80056549eb89) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_X`](../api/type-@GlobalScope.md#entry-59acb0c140ebf5) — Константы и перечисления
+- [@GlobalScope · `JOY_BUTTON_Y`](../api/type-@GlobalScope.md#entry-7d8edf5d7483dc) — Константы и перечисления
+- [Input · `joy_connection_changed(device: int, connected: bool)`](../api/type-Input.md#entry-0ff8d2aa9b3147) — Сигналы
+- [VirtualJoystick · `JOYSTICK_DYNAMIC`](../api/type-VirtualJoystick.md#entry-f94dad6f2a7882) — Константы и перечисления
+- [VirtualJoystick · `JOYSTICK_FIXED`](../api/type-VirtualJoystick.md#entry-fe4532c1b0e63d) — Константы и перечисления
+- [VirtualJoystick · `JOYSTICK_FOLLOWING`](../api/type-VirtualJoystick.md#entry-592a25041eceae) — Константы и перечисления
+- [VirtualJoystick · `joystick_mode`](../api/type-VirtualJoystick.md#entry-98012909808207) — Свойства
+- [VirtualJoystick · `joystick_size`](../api/type-VirtualJoystick.md#entry-2800b2f2f59e09) — Свойства
+- [JavaScriptBridge · `js_buffer_to_packed_byte_array(javascript_buffer: JavaScriptObject) → PackedByteArray`](../api/type-JavaScriptBridge.md#entry-799f20007b9e79) — Методы
+- [GLTFState · `json`](../api/type-GLTFState.md#entry-c8340a9984b1af) — Свойства
+- [String · `json_escape() → String`](../api/type-String.md#entry-dfc26b4bac95ad) — Методы
+- [StringName · `json_escape() → String`](../api/type-StringName.md#entry-dfc26b4bac95ad) — Методы
+- [GLTFObjectModelProperty · `json_pointers`](../api/type-GLTFObjectModelProperty.md#entry-4468b291852d42) — Свойства
+- [AStarGrid2D · `jumping_enabled`](../api/type-AStarGrid2D.md#entry-9bdab0db60fbd9) — Свойства
+- [TextServer · `JUSTIFICATION_AFTER_LAST_TAB`](../api/type-TextServer.md#entry-9ff87aa9f74918) — Константы и перечисления
+- [TextServer · `JUSTIFICATION_CONSTRAIN_ELLIPSIS`](../api/type-TextServer.md#entry-c050488f703154) — Константы и перечисления
+- [TextServer · `JUSTIFICATION_DO_NOT_SKIP_SINGLE_LINE`](../api/type-TextServer.md#entry-35bfda76cc38ed) — Константы и перечисления
+- [Label · `justification_flags`](../api/type-Label.md#entry-320cca7f3c7f59) — Свойства
+- [Label3D · `justification_flags`](../api/type-Label3D.md#entry-320cca7f3c7f59) — Свойства
+- [RichTextLabel · `justification_flags`](../api/type-RichTextLabel.md#entry-320cca7f3c7f59) — Свойства
+- [TextMesh · `justification_flags`](../api/type-TextMesh.md#entry-320cca7f3c7f59) — Свойства
+- [TextParagraph · `justification_flags`](../api/type-TextParagraph.md#entry-320cca7f3c7f59) — Свойства
+- [TextServer · `JUSTIFICATION_KASHIDA`](../api/type-TextServer.md#entry-8735eef3ee76c7) — Константы и перечисления
+- [TextServer · `JUSTIFICATION_NONE`](../api/type-TextServer.md#entry-b6ac9b6d26aad6) — Константы и перечисления
+- [TextServer · `JUSTIFICATION_SKIP_LAST_LINE`](../api/type-TextServer.md#entry-de0f1322a9f099) — Константы и перечисления
+- [TextServer · `JUSTIFICATION_SKIP_LAST_LINE_WITH_VISIBLE_CHARS`](../api/type-TextServer.md#entry-cabcadc185868e) — Константы и перечисления
+- [TextServer · `JUSTIFICATION_TRIM_EDGE_SPACES`](../api/type-TextServer.md#entry-d6e90841a9a6c0) — Константы и перечисления
+- [TextServer · `JUSTIFICATION_WORD_BOUND`](../api/type-TextServer.md#entry-cba208f4a88ed7) — Константы и перечисления

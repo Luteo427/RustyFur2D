@@ -1,0 +1,317 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/inspector/multi_node_edit.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/inspector/multi_node_edit.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool MultiNodeEdit::_set(const StringName &amp; p_name,const Variant &amp; p_value)</code></h2><p>Возвращает <code>_set_impl(p_name, p_value, &quot;&quot;)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L40-L42">Строки 40–42</a> · Объявление или определение<p>Выражения возврата · <code>_set_impl(p_name, p_value, &quot;&quot;)</code></p><p>Вызовы в исходнике · <code>MultiNodeEdit::_set</code></p><details><summary>Текст исходника</summary><pre>bool MultiNodeEdit::_set(const StringName &amp;p_name, const Variant &amp;p_value) {
+	return _set_impl(p_name, p_value, &quot;&quot;);
+}</pre></details></section><section><h2 id="f1"><code>bool MultiNodeEdit::_set_impl(const StringName &amp; p_name,const Variant &amp; p_value,const String &amp; p_field,bool p_undo_redo)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L44-L122">Строки 44–122</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>MultiNodeEdit::_set_impl</code>, <code>EditorNode::get_singleton</code>, <code>Object::get</code>, <code>name.begins_with</code>, <code>name.replace_first</code>, <code>p_value.get_type</code>, <code>es-&gt;get_node</code>, <code>EditorUndoRedoManager::get_singleton</code></p><details><summary>Текст исходника</summary><pre>bool MultiNodeEdit::_set_impl(const StringName &amp;p_name, const Variant &amp;p_value, const String &amp;p_field, bool p_undo_redo) {
+	Node *es = EditorNode::get_singleton()-&gt;get_edited_scene();
+	if (!es) {
+		return false;
+	}
+
+	String name = p_name;
+
+	if (name == &quot;scripts&quot;) { // Script set is intercepted at object level (check Variant Object::get()), so use a different name.
+		name = &quot;script&quot;;
+	} else if (name.begins_with(&quot;Metadata/&quot;)) {
+		name = name.replace_first(&quot;Metadata/&quot;, &quot;metadata/&quot;);
+	}
+
+	Node *node_path_target = nullptr;
+	if (p_value.get_type() == Variant::NODE_PATH &amp;&amp; p_value != NodePath()) {
+		node_path_target = es-&gt;get_node(p_value);
+	}
+
+	EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
+
+	if (p_undo_redo) {
+		ur-&gt;create_action(vformat(TTR(&quot;Set %s on %d nodes&quot;), name, get_node_count()), UndoRedo::MERGE_ENDS);
+	}
+
+	for (const NodePath &amp;E : nodes) {
+		Node *n = es-&gt;get_node_or_null(E);
+		if (!n) {
+			continue;
+		}
+
+		Variant new_value;
+		if (p_value.get_type() == Variant::NODE_PATH) {
+			NodePath path;
+			if (node_path_target) {
+				path = n-&gt;get_path_to(node_path_target);
+			}
+
+			if (p_undo_redo) {
+				ur-&gt;add_do_property(n, name, path);
+			} else {
+				n-&gt;set(name, path);
+			}
+		} else {
+			if (p_field.is_empty()) {
+				// whole value
+				new_value = p_value;
+			} else {
+				// only one field
+				new_value = fieldwise_assign(n-&gt;get(name), p_value, p_field);
+			}
+
+			if (p_undo_redo) {
+				ur-&gt;add_do_property(n, name, new_value);
+			} else {
+				n-&gt;set(name, new_value);
+			}
+		}
+
+		if (p_undo_redo) {
+			ur-&gt;add_undo_property(n, name, n-&gt;get(name));
+			Variant old_value = n-&gt;get(p_name);
+			Variant::Type type = old_value.get_type();
+			if ((type == Variant::OBJECT || type == Variant::ARRAY || type == Variant::DICTIONARY) &amp;&amp; old_value != new_value) {
+				ur-&gt;add_do_method(EditorNode::get_singleton(), &quot;update_node_reference&quot;, old_value, n, true);
+				ur-&gt;add_do_method(EditorNode::get_singleton(), &quot;update_node_reference&quot;, new_value, n, false);
+				// Perhaps an inefficient way of updating the resource count.
+				// We could go in depth and check which Resource values changed/got removed and which ones stayed the same, but this is more readable at the moment.
+				ur-&gt;add_undo_method(EditorNode::get_singleton(), &quot;update_node_reference&quot;, new_value, n, true);
+				ur-&gt;add_undo_method(EditorNode::get_singleton(), &quot;update_node_reference&quot;, old_value, n, false);
+			}
+		}
+	}
+
+	if (p_undo_redo) {
+		ur-&gt;commit_action();
+	}
+	return true;
+}</pre></details></section><section><h2 id="f2"><code>bool MultiNodeEdit::_get(const StringName &amp; p_name,Variant &amp; r_ret) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L124-L151">Строки 124–151</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>MultiNodeEdit::_get</code>, <code>EditorNode::get_singleton</code>, <code>Object::get</code>, <code>name.begins_with</code>, <code>name.replace_first</code>, <code>es-&gt;get_node_or_null</code>, <code>n-&gt;get</code></p><details><summary>Текст исходника</summary><pre>bool MultiNodeEdit::_get(const StringName &amp;p_name, Variant &amp;r_ret) const {
+	Node *es = EditorNode::get_singleton()-&gt;get_edited_scene();
+	if (!es) {
+		return false;
+	}
+
+	String name = p_name;
+	if (name == &quot;scripts&quot;) { // Script set is intercepted at object level (check Variant Object::get()), so use a different name.
+		name = &quot;script&quot;;
+	} else if (name.begins_with(&quot;Metadata/&quot;)) {
+		name = name.replace_first(&quot;Metadata/&quot;, &quot;metadata/&quot;);
+	}
+
+	for (const NodePath &amp;E : nodes) {
+		const Node *n = es-&gt;get_node_or_null(E);
+		if (!n) {
+			continue;
+		}
+
+		bool found;
+		r_ret = n-&gt;get(name, &amp;found);
+		if (found) {
+			return true;
+		}
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f3"><code>void MultiNodeEdit::_get_property_list(List&lt;PropertyInfo&gt; * p_list) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L153-L227">Строки 153–227</a> · Объявление или определение<p>Вызовы в исходнике · <code>MultiNodeEdit::_get_property_list</code>, <code>EditorNode::get_singleton</code>, <code>es-&gt;get_node_or_null</code>, <code>n-&gt;get_property_list</code>, <code>Object::get</code>, <code>name.begins_with</code>, <code>name.replace_first</code>, <code>usage.getptr</code></p><details><summary>Текст исходника</summary><pre>void MultiNodeEdit::_get_property_list(List&lt;PropertyInfo&gt; *p_list) const {
+	HashMap&lt;String, PLData&gt; usage;
+
+	Node *es = EditorNode::get_singleton()-&gt;get_edited_scene();
+	if (!es) {
+		return;
+	}
+
+	int nc = 0;
+
+	List&lt;PLData *&gt; data_list;
+
+	for (const NodePath &amp;E : nodes) {
+		Node *n = es-&gt;get_node_or_null(E);
+		if (!n) {
+			continue;
+		}
+
+		List&lt;PropertyInfo&gt; plist;
+		n-&gt;get_property_list(&amp;plist, true);
+
+		for (PropertyInfo F : plist) {
+			if (F.name == &quot;script&quot;) {
+				continue; // Added later manually, since this is intercepted before being set (check Variant Object::get()).
+			} else if (F.name.begins_with(&quot;metadata/&quot;)) {
+				F.name = F.name.replace_first(&quot;metadata/&quot;, &quot;Metadata/&quot;); // Trick to not get actual metadata edited from MultiNodeEdit.
+			}
+
+			PLData *usage_data = usage.getptr(F.name);
+			if (!usage_data) {
+				PLData pld;
+				pld.uses = 0;
+				pld.info = F;
+				pld.info.name = F.name;
+				HashMap&lt;String, MultiNodeEdit::PLData&gt;::Iterator I = usage.insert(F.name, pld);
+				usage_data = &amp;I-&gt;value;
+				data_list.push_back(usage_data);
+			}
+
+			// Make sure only properties with matching PropertyInfo data will appear.
+			if (usage_data-&gt;info.name == F.name &amp;&amp;
+					usage_data-&gt;info.type == F.type &amp;&amp;
+					usage_data-&gt;info.class_name == F.class_name &amp;&amp;
+					usage_data-&gt;info.hint == F.hint &amp;&amp;
+					usage_data-&gt;info.hint_string == F.hint_string) {
+				if (usage_data-&gt;info.usage != F.usage) {
+					// Checkable properties (mostly theme items) need special treatment.
+					if (usage_data-&gt;info.usage &amp; PROPERTY_USAGE_CHECKABLE &amp;&amp; F.usage &amp; PROPERTY_USAGE_CHECKABLE) {
+						if (usage_data-&gt;info.usage &amp; PROPERTY_USAGE_CHECKED) {
+							F.usage |= PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_CHECKED;
+						} else {
+							F.usage &amp;= ~(PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_CHECKED);
+						}
+
+						if (usage_data-&gt;info.usage != F.usage) {
+							continue;
+						}
+					}
+				}
+
+				usage_data-&gt;uses++;
+			}
+		}
+
+		nc++;
+	}
+
+	for (const PLData *E : data_list) {
+		if (nc == E-&gt;uses) {
+			p_list-&gt;push_back(E-&gt;info);
+		}
+	}
+
+	p_list-&gt;push_back(PropertyInfo(Variant::OBJECT, &quot;scripts&quot;, PROPERTY_HINT_RESOURCE_TYPE, Script::get_class_static()));
+}</pre></details></section><section><h2 id="f4"><code>String MultiNodeEdit::_get_editor_name() const</code></h2><p>Возвращает <code>vformat(TTR(&quot;%s (%d Selected)&quot;), get_edited_class_name(), get_node_count())</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L229-L231">Строки 229–231</a> · Объявление или определение<p>Выражения возврата · <code>vformat(TTR(&quot;%s (%d Selected)&quot;), get_edited_class_name(), get_node_count())</code></p><p>Вызовы в исходнике · <code>MultiNodeEdit::_get_editor_name</code></p><details><summary>Текст исходника</summary><pre>String MultiNodeEdit::_get_editor_name() const {
+	return vformat(TTR(&quot;%s (%d Selected)&quot;), get_edited_class_name(), get_node_count());
+}</pre></details></section><section><h2 id="f5"><code>bool MultiNodeEdit::_property_can_revert(const StringName &amp; p_name) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L233-L252">Строки 233–252</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>MultiNodeEdit::_property_can_revert</code>, <code>EditorNode::get_singleton</code>, <code>ClassDB::has_property</code>, <code>es-&gt;get_node_or_null</code></p><details><summary>Текст исходника</summary><pre>bool MultiNodeEdit::_property_can_revert(const StringName &amp;p_name) const {
+	Node *es = EditorNode::get_singleton()-&gt;get_edited_scene();
+	if (!es) {
+		return false;
+	}
+
+	if (ClassDB::has_property(get_edited_class_name(), p_name)) {
+		for (const NodePath &amp;E : nodes) {
+			Node *node = es-&gt;get_node_or_null(E);
+			if (node) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// Don&#x27;t show the revert button if the edited class doesn&#x27;t have the property.
+	return false;
+}</pre></details></section><section><h2 id="f6"><code>bool MultiNodeEdit::_property_get_revert(const StringName &amp; p_name,Variant &amp; r_property) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L254-L280">Строки 254–280</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>MultiNodeEdit::_property_get_revert</code>, <code>EditorNode::get_singleton</code>, <code>es-&gt;get_node_or_null</code>, <code>node-&gt;property_can_revert</code>, <code>node-&gt;property_get_revert</code>, <code>PropertyUtils::get_property_default_value</code>, <code>ClassDB::class_get_default_property_value</code>, <code>node-&gt;get_class_name</code></p><details><summary>Текст исходника</summary><pre>bool MultiNodeEdit::_property_get_revert(const StringName &amp;p_name, Variant &amp;r_property) const {
+	Node *es = EditorNode::get_singleton()-&gt;get_edited_scene();
+	if (!es) {
+		return false;
+	}
+
+	for (const NodePath &amp;E : nodes) {
+		Node *node = es-&gt;get_node_or_null(E);
+		if (!node) {
+			continue;
+		}
+
+		// Check if property can revert before using class default.
+		if (node-&gt;property_can_revert(p_name)) {
+			r_property = node-&gt;property_get_revert(p_name);
+		} else {
+			bool is_valid = false;
+			r_property = PropertyUtils::get_property_default_value(node, p_name, &amp;is_valid);
+			if (!is_valid) {
+				r_property = ClassDB::class_get_default_property_value(node-&gt;get_class_name(), p_name);
+			}
+		}
+		return true;
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f7"><code>void MultiNodeEdit::_queue_notify_property_list_changed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L282-L288">Строки 282–288</a> · Объявление или определение<p>Вызовы в исходнике · <code>MultiNodeEdit::_queue_notify_property_list_changed</code></p><details><summary>Текст исходника</summary><pre>void MultiNodeEdit::_queue_notify_property_list_changed() {
+	if (notify_property_list_changed_pending) {
+		return;
+	}
+	notify_property_list_changed_pending = true;
+	callable_mp(this, &amp;MultiNodeEdit::_notify_property_list_changed).call_deferred();
+}</pre></details></section><section><h2 id="f8"><code>void MultiNodeEdit::_notify_property_list_changed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L290-L293">Строки 290–293</a> · Объявление или определение<p>Вызовы в исходнике · <code>MultiNodeEdit::_notify_property_list_changed</code></p><details><summary>Текст исходника</summary><pre>void MultiNodeEdit::_notify_property_list_changed() {
+	notify_property_list_changed_pending = false;
+	notify_property_list_changed();
+}</pre></details></section><section><h2 id="f9"><code>void MultiNodeEdit::add_node(const NodePath &amp; p_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L295-L305">Строки 295–305</a> · Объявление или определение<p>Вызовы в исходнике · <code>MultiNodeEdit::add_node</code>, <code>nodes.push_back</code>, <code>EditorNode::get_singleton</code>, <code>es-&gt;get_node_or_null</code>, <code>node-&gt;connect</code></p><details><summary>Текст исходника</summary><pre>void MultiNodeEdit::add_node(const NodePath &amp;p_node) {
+	nodes.push_back(p_node);
+
+	Node *es = EditorNode::get_singleton()-&gt;get_edited_scene();
+	if (es) {
+		Node *node = es-&gt;get_node_or_null(p_node);
+		if (node) {
+			node-&gt;connect(CoreStringName(property_list_changed), callable_mp(this, &amp;MultiNodeEdit::_queue_notify_property_list_changed));
+		}
+	}
+}</pre></details></section><section><h2 id="f10"><code>int MultiNodeEdit::get_node_count() const</code></h2><p>Возвращает <code>nodes.size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L307-L309">Строки 307–309</a> · Объявление или определение<p>Выражения возврата · <code>nodes.size()</code></p><p>Вызовы в исходнике · <code>MultiNodeEdit::get_node_count</code>, <code>nodes.size</code></p><details><summary>Текст исходника</summary><pre>int MultiNodeEdit::get_node_count() const {
+	return nodes.size();
+}</pre></details></section><section><h2 id="f11"><code>NodePath MultiNodeEdit::get_node(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L311-L314">Строки 311–314</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_index, get_node_count(), NodePath());</code></p><p>Выражения возврата · <code>nodes[p_index]</code></p><p>Вызовы в исходнике · <code>MultiNodeEdit::get_node</code></p><details><summary>Текст исходника</summary><pre>NodePath MultiNodeEdit::get_node(int p_index) const {
+	ERR_FAIL_INDEX_V(p_index, get_node_count(), NodePath());
+	return nodes[p_index];
+}</pre></details></section><section><h2 id="f12"><code>StringName MultiNodeEdit::get_edited_class_name() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L316-L368">Строки 316–368</a> · Объявление или определение<p>Выражения возврата · <code>SNAME(&quot;Node&quot;)</code>, <code>class_name</code></p><p>Вызовы в исходнике · <code>MultiNodeEdit::get_edited_class_name</code>, <code>EditorNode::get_singleton</code>, <code>es-&gt;get_node_or_null</code>, <code>node-&gt;get_class_name</code>, <code>ClassDB::is_parent_class</code>, <code>ClassDB::get_parent_class</code></p><details><summary>Текст исходника</summary><pre>StringName MultiNodeEdit::get_edited_class_name() const {
+	Node *es = EditorNode::get_singleton()-&gt;get_edited_scene();
+	if (!es) {
+		return SNAME(&quot;Node&quot;);
+	}
+
+	// Get the class name of the first node.
+	StringName class_name;
+	for (const NodePath &amp;E : nodes) {
+		Node *node = es-&gt;get_node_or_null(E);
+		if (!node) {
+			continue;
+		}
+
+		class_name = node-&gt;get_class_name();
+		break;
+	}
+
+	if (class_name == StringName()) {
+		return SNAME(&quot;Node&quot;);
+	}
+
+	bool check_again = true;
+	while (check_again) {
+		check_again = false;
+
+		if (class_name == SNAME(&quot;Node&quot;) || class_name == StringName()) {
+			// All nodes inherit from Node, so no need to continue checking.
+			return SNAME(&quot;Node&quot;);
+		}
+
+		// Check that all nodes inherit from class_name.
+		for (const NodePath &amp;E : nodes) {
+			Node *node = es-&gt;get_node_or_null(E);
+			if (!node) {
+				continue;
+			}
+
+			const StringName node_class_name = node-&gt;get_class_name();
+			if (class_name == node_class_name || ClassDB::is_parent_class(node_class_name, class_name)) {
+				// class_name is the same or a parent of the node&#x27;s class.
+				continue;
+			}
+
+			// class_name is not a parent of the node&#x27;s class, so check again with the parent class.
+			class_name = ClassDB::get_parent_class(class_name);
+			check_again = true;
+			break;
+		}
+	}
+
+	return class_name;
+}</pre></details></section><section><h2 id="f13"><code>void MultiNodeEdit::set_property_field(const StringName &amp; p_property,const Variant &amp; p_value,const String &amp; p_field)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L370-L378">Строки 370–378</a> · Объявление или определение<p>Вызовы в исходнике · <code>MultiNodeEdit::set_property_field</code>, <code>p_value.get_type</code></p><details><summary>Текст исходника</summary><pre>void MultiNodeEdit::set_property_field(const StringName &amp;p_property, const Variant &amp;p_value, const String &amp;p_field) {
+	// Ignore the field with arrays and dictionaries, as they are passed whole when edited.
+	Variant::Type type = p_value.get_type();
+	if (type == Variant::ARRAY || type == Variant::DICTIONARY) {
+		_set_impl(p_property, p_value, &quot;&quot;);
+	} else {
+		_set_impl(p_property, p_value, p_field);
+	}
+}</pre></details></section><section><h2 id="f14"><code>void MultiNodeEdit::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/multi_node_edit.cpp#L380-L384">Строки 380–384</a> · Объявление или определение<p>Вызовы в исходнике · <code>MultiNodeEdit::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void MultiNodeEdit::_bind_methods() {
+	ClassDB::bind_method(&quot;_hide_script_from_inspector&quot;, &amp;MultiNodeEdit::_hide_script_from_inspector);
+	ClassDB::bind_method(&quot;_hide_metadata_from_inspector&quot;, &amp;MultiNodeEdit::_hide_metadata_from_inspector);
+	ClassDB::bind_method(&quot;_get_editor_name&quot;, &amp;MultiNodeEdit::_get_editor_name);
+}</pre></details></section></main></html>

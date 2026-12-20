@@ -1,0 +1,307 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/gdscript/gdscript_function.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/gdscript/gdscript_function.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool GDScriptDataType::is_type(const Variant &amp; p_variant,bool p_allow_implicit_conversion) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L37-L150">Строки 37–150</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>valid</code>, <code>false</code>, <code>!was_freed</code></p><p>Вызовы в исходнике · <code>GDScriptDataType::is_type</code>, <code>p_variant.get_type</code>, <code>array.is_typed</code>, <code>array.get_typed_builtin</code>, <code>array.get_typed_class_name</code>, <code>array.get_typed_script</code>, <code>array_script_type_ref.is_valid</code>, <code>array_script_type_ref.ptr</code></p><details><summary>Текст исходника</summary><pre>bool GDScriptDataType::is_type(const Variant &amp;p_variant, bool p_allow_implicit_conversion) const {
+	switch (kind) {
+		case VARIANT: {
+			return true;
+		} break;
+		case BUILTIN: {
+			Variant::Type var_type = p_variant.get_type();
+			bool valid = builtin_type == var_type;
+			if (valid &amp;&amp; builtin_type == Variant::ARRAY &amp;&amp; has_container_element_type(0)) {
+				Array array = p_variant;
+				if (array.is_typed()) {
+					const GDScriptDataType &amp;elem_type = container_element_types[0];
+					Variant::Type array_builtin_type = (Variant::Type)array.get_typed_builtin();
+					StringName array_native_type = array.get_typed_class_name();
+					Ref&lt;Script&gt; array_script_type_ref = array.get_typed_script();
+
+					if (array_script_type_ref.is_valid()) {
+						valid = (elem_type.kind == SCRIPT || elem_type.kind == GDSCRIPT) &amp;&amp; elem_type.script_type == array_script_type_ref.ptr();
+					} else if (array_native_type != StringName()) {
+						valid = elem_type.kind == NATIVE &amp;&amp; elem_type.native_type == array_native_type;
+					} else {
+						valid = elem_type.kind == BUILTIN &amp;&amp; elem_type.builtin_type == array_builtin_type;
+					}
+				} else {
+					valid = false;
+				}
+			} else if (valid &amp;&amp; builtin_type == Variant::DICTIONARY &amp;&amp; has_container_element_types()) {
+				Dictionary dictionary = p_variant;
+				if (dictionary.is_typed()) {
+					if (dictionary.is_typed_key()) {
+						GDScriptDataType key = get_container_element_type_or_variant(0);
+						Variant::Type key_builtin_type = (Variant::Type)dictionary.get_typed_key_builtin();
+						StringName key_native_type = dictionary.get_typed_key_class_name();
+						Ref&lt;Script&gt; key_script_type_ref = dictionary.get_typed_key_script();
+
+						if (key_script_type_ref.is_valid()) {
+							valid = (key.kind == SCRIPT || key.kind == GDSCRIPT) &amp;&amp; key.script_type == key_script_type_ref.ptr();
+						} else if (key_native_type != StringName()) {
+							valid = key.kind == NATIVE &amp;&amp; key.native_type == key_native_type;
+						} else {
+							valid = key.kind == BUILTIN &amp;&amp; key.builtin_type == key_builtin_type;
+						}
+					}
+
+					if (valid &amp;&amp; dictionary.is_typed_value()) {
+						GDScriptDataType value = get_container_element_type_or_variant(1);
+						Variant::Type value_builtin_type = (Variant::Type)dictionary.get_typed_value_builtin();
+						StringName value_native_type = dictionary.get_typed_value_class_name();
+						Ref&lt;Script&gt; value_script_type_ref = dictionary.get_typed_value_script();
+
+						if (value_script_type_ref.is_valid()) {
+							valid = (value.kind == SCRIPT || value.kind == GDSCRIPT) &amp;&amp; value.script_type == value_script_type_ref.ptr();
+						} else if (value_native_type != StringName()) {
+							valid = value.kind == NATIVE &amp;&amp; value.native_type == value_native_type;
+						} else {
+							valid = value.kind == BUILTIN &amp;&amp; value.builtin_type == value_builtin_type;
+						}
+					}
+				} else {
+					valid = false;
+				}
+			} else if (!valid &amp;&amp; p_allow_implicit_conversion) {
+				valid = Variant::can_convert_strict(var_type, builtin_type);
+			}
+			return valid;
+		} break;
+		case NATIVE: {
+			if (p_variant.get_type() == Variant::NIL) {
+				return true;
+			}
+			if (p_variant.get_type() != Variant::OBJECT) {
+				return false;
+			}
+
+			bool was_freed = false;
+			Object *obj = p_variant.get_validated_object_with_check(was_freed);
+			if (!obj) {
+				return !was_freed;
+			}
+
+			if (!ClassDB::is_parent_class(obj-&gt;get_class_name(), native_type)) {
+				return false;
+			}
+			return true;
+		} break;
+		case SCRIPT:
+		case GDSCRIPT: {
+			if (p_variant.get_type() == Variant::NIL) {
+				return true;
+			}
+			if (p_variant.get_type() != Variant::OBJECT) {
+				return false;
+			}
+
+			bool was_freed = false;
+			Object *obj = p_variant.get_validated_object_with_check(was_freed);
+			if (!obj) {
+				return !was_freed;
+			}
+
+			Ref&lt;Script&gt; base = obj &amp;&amp; obj-&gt;get_script_instance() ? obj-&gt;get_script_instance()-&gt;get_script() : nullptr;
+			bool valid = false;
+			while (base.is_valid()) {
+				if (base == script_type) {
+					valid = true;
+					break;
+				}
+				base = base-&gt;get_base_script();
+			}
+			return valid;
+		} break;
+	}
+	return false;
+}</pre></details></section><section><h2 id="f1"><code>Variant GDScriptFunction::get_constant(int p_idx) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L154-L157">Строки 154–157</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, constants.size(), &quot;&lt;errconst&gt;&quot;);</code></p><p>Выражения возврата · <code>constants[p_idx]</code></p><p>Вызовы в исходнике · <code>GDScriptFunction::get_constant</code>, <code>constants.size</code></p><details><summary>Текст исходника</summary><pre>Variant GDScriptFunction::get_constant(int p_idx) const {
+	ERR_FAIL_INDEX_V(p_idx, constants.size(), &quot;&lt;errconst&gt;&quot;);
+	return constants[p_idx];
+}</pre></details></section><section><h2 id="f2"><code>StringName GDScriptFunction::get_global_name(int p_idx) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L159-L162">Строки 159–162</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, global_names.size(), &quot;&lt;errgname&gt;&quot;);</code></p><p>Выражения возврата · <code>global_names[p_idx]</code></p><p>Вызовы в исходнике · <code>GDScriptFunction::get_global_name</code>, <code>global_names.size</code></p><details><summary>Текст исходника</summary><pre>StringName GDScriptFunction::get_global_name(int p_idx) const {
+	ERR_FAIL_INDEX_V(p_idx, global_names.size(), &quot;&lt;errgname&gt;&quot;);
+	return global_names[p_idx];
+}</pre></details></section><section><h2 id="f3"><code>bool _GDFKCS::operator &lt;(const _GDFKCS &amp; p_r) const</code></h2><p>Возвращает <code>order &lt; p_r.order</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L174-L176">Строки 174–176</a> · Объявление или определение<p>Выражения возврата · <code>order &lt; p_r.order</code></p><details><summary>Текст исходника</summary><pre>	bool operator&lt;(const _GDFKCS &amp;p_r) const {
+		return order &lt; p_r.order;
+	}</pre></details></section><section><h2 id="f4"><code>operator&lt;(const _GDFKCS &amp;p_r)</code></h2><p>Возвращает <code>order &lt; p_r.order</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L174-L176">Строки 174–176</a> · Объявление или определение<p>Выражения возврата · <code>order &lt; p_r.order</code></p><details><summary>Текст исходника</summary><pre>	bool operator&lt;(const _GDFKCS &amp;p_r) const {
+		return order &lt; p_r.order;
+	}</pre></details></section><section><h2 id="f5"><code>void GDScriptFunction::debug_get_stack_member_state(int p_line,List&lt;Pair&lt;StringName,int&gt;&gt; * r_stackvars) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L179-L224">Строки 179–224</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptFunction::debug_get_stack_member_state</code>, <code>sdmap.has</code>, <code>pos.push_back</code>, <code>pos.pop_back</code>, <code>pos.is_empty</code>, <code>sdmap.erase</code>, <code>pos.back</code>, <code>stackpositions.push_back</code></p><details><summary>Текст исходника</summary><pre>void GDScriptFunction::debug_get_stack_member_state(int p_line, List&lt;Pair&lt;StringName, int&gt;&gt; *r_stackvars) const {
+	int oc = 0;
+	HashMap&lt;StringName, _GDFKC&gt; sdmap;
+	for (const StackDebug &amp;sd : stack_debug) {
+		if (sd.line &gt;= p_line) {
+			break;
+		}
+
+		if (sd.added) {
+			if (!sdmap.has(sd.identifier)) {
+				_GDFKC d;
+				d.order = oc++;
+				d.pos.push_back(sd.pos);
+				sdmap[sd.identifier] = d;
+
+			} else {
+				sdmap[sd.identifier].pos.push_back(sd.pos);
+			}
+		} else {
+			ERR_CONTINUE(!sdmap.has(sd.identifier));
+
+			sdmap[sd.identifier].pos.pop_back();
+			if (sdmap[sd.identifier].pos.is_empty()) {
+				sdmap.erase(sd.identifier);
+			}
+		}
+	}
+
+	List&lt;_GDFKCS&gt; stackpositions;
+	for (const KeyValue&lt;StringName, _GDFKC&gt; &amp;E : sdmap) {
+		_GDFKCS spp;
+		spp.id = E.key;
+		spp.order = E.value.order;
+		spp.pos = E.value.pos.back()-&gt;get();
+		stackpositions.push_back(spp);
+	}
+
+	stackpositions.sort();
+
+	for (_GDFKCS &amp;E : stackpositions) {
+		Pair&lt;StringName, int&gt; p;
+		p.first = E.id;
+		p.second = E.pos;
+		r_stackvars-&gt;push_back(p);
+	}
+}</pre></details></section><section><h2 id="f6"><code>GDScriptFunction::GDScriptFunction()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L226-L234">Строки 226–234</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptFunction::GDScriptFunction</code>, <code>GDScriptLanguage::get_singleton</code>, <code>function_list.add</code></p><details><summary>Текст исходника</summary><pre>GDScriptFunction::GDScriptFunction() {
+	name = &quot;&lt;anonymous&gt;&quot;;
+#ifdef DEBUG_ENABLED
+	{
+		MutexLock lock(GDScriptLanguage::get_singleton()-&gt;mutex);
+		GDScriptLanguage::get_singleton()-&gt;function_list.add(&amp;function_list);
+	}
+#endif
+}</pre></details></section><section><h2 id="f7"><code>GDScriptFunction::~GDScriptFunction()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L236-L252">Строки 236–252</a> · Объявление или определение<p>Вызовы в исходнике · <code>member_functions.erase</code>, <code>lambdas.size</code>, <code>argument_types.size</code>, <code>GDScriptLanguage::get_singleton</code>, <code>function_list.remove</code></p><details><summary>Текст исходника</summary><pre>GDScriptFunction::~GDScriptFunction() {
+	get_script()-&gt;member_functions.erase(name);
+
+	for (int i = 0; i &lt; lambdas.size(); i++) {
+		memdelete(lambdas[i]);
+	}
+
+	for (int i = 0; i &lt; argument_types.size(); i++) {
+		argument_types.write[i].script_type_ref = Ref&lt;Script&gt;();
+	}
+	return_type.script_type_ref = Ref&lt;Script&gt;();
+
+#ifdef DEBUG_ENABLED
+	MutexLock lock(GDScriptLanguage::get_singleton()-&gt;mutex);
+	GDScriptLanguage::get_singleton()-&gt;function_list.remove(&amp;function_list);
+#endif
+}</pre></details></section><section><h2 id="f8"><code>Variant GDScriptFunctionState::_signal_callback(const Variant ** p_args,int p_argcount,Callable::CallError &amp; r_error)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L256-L286">Строки 256–286</a> · Объявление или определение<p>Выражения возврата · <code>Variant()</code>, <code>resume(arg)</code></p><p>Вызовы в исходнике · <code>GDScriptFunctionState::_signal_callback</code>, <code>extra_args.push_back</code>, <code>self.is_null</code></p><details><summary>Текст исходника</summary><pre>Variant GDScriptFunctionState::_signal_callback(const Variant **p_args, int p_argcount, Callable::CallError &amp;r_error) {
+	Variant arg;
+	r_error.error = Callable::CallError::CALL_OK;
+
+	if (p_argcount == 0) {
+		r_error.error = Callable::CallError::CALL_ERROR_TOO_FEW_ARGUMENTS;
+		r_error.expected = 1;
+		return Variant();
+	} else if (p_argcount == 1) {
+		//noooneee
+	} else if (p_argcount == 2) {
+		arg = *p_args[0];
+	} else {
+		Array extra_args;
+		for (int i = 0; i &lt; p_argcount - 1; i++) {
+			extra_args.push_back(*p_args[i]);
+		}
+		arg = extra_args;
+	}
+
+	Ref&lt;GDScriptFunctionState&gt; self = *p_args[p_argcount - 1];
+
+	if (self.is_null()) {
+		r_error.error = Callable::CallError::CALL_ERROR_INVALID_ARGUMENT;
+		r_error.argument = p_argcount - 1;
+		r_error.expected = Variant::OBJECT;
+		return Variant();
+	}
+
+	return resume(arg);
+}</pre></details></section><section><h2 id="f9"><code>bool GDScriptFunctionState::is_valid(bool p_extended_check) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L288-L307">Строки 288–307</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>GDScriptFunctionState::is_valid</code>, <code>GDScriptLanguage::get_singleton</code>, <code>scripts_list.in_list</code>, <code>instances_list.in_list</code></p><details><summary>Текст исходника</summary><pre>bool GDScriptFunctionState::is_valid(bool p_extended_check) const {
+	if (function == nullptr) {
+		return false;
+	}
+
+	if (p_extended_check) {
+		MutexLock lock(GDScriptLanguage::get_singleton()-&gt;mutex);
+
+		// Script gone?
+		if (!scripts_list.in_list()) {
+			return false;
+		}
+		// Class instance gone? (if not static function)
+		if (state.instance &amp;&amp; !instances_list.in_list()) {
+			return false;
+		}
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f10"><code>Variant GDScriptFunctionState::resume(const Variant &amp; p_arg)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L309-L341">Строки 309–341</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(function, Variant());</code>, <code>ERR_FAIL_V_MSG(Variant(), &quot;Resumed function &#x27;&quot; + state.function_name + &quot;()&#x27; after await, but script is gone. At script: &quot; + state.script_path + &quot;:&quot; + itos(state.line));</code>, <code>ERR_FAIL_V_MSG(Variant(), &quot;Resumed function &#x27;&quot; + state.function_name + &quot;()&#x27; after await, but class instance is gone. At script: &quot; + state.script_path + &quot;:&quot; + itos(state.line));</code></p><p>Выражения возврата · <code>Variant()</code>, <code>ret</code></p><p>Вызовы в исходнике · <code>GDScriptFunctionState::resume</code>, <code>scripts_list.in_list</code>, <code>instances_list.in_list</code>, <code>scripts_list.remove_from_list</code>, <code>instances_list.remove_from_list</code>, <code>function-&gt;call</code></p><details><summary>Текст исходника</summary><pre>Variant GDScriptFunctionState::resume(const Variant &amp;p_arg) {
+	ERR_FAIL_NULL_V(function, Variant());
+	{
+		MutexLock lock(GDScriptLanguage::singleton-&gt;mutex);
+
+		if (!scripts_list.in_list()) {
+#ifdef DEBUG_ENABLED
+			ERR_FAIL_V_MSG(Variant(), &quot;Resumed function &#x27;&quot; + state.function_name + &quot;()&#x27; after await, but script is gone. At script: &quot; + state.script_path + &quot;:&quot; + itos(state.line));
+#else
+			return Variant();
+#endif
+		}
+		if (state.instance &amp;&amp; !instances_list.in_list()) {
+#ifdef DEBUG_ENABLED
+			ERR_FAIL_V_MSG(Variant(), &quot;Resumed function &#x27;&quot; + state.function_name + &quot;()&#x27; after await, but class instance is gone. At script: &quot; + state.script_path + &quot;:&quot; + itos(state.line));
+#else
+			return Variant();
+#endif
+		}
+		// Do these now to avoid locking again after the call.
+		scripts_list.remove_from_list();
+		instances_list.remove_from_list();
+	}
+
+	state.result = p_arg;
+	Callable::CallError err;
+	Variant ret = function-&gt;call(nullptr, nullptr, 0, err, &amp;state);
+
+	function = nullptr; // Cleaned up.
+	state.result = Variant();
+
+	return ret;
+}</pre></details></section><section><h2 id="f11"><code>void GDScriptFunctionState::_clear_stack()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L343-L353">Строки 343–353</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptFunctionState::_clear_stack</code>, <code>stack.ptr</code></p><details><summary>Текст исходника</summary><pre>void GDScriptFunctionState::_clear_stack() {
+	if (state.stack_size) {
+		Variant *stack = (Variant *)state.stack.ptr();
+		// First `GDScriptFunction::FIXED_ADDRESSES_MAX` stack addresses are special
+		// and not copied to the state, so we skip them here.
+		for (int i = GDScriptFunction::FIXED_ADDRESSES_MAX; i &lt; state.stack_size; i++) {
+			stack[i].~Variant();
+		}
+		state.stack_size = 0;
+	}
+}</pre></details></section><section><h2 id="f12"><code>void GDScriptFunctionState::_clear_connections()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L355-L362">Строки 355–362</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptFunctionState::_clear_connections</code>, <code>signal.disconnect</code></p><details><summary>Текст исходника</summary><pre>void GDScriptFunctionState::_clear_connections() {
+	List&lt;Object::Connection&gt; conns;
+	get_signals_connected_to_this(&amp;conns);
+
+	for (Object::Connection &amp;c : conns) {
+		c.signal.disconnect(c.callable);
+	}
+}</pre></details></section><section><h2 id="f13"><code>void GDScriptFunctionState::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L364-L370">Строки 364–370</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptFunctionState::_bind_methods</code>, <code>ClassDB::bind_method</code>, <code>ClassDB::bind_vararg_method</code></p><details><summary>Текст исходника</summary><pre>void GDScriptFunctionState::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;resume&quot;, &quot;arg&quot;), &amp;GDScriptFunctionState::resume, DEFVAL(Variant()));
+	ClassDB::bind_method(D_METHOD(&quot;is_valid&quot;, &quot;extended_check&quot;), &amp;GDScriptFunctionState::is_valid, DEFVAL(false));
+	ClassDB::bind_vararg_method(METHOD_FLAGS_DEFAULT, &quot;_signal_callback&quot;, &amp;GDScriptFunctionState::_signal_callback, MethodInfo(&quot;_signal_callback&quot;));
+
+	ADD_SIGNAL(MethodInfo(&quot;completed&quot;, PropertyInfo(Variant::NIL, &quot;result&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NIL_IS_VARIANT)));
+}</pre></details></section><section><h2 id="f14"><code>GDScriptFunctionState::GDScriptFunctionState()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L372-L375">Строки 372–375</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptFunctionState::GDScriptFunctionState</code></p><details><summary>Текст исходника</summary><pre>GDScriptFunctionState::GDScriptFunctionState() :
+		scripts_list(this),
+		instances_list(this) {
+}</pre></details></section><section><h2 id="f15"><code>GDScriptFunctionState::~GDScriptFunctionState()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/gdscript_function.cpp#L377-L384">Строки 377–384</a> · Объявление или определение<p>Вызовы в исходнике · <code>scripts_list.remove_from_list</code>, <code>instances_list.remove_from_list</code></p><details><summary>Текст исходника</summary><pre>GDScriptFunctionState::~GDScriptFunctionState() {
+	{
+		MutexLock lock(GDScriptLanguage::singleton-&gt;mutex);
+		scripts_list.remove_from_list();
+		instances_list.remove_from_list();
+		_clear_stack();
+	}
+}</pre></details></section></main></html>

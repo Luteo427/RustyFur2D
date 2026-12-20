@@ -1,0 +1,274 @@
+# K
+
+[Все буквы](README.md)
+
+- [MobileVRInterface · `k1`](../api/type-MobileVRInterface.md#entry-99f52c8a1d093e) — Свойства
+- [MobileVRInterface · `k2`](../api/type-MobileVRInterface.md#entry-a318363affb50a) — Свойства
+- [Camera3D · `keep_aspect`](../api/type-Camera3D.md#entry-c87236acb4335d) — Свойства
+- [PortableCompressedTexture2D · `keep_compressed_buffer`](../api/type-PortableCompressedTexture2D.md#entry-ee7e5371d58851) — Свойства
+- [LineEdit · `keep_editing_on_text_submit`](../api/type-LineEdit.md#entry-2398b120e3238a) — Свойства
+- [Camera3D · `KEEP_HEIGHT`](../api/type-Camera3D.md#entry-9efcb5afddf963) — Константы и перечисления
+- [AudioEffectDistortion · `keep_hf_hz`](../api/type-AudioEffectDistortion.md#entry-dbf2def3111567) — Свойства
+- [BaseButton · `keep_pressed_outside`](../api/type-BaseButton.md#entry-74524ba3c35924) — Свойства
+- [FontFile · `keep_rounding_remainders`](../api/type-FontFile.md#entry-6b48ef8878e6df) — Свойства
+- [ResourceImporterDynamicFont · `keep_rounding_remainders`](../api/type-ResourceImporterDynamicFont.md#entry-6b48ef8878e6df) — Свойства
+- [SystemFont · `keep_rounding_remainders`](../api/type-SystemFont.md#entry-6b48ef8878e6df) — Свойства
+- [VisualShaderNodeBillboard · `keep_scale`](../api/type-VisualShaderNodeBillboard.md#entry-a0e0537f133642) — Свойства
+- [AcceptDialog · `keep_title_visible`](../api/type-AcceptDialog.md#entry-55cb36ebda6996) — Свойства
+- [Window · `keep_title_visible`](../api/type-Window.md#entry-55cb36ebda6996) — Свойства
+- [Camera3D · `KEEP_WIDTH`](../api/type-Camera3D.md#entry-2b7ed179d1d45f) — Константы и перечисления
+- [NavigationAgent3D · `keep_y_velocity`](../api/type-NavigationAgent3D.md#entry-4c9fef3ce93ab0) — Свойства
+- [ResourceImporterImageFont · `kerning_pairs`](../api/type-ResourceImporterImageFont.md#entry-16b6d0addd32b7) — Свойства
+- [@GlobalScope · `KEY_0`](../api/type-@GlobalScope.md#entry-196ca82cf99519) — Константы и перечисления
+- [@GlobalScope · `KEY_1`](../api/type-@GlobalScope.md#entry-ef14aef157ab5d) — Константы и перечисления
+- [@GlobalScope · `KEY_2`](../api/type-@GlobalScope.md#entry-31564a4a0bcc08) — Константы и перечисления
+- [@GlobalScope · `KEY_3`](../api/type-@GlobalScope.md#entry-2705d4156cd98f) — Константы и перечисления
+- [@GlobalScope · `KEY_4`](../api/type-@GlobalScope.md#entry-b528d6bd141c93) — Константы и перечисления
+- [@GlobalScope · `KEY_5`](../api/type-@GlobalScope.md#entry-c388f673e07865) — Константы и перечисления
+- [@GlobalScope · `KEY_6`](../api/type-@GlobalScope.md#entry-5b4dc95a8dc6d7) — Константы и перечисления
+- [@GlobalScope · `KEY_7`](../api/type-@GlobalScope.md#entry-6602407ea31e62) — Константы и перечисления
+- [@GlobalScope · `KEY_8`](../api/type-@GlobalScope.md#entry-6584e8ead81b93) — Константы и перечисления
+- [@GlobalScope · `KEY_9`](../api/type-@GlobalScope.md#entry-0ce1698fdb6231) — Константы и перечисления
+- [@GlobalScope · `KEY_A`](../api/type-@GlobalScope.md#entry-6a6de2f458f56c) — Константы и перечисления
+- [@GlobalScope · `KEY_ALT`](../api/type-@GlobalScope.md#entry-607fec20b9dbe3) — Константы и перечисления
+- [@GlobalScope · `KEY_AMPERSAND`](../api/type-@GlobalScope.md#entry-9fb84d50e2141c) — Константы и перечисления
+- [@GlobalScope · `KEY_APOSTROPHE`](../api/type-@GlobalScope.md#entry-e8c64b83eacdac) — Константы и перечисления
+- [@GlobalScope · `KEY_ASCIICIRCUM`](../api/type-@GlobalScope.md#entry-7076fdb8de4664) — Константы и перечисления
+- [@GlobalScope · `KEY_ASCIITILDE`](../api/type-@GlobalScope.md#entry-8a98d64e99043f) — Константы и перечисления
+- [@GlobalScope · `KEY_ASTERISK`](../api/type-@GlobalScope.md#entry-1dc7688e0e03c8) — Константы и перечисления
+- [@GlobalScope · `KEY_AT`](../api/type-@GlobalScope.md#entry-454453b2d7ec47) — Константы и перечисления
+- [@GlobalScope · `KEY_B`](../api/type-@GlobalScope.md#entry-10d64f95138f0a) — Константы и перечисления
+- [@GlobalScope · `KEY_BACK`](../api/type-@GlobalScope.md#entry-820d1d4d042042) — Константы и перечисления
+- [@GlobalScope · `KEY_BACKSLASH`](../api/type-@GlobalScope.md#entry-12d84a422d6532) — Константы и перечисления
+- [@GlobalScope · `KEY_BACKSPACE`](../api/type-@GlobalScope.md#entry-55e8269eeb8759) — Константы и перечисления
+- [@GlobalScope · `KEY_BACKTAB`](../api/type-@GlobalScope.md#entry-8d7e7d278debda) — Константы и перечисления
+- [@GlobalScope · `KEY_BAR`](../api/type-@GlobalScope.md#entry-84cc400000fdbd) — Константы и перечисления
+- [@GlobalScope · `KEY_BRACELEFT`](../api/type-@GlobalScope.md#entry-561b67b6631d39) — Константы и перечисления
+- [@GlobalScope · `KEY_BRACERIGHT`](../api/type-@GlobalScope.md#entry-16e4e77219ce11) — Константы и перечисления
+- [@GlobalScope · `KEY_BRACKETLEFT`](../api/type-@GlobalScope.md#entry-e3625f5a97a822) — Константы и перечисления
+- [@GlobalScope · `KEY_BRACKETRIGHT`](../api/type-@GlobalScope.md#entry-6345c412b5cd36) — Константы и перечисления
+- [@GlobalScope · `KEY_C`](../api/type-@GlobalScope.md#entry-b0d9fbd2a30243) — Константы и перечисления
+- [@GlobalScope · `KEY_CAPSLOCK`](../api/type-@GlobalScope.md#entry-d6f507b0a57daf) — Константы и перечисления
+- [@GlobalScope · `KEY_CLEAR`](../api/type-@GlobalScope.md#entry-788fda5e359829) — Константы и перечисления
+- [@GlobalScope · `KEY_CODE_MASK`](../api/type-@GlobalScope.md#entry-5d0b2bd9b457ed) — Константы и перечисления
+- [@GlobalScope · `KEY_COLON`](../api/type-@GlobalScope.md#entry-9eceb6f09cf9d9) — Константы и перечисления
+- [@GlobalScope · `KEY_COMMA`](../api/type-@GlobalScope.md#entry-7bc68582d25437) — Константы и перечисления
+- [@GlobalScope · `KEY_CTRL`](../api/type-@GlobalScope.md#entry-13d6288efb0b99) — Константы и перечисления
+- [@GlobalScope · `KEY_D`](../api/type-@GlobalScope.md#entry-bd75c7db2b65cb) — Константы и перечисления
+- [@GlobalScope · `KEY_DELETE`](../api/type-@GlobalScope.md#entry-dc3e372f403c01) — Константы и перечисления
+- [@GlobalScope · `KEY_DOLLAR`](../api/type-@GlobalScope.md#entry-43ba9ddc6ec741) — Константы и перечисления
+- [@GlobalScope · `KEY_DOWN`](../api/type-@GlobalScope.md#entry-3ad478615066bc) — Константы и перечисления
+- [@GlobalScope · `KEY_E`](../api/type-@GlobalScope.md#entry-c5f46ca30295be) — Константы и перечисления
+- [@GlobalScope · `KEY_END`](../api/type-@GlobalScope.md#entry-82e4aee787236c) — Константы и перечисления
+- [@GlobalScope · `KEY_ENTER`](../api/type-@GlobalScope.md#entry-8659b76ed30401) — Константы и перечисления
+- [@GlobalScope · `KEY_EQUAL`](../api/type-@GlobalScope.md#entry-b85e8e2f0cd3d1) — Константы и перечисления
+- [@GlobalScope · `KEY_ESCAPE`](../api/type-@GlobalScope.md#entry-d02cb3d817dbce) — Константы и перечисления
+- [@GlobalScope · `KEY_EXCLAM`](../api/type-@GlobalScope.md#entry-a9c78482c9e614) — Константы и перечисления
+- [@GlobalScope · `KEY_F`](../api/type-@GlobalScope.md#entry-e9f57c881fb3c8) — Константы и перечисления
+- [@GlobalScope · `KEY_F1`](../api/type-@GlobalScope.md#entry-adb88db1d7e018) — Константы и перечисления
+- [@GlobalScope · `KEY_F10`](../api/type-@GlobalScope.md#entry-107a68343b89e5) — Константы и перечисления
+- [@GlobalScope · `KEY_F11`](../api/type-@GlobalScope.md#entry-332bec27d398bc) — Константы и перечисления
+- [@GlobalScope · `KEY_F12`](../api/type-@GlobalScope.md#entry-70f0aa9634c66c) — Константы и перечисления
+- [@GlobalScope · `KEY_F13`](../api/type-@GlobalScope.md#entry-5db1811e1f128b) — Константы и перечисления
+- [@GlobalScope · `KEY_F14`](../api/type-@GlobalScope.md#entry-c1bdeb8f7895ef) — Константы и перечисления
+- [@GlobalScope · `KEY_F15`](../api/type-@GlobalScope.md#entry-a13720e9e7660a) — Константы и перечисления
+- [@GlobalScope · `KEY_F16`](../api/type-@GlobalScope.md#entry-948239090e4dbe) — Константы и перечисления
+- [@GlobalScope · `KEY_F17`](../api/type-@GlobalScope.md#entry-b058198196b2eb) — Константы и перечисления
+- [@GlobalScope · `KEY_F18`](../api/type-@GlobalScope.md#entry-dfa767fd32c2b3) — Константы и перечисления
+- [@GlobalScope · `KEY_F19`](../api/type-@GlobalScope.md#entry-6649dc4d724638) — Константы и перечисления
+- [@GlobalScope · `KEY_F2`](../api/type-@GlobalScope.md#entry-ee97258ef83766) — Константы и перечисления
+- [@GlobalScope · `KEY_F20`](../api/type-@GlobalScope.md#entry-c16a5e87bcb4f5) — Константы и перечисления
+- [@GlobalScope · `KEY_F21`](../api/type-@GlobalScope.md#entry-3f7ce307ffeaa8) — Константы и перечисления
+- [@GlobalScope · `KEY_F22`](../api/type-@GlobalScope.md#entry-a24fb6e7a74f7f) — Константы и перечисления
+- [@GlobalScope · `KEY_F23`](../api/type-@GlobalScope.md#entry-9bfc35e4f3e0bc) — Константы и перечисления
+- [@GlobalScope · `KEY_F24`](../api/type-@GlobalScope.md#entry-d5ac7b1186b39e) — Константы и перечисления
+- [@GlobalScope · `KEY_F25`](../api/type-@GlobalScope.md#entry-ec3918b59d3316) — Константы и перечисления
+- [@GlobalScope · `KEY_F26`](../api/type-@GlobalScope.md#entry-af61decf0d13df) — Константы и перечисления
+- [@GlobalScope · `KEY_F27`](../api/type-@GlobalScope.md#entry-22c3357bd67c4c) — Константы и перечисления
+- [@GlobalScope · `KEY_F28`](../api/type-@GlobalScope.md#entry-2afad99ca54e3c) — Константы и перечисления
+- [@GlobalScope · `KEY_F29`](../api/type-@GlobalScope.md#entry-ebe1e9adc3292d) — Константы и перечисления
+- [@GlobalScope · `KEY_F3`](../api/type-@GlobalScope.md#entry-1801e7e313740d) — Константы и перечисления
+- [@GlobalScope · `KEY_F30`](../api/type-@GlobalScope.md#entry-dbac92b2191d59) — Константы и перечисления
+- [@GlobalScope · `KEY_F31`](../api/type-@GlobalScope.md#entry-3bdefef2f74594) — Константы и перечисления
+- [@GlobalScope · `KEY_F32`](../api/type-@GlobalScope.md#entry-af78938a8063a6) — Константы и перечисления
+- [@GlobalScope · `KEY_F33`](../api/type-@GlobalScope.md#entry-faa82fe25c63f5) — Константы и перечисления
+- [@GlobalScope · `KEY_F34`](../api/type-@GlobalScope.md#entry-9a96121839a861) — Константы и перечисления
+- [@GlobalScope · `KEY_F35`](../api/type-@GlobalScope.md#entry-fb85d0035d2f56) — Константы и перечисления
+- [@GlobalScope · `KEY_F4`](../api/type-@GlobalScope.md#entry-dbd41c7b9e3751) — Константы и перечисления
+- [@GlobalScope · `KEY_F5`](../api/type-@GlobalScope.md#entry-3ec27066fa7e4d) — Константы и перечисления
+- [@GlobalScope · `KEY_F6`](../api/type-@GlobalScope.md#entry-b703277dfef83e) — Константы и перечисления
+- [@GlobalScope · `KEY_F7`](../api/type-@GlobalScope.md#entry-6c3e22bfefe54d) — Константы и перечисления
+- [@GlobalScope · `KEY_F8`](../api/type-@GlobalScope.md#entry-4b09be854c7afa) — Константы и перечисления
+- [@GlobalScope · `KEY_F9`](../api/type-@GlobalScope.md#entry-023e19adbbd8c2) — Константы и перечисления
+- [@GlobalScope · `KEY_FAVORITES`](../api/type-@GlobalScope.md#entry-99b0816597cf5e) — Константы и перечисления
+- [@GlobalScope · `KEY_FORWARD`](../api/type-@GlobalScope.md#entry-40e79a8946f968) — Константы и перечисления
+- [@GlobalScope · `KEY_G`](../api/type-@GlobalScope.md#entry-de2d0096d689c3) — Константы и перечисления
+- [@GlobalScope · `KEY_GLOBE`](../api/type-@GlobalScope.md#entry-f528654440ed1f) — Константы и перечисления
+- [@GlobalScope · `KEY_GREATER`](../api/type-@GlobalScope.md#entry-2d296e96715294) — Константы и перечисления
+- [@GlobalScope · `KEY_H`](../api/type-@GlobalScope.md#entry-b0fafaad416faf) — Константы и перечисления
+- [@GlobalScope · `KEY_HELP`](../api/type-@GlobalScope.md#entry-d89385e54f386e) — Константы и перечисления
+- [@GlobalScope · `KEY_HOME`](../api/type-@GlobalScope.md#entry-3c8cc894af4172) — Константы и перечисления
+- [@GlobalScope · `KEY_HOMEPAGE`](../api/type-@GlobalScope.md#entry-8984e113929fea) — Константы и перечисления
+- [@GlobalScope · `KEY_HYPER`](../api/type-@GlobalScope.md#entry-111aa1d04c7eac) — Константы и перечисления
+- [@GlobalScope · `KEY_I`](../api/type-@GlobalScope.md#entry-135402b775fd3a) — Константы и перечисления
+- [@GlobalScope · `KEY_INSERT`](../api/type-@GlobalScope.md#entry-eb98a52125232c) — Константы и перечисления
+- [@GlobalScope · `KEY_J`](../api/type-@GlobalScope.md#entry-36badee31384bd) — Константы и перечисления
+- [@GlobalScope · `KEY_JIS_EISU`](../api/type-@GlobalScope.md#entry-e30d0e7f2c4aca) — Константы и перечисления
+- [@GlobalScope · `KEY_JIS_KANA`](../api/type-@GlobalScope.md#entry-b9ba53490805f3) — Константы и перечисления
+- [@GlobalScope · `KEY_K`](../api/type-@GlobalScope.md#entry-baddfc9e41d64e) — Константы и перечисления
+- [@GlobalScope · `KEY_KEYBOARD`](../api/type-@GlobalScope.md#entry-fb3bd0b4372716) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_0`](../api/type-@GlobalScope.md#entry-d3a77aff9f6cfd) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_1`](../api/type-@GlobalScope.md#entry-1e66758f59b887) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_2`](../api/type-@GlobalScope.md#entry-668eebe69cf048) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_3`](../api/type-@GlobalScope.md#entry-5006263b3abb10) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_4`](../api/type-@GlobalScope.md#entry-8961ffe7c07332) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_5`](../api/type-@GlobalScope.md#entry-e623dbdfd755d8) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_6`](../api/type-@GlobalScope.md#entry-2dd31c441d3774) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_7`](../api/type-@GlobalScope.md#entry-db3163c0d865c5) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_8`](../api/type-@GlobalScope.md#entry-cc9ea7041d23ac) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_9`](../api/type-@GlobalScope.md#entry-1afab90d5c7ae0) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_ADD`](../api/type-@GlobalScope.md#entry-fa94ac93f354a3) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_DIVIDE`](../api/type-@GlobalScope.md#entry-7f11eb40d21aa4) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_ENTER`](../api/type-@GlobalScope.md#entry-99a17ea10cd4c2) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_MULTIPLY`](../api/type-@GlobalScope.md#entry-a78a790e05cba4) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_PERIOD`](../api/type-@GlobalScope.md#entry-5ba7b55950e47d) — Константы и перечисления
+- [@GlobalScope · `KEY_KP_SUBTRACT`](../api/type-@GlobalScope.md#entry-657f5e4f0c1703) — Константы и перечисления
+- [@GlobalScope · `KEY_L`](../api/type-@GlobalScope.md#entry-9c7b5ba54bc8bf) — Константы и перечисления
+- [InputEventKey · `key_label`](../api/type-InputEventKey.md#entry-6439e21a8d1b68) — Свойства
+- [@GlobalScope · `KEY_LAUNCH0`](../api/type-@GlobalScope.md#entry-14140913e72616) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCH1`](../api/type-@GlobalScope.md#entry-68dfd3593aa282) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCH2`](../api/type-@GlobalScope.md#entry-e3c2e6a01ac429) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCH3`](../api/type-@GlobalScope.md#entry-b90a2ba3dc776a) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCH4`](../api/type-@GlobalScope.md#entry-5641ca7003f078) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCH5`](../api/type-@GlobalScope.md#entry-90d46e284766f8) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCH6`](../api/type-@GlobalScope.md#entry-05e4dad457cf14) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCH7`](../api/type-@GlobalScope.md#entry-27b0831ae88fc2) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCH8`](../api/type-@GlobalScope.md#entry-a43be22b539364) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCH9`](../api/type-@GlobalScope.md#entry-c9421141e6d130) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCHA`](../api/type-@GlobalScope.md#entry-b0d4292b4cab2a) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCHB`](../api/type-@GlobalScope.md#entry-532776e1df9694) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCHC`](../api/type-@GlobalScope.md#entry-4c9ac8ad3eb1e5) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCHD`](../api/type-@GlobalScope.md#entry-6b8c26bf589af3) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCHE`](../api/type-@GlobalScope.md#entry-09f46dc6c80312) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCHF`](../api/type-@GlobalScope.md#entry-3a5fc4f65bb90a) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCHMAIL`](../api/type-@GlobalScope.md#entry-bd22df5717a22e) — Константы и перечисления
+- [@GlobalScope · `KEY_LAUNCHMEDIA`](../api/type-@GlobalScope.md#entry-60a37395c997c3) — Константы и перечисления
+- [@GlobalScope · `KEY_LEFT`](../api/type-@GlobalScope.md#entry-5fb1d5e10daf2f) — Константы и перечисления
+- [@GlobalScope · `KEY_LESS`](../api/type-@GlobalScope.md#entry-fb662c5bfbe0d1) — Константы и перечисления
+- [@GlobalScope · `KEY_LOCATION_LEFT`](../api/type-@GlobalScope.md#entry-64a4b39c8e2691) — Константы и перечисления
+- [@GlobalScope · `KEY_LOCATION_RIGHT`](../api/type-@GlobalScope.md#entry-631d1a5aac968a) — Константы и перечисления
+- [@GlobalScope · `KEY_LOCATION_UNSPECIFIED`](../api/type-@GlobalScope.md#entry-2820b9ac03f540) — Константы и перечисления
+- [@GlobalScope · `KEY_M`](../api/type-@GlobalScope.md#entry-da8ed1515cf57a) — Константы и перечисления
+- [@GlobalScope · `KEY_MASK_ALT`](../api/type-@GlobalScope.md#entry-06e2e44e8a04ee) — Константы и перечисления
+- [@GlobalScope · `KEY_MASK_CMD_OR_CTRL`](../api/type-@GlobalScope.md#entry-59434bd51d6f4c) — Константы и перечисления
+- [@GlobalScope · `KEY_MASK_CTRL`](../api/type-@GlobalScope.md#entry-d07d36e6cfe89d) — Константы и перечисления
+- [@GlobalScope · `KEY_MASK_GROUP_SWITCH`](../api/type-@GlobalScope.md#entry-4e730ea5c05634) — Константы и перечисления
+- [@GlobalScope · `KEY_MASK_KPAD`](../api/type-@GlobalScope.md#entry-9d082e9711e473) — Константы и перечисления
+- [@GlobalScope · `KEY_MASK_META`](../api/type-@GlobalScope.md#entry-21ca18eb526d28) — Константы и перечисления
+- [@GlobalScope · `KEY_MASK_SHIFT`](../api/type-@GlobalScope.md#entry-b76717ab9e7f50) — Константы и перечисления
+- [@GlobalScope · `KEY_MEDIANEXT`](../api/type-@GlobalScope.md#entry-451b25920feef3) — Константы и перечисления
+- [@GlobalScope · `KEY_MEDIAPLAY`](../api/type-@GlobalScope.md#entry-c7a06763da472e) — Константы и перечисления
+- [@GlobalScope · `KEY_MEDIAPREVIOUS`](../api/type-@GlobalScope.md#entry-6c2e467d25ca32) — Константы и перечисления
+- [@GlobalScope · `KEY_MEDIARECORD`](../api/type-@GlobalScope.md#entry-0d04a33b10b59b) — Константы и перечисления
+- [@GlobalScope · `KEY_MEDIASTOP`](../api/type-@GlobalScope.md#entry-d34d2e2131fecd) — Константы и перечисления
+- [@GlobalScope · `KEY_MENU`](../api/type-@GlobalScope.md#entry-5283d7a0b45e6d) — Константы и перечисления
+- [@GlobalScope · `KEY_META`](../api/type-@GlobalScope.md#entry-b7312ae7c77fc3) — Константы и перечисления
+- [@GlobalScope · `KEY_MINUS`](../api/type-@GlobalScope.md#entry-3992ac077f354c) — Константы и перечисления
+- [@GlobalScope · `KEY_MODIFIER_MASK`](../api/type-@GlobalScope.md#entry-3a905642d382db) — Константы и перечисления
+- [@GlobalScope · `KEY_N`](../api/type-@GlobalScope.md#entry-c4143fd6486a16) — Константы и перечисления
+- [@GlobalScope · `KEY_NONE`](../api/type-@GlobalScope.md#entry-67dc97478f3e20) — Константы и перечисления
+- [@GlobalScope · `KEY_NUMBERSIGN`](../api/type-@GlobalScope.md#entry-2d13590afbc05f) — Константы и перечисления
+- [@GlobalScope · `KEY_NUMLOCK`](../api/type-@GlobalScope.md#entry-b7cabc805da82e) — Константы и перечисления
+- [@GlobalScope · `KEY_O`](../api/type-@GlobalScope.md#entry-88e06d170ca3ed) — Константы и перечисления
+- [@GlobalScope · `KEY_OPENURL`](../api/type-@GlobalScope.md#entry-2455d1ddddfca6) — Константы и перечисления
+- [@GlobalScope · `KEY_P`](../api/type-@GlobalScope.md#entry-cb8da190dc316b) — Константы и перечисления
+- [@GlobalScope · `KEY_PAGEDOWN`](../api/type-@GlobalScope.md#entry-846c8880e18b13) — Константы и перечисления
+- [@GlobalScope · `KEY_PAGEUP`](../api/type-@GlobalScope.md#entry-75b3b726fbfa89) — Константы и перечисления
+- [@GlobalScope · `KEY_PARENLEFT`](../api/type-@GlobalScope.md#entry-d2214498b5a43f) — Константы и перечисления
+- [@GlobalScope · `KEY_PARENRIGHT`](../api/type-@GlobalScope.md#entry-70a5929226be36) — Константы и перечисления
+- [@GlobalScope · `KEY_PAUSE`](../api/type-@GlobalScope.md#entry-df138a06cd4b71) — Константы и перечисления
+- [@GlobalScope · `KEY_PERCENT`](../api/type-@GlobalScope.md#entry-576f2811a4797c) — Константы и перечисления
+- [@GlobalScope · `KEY_PERIOD`](../api/type-@GlobalScope.md#entry-f641afc3225601) — Константы и перечисления
+- [@GlobalScope · `KEY_PLUS`](../api/type-@GlobalScope.md#entry-34f8f3011c8156) — Константы и перечисления
+- [@GlobalScope · `KEY_PRINT`](../api/type-@GlobalScope.md#entry-4f639b6ebfd372) — Константы и перечисления
+- [@GlobalScope · `KEY_Q`](../api/type-@GlobalScope.md#entry-126039af3c5082) — Константы и перечисления
+- [@GlobalScope · `KEY_QUESTION`](../api/type-@GlobalScope.md#entry-d9b3d0d1ba77a8) — Константы и перечисления
+- [@GlobalScope · `KEY_QUOTEDBL`](../api/type-@GlobalScope.md#entry-515ab7992c63a7) — Константы и перечисления
+- [@GlobalScope · `KEY_QUOTELEFT`](../api/type-@GlobalScope.md#entry-c24d88e1250221) — Константы и перечисления
+- [@GlobalScope · `KEY_R`](../api/type-@GlobalScope.md#entry-2344d006446ec0) — Константы и перечисления
+- [@GlobalScope · `KEY_REFRESH`](../api/type-@GlobalScope.md#entry-bf0f4d661c8fad) — Константы и перечисления
+- [@GlobalScope · `KEY_RIGHT`](../api/type-@GlobalScope.md#entry-01739b0a90e943) — Константы и перечисления
+- [@GlobalScope · `KEY_S`](../api/type-@GlobalScope.md#entry-12c8b67a05c1d7) — Константы и перечисления
+- [@GlobalScope · `KEY_SCROLLLOCK`](../api/type-@GlobalScope.md#entry-37c5dd5f991bdf) — Константы и перечисления
+- [@GlobalScope · `KEY_SEARCH`](../api/type-@GlobalScope.md#entry-dc530a9c24977e) — Константы и перечисления
+- [@GlobalScope · `KEY_SECTION`](../api/type-@GlobalScope.md#entry-bde7503ab7bd4f) — Константы и перечисления
+- [@GlobalScope · `KEY_SEMICOLON`](../api/type-@GlobalScope.md#entry-5bc17cabbe1068) — Константы и перечисления
+- [@GlobalScope · `KEY_SHIFT`](../api/type-@GlobalScope.md#entry-46c0e626bb4c83) — Константы и перечисления
+- [@GlobalScope · `KEY_SLASH`](../api/type-@GlobalScope.md#entry-6182bf8b5f281a) — Константы и перечисления
+- [@GlobalScope · `KEY_SPACE`](../api/type-@GlobalScope.md#entry-7548c911eeac66) — Константы и перечисления
+- [@GlobalScope · `KEY_SPECIAL`](../api/type-@GlobalScope.md#entry-9ff2b39002c3cf) — Константы и перечисления
+- [@GlobalScope · `KEY_STANDBY`](../api/type-@GlobalScope.md#entry-af1d1bc3eece0c) — Константы и перечисления
+- [@GlobalScope · `KEY_STOP`](../api/type-@GlobalScope.md#entry-9e0d991b8be70d) — Константы и перечисления
+- [@GlobalScope · `KEY_SYSREQ`](../api/type-@GlobalScope.md#entry-9a78c4166e7ce4) — Константы и перечисления
+- [@GlobalScope · `KEY_T`](../api/type-@GlobalScope.md#entry-3a14686ce506d8) — Константы и перечисления
+- [@GlobalScope · `KEY_TAB`](../api/type-@GlobalScope.md#entry-310eac8d6c2cf1) — Константы и перечисления
+- [@GlobalScope · `KEY_U`](../api/type-@GlobalScope.md#entry-883bb0d4c9e05c) — Константы и перечисления
+- [@GlobalScope · `KEY_UNDERSCORE`](../api/type-@GlobalScope.md#entry-9ef851fc03d401) — Константы и перечисления
+- [@GlobalScope · `KEY_UNKNOWN`](../api/type-@GlobalScope.md#entry-42f9f451ba4430) — Константы и перечисления
+- [@GlobalScope · `KEY_UP`](../api/type-@GlobalScope.md#entry-c97a05f2c940a1) — Константы и перечисления
+- [@GlobalScope · `KEY_V`](../api/type-@GlobalScope.md#entry-555ff5218d7144) — Константы и перечисления
+- [@GlobalScope · `KEY_VOLUMEDOWN`](../api/type-@GlobalScope.md#entry-8ec00efe205d4c) — Константы и перечисления
+- [@GlobalScope · `KEY_VOLUMEMUTE`](../api/type-@GlobalScope.md#entry-ca7ced33e3f306) — Константы и перечисления
+- [@GlobalScope · `KEY_VOLUMEUP`](../api/type-@GlobalScope.md#entry-2c1524a302a44d) — Константы и перечисления
+- [@GlobalScope · `KEY_W`](../api/type-@GlobalScope.md#entry-9f969eb8e15bde) — Константы и перечисления
+- [@GlobalScope · `KEY_X`](../api/type-@GlobalScope.md#entry-babfc7d4cb3970) — Константы и перечисления
+- [@GlobalScope · `KEY_Y`](../api/type-@GlobalScope.md#entry-2e0b90b54db7b0) — Константы и перечисления
+- [@GlobalScope · `KEY_YEN`](../api/type-@GlobalScope.md#entry-a0fb6a96c41347) — Константы и перечисления
+- [@GlobalScope · `KEY_Z`](../api/type-@GlobalScope.md#entry-acfa0e8c8e104f) — Константы и перечисления
+- [DisplayServer · `keyboard_get_current_layout() → int`](../api/type-DisplayServer.md#entry-f8e3f7ca55556c) — Методы
+- [DisplayServer · `keyboard_get_keycode_from_physical(keycode: int) → int`](../api/type-DisplayServer.md#entry-d9ab32785f8b3b) — Методы
+- [DisplayServer · `keyboard_get_label_from_physical(keycode: int) → int`](../api/type-DisplayServer.md#entry-44d021b0ba5f7c) — Методы
+- [DisplayServer · `keyboard_get_layout_count() → int`](../api/type-DisplayServer.md#entry-2424f51348efa1) — Методы
+- [DisplayServer · `keyboard_get_layout_language(index: int) → String`](../api/type-DisplayServer.md#entry-93977959a86530) — Методы
+- [DisplayServer · `keyboard_get_layout_name(index: int) → String`](../api/type-DisplayServer.md#entry-9dabc25dabf34f) — Методы
+- [DisplayServer · `keyboard_set_current_layout(index: int) → void`](../api/type-DisplayServer.md#entry-ef981c1c16cff1) — Методы
+- [DisplayServer · `KEYBOARD_TYPE_DEFAULT`](../api/type-DisplayServer.md#entry-60062704bc397f) — Константы и перечисления
+- [LineEdit · `KEYBOARD_TYPE_DEFAULT`](../api/type-LineEdit.md#entry-60062704bc397f) — Константы и перечисления
+- [DisplayServer · `KEYBOARD_TYPE_EMAIL_ADDRESS`](../api/type-DisplayServer.md#entry-7910c8e6768966) — Константы и перечисления
+- [LineEdit · `KEYBOARD_TYPE_EMAIL_ADDRESS`](../api/type-LineEdit.md#entry-7910c8e6768966) — Константы и перечисления
+- [DisplayServer · `KEYBOARD_TYPE_MULTILINE`](../api/type-DisplayServer.md#entry-2dc5654efd4d86) — Константы и перечисления
+- [LineEdit · `KEYBOARD_TYPE_MULTILINE`](../api/type-LineEdit.md#entry-2dc5654efd4d86) — Константы и перечисления
+- [DisplayServer · `KEYBOARD_TYPE_NUMBER`](../api/type-DisplayServer.md#entry-13572985e2a417) — Константы и перечисления
+- [LineEdit · `KEYBOARD_TYPE_NUMBER`](../api/type-LineEdit.md#entry-13572985e2a417) — Константы и перечисления
+- [DisplayServer · `KEYBOARD_TYPE_NUMBER_DECIMAL`](../api/type-DisplayServer.md#entry-e64331a000d825) — Константы и перечисления
+- [LineEdit · `KEYBOARD_TYPE_NUMBER_DECIMAL`](../api/type-LineEdit.md#entry-e64331a000d825) — Константы и перечисления
+- [DisplayServer · `KEYBOARD_TYPE_PASSWORD`](../api/type-DisplayServer.md#entry-ef162afa6a4e23) — Константы и перечисления
+- [LineEdit · `KEYBOARD_TYPE_PASSWORD`](../api/type-LineEdit.md#entry-ef162afa6a4e23) — Константы и перечисления
+- [DisplayServer · `KEYBOARD_TYPE_PHONE`](../api/type-DisplayServer.md#entry-304a3d0d08024b) — Константы и перечисления
+- [LineEdit · `KEYBOARD_TYPE_PHONE`](../api/type-LineEdit.md#entry-304a3d0d08024b) — Константы и перечисления
+- [DisplayServer · `KEYBOARD_TYPE_URL`](../api/type-DisplayServer.md#entry-5b793b98b69bbb) — Константы и перечисления
+- [LineEdit · `KEYBOARD_TYPE_URL`](../api/type-LineEdit.md#entry-5b793b98b69bbb) — Константы и перечисления
+- [InputEventKey · `keycode`](../api/type-InputEventKey.md#entry-745d5344fbfd2e) — Свойства
+- [EditorProperty · `keying`](../api/type-EditorProperty.md#entry-71a5be93be70be) — Свойства
+- [Dictionary · `keys() → Array`](../api/type-Dictionary.md#entry-ee2e5c33f481f1) — Методы
+- [EditorExportPlatformAndroid · `keystore/debug`](../api/type-EditorExportPlatformAndroid.md#entry-55359e321e85af) — Свойства
+- [EditorExportPlatformAndroid · `keystore/debug_password`](../api/type-EditorExportPlatformAndroid.md#entry-c0f670e352c06e) — Свойства
+- [EditorExportPlatformAndroid · `keystore/debug_user`](../api/type-EditorExportPlatformAndroid.md#entry-af71ab048c87e1) — Свойства
+- [EditorExportPlatformAndroid · `keystore/release`](../api/type-EditorExportPlatformAndroid.md#entry-2d624b4f6dfd44) — Свойства
+- [EditorExportPlatformAndroid · `keystore/release_password`](../api/type-EditorExportPlatformAndroid.md#entry-5cdab0f1f4ba5a) — Свойства
+- [EditorExportPlatformAndroid · `keystore/release_user`](../api/type-EditorExportPlatformAndroid.md#entry-489a4459f8376f) — Свойства
+- [CodeHighlighter · `keyword_colors`](../api/type-CodeHighlighter.md#entry-126116d53e4dd2) — Свойства
+- [Color · `KHAKI`](../api/type-Color.md#entry-6a1db192de9a0f) — Константы и перечисления
+- [OS · `kill(pid: int) → int`](../api/type-OS.md#entry-126c8420cb8f51) — Методы
+- [Tween · `kill() → void`](../api/type-Tween.md#entry-ab6de51bda0795) — Методы
+- [CodeEdit · `KIND_CLASS`](../api/type-CodeEdit.md#entry-36d24270d1478c) — Константы и перечисления
+- [CodeEdit · `KIND_CONSTANT`](../api/type-CodeEdit.md#entry-e5afbc4c7612d3) — Константы и перечисления
+- [CodeEdit · `KIND_ENUM`](../api/type-CodeEdit.md#entry-0e21d067c6fd5e) — Константы и перечисления
+- [CodeEdit · `KIND_FILE_PATH`](../api/type-CodeEdit.md#entry-6f67fa82d63c53) — Константы и перечисления
+- [CodeEdit · `KIND_FUNCTION`](../api/type-CodeEdit.md#entry-6846f25e55d816) — Константы и перечисления
+- [CodeEdit · `KIND_KEYWORD`](../api/type-CodeEdit.md#entry-81e750227fcbce) — Константы и перечисления
+- [CodeEdit · `KIND_MEMBER`](../api/type-CodeEdit.md#entry-b6ceb0b80494b8) — Константы и перечисления
+- [CodeEdit · `KIND_NODE_PATH`](../api/type-CodeEdit.md#entry-4b545eac955095) — Константы и перечисления
+- [CodeEdit · `KIND_PLAIN_TEXT`](../api/type-CodeEdit.md#entry-07dc78a784b355) — Константы и перечисления
+- [CodeEdit · `KIND_SIGNAL`](../api/type-CodeEdit.md#entry-4745a800472149) — Константы и перечисления
+- [CodeEdit · `KIND_VARIABLE`](../api/type-CodeEdit.md#entry-1a54aab44f983a) — Константы и перечисления

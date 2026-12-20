@@ -1,0 +1,129 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Как устроен Godot 4.7.2 · Godot 4.7.2</title><link rel="stylesheet" href="./reader/docs.css"><nav><a href="./index.html">Поиск по Godot 4.7.2</a> · <a href="./README.html">Содержание</a></nav><main><h1>Как устроен Godot 4.7.2</h1>
+<h2>От запуска процесса до первого кадра</h2>
+<p>Платформенная точка входа подготавливает реализацию OS и передаёт управление в Main. В main/main.cpp работу удобно прослеживать через четыре перехода.</p>
+<ol>
+<li><code>Main::setup</code> разбирает параметры запуска, подготавливает базовые сервисы и настройки проекта. Такие параметры, как запуск редактора или headless-режим, меняют дальнейший путь исполнения.</li>
+<li><code>Main::setup2</code> продолжает инициализацию зависимых подсистем. Регистрация типов проходит по уровням. Базовые типы нужны сервисам, сервисы нужны сценам, а инструменты редактора используют уже зарегистрированные типы сцены. Модули и нативные расширения участвуют в этом процессе на соответствующих уровнях.</li>
+<li><code>Main::start</code> выбирает главный цикл и режим работы. В обычной игре главным циклом служит <a href="api/type-SceneTree.html">SceneTree</a>. У него есть корневое окно. Экземпляр пользовательской сцены становится частью этого дерева. Приложение с собственным <a href="api/type-MainLoop.html">MainLoop</a> может организовать обработку иначе.</li>
+<li><code>Main::iteration</code> координирует время, физические шаги, обработку кадра и отправку команд рисования. При выходе <code>Main::cleanup</code> освобождает подсистемы и снимает регистрацию типов. Режим редактора, платформа и флаги сборки меняют доступные ветви. <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/main/main.cpp">Исходник Main</a></li>
+</ol>
+<h2>Почему физический тик и кадр дают разный результат</h2>
+<p>Одна итерация внешнего цикла может содержать несколько физических шагов. Для каждого шага Main синхронизируется с физическими серверами и вызывает <code>flush_queries</code>. Затем управление получает <code>MainLoop::physics_process</code>. В обычной игре <code>SceneTree::physics_process</code> испускает <code>physics_frame</code>, обрабатывает узлы, обслуживает очереди, физические таймеры и Tween. После возврата из главного цикла Main передаёт шаг навигации, завершает синхронизацию физики и вызывает <code>step</code> у активных физических серверов. Уведомления о результатах предыдущей симуляции и вычисление следующего физического состояния приходятся на разные точки цикла. <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/main/main.cpp#L4921">Main::iteration</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree.cpp#L639">SceneTree::physics_process</a></p>
+<p>После физических шагов вызывается <code>MainLoop::process</code> с дельтой кадра. SceneTree опрашивает мультиплеер при включённом автоматическом опросе, испускает <code>process_frame</code>, обрабатывает отложенные вызовы и обычные группы обработки. В этом пути также завершается отложенная смена сцены. Main синхронизирует RenderingServer и решает, нужно ли вызвать <code>draw</code>. Например, в режиме пониженного потребления решение зависит от признака изменения изображения. Факт вызова пользовательского <code>_process</code> сам по себе не гарантирует показ нового изображения. <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree.cpp#L688">SceneTree::process</a> · <a href="api/type-RenderingServer.html">RenderingServer</a></p>
+<h2>Объекты, данные и вызовы</h2>
+<table>
+<thead>
+<tr>
+<th>Механизм</th>
+<th>Что хранит и за что отвечает</th>
+<th>Где изучать</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Object</td>
+<td>Идентичность экземпляра, свойства, сигналы, уведомления и динамические вызовы. После освобождения объекта его прежний идентификатор требует проверки.</td>
+<td><a href="api/type-Object.html">Object</a></td>
+</tr>
+<tr>
+<td>RefCounted и Resource</td>
+<td>Счётчик сильных ссылок управляет временем жизни. Resource добавляет сериализуемые данные, путь и взаимодействие с загрузчиками. Несколько узлов могут разделять один ресурс.</td>
+<td><a href="api/type-RefCounted.html">RefCounted</a> · <a href="api/type-Resource.html">Resource</a></td>
+</tr>
+<tr>
+<td>Variant</td>
+<td>Значение вместе с тегом типа. Связывает параметры динамических вызовов, свойства, сериализацию и языки сценариев. Для встроенных типов определены собственные операции.</td>
+<td><a href="api/type-Variant.html">Variant</a> · <a href="api/type-Vector2.html">Vector2</a></td>
+</tr>
+<tr>
+<td>StringName и NodePath</td>
+<td>StringName представляет интернированное имя. NodePath хранит структурированный путь с именами узлов и подымён. Разрешение относительного пути зависит от исходного узла.</td>
+<td><a href="api/type-StringName.html">StringName</a> · <a href="api/type-NodePath.html">NodePath</a></td>
+</tr>
+<tr>
+<td>ClassDB</td>
+<td>Хранит зарегистрированные классы, их предков, методы, свойства и сигналы. Привязка связывает открытое имя метода с реализацией. Внутренние помощники C++ могут отсутствовать в этом реестре.</td>
+<td><a href="api/type-ClassDB.html">ClassDB</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/object/class_db.cpp">реализация</a></td>
+</tr>
+<tr>
+<td>Callable и Signal</td>
+<td>Callable обозначает вызываемую операцию, Signal — конкретный сигнал конкретного объекта. При подключении выбираются флаги, в том числе отложенная и однократная доставка.</td>
+<td><a href="api/type-Callable.html">Callable</a> · <a href="api/type-Signal.html">Signal</a></td>
+</tr>
+<tr>
+<td>RID</td>
+<td>Непрозрачный идентификатор ресурса сервера. Пространство физики, форма и ресурс рисования могут иметь одинаковый тип параметра RID, но каждая операция требует дескриптор подходящего назначения.</td>
+<td><a href="api/type-RID.html">RID</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Что именно сохраняется в сцене</h2>
+<p><code>Node</code> отвечает за положение в дереве и участие в жизненном цикле. Родитель определяет иерархию и освобождение детей. Свойство <code>owner</code> определяет принадлежность узла сохраняемой сцене. После программного <code>add_child</code> новый узел уже участвует в дереве, но для включения его в упаковываемую сцену может потребоваться задать владельца. <a href="api/type-Node.html">Node</a> · <a href="api/type-PackedScene.html">PackedScene</a></p>
+<p><code>PackedScene</code> хранит сериализованное состояние. <code>instantiate</code> создаёт иерархию объектов. Добавление её корня в активное дерево запускает вход узлов сверху вниз и готовность снизу вверх. Поэтому родитель в <code>_ready</code> может обращаться к уже готовым детям. При удалении <code>queue_free</code> ставит узел в очередь. Фактическое освобождение происходит при обслуживании этой очереди. <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/packed_scene.cpp">PackedScene в исходниках</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/node.cpp">Node в исходниках</a></p>
+<h2>Как изображение попадает на экран</h2>
+<p>В 2D общая база рисуемых узлов — <a href="api/type-CanvasItem.html">CanvasItem</a>. От неё наследуются и <a href="api/type-Node2D.html">Node2D</a>, и <a href="api/type-Control.html">Control</a>. Команды пользовательского рисования записываются при обработке запроса на перерисовку. <code>queue_redraw</code> планирует такой запрос. Изменение трансформации, видимости или модуляции может обрабатываться независимо от перестроения геометрии, которую пользователь сформировал в <code>_draw</code>. <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/canvas_item.cpp">Реализация CanvasItem</a></p>
+<p><a href="api/type-Viewport.html">Viewport</a> задаёт область рендеринга, мир и обработку ввода. <a href="api/type-SubViewport.html">SubViewport</a> позволяет рендерить независимое представление и использовать его текстуру. В 3D узлы передают серверу сведения об экземплярах, геометрии, свете, материалах и окружении. <a href="api/type-RenderingServer.html">RenderingServer</a> принимает команды более высокого уровня. <a href="api/type-RenderingDevice.html">RenderingDevice</a> оперирует буферами, текстурами, шейдерами, конвейерами и списками команд. Поддержка конкретной операции зависит от метода рендеринга и драйвера.</p>
+<p>В исходниках реализации Forward+ и Mobile находятся в <code>servers/rendering/renderer_rd/forward_clustered</code> и <code>forward_mobile</code>. Там же у RendererRD есть общие хранилища и эффекты. Путь Compatibility использует <code>drivers/gles3</code>. Каталоги Vulkan, D3D12 и Metal содержат конкретные графические драйверы. При разборе визуального дефекта стоит проследить одну операцию через узел, сервер, выбранный рендерер и драйвер. <a href="source/servers/index.html">Серверные функции</a> · <a href="source/drivers/index.html">Драйверы</a></p>
+<h2>Физика и навигация</h2>
+<p>Ресурс Shape задаёт геометрию. CollisionShape связывает её с владельцем в сцене. Area отслеживает пересечения и может влиять на параметры пространства. StaticBody задаёт геометрию окружения, RigidBody участвует в интегрировании, а CharacterBody предоставляет управление движением из игрового кода. У CharacterBody2D метод <code>move_and_slide</code> использует скорость в единицах пространства в секунду и обновляет сведения о столкновениях, полу, стене и потолке. Для лучевого запроса отдельно задаются начало, конец, маска и исключения. <a href="api/type-CharacterBody2D.html">CharacterBody2D</a> · <a href="api/type-PhysicsDirectSpaceState2D.html">PhysicsDirectSpaceState2D</a> · <a href="api/type-PhysicsServer3D.html">PhysicsServer3D</a></p>
+<p>Навигационная карта объединяет регионы и связи между ними. Запрос пути ищет маршрут по навигационным данным. Агент получает точки маршрута и может запрашивать безопасную скорость с учётом соседей. Само перемещение тела остаётся задачей управляющего кода. Синхронизация сервера имеет значение сразу после изменения геометрии карты. <a href="api/type-NavigationAgent2D.html">NavigationAgent2D</a> · <a href="api/type-NavigationServer2D.html">NavigationServer2D</a> · <a href="api/type-NavigationServer3D.html">NavigationServer3D</a></p>
+<h2>Ввод, интерфейс, анимация и звук</h2>
+<p>Событие устройства представляется объектом <a href="api/type-InputEvent.html">InputEvent</a>. Viewport направляет событие в обработку дерева и GUI. Control учитывает положение, фокус и настройку фильтра мыши. Обработанное событие может прекратить дальнейшее распространение. <a href="api/type-InputMap.html">InputMap</a> связывает события с именованными действиями, а <a href="api/type-Input.html">Input</a> позволяет опрашивать состояние этих действий. Распространение отдельного события и опрос текущего состояния решают разные задачи.</p>
+<p><a href="api/type-Animation.html">Animation</a> хранит дорожки и ключи. <a href="api/type-AnimationLibrary.html">AnimationLibrary</a> объединяет ресурсы под именами. <a href="api/type-AnimationPlayer.html">AnimationPlayer</a> задаёт воспроизведение, а <a href="api/type-AnimationTree.html">AnimationTree</a> добавляет граф смешивания, переходы и параметры. Путь дорожки разрешается относительно корня анимации. При переносе узла смена пути способна изменить результат даже при сохранении прежних ключей.</p>
+<p><a href="api/type-AudioStream.html">AudioStream</a> описывает источник звука. Состояние конкретного воспроизведения находится в <a href="api/type-AudioStreamPlayback.html">AudioStreamPlayback</a>. Проигрыватель выбирает шину, а <a href="api/type-AudioServer.html">AudioServer</a> смешивает сигналы шин, применяет эффекты и передаёт результат выходному драйверу. Пространственные проигрыватели добавляют расчёт панорамы или затухания. Параметры громкости источника, шины и устройства относятся к разным стадиям обработки.</p>
+<h2>Скрипты и нативные расширения</h2>
+<p>В GDScript токенизатор выделяет лексемы, парсер строит дерево синтаксиса, анализатор разрешает имена и проверяет типы, а компилятор формирует инструкции, исполняемые виртуальной машиной. Редактор использует материалы разбора для подсказок и диагностики. Ресурс GDScript хранит информацию о классе. GDScriptInstance содержит состояние конкретного экземпляра. Глобальные функции Variant и специальные функции GDScript имеют разные точки регистрации. <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/README.md">Архитектура GDScript</a> · <a href="api/type-@GlobalScope.html">Глобальная область</a> · <a href="api/type-@GDScript.html">GDScript</a></p>
+<p>Модуль mono связывает Godot с .NET. Управляемые оболочки, маршалинг Variant, генерация привязок и диагностика сборки находятся в <code>modules/mono</code>. GDExtension загружает отдельную нативную библиотеку и получает функции интерфейса по имени. Среди операций ABI есть функции для инициализированных и неинициализированных указателей. Для реализации расширения важны требования к типу указателя, времени жизни и уничтожению значения. <a href="MODULES.html">Модули</a> · <a href="GDExtension.html">Интерфейс GDExtension</a></p>
+<h2>От импорта до экспорта</h2>
+<p>Редактор обнаруживает исходный файл, выбирает импортёр и передаёт ему параметры импорта. Один и тот же исходник при разных настройках может дать различные импортированные ресурсы. ResourceLoader выбирает загрузчик подходящего формата. При включённом кэшировании повторная загрузка пути может вернуть уже существующий ресурс. ResourceSaver выбирает поддерживаемый сохранителем формат. UID помогает сохранить связь с ресурсом при изменении пути. <a href="api/type-ResourceImporter.html">ResourceImporter</a> · <a href="api/type-ResourceLoader.html">ResourceLoader</a> · <a href="api/type-ResourceSaver.html">ResourceSaver</a> · <a href="api/type-ResourceUID.html">ResourceUID</a></p>
+<p>Редактор поддерживает собственное представление файлов, историю изменений, инспектор и плагины. EditorPlugin добавляет инструменты, EditorInspectorPlugin участвует в построении инспектора, а EditorUndoRedoManager связывает редактирование с операциями отмены и повтора. При экспорте пресет выбирает целевую платформу и параметры. Экспортные плагины могут добавлять или преобразовывать файлы. Шаблон экспорта задаёт исполняемую часть игры, упакованные ресурсы содержат данные проекта. <a href="api/type-EditorPlugin.html">EditorPlugin</a> · <a href="api/type-EditorUndoRedoManager.html">EditorUndoRedoManager</a> · <a href="api/type-EditorExportPlatform.html">EditorExportPlatform</a> · <a href="api/type-EditorExportPlugin.html">EditorExportPlugin</a></p>
+<h2>Сеть и репликация</h2>
+<p><a href="api/type-MultiplayerPeer.html">MultiplayerPeer</a> определяет транспортный интерфейс. <a href="api/type-MultiplayerAPI.html">MultiplayerAPI</a> связывает сеть с объектами дерева. <a href="api/type-SceneMultiplayer.html">SceneMultiplayer</a> обрабатывает RPC и репликацию. Для RPC имеют значение путь узла, разрешённые отправители, режим локального вызова, канал и способ доставки. <a href="api/type-MultiplayerSpawner.html">MultiplayerSpawner</a> отвечает за появление и удаление реплицируемых узлов. <a href="api/type-MultiplayerSynchronizer.html">MultiplayerSynchronizer</a> использует конфигурацию репликации для выбранных свойств. Сетевой авторитет, владение сохраняемой сценой и родитель узла — три независимых отношения.</p>
+<h2>Как читать остальное дерево релиза</h2>
+<table>
+<thead>
+<tr>
+<th>Каталог</th>
+<th>С чего начать</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>core</td>
+<td>Типы значений, математика, объектная модель, ввод, файлы, память, потоки, очередь сообщений и интерфейс расширений. <a href="source/core/index.html">Функции</a></td>
+</tr>
+<tr>
+<td>main</td>
+<td>Запуск, главный цикл, тестовые точки входа и завершение. <a href="source/main/index.html">Функции</a></td>
+</tr>
+<tr>
+<td>scene</td>
+<td>Узлы 2D и 3D, GUI, анимация, звук, ресурсы и темы. <a href="source/scene/index.html">Функции</a></td>
+</tr>
+<tr>
+<td>servers</td>
+<td>Рендеринг, физика, навигация, звук, экран, камеры, текст, XR и запись видео. <a href="source/servers/index.html">Функции</a></td>
+</tr>
+<tr>
+<td>editor</td>
+<td>Доки, инспектор, импорт, экспорт, сцены, скрипты, шейдеры, файловая система, отладчик и менеджер проектов. <a href="source/editor/index.html">Функции</a></td>
+</tr>
+<tr>
+<td>drivers и platform</td>
+<td>Интеграции графики, звука, окон, ввода, устройств и ОС. В релизе есть каталоги Android, iOS, Linux/BSD, macOS, visionOS, Web и Windows. <a href="source/platform/index.html">Платформы</a></td>
+</tr>
+<tr>
+<td>modules</td>
+<td>Опциональные подсистемы, кодеки, языки и дополнительные реализации серверов. <a href="MODULES.html">Все модули и условия сборки</a></td>
+</tr>
+<tr>
+<td>thirdparty</td>
+<td>Поставляемые с движком сторонние библиотеки. В нативном указателе каждая библиотека имеет собственный раздел. <a href="source/README.html">Указатель</a></td>
+</tr>
+<tr>
+<td>tests, misc, doc, SConstruct и SCsub</td>
+<td>Тесты, вспомогательные инструменты, исходная документация и сценарии сборки. Таблица файлов включает также схемы, шейдеры, значки, переводы и файлы без распознанных функций. <a href="data/files.tsv">Полный реестр файлов</a></td>
+</tr>
+</tbody>
+</table>
+</main></html>

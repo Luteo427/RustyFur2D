@@ -1,0 +1,225 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt">Файл в релизе</a><section><h2 id="f0"><code>org.godotengine.godot.service.RemoteGodotFragment::onServiceConnected</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L88-L94">Строки 88–94</a> · Объявление или определение<p>Вызовы в исходнике · <code>Log.d</code></p><details><summary>Текст исходника</summary><pre>		override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+			Log.d(TAG, &quot;Connected to service $name&quot;)
+			serviceMessenger = Messenger(service)
+
+			// Initialize the Godot engine
+			initGodotEngine()
+		}</pre></details></section><section><h2 id="f1"><code>org.godotengine.godot.service.RemoteGodotFragment::onServiceDisconnected</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L96-L99">Строки 96–99</a> · Объявление или определение<p>Вызовы в исходнике · <code>Log.d</code></p><details><summary>Текст исходника</summary><pre>		override fun onServiceDisconnected(name: ComponentName?) {
+			Log.d(TAG, &quot;Disconnected from service $name&quot;)
+			serviceMessenger = null
+		}</pre></details></section><section><h2 id="f2"><code>org.godotengine.godot.service.RemoteGodotFragment.IncomingHandler::handleMessage</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L107-L224">Строки 107–224</a> · Объявление или определение<p>Вызовы в исходнике · <code>fragmentRef.get</code>, <code>Log.d</code>, <code>EngineStatus.valueOf</code>, <code>data.getString</code>, <code>Log.i</code>, <code>Message.obtain</code>, <code>Log.e</code>, <code>fragment.startGodotEngine</code></p><details><summary>Текст исходника</summary><pre>		override fun handleMessage(msg: Message) {
+			val fragment = fragmentRef.get() ?: return
+
+			try {
+				Log.d(TAG, &quot;HandleMessage: $msg&quot;)
+
+				when (msg.what) {
+					GodotService.MSG_ENGINE_STATUS_UPDATE -&gt; {
+						try {
+							val engineStatus = GodotService.EngineStatus.valueOf(
+								msg.data.getString(GodotService.KEY_ENGINE_STATUS, &quot;&quot;)
+							)
+							Log.d(TAG, &quot;Received engine status $engineStatus&quot;)
+
+							when (engineStatus) {
+								INITIALIZED -&gt; {
+									Log.d(TAG, &quot;Engine initialized!&quot;)
+
+									try {
+										Log.i(TAG, &quot;Creating SurfaceControlViewHost...&quot;)
+										fragment.remoteSurface?.let {
+											fragment.serviceMessenger?.send(Message.obtain().apply {
+												what = GodotService.MSG_WRAP_ENGINE_WITH_SCVH
+												data.apply {
+													putBinder(GodotService.KEY_HOST_TOKEN, it.hostToken)
+													putInt(GodotService.KEY_DISPLAY_ID, it.display.displayId)
+													putInt(GodotService.KEY_WIDTH, it.width)
+													putInt(GodotService.KEY_HEIGHT, it.height)
+												}
+												replyTo = fragment.messengerForReply
+											})
+										}
+									} catch (e: RemoteException) {
+										Log.e(TAG, &quot;Unable to set up SurfaceControlViewHost&quot;, e)
+									}
+								}
+
+								STARTED -&gt; {
+									Log.d(TAG, &quot;Engine started!&quot;)
+								}
+
+								STOPPED -&gt; {
+									Log.d(TAG, &quot;Engine stopped!&quot;)
+								}
+
+								DESTROYED -&gt; {
+									Log.d(TAG, &quot;Engine destroyed!&quot;)
+									fragment.engineInitialized = false
+								}
+
+								SCVH_CREATED -&gt; {
+									Log.d(TAG, &quot;SurfaceControlViewHost created!&quot;)
+
+									val surfacePackage = msg.data.getParcelable&lt;SurfaceControlViewHost.SurfacePackage&gt;(
+										GodotService.KEY_SURFACE_PACKAGE)
+									if (surfacePackage == null) {
+										Log.e(TAG, &quot;Unable to retrieve surface package from GodotService&quot;)
+									} else {
+										fragment.remoteSurface?.setChildSurfacePackage(surfacePackage)
+										fragment.engineInitialized = true
+										fragment.startGodotEngine()
+									}
+								}
+							}
+						} catch (e: IllegalArgumentException) {
+							Log.e(TAG, &quot;Unable to retrieve engine status update from $msg&quot;)
+						}
+					}
+
+					GodotService.MSG_ENGINE_ERROR -&gt; {
+						try {
+							val engineError = GodotService.EngineError.valueOf(
+								msg.data.getString(GodotService.KEY_ENGINE_ERROR, &quot;&quot;)
+							)
+							Log.d(TAG, &quot;Received engine error $engineError&quot;)
+
+							when (engineError) {
+								ALREADY_BOUND -&gt; {
+									// Engine is already connected to another client, unbind for now
+									fragment.stopRemoteGame(false)
+								}
+
+								INIT_FAILED -&gt; {
+									Log.e(TAG, &quot;Engine initialization failed&quot;)
+								}
+
+								SCVH_CREATION_FAILED -&gt; {
+									Log.e(TAG, &quot;SurfaceControlViewHost creation failed&quot;)
+								}
+							}
+						} catch (e: IllegalArgumentException) {
+							Log.e(TAG, &quot;Unable to retrieve engine error from message $msg&quot;, e)
+						}
+					}
+
+					GodotService.MSG_ENGINE_RESTART_REQUESTED -&gt; {
+						Log.d(TAG, &quot;Engine restart requested&quot;)
+						// Validate the engine is actually running
+						if (!fragment.serviceBound || !fragment.engineInitialized) {
+							return
+						}
+
+						// Retrieve the current game args since stopping the engine will clear them out
+						val currentArgs = fragment.remoteGameArgs
+
+						// Stop the engine
+						fragment.stopRemoteGame()
+
+						// Restart the engine
+						fragment.startRemoteGame(currentArgs)
+					}
+
+					else -&gt; super.handleMessage(msg)
+				}
+			} catch (e: RemoteException) {
+				Log.e(TAG, &quot;Unable to handle message $msg&quot;, e)
+			}
+		}</pre></details></section><section><h2 id="f3"><code>org.godotengine.godot.service.RemoteGodotFragment.IncomingHandler.handleMessage::&lt;lambda&gt;</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L127">Строки 127–127</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>										fragment.remoteSurface?.let {</pre></details></section><section><h2 id="f4"><code>org.godotengine.godot.service.RemoteGodotFragment.IncomingHandler.handleMessage.&lt;lambda&gt;::&lt;lambda&gt;</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L128">Строки 128–128</a> · Объявление или определение<p>Вызовы в исходнике · <code>Message.obtain</code></p><details><summary>Текст исходника</summary><pre>											fragment.serviceMessenger?.send(Message.obtain().apply {</pre></details></section><section><h2 id="f5"><code>org.godotengine.godot.service.RemoteGodotFragment.IncomingHandler.handleMessage.&lt;lambda&gt;.&lt;lambda&gt;::&lt;lambda&gt;</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L130">Строки 130–130</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>												data.apply {</pre></details></section><section><h2 id="f6"><code>org.godotengine.godot.service.RemoteGodotFragment::onAttach</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L227-L238">Строки 227–238</a> · Объявление или определение<p>Вызовы в исходнике · <code>super.onAttach</code></p><details><summary>Текст исходника</summary><pre>	override fun onAttach(context: Context) {
+		super.onAttach(context)
+		val parentActivity = activity
+		if (parentActivity is GodotHost) {
+			godotHost = parentActivity
+		} else {
+			val parentFragment = parentFragment
+			if (parentFragment is GodotHost) {
+				godotHost = parentFragment
+			}
+		}
+	}</pre></details></section><section><h2 id="f7"><code>org.godotengine.godot.service.RemoteGodotFragment::onDetach</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L240-L243">Строки 240–243</a> · Объявление или определение<p>Вызовы в исходнике · <code>super.onDetach</code></p><details><summary>Текст исходника</summary><pre>	override fun onDetach() {
+		super.onDetach()
+		godotHost = null
+	}</pre></details></section><section><h2 id="f8"><code>org.godotengine.godot.service.RemoteGodotFragment::onCreateView</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L245-L247">Строки 245–247</a> · Объявление или определение<p>Вызовы в исходнике · <code>inflater.inflate</code></p><details><summary>Текст исходника</summary><pre>	override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, bundle: Bundle?): View? {
+		return inflater.inflate(R.layout.remote_godot_fragment_layout, container, false)
+	}</pre></details></section><section><h2 id="f9"><code>org.godotengine.godot.service.RemoteGodotFragment::onViewCreated</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L249-L255">Строки 249–255</a> · Объявление или определение<p>Вызовы в исходнике · <code>super.onViewCreated</code>, <code>view.findViewById</code></p><details><summary>Текст исходника</summary><pre>	override fun onViewCreated(view: View, bundle: Bundle?) {
+		super.onViewCreated(view, bundle)
+		remoteSurface = view.findViewById(R.id.remote_godot_window_surface)
+		remoteSurface?.setZOrderOnTop(false)
+
+		initGodotEngine()
+	}</pre></details></section><section><h2 id="f10"><code>org.godotengine.godot.service.RemoteGodotFragment::startRemoteGame</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L257-L267">Строки 257–267</a> · Объявление или определение<p>Вызовы в исходнике · <code>Log.d</code>, <code>args.contentToString</code></p><details><summary>Текст исходника</summary><pre>	fun startRemoteGame(args: Array&lt;String&gt;) {
+		Log.d(TAG, &quot;Starting remote game with args: ${args.contentToString()}&quot;)
+		remoteSurface?.setZOrderOnTop(true)
+		remoteGameArgs = args
+		context?.bindService(
+			Intent(context, GodotService::class.java),
+			serviceConnection,
+			Context.BIND_AUTO_CREATE
+		)
+		serviceBound = true
+	}</pre></details></section><section><h2 id="f11"><code>org.godotengine.godot.service.RemoteGodotFragment::stopRemoteGame</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L269-L284">Строки 269–284</a> · Объявление или определение<p>Вызовы в исходнике · <code>Log.d</code>, <code>Message.obtain</code></p><details><summary>Текст исходника</summary><pre>	fun stopRemoteGame(destroyEngine: Boolean = true) {
+		Log.d(TAG, &quot;Stopping remote game&quot;)
+		remoteSurface?.setZOrderOnTop(false)
+		remoteGameArgs = arrayOf()
+
+		if (serviceBound) {
+			if (destroyEngine) {
+				serviceMessenger?.send(Message.obtain().apply {
+					what = GodotService.MSG_DESTROY_ENGINE
+					replyTo = messengerForReply
+				})
+			}
+			context?.unbindService(serviceConnection)
+			serviceBound = false
+		}
+	}</pre></details></section><section><h2 id="f12"><code>org.godotengine.godot.service.RemoteGodotFragment.stopRemoteGame::&lt;lambda&gt;</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L276">Строки 276–276</a> · Объявление или определение<p>Вызовы в исходнике · <code>Message.obtain</code></p><details><summary>Текст исходника</summary><pre>				serviceMessenger?.send(Message.obtain().apply {</pre></details></section><section><h2 id="f13"><code>org.godotengine.godot.service.RemoteGodotFragment::initGodotEngine</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L286-L302">Строки 286–302</a> · Объявление или определение<p>Вызовы в исходнике · <code>Message.obtain</code>, <code>Log.e</code></p><details><summary>Текст исходника</summary><pre>	private fun initGodotEngine() {
+		if (!serviceBound) {
+			return
+		}
+
+		try {
+			serviceMessenger?.send(Message.obtain().apply {
+				what = GodotService.MSG_INIT_ENGINE
+				data.apply {
+					putStringArray(GodotService.KEY_COMMAND_LINE_PARAMETERS, remoteGameArgs)
+				}
+				replyTo = messengerForReply
+			})
+		} catch (e: RemoteException) {
+			Log.e(TAG, &quot;Unable to initialize Godot engine&quot;, e)
+		}
+	}</pre></details></section><section><h2 id="f14"><code>org.godotengine.godot.service.RemoteGodotFragment.initGodotEngine::&lt;lambda&gt;</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L292">Строки 292–292</a> · Объявление или определение<p>Вызовы в исходнике · <code>Message.obtain</code></p><details><summary>Текст исходника</summary><pre>			serviceMessenger?.send(Message.obtain().apply {</pre></details></section><section><h2 id="f15"><code>org.godotengine.godot.service.RemoteGodotFragment.initGodotEngine.&lt;lambda&gt;::&lt;lambda&gt;</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L294">Строки 294–294</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>				data.apply {</pre></details></section><section><h2 id="f16"><code>org.godotengine.godot.service.RemoteGodotFragment::startGodotEngine</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L304-L316">Строки 304–316</a> · Объявление или определение<p>Вызовы в исходнике · <code>Message.obtain</code>, <code>Log.e</code></p><details><summary>Текст исходника</summary><pre>	private fun startGodotEngine() {
+		if (!serviceBound || !engineInitialized || !fragmentStarted) {
+			return
+		}
+		try {
+			serviceMessenger?.send(Message.obtain().apply {
+				what = GodotService.MSG_START_ENGINE
+				replyTo = messengerForReply
+			})
+		} catch (e: RemoteException) {
+			Log.e(TAG, &quot;Unable to start Godot engine&quot;, e)
+		}
+	}</pre></details></section><section><h2 id="f17"><code>org.godotengine.godot.service.RemoteGodotFragment.startGodotEngine::&lt;lambda&gt;</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L309">Строки 309–309</a> · Объявление или определение<p>Вызовы в исходнике · <code>Message.obtain</code></p><details><summary>Текст исходника</summary><pre>			serviceMessenger?.send(Message.obtain().apply {</pre></details></section><section><h2 id="f18"><code>org.godotengine.godot.service.RemoteGodotFragment::stopGodotEngine</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L318-L330">Строки 318–330</a> · Объявление или определение<p>Вызовы в исходнике · <code>Message.obtain</code>, <code>Log.e</code></p><details><summary>Текст исходника</summary><pre>	private fun stopGodotEngine() {
+		if (!serviceBound || !engineInitialized || fragmentStarted) {
+			return
+		}
+		try {
+			serviceMessenger?.send(Message.obtain().apply {
+				what = GodotService.MSG_STOP_ENGINE
+				replyTo = messengerForReply
+			})
+		} catch (e: RemoteException) {
+			Log.e(TAG, &quot;Unable to stop Godot engine&quot;, e)
+		}
+	}</pre></details></section><section><h2 id="f19"><code>org.godotengine.godot.service.RemoteGodotFragment.stopGodotEngine::&lt;lambda&gt;</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L323">Строки 323–323</a> · Объявление или определение<p>Вызовы в исходнике · <code>Message.obtain</code></p><details><summary>Текст исходника</summary><pre>			serviceMessenger?.send(Message.obtain().apply {</pre></details></section><section><h2 id="f20"><code>org.godotengine.godot.service.RemoteGodotFragment::onStart</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L332-L336">Строки 332–336</a> · Объявление или определение<p>Вызовы в исходнике · <code>super.onStart</code></p><details><summary>Текст исходника</summary><pre>	override fun onStart() {
+		super.onStart()
+		fragmentStarted = true
+		startGodotEngine()
+	}</pre></details></section><section><h2 id="f21"><code>org.godotengine.godot.service.RemoteGodotFragment::onStop</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L338-L342">Строки 338–342</a> · Объявление или определение<p>Вызовы в исходнике · <code>super.onStop</code></p><details><summary>Текст исходника</summary><pre>	override fun onStop() {
+		super.onStop()
+		fragmentStarted = false
+		stopGodotEngine()
+	}</pre></details></section><section><h2 id="f22"><code>org.godotengine.godot.service.RemoteGodotFragment::onDestroy</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/lib/src/main/java/org/godotengine/godot/service/RemoteGodotFragment.kt#L344-L347">Строки 344–347</a> · Объявление или определение<p>Вызовы в исходнике · <code>super.onDestroy</code></p><details><summary>Текст исходника</summary><pre>	override fun onDestroy() {
+		stopRemoteGame()
+		super.onDestroy()
+	}</pre></details></section></main></html>

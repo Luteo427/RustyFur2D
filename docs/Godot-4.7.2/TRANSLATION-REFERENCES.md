@@ -1,0 +1,91 @@
+# Идентификаторы оригинальной документации
+
+Дополнение для мест, где в переводе изменилось число или состав ссылок Godot. Слева указан владелец, справа — точные имена из XML стабильного релиза.
+
+- [@GlobalScope](api/type-@GlobalScope.md) · `is_finite` · method · `is_inf`, `is_nan`
+- [AStarGrid2D](api/type-AStarGrid2D.md) · `get_point_data_in_region` · param · `region`
+- [AnimatedSprite2D](api/type-AnimatedSprite2D.md) · `pause` · member · `frame`
+- [AnimatedSprite3D](api/type-AnimatedSprite3D.md) · `pause` · member · `frame`
+- [Animation](api/type-Animation.md) · `track_get_path` · method · `track_set_path`
+- [AnimationMixer](api/type-AnimationMixer.md) · `get_root_motion_rotation_accumulator` · member · `root_motion_track`
+- [AnimationMixer](api/type-AnimationMixer.md) · `root_motion_track` · member · `root_motion_track`
+- [AnimationNodeStateMachine](api/type-AnimationNodeStateMachine.md) · `add_node` · param · `position`
+- [Area2D](api/type-Area2D.md) · `get_overlapping_areas` · member · `CollisionObject2D.collision_layer`
+- [Area2D](api/type-Area2D.md) · `get_overlapping_bodies` · member · `CollisionObject2D.collision_layer`
+- [Area2D](api/type-Area2D.md) · `has_overlapping_areas` · member · `CollisionObject2D.collision_layer`
+- [Area2D](api/type-Area2D.md) · `has_overlapping_bodies` · member · `CollisionObject2D.collision_layer`
+- [Area2D](api/type-Area2D.md) · `gravity_point_center` · member · `gravity_point`
+- [Area3D](api/type-Area3D.md) · `get_overlapping_areas` · member · `CollisionObject3D.collision_layer`
+- [Area3D](api/type-Area3D.md) · `get_overlapping_bodies` · member · `CollisionObject3D.collision_layer`
+- [Area3D](api/type-Area3D.md) · `has_overlapping_areas` · member · `CollisionObject3D.collision_layer`
+- [Area3D](api/type-Area3D.md) · `gravity_point_center` · member · `gravity_point`
+- [Button](api/type-Button.md) · `focus` · theme_item · `focus`
+- [CPUParticles2D](api/type-CPUParticles2D.md) · `color_initial_ramp` · member · `color`
+- [CPUParticles2D](api/type-CPUParticles2D.md) · `color_ramp` · member · `color`
+- [CPUParticles2D](api/type-CPUParticles2D.md) · `emitting` · signal · `finished`
+- [CPUParticles3D](api/type-CPUParticles3D.md) · `emitting` · signal · `finished`
+- [CharacterBody2D](api/type-CharacterBody2D.md) · `is_on_wall` · member · `up_direction`
+- [CharacterBody2D](api/type-CharacterBody2D.md) · `is_on_wall_only` · member · `up_direction`
+- [CharacterBody3D](api/type-CharacterBody3D.md) · `is_on_wall` · member · `up_direction`
+- [CharacterBody3D](api/type-CharacterBody3D.md) · `is_on_wall_only` · member · `up_direction`
+- [ColorRect](api/type-ColorRect.md) · `description` · member · `color`
+- [ConfigFile](api/type-ConfigFile.md) · `description` · method · `erase_section`
+- [Control](api/type-Control.md) · `get_theme_font` · param · `theme_type`
+- [ConvertTransformModifier3D](api/type-ConvertTransformModifier3D.md) · `description` · method · `set_additive`, `set_relative`
+- [CopyTransformModifier3D](api/type-CopyTransformModifier3D.md) · `description` · enum · `BoneConstraint3D.ReferenceType`
+- [CubemapArray](api/type-CubemapArray.md) · `description` · method · `ImageTextureLayered.create_from_images`
+- [DampedSpringJoint2D](api/type-DampedSpringJoint2D.md) · `damping` · member · `damping`
+- [EditorDock](api/type-EditorDock.md) · `_save_layout_to_config` · method · `EditorPlugin._get_window_layout`
+- [EditorNode3DGizmo](api/type-EditorNode3DGizmo.md) · `_set_subgizmo_transform` · param · `transform`
+- [EditorResourcePicker](api/type-EditorResourcePicker.md) · `_set_create_options` · member · `editable`
+- [EditorResourcePreview](api/type-EditorResourcePreview.md) · `queue_edited_resource_preview` · param · `receiver`, `receiver_func`
+- [EditorResourcePreview](api/type-EditorResourcePreview.md) · `queue_resource_preview` · param · `receiver`, `receiver_func`
+- [EditorTranslationParserPlugin](api/type-EditorTranslationParserPlugin.md) · `description` · method · `_customize_strings`
+- [FileDialog](api/type-FileDialog.md) · `set_get_icon_callback` · theme_item · `file`
+- [GDExtensionManager](api/type-GDExtensionManager.md) · `load_extension` · param · `path`
+- [GDExtensionManager](api/type-GDExtensionManager.md) · `reload_extension` · param · `path`
+- [GDExtensionManager](api/type-GDExtensionManager.md) · `unload_extension` · param · `path`
+- [Geometry3D](api/type-Geometry3D.md) · `segment_intersects_sphere` · param · `sphere_position`, `sphere_radius`
+- [GeometryInstance3D](api/type-GeometryInstance3D.md) · `visibility_range_begin_margin` · member · `visibility_range_begin`, `visibility_range_fade_mode`
+- [GeometryInstance3D](api/type-GeometryInstance3D.md) · `visibility_range_end_margin` · member · `visibility_range_end`, `visibility_range_fade_mode`
+- [GeometryInstance3D](api/type-GeometryInstance3D.md) · `VISIBILITY_RANGE_FADE_SELF` · member · `visibility_range_begin_margin`, `visibility_range_end_margin`
+- [GeometryInstance3D](api/type-GeometryInstance3D.md) · `VISIBILITY_RANGE_FADE_DEPENDENCIES` · member · `visibility_range_begin_margin`, `visibility_range_end_margin`
+- [Image](api/type-Image.md) · `set_pixel` · method · `set_pixelv`
+- [LineEdit](api/type-LineEdit.md) · `focus` · theme_item · `focus`
+- [LinkButton](api/type-LinkButton.md) · `focus` · theme_item · `focus`
+- [NavigationObstacle2D](api/type-NavigationObstacle2D.md) · `description` · member · `avoidance_enabled`
+- [Node](api/type-Node.md) · `find_parent` · member · `unique_name_in_owner`
+- [Node](api/type-Node.md) · `get_node_and_resource` · member · `Sprite2D.texture`
+- [ParticleProcessMaterial](api/type-ParticleProcessMaterial.md) · `angle_max` · member · `particle_flag_disable_z`, `particle_flag_rotate_y`
+- [ParticleProcessMaterial](api/type-ParticleProcessMaterial.md) · `angular_velocity_max` · member · `particle_flag_disable_z`, `particle_flag_rotate_y`
+- [PhysicsServer2DExtension](api/type-PhysicsServer2DExtension.md) · `_space_get_contacts` · method · `_space_get_contact_count`, `_space_set_debug_contacts`
+- [ProjectSettings](api/type-ProjectSettings.md) · `gui/common/swap_cancel_ok` · method · `DisplayServer.get_swap_cancel_ok`
+- [Quaternion](api/type-Quaternion.md) · `description` · method · `spherical_cubic_interpolate`
+- [Quaternion](api/type-Quaternion.md) · `spherical_cubic_interpolate_in_time` · method · `spherical_cubic_interpolate`
+- [Rect2i](api/type-Rect2i.md) · `get_center` · member · `position`
+- [RenderingDevice](api/type-RenderingDevice.md) · `framebuffer_format_create_multipass` · param · `attachments`, `passes`
+- [RenderingServer](api/type-RenderingServer.md) · `instance_geometry_set_shader_parameter` · method · `GeometryInstance3D.set_instance_shader_parameter`
+- [RenderingServer](api/type-RenderingServer.md) · `particles_collision_set_box_extents` · param · `extents`, `particles_collision`
+- [RenderingServer](api/type-RenderingServer.md) · `REFLECTION_PROBE_AMBIENT_COLOR` · method · `reflection_probe_set_ambient_color`, `reflection_probe_set_ambient_energy`
+- [RetargetModifier3D](api/type-RetargetModifier3D.md) · `is_position_enabled` · constant · `TRANSFORM_FLAG_POSITION`
+- [RibbonTrailMesh](api/type-RibbonTrailMesh.md) · `description` · member · `curve`
+- [RichTextLabel](api/type-RichTextLabel.md) · `add_hr` · param · `height`, `height_in_percent`
+- [RichTextLabel](api/type-RichTextLabel.md) · `get_character_line` · signal · `finished`
+- [RichTextLabel](api/type-RichTextLabel.md) · `get_character_paragraph` · signal · `finished`
+- [RichTextLabel](api/type-RichTextLabel.md) · `get_line_offset` · signal · `finished`
+- [RichTextLabel](api/type-RichTextLabel.md) · `get_line_range` · signal · `finished`
+- [RichTextLabel](api/type-RichTextLabel.md) · `get_paragraph_offset` · signal · `finished`
+- [SurfaceTool](api/type-SurfaceTool.md) · `CUSTOM_RGBA_FLOAT` · method · `set_custom`
+- [TextEdit](api/type-TextEdit.md) · `focus` · theme_item · `focus`
+- [TextureProgressBar](api/type-TextureProgressBar.md) · `FILL_CLOCKWISE` · member · `radial_center_offset`, `radial_fill_degrees`, `radial_initial_angle`
+- [TextureProgressBar](api/type-TextureProgressBar.md) · `FILL_COUNTER_CLOCKWISE` · member · `radial_center_offset`, `radial_fill_degrees`, `radial_initial_angle`
+- [TextureProgressBar](api/type-TextureProgressBar.md) · `FILL_CLOCKWISE_AND_COUNTER_CLOCKWISE` · member · `radial_center_offset`, `radial_fill_degrees`, `radial_initial_angle`
+- [TouchScreenButton](api/type-TouchScreenButton.md) · `passby_press` · signal · `pressed`, `released`
+- [Transform2D](api/type-Transform2D.md) · `IDENTITY` · constructor · `Transform2D`
+- [Transform2D](api/type-Transform2D.md) · `operator *` · method · `translated`, `translated_local`
+- [Transform3D](api/type-Transform3D.md) · `operator *` · method · `translated`, `translated_local`
+- [Tween](api/type-Tween.md) · `description` · method · `tween_await`, `tween_subtween`
+- [GLTFBufferView](api/type-GLTFBufferView.md) · `description` · member · `indices`
+- [OpenXRSpatialContextPersistenceConfig](api/type-OpenXRSpatialContextPersistenceConfig.md) · `description` · method · `OpenXRSpatialEntityExtension.create_spatial_context`
+- [OpenXRSpatialContextPersistenceConfig](api/type-OpenXRSpatialContextPersistenceConfig.md) · `add_persistence_context` · method · `OpenXRSpatialAnchorCapability.create_persistence_context`
+- [WebXRInterface](api/type-WebXRInterface.md) · `reference_space_type` · member · `optional_features`, `requested_reference_space_types`

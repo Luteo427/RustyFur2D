@@ -1,0 +1,360 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/scene/2d/tiles/atlas_merging_dialog.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/scene/2d/tiles/atlas_merging_dialog.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/2d/tiles/atlas_merging_dialog.cpp">Файл в релизе</a><section><h2 id="f0"><code>void AtlasMergingDialog::_property_changed(const StringName &amp; p_property,const Variant &amp; p_value,const String &amp; p_field,bool p_changing)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/2d/tiles/atlas_merging_dialog.cpp#L43-L45">Строки 43–45</a> · Объявление или определение<p>Вызовы в исходнике · <code>AtlasMergingDialog::_property_changed</code></p><details><summary>Текст исходника</summary><pre>void AtlasMergingDialog::_property_changed(const StringName &amp;p_property, const Variant &amp;p_value, const String &amp;p_field, bool p_changing) {
+	_set(p_property, p_value);
+}</pre></details></section><section><h2 id="f1"><code>void AtlasMergingDialog::_generate_merged(const Vector&lt;Ref&lt;TileSetAtlasSource&gt;&gt; &amp; p_atlas_sources,int p_max_columns)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/2d/tiles/atlas_merging_dialog.cpp#L47-L208">Строки 47–208</a> · Объявление или определение<p>Вызовы в исходнике · <code>AtlasMergingDialog::_generate_merged</code>, <code>merged.instantiate</code>, <code>merged_mapping.clear</code>, <code>p_atlas_sources.size</code>, <code>Image::create_empty</code>, <code>new_texture_region_size.max</code>, <code>atlas_source-&gt;get_texture_region_size</code>, <code>atlas_source-&gt;get_texture</code></p><details><summary>Текст исходника</summary><pre>void AtlasMergingDialog::_generate_merged(const Vector&lt;Ref&lt;TileSetAtlasSource&gt;&gt; &amp;p_atlas_sources, int p_max_columns) {
+	merged.instantiate();
+	merged_mapping.clear();
+
+	if (p_atlas_sources.size() &gt;= 2) {
+		Ref&lt;Image&gt; output_image = Image::create_empty(1, 1, false, Image::FORMAT_RGBA8);
+
+		// Compute the new texture region size.
+		Vector2i new_texture_region_size;
+		for (int source_index = 0; source_index &lt; p_atlas_sources.size(); source_index++) {
+			const Ref&lt;TileSetAtlasSource&gt; &amp;atlas_source = p_atlas_sources[source_index];
+			new_texture_region_size = new_texture_region_size.max(atlas_source-&gt;get_texture_region_size());
+		}
+
+		// Generate the new texture.
+		Vector2i atlas_offset;
+		int line_height = 0;
+		for (int source_index = 0; source_index &lt; p_atlas_sources.size(); source_index++) {
+			const Ref&lt;TileSetAtlasSource&gt; &amp;atlas_source = p_atlas_sources[source_index];
+			Ref&lt;Image&gt; input_image = atlas_source-&gt;get_texture()-&gt;get_image();
+			if (input_image-&gt;get_format() != Image::FORMAT_RGBA8) {
+				input_image-&gt;convert(Image::FORMAT_RGBA8);
+			}
+			merged_mapping.push_back(HashMap&lt;Vector2i, Vector2i&gt;());
+
+			// Layout the tiles.
+			Vector2i atlas_size;
+
+			for (int tile_index = 0; tile_index &lt; atlas_source-&gt;get_tiles_count(); tile_index++) {
+				Vector2i tile_id = atlas_source-&gt;get_tile_id(tile_index);
+				atlas_size = atlas_size.max(tile_id + atlas_source-&gt;get_tile_size_in_atlas(tile_id));
+
+				Rect2i new_tile_rect_in_atlas = Rect2i(atlas_offset + tile_id, atlas_source-&gt;get_tile_size_in_atlas(tile_id));
+
+				int columns = atlas_source-&gt;get_tile_animation_columns(tile_id);
+				Vector2i anim_separation = atlas_source-&gt;get_tile_animation_separation(tile_id);
+				Vector2i size_in_atlas = atlas_source-&gt;get_tile_size_in_atlas(tile_id);
+
+				// Copy the texture.
+				for (int frame = 0; frame &lt; atlas_source-&gt;get_tile_animation_frames_count(tile_id); frame++) {
+					Rect2i src_rect = atlas_source-&gt;get_tile_texture_region(tile_id, frame);
+					Vector2i new_position = new_tile_rect_in_atlas.position * new_texture_region_size;
+
+					if (frame &gt; 0) {
+						Vector2i frame_coords;
+						if (columns &gt; 0) {
+							// Clamp x frame coordinate by number of max columns( `frame` % `columns`).
+							// Set y frame coordinate to the whole number of times a complete
+							// row of columns can be made( `frame` / `column` ).
+							// These two steps combined convert a 1D index(`frame`) into a
+							// 2D coordinate(`frame_coords`).
+							frame_coords = new_tile_rect_in_atlas.position + (size_in_atlas + anim_separation) * Vector2i(frame % columns, frame / columns);
+						} else {
+							// Godot lays frames out horizontally(`Vector2i(frame,0)`) if columns are set to 0.
+							frame_coords = new_tile_rect_in_atlas.position + (size_in_atlas + anim_separation) * Vector2i(frame, 0);
+						}
+						// Enlarge the atlas offset if new frame_coords fall outside its current dimensions.
+						atlas_size.x = MAX(frame_coords.x + 1, atlas_size.x);
+						atlas_size.y = MAX(frame_coords.y + 1, atlas_size.y);
+
+						new_position = frame_coords * new_texture_region_size;
+					}
+					Rect2 dst_rect_wide = Rect2i(new_position, new_tile_rect_in_atlas.size * new_texture_region_size);
+					// Enlarge image if the destination boundary falls outside its current dimensions.
+					if (dst_rect_wide.get_end().x &gt; output_image-&gt;get_width() || dst_rect_wide.get_end().y &gt; output_image-&gt;get_height()) {
+						output_image-&gt;crop(MAX(dst_rect_wide.get_end().x, output_image-&gt;get_width()), MAX(dst_rect_wide.get_end().y, output_image-&gt;get_height()));
+					}
+					output_image-&gt;blit_rect(input_image, src_rect, dst_rect_wide.get_center() - src_rect.size / 2);
+				}
+
+				// Add to the mapping.
+				merged_mapping[source_index][tile_id] = new_tile_rect_in_atlas.position;
+			}
+
+			// Compute the atlas offset.
+			line_height = MAX(atlas_size.y, line_height);
+			atlas_offset.x += atlas_size.x;
+			if (atlas_offset.x &gt;= p_max_columns) {
+				atlas_offset.x = 0;
+				atlas_offset.y += line_height;
+				line_height = 0;
+			}
+		}
+
+		merged-&gt;set_name(p_atlas_sources[0]-&gt;get_name());
+		merged-&gt;set_texture(ImageTexture::create_from_image(output_image));
+		merged-&gt;set_texture_region_size(new_texture_region_size);
+
+		// Copy the tiles to the merged TileSetAtlasSource.
+		for (int source_index = 0; source_index &lt; p_atlas_sources.size(); source_index++) {
+			const Ref&lt;TileSetAtlasSource&gt; &amp;atlas_source = p_atlas_sources[source_index];
+			for (KeyValue&lt;Vector2i, Vector2i&gt; tile_mapping : merged_mapping[source_index]) {
+				// Create tiles and alternatives, then copy their properties.
+				for (int alternative_index = 0; alternative_index &lt; atlas_source-&gt;get_alternative_tiles_count(tile_mapping.key); alternative_index++) {
+					int alternative_id = atlas_source-&gt;get_alternative_tile_id(tile_mapping.key, alternative_index);
+					int changed_id = -1;
+					if (alternative_id == 0) {
+						merged-&gt;create_tile(tile_mapping.value, atlas_source-&gt;get_tile_size_in_atlas(tile_mapping.key));
+
+						// Copies are done in order as seen inside the editor
+						// - for cross-referencing and organizational purposes.
+
+						// Copy over `columns`.
+						int columns = atlas_source-&gt;get_tile_animation_columns(tile_mapping.key);
+						merged-&gt;set_tile_animation_columns(tile_mapping.value, columns);
+
+						// Copy over `separation`.
+						Vector2i separation = atlas_source-&gt;get_tile_animation_separation(tile_mapping.key);
+						merged-&gt;set_tile_animation_separation(tile_mapping.value, separation);
+
+						// Copy over speed.
+						merged-&gt;set_tile_animation_speed(tile_mapping.value, atlas_source-&gt;get_tile_animation_speed(tile_mapping.key));
+
+						// Copy over mode.
+						merged-&gt;set_tile_animation_mode(tile_mapping.value, atlas_source-&gt;get_tile_animation_mode(tile_mapping.key));
+
+						// Copy over `count` and frame durations.
+						int count = atlas_source-&gt;get_tile_animation_frames_count(tile_mapping.key);
+						merged-&gt;set_tile_animation_frames_count(tile_mapping.value, count);
+						for (int i = 0; i &lt; count; i++) {
+							merged-&gt;set_tile_animation_frame_duration(tile_mapping.value, i, atlas_source-&gt;get_tile_animation_frame_duration(tile_mapping.key, i));
+						}
+						merged-&gt;set_tile_animation_speed(tile_mapping.value, atlas_source-&gt;get_tile_animation_speed(tile_mapping.key));
+					} else {
+						changed_id = merged-&gt;create_alternative_tile(tile_mapping.value, alternative_index);
+					}
+
+					// Copy the properties.
+					TileData *src_tile_data = atlas_source-&gt;get_tile_data(tile_mapping.key, alternative_id);
+					List&lt;PropertyInfo&gt; properties;
+					src_tile_data-&gt;get_property_list(&amp;properties);
+
+					TileData *dst_tile_data = merged-&gt;get_tile_data(tile_mapping.value, changed_id == -1 ? alternative_id : changed_id);
+					for (PropertyInfo property : properties) {
+						// Only copy over properties that are used for storage.
+						if (!(property.usage &amp; PROPERTY_USAGE_STORAGE)) {
+							continue;
+						}
+
+						// Only copy over properties that are not default.
+						Variant value = src_tile_data-&gt;get(property.name);
+						Variant default_value = ClassDB::class_get_default_property_value(&quot;TileData&quot;, property.name);
+						if (default_value.get_type() != Variant::NIL &amp;&amp; bool(Variant::evaluate(Variant::OP_EQUAL, value, default_value))) {
+							continue;
+						}
+
+						// DO NOT try to copy &quot;script&quot; properties that are null
+						// as this causes a crash - see issue #101132.
+						// I believe this *should* be covered by the default
+						// check that is done above but the call to
+						// Variant::evaluate(Variant::OP_EQUAL, &lt;null&gt;, &lt;null&gt;) returns false.
+						// I do not know if this is intended behavior or a bug.
+						if (property.name == &quot;script&quot; &amp;&amp; value.is_null()) {
+							continue;
+						}
+						dst_tile_data-&gt;set(property.name, value);
+					}
+				}
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>void AtlasMergingDialog::_update_texture()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/2d/tiles/atlas_merging_dialog.cpp#L210-L232">Строки 210–232</a> · Объявление или определение<p>Вызовы в исходнике · <code>AtlasMergingDialog::_update_texture</code>, <code>atlas_merging_atlases_list-&gt;get_selected_items</code>, <code>selected.size</code>, <code>atlas_merging_atlases_list-&gt;get_item_metadata</code>, <code>to_merge.push_back</code>, <code>tile_set-&gt;get_source</code>, <code>preview-&gt;set_texture</code>, <code>merged-&gt;get_texture</code></p><details><summary>Текст исходника</summary><pre>void AtlasMergingDialog::_update_texture() {
+	Vector&lt;int&gt; selected = atlas_merging_atlases_list-&gt;get_selected_items();
+	if (selected.size() &gt;= 2) {
+		Vector&lt;Ref&lt;TileSetAtlasSource&gt;&gt; to_merge;
+		for (int i = 0; i &lt; selected.size(); i++) {
+			int source_id = atlas_merging_atlases_list-&gt;get_item_metadata(selected[i]);
+			to_merge.push_back(tile_set-&gt;get_source(source_id));
+		}
+		_generate_merged(to_merge, next_line_after_column);
+		preview-&gt;set_texture(merged-&gt;get_texture());
+		preview-&gt;show();
+		select_2_atlases_label-&gt;hide();
+		get_ok_button()-&gt;set_disabled(false);
+		merge_button-&gt;set_disabled(false);
+	} else {
+		_generate_merged(Vector&lt;Ref&lt;TileSetAtlasSource&gt;&gt;(), next_line_after_column);
+		preview-&gt;set_texture(Ref&lt;Texture2D&gt;());
+		preview-&gt;hide();
+		select_2_atlases_label-&gt;show();
+		get_ok_button()-&gt;set_disabled(true);
+		merge_button-&gt;set_disabled(true);
+	}
+}</pre></details></section><section><h2 id="f3"><code>void AtlasMergingDialog::_merge_confirmed(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/2d/tiles/atlas_merging_dialog.cpp#L234-L277">Строки 234–277</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(merged.is_null());</code></p><p>Вызовы в исходнике · <code>AtlasMergingDialog::_merge_confirmed</code>, <code>merged.is_null</code>, <code>merged-&gt;get_texture</code>, <code>output_image_texture-&gt;get_image</code>, <code>ResourceLoader::import</code>, <code>ResourceLoader::load</code>, <code>merged-&gt;set_texture</code>, <code>EditorUndoRedoManager::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void AtlasMergingDialog::_merge_confirmed(const String &amp;p_path) {
+	ERR_FAIL_COND(merged.is_null());
+
+	Ref&lt;ImageTexture&gt; output_image_texture = merged-&gt;get_texture();
+	output_image_texture-&gt;get_image()-&gt;save_png(p_path);
+
+	ResourceLoader::import(p_path);
+
+	Ref&lt;Texture2D&gt; new_texture_resource = ResourceLoader::load(p_path, &quot;Texture2D&quot;);
+	merged-&gt;set_texture(new_texture_resource);
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;Merge TileSetAtlasSource&quot;));
+	int next_id = tile_set-&gt;get_next_source_id();
+	undo_redo-&gt;add_do_method(*tile_set, &quot;add_source&quot;, merged, next_id);
+	undo_redo-&gt;add_undo_method(*tile_set, &quot;remove_source&quot;, next_id);
+
+	if (delete_original_atlases) {
+		// Delete originals if needed.
+		Vector&lt;int&gt; selected = atlas_merging_atlases_list-&gt;get_selected_items();
+		for (int i = 0; i &lt; selected.size(); i++) {
+			int source_id = atlas_merging_atlases_list-&gt;get_item_metadata(selected[i]);
+			Ref&lt;TileSetAtlasSource&gt; tas = tile_set-&gt;get_source(source_id);
+			undo_redo-&gt;add_do_method(*tile_set, &quot;remove_source&quot;, source_id);
+			undo_redo-&gt;add_undo_method(*tile_set, &quot;add_source&quot;, tas, source_id);
+
+			// Add the tile proxies.
+			for (int tile_index = 0; tile_index &lt; tas-&gt;get_tiles_count(); tile_index++) {
+				Vector2i tile_id = tas-&gt;get_tile_id(tile_index);
+				undo_redo-&gt;add_do_method(*tile_set, &quot;set_coords_level_tile_proxy&quot;, source_id, tile_id, next_id, merged_mapping[i][tile_id]);
+				if (tile_set-&gt;has_coords_level_tile_proxy(source_id, tile_id)) {
+					Array a = tile_set-&gt;get_coords_level_tile_proxy(source_id, tile_id);
+					undo_redo-&gt;add_undo_method(*tile_set, &quot;set_coords_level_tile_proxy&quot;, a[0], a[1]);
+				} else {
+					undo_redo-&gt;add_undo_method(*tile_set, &quot;remove_coords_level_tile_proxy&quot;, source_id, tile_id);
+				}
+			}
+		}
+	}
+	undo_redo-&gt;commit_action();
+	committed_actions_count++;
+
+	hide();
+}</pre></details></section><section><h2 id="f4"><code>void AtlasMergingDialog::ok_pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/2d/tiles/atlas_merging_dialog.cpp#L279-L282">Строки 279–282</a> · Объявление или определение<p>Вызовы в исходнике · <code>AtlasMergingDialog::ok_pressed</code>, <code>editor_file_dialog-&gt;popup_file_dialog</code></p><details><summary>Текст исходника</summary><pre>void AtlasMergingDialog::ok_pressed() {
+	delete_original_atlases = false;
+	editor_file_dialog-&gt;popup_file_dialog();
+}</pre></details></section><section><h2 id="f5"><code>void AtlasMergingDialog::cancel_pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/2d/tiles/atlas_merging_dialog.cpp#L284-L290">Строки 284–290</a> · Объявление или определение<p>Вызовы в исходнике · <code>AtlasMergingDialog::cancel_pressed</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;undo</code></p><details><summary>Текст исходника</summary><pre>void AtlasMergingDialog::cancel_pressed() {
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	for (int i = 0; i &lt; committed_actions_count; i++) {
+		undo_redo-&gt;undo();
+	}
+	committed_actions_count = 0;
+}</pre></details></section><section><h2 id="f6"><code>void AtlasMergingDialog::custom_action(const String &amp; p_action)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/2d/tiles/atlas_merging_dialog.cpp#L292-L297">Строки 292–297</a> · Объявление или определение<p>Вызовы в исходнике · <code>AtlasMergingDialog::custom_action</code>, <code>editor_file_dialog-&gt;popup_file_dialog</code></p><details><summary>Текст исходника</summary><pre>void AtlasMergingDialog::custom_action(const String &amp;p_action) {
+	if (p_action == &quot;merge&quot;) {
+		delete_original_atlases = true;
+		editor_file_dialog-&gt;popup_file_dialog();
+	}
+}</pre></details></section><section><h2 id="f7"><code>bool AtlasMergingDialog::_set(const StringName &amp; p_name,const Variant &amp; p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/2d/tiles/atlas_merging_dialog.cpp#L299-L306">Строки 299–306</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>AtlasMergingDialog::_set</code>, <code>p_value.get_type</code></p><details><summary>Текст исходника</summary><pre>bool AtlasMergingDialog::_set(const StringName &amp;p_name, const Variant &amp;p_value) {
+	if (p_name == &quot;next_line_after_column&quot; &amp;&amp; p_value.get_type() == Variant::INT) {
+		next_line_after_column = p_value;
+		_update_texture();
+		return true;
+	}
+	return false;
+}</pre></details></section><section><h2 id="f8"><code>bool AtlasMergingDialog::_get(const StringName &amp; p_name,Variant &amp; r_ret) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/2d/tiles/atlas_merging_dialog.cpp#L308-L314">Строки 308–314</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>AtlasMergingDialog::_get</code></p><details><summary>Текст исходника</summary><pre>bool AtlasMergingDialog::_get(const StringName &amp;p_name, Variant &amp;r_ret) const {
+	if (p_name == &quot;next_line_after_column&quot;) {
+		r_ret = next_line_after_column;
+		return true;
+	}
+	return false;
+}</pre></details></section><section><h2 id="f9"><code>void AtlasMergingDialog::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/2d/tiles/atlas_merging_dialog.cpp#L316-L324">Строки 316–324</a> · Объявление или определение<p>Вызовы в исходнике · <code>AtlasMergingDialog::_notification</code></p><details><summary>Текст исходника</summary><pre>void AtlasMergingDialog::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_VISIBILITY_CHANGED: {
+			if (is_visible()) {
+				_update_texture();
+			}
+		} break;
+	}
+}</pre></details></section><section><h2 id="f10"><code>void AtlasMergingDialog::update_tile_set(Ref&lt;TileSet&gt; p_tile_set)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/2d/tiles/atlas_merging_dialog.cpp#L326-L348">Строки 326–348</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_tile_set.is_null());</code></p><p>Вызовы в исходнике · <code>AtlasMergingDialog::update_tile_set</code>, <code>p_tile_set.is_null</code>, <code>atlas_merging_atlases_list-&gt;clear</code>, <code>p_tile_set-&gt;get_source_count</code>, <code>p_tile_set-&gt;get_source_id</code>, <code>p_tile_set-&gt;get_source</code>, <code>atlas_source.is_valid</code>, <code>atlas_source-&gt;get_texture</code></p><details><summary>Текст исходника</summary><pre>void AtlasMergingDialog::update_tile_set(Ref&lt;TileSet&gt; p_tile_set) {
+	ERR_FAIL_COND(p_tile_set.is_null());
+	tile_set = p_tile_set;
+
+	atlas_merging_atlases_list-&gt;clear();
+	for (int i = 0; i &lt; p_tile_set-&gt;get_source_count(); i++) {
+		int source_id = p_tile_set-&gt;get_source_id(i);
+		Ref&lt;TileSetAtlasSource&gt; atlas_source = p_tile_set-&gt;get_source(source_id);
+		if (atlas_source.is_valid()) {
+			Ref&lt;Texture2D&gt; texture = atlas_source-&gt;get_texture();
+			if (texture.is_valid()) {
+				String item_text = vformat(TTR(&quot;%s (ID: %d)&quot;), texture-&gt;get_path().get_file(), source_id);
+				atlas_merging_atlases_list-&gt;add_item(item_text, texture);
+				atlas_merging_atlases_list-&gt;set_item_metadata(-1, source_id);
+			}
+		}
+	}
+
+	get_ok_button()-&gt;set_disabled(true);
+	merge_button-&gt;set_disabled(true);
+
+	committed_actions_count = 0;
+}</pre></details></section><section><h2 id="f11"><code>AtlasMergingDialog::AtlasMergingDialog()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/2d/tiles/atlas_merging_dialog.cpp#L350-L424">Строки 350–424</a> · Объявление или определение<p>Вызовы в исходнике · <code>AtlasMergingDialog::AtlasMergingDialog</code>, <code>merge_button-&gt;set_disabled</code>, <code>atlas_merging_h_split_container-&gt;set_h_size_flags</code>, <code>atlas_merging_h_split_container-&gt;set_v_size_flags</code>, <code>atlas_merging_atlases_list-&gt;set_auto_translate_mode</code>, <code>atlas_merging_atlases_list-&gt;set_fixed_icon_size</code>, <code>atlas_merging_atlases_list-&gt;set_h_size_flags</code>, <code>atlas_merging_atlases_list-&gt;set_v_size_flags</code></p><details><summary>Текст исходника</summary><pre>AtlasMergingDialog::AtlasMergingDialog() {
+	// Atlas merging window.
+	set_title(TTR(&quot;Atlas Merging&quot;));
+	set_hide_on_ok(false);
+
+	// Ok buttons
+	set_ok_button_text(TTR(&quot;Merge (Keep original Atlases)&quot;));
+	get_ok_button()-&gt;set_disabled(true);
+	merge_button = add_button(TTR(&quot;Merge&quot;), true, &quot;merge&quot;);
+	merge_button-&gt;set_disabled(true);
+
+	HSplitContainer *atlas_merging_h_split_container = memnew(HSplitContainer);
+	atlas_merging_h_split_container-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	atlas_merging_h_split_container-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	add_child(atlas_merging_h_split_container);
+
+	// Atlas sources item list.
+	atlas_merging_atlases_list = memnew(ItemList);
+	atlas_merging_atlases_list-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	atlas_merging_atlases_list-&gt;set_fixed_icon_size(Size2(60, 60) * EDSCALE);
+	atlas_merging_atlases_list-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	atlas_merging_atlases_list-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	atlas_merging_atlases_list-&gt;set_texture_filter(CanvasItem::TEXTURE_FILTER_NEAREST_WITH_MIPMAPS);
+	atlas_merging_atlases_list-&gt;set_custom_minimum_size(Size2(100, 200));
+	atlas_merging_atlases_list-&gt;set_select_mode(ItemList::SELECT_MULTI);
+	atlas_merging_atlases_list-&gt;set_theme_type_variation(&quot;ItemListSecondary&quot;);
+	atlas_merging_atlases_list-&gt;connect(&quot;multi_selected&quot;, callable_mp(this, &amp;AtlasMergingDialog::_update_texture).unbind(2));
+	atlas_merging_h_split_container-&gt;add_child(atlas_merging_atlases_list);
+
+	VBoxContainer *atlas_merging_right_panel = memnew(VBoxContainer);
+	atlas_merging_right_panel-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	atlas_merging_right_panel-&gt;set_texture_filter(CanvasItem::TEXTURE_FILTER_NEAREST_WITH_MIPMAPS);
+	atlas_merging_h_split_container-&gt;add_child(atlas_merging_right_panel);
+
+	// Settings.
+	Label *settings_label = memnew(Label);
+	settings_label-&gt;set_text(TTR(&quot;Settings:&quot;));
+	atlas_merging_right_panel-&gt;add_child(settings_label);
+
+	columns_editor_property = memnew(EditorPropertyInteger);
+	columns_editor_property-&gt;set_label(TTR(&quot;Next Line After Column&quot;));
+	columns_editor_property-&gt;set_object_and_property(this, &quot;next_line_after_column&quot;);
+	columns_editor_property-&gt;update_property();
+	columns_editor_property-&gt;connect(&quot;property_changed&quot;, callable_mp(this, &amp;AtlasMergingDialog::_property_changed));
+	atlas_merging_right_panel-&gt;add_child(columns_editor_property);
+
+	// Preview.
+	Label *preview_label = memnew(Label);
+	preview_label-&gt;set_text(TTR(&quot;Preview:&quot;));
+	atlas_merging_right_panel-&gt;add_child(preview_label);
+
+	preview = memnew(TextureRect);
+	preview-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	preview-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	preview-&gt;set_expand_mode(TextureRect::EXPAND_IGNORE_SIZE);
+	preview-&gt;hide();
+	preview-&gt;set_stretch_mode(TextureRect::STRETCH_KEEP_ASPECT_CENTERED);
+	atlas_merging_right_panel-&gt;add_child(preview);
+
+	select_2_atlases_label = memnew(Label);
+	select_2_atlases_label-&gt;set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	select_2_atlases_label-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	select_2_atlases_label-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	select_2_atlases_label-&gt;set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	select_2_atlases_label-&gt;set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
+	select_2_atlases_label-&gt;set_text(TTR(&quot;Please select two atlases or more.&quot;));
+	atlas_merging_right_panel-&gt;add_child(select_2_atlases_label);
+
+	// The file dialog to choose the texture path.
+	editor_file_dialog = memnew(EditorFileDialog);
+	editor_file_dialog-&gt;set_file_mode(EditorFileDialog::FILE_MODE_SAVE_FILE);
+	editor_file_dialog-&gt;add_filter(&quot;*.png&quot;);
+	editor_file_dialog-&gt;connect(&quot;file_selected&quot;, callable_mp(this, &amp;AtlasMergingDialog::_merge_confirmed));
+	add_child(editor_file_dialog);
+}</pre></details></section></main></html>

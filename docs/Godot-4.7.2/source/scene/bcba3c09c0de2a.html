@@ -1,0 +1,496 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/resources/2d/polygon_path_finder.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/resources/2d/polygon_path_finder.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool PolygonPathFinder::_is_point_inside(const Vector2 &amp; p_point) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp#L36-L51">Строки 36–51</a> · Объявление или определение<p><a href="../../api/type-PolygonPathFinder.html">Справка PolygonPathFinder</a></p><p>Выражения возврата · <code>crosses &amp; 1</code></p><p>Вызовы в исходнике · <code>PolygonPathFinder::_is_point_inside</code>, <code>Geometry2D::segment_intersects_segment</code></p><details><summary>Текст исходника</summary><pre>bool PolygonPathFinder::_is_point_inside(const Vector2 &amp;p_point) const {
+	int crosses = 0;
+
+	for (const Edge &amp;E : edges) {
+		const Edge &amp;e = E;
+
+		Vector2 a = points[e.points[0]].pos;
+		Vector2 b = points[e.points[1]].pos;
+
+		if (Geometry2D::segment_intersects_segment(a, b, p_point, outside_point, nullptr)) {
+			crosses++;
+		}
+	}
+
+	return crosses &amp; 1;
+}</pre></details></section><section><h2 id="f1"><code>void PolygonPathFinder::setup(const Vector&lt;Vector2&gt; &amp; p_points,const Vector&lt;int&gt; &amp; p_connections)</code></h2><p>Публичный контракт · <a href="../../api/type-PolygonPathFinder.html#entry-ee8fcf5896bcb3">PolygonPathFinder.setup</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp#L53-L130">Строки 53–130</a> · Объявление или определение<p><a href="../../api/type-PolygonPathFinder.html">Справка PolygonPathFinder</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_connections.size() &amp; 1);</code>, <code>ERR_FAIL_INDEX(e.points[0], point_count);</code>, <code>ERR_FAIL_INDEX(e.points[1], point_count);</code></p><p>Вызовы в исходнике · <code>PolygonPathFinder::setup</code>, <code>p_connections.size</code>, <code>points.clear</code>, <code>edges.clear</code>, <code>p_points.size</code>, <code>points.resize</code>, <code>bounds.expand_to</code>, <code>Math::randf</code></p><details><summary>Текст исходника</summary><pre>void PolygonPathFinder::setup(const Vector&lt;Vector2&gt; &amp;p_points, const Vector&lt;int&gt; &amp;p_connections) {
+	ERR_FAIL_COND(p_connections.size() &amp; 1);
+
+	points.clear();
+	edges.clear();
+
+	//insert points
+
+	int point_count = p_points.size();
+	points.resize(point_count + 2);
+	bounds = Rect2();
+
+	for (int i = 0; i &lt; p_points.size(); i++) {
+		points.write[i].pos = p_points[i];
+		points.write[i].penalty = 0;
+
+		outside_point = i == 0 ? p_points[0] : p_points[i].max(outside_point);
+
+		if (i == 0) {
+			bounds.position = points[i].pos;
+		} else {
+			bounds.expand_to(points[i].pos);
+		}
+	}
+
+	outside_point.x += 20.451 + Math::randf() * 10.2039;
+	outside_point.y += 21.193 + Math::randf() * 12.5412;
+
+	//insert edges (which are also connections)
+
+	for (int i = 0; i &lt; p_connections.size(); i += 2) {
+		Edge e(p_connections[i], p_connections[i + 1]);
+		ERR_FAIL_INDEX(e.points[0], point_count);
+		ERR_FAIL_INDEX(e.points[1], point_count);
+		points.write[p_connections[i]].connections.insert(p_connections[i + 1]);
+		points.write[p_connections[i + 1]].connections.insert(p_connections[i]);
+		edges.insert(e);
+	}
+
+	//fill the remaining connections based on visibility
+
+	for (int i = 0; i &lt; point_count; i++) {
+		for (int j = i + 1; j &lt; point_count; j++) {
+			if (edges.has(Edge(i, j))) {
+				continue; //if in edge ignore
+			}
+
+			Vector2 from = points[i].pos;
+			Vector2 to = points[j].pos;
+
+			if (!_is_point_inside(from * 0.5 + to * 0.5)) { //connection between points in inside space
+				continue;
+			}
+
+			bool valid = true;
+
+			for (const Edge &amp;E : edges) {
+				const Edge &amp;e = E;
+				if (e.points[0] == i || e.points[1] == i || e.points[0] == j || e.points[1] == j) {
+					continue;
+				}
+
+				Vector2 a = points[e.points[0]].pos;
+				Vector2 b = points[e.points[1]].pos;
+
+				if (Geometry2D::segment_intersects_segment(a, b, from, to, nullptr)) {
+					valid = false;
+					break;
+				}
+			}
+
+			if (valid) {
+				points.write[i].connections.insert(j);
+				points.write[j].connections.insert(i);
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>Vector&lt;Vector2&gt; PolygonPathFinder::find_path(const Vector2 &amp; p_from,const Vector2 &amp; p_to)</code></h2><p>Публичный контракт · <a href="../../api/type-PolygonPathFinder.html#entry-1bb143493a5f7a">PolygonPathFinder.find_path</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp#L132-L384">Строки 132–384</a> · Объявление или определение<p><a href="../../api/type-PolygonPathFinder.html">Справка PolygonPathFinder</a></p><p>Выражения возврата · <code>path</code></p><p>Вызовы в исходнике · <code>PolygonPathFinder::find_path</code>, <code>Geometry2D::get_closest_point_to_segment</code>, <code>from.distance_squared_to</code>, <code>to.distance_squared_to</code>, <code>Geometry2D::segment_intersects_segment</code>, <code>path.push_back</code>, <code>points.size</code>, <code>connections.insert</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;Vector2&gt; PolygonPathFinder::find_path(const Vector2 &amp;p_from, const Vector2 &amp;p_to) {
+	Vector&lt;Vector2&gt; path;
+
+	Vector2 from = p_from;
+	Vector2 to = p_to;
+	Edge ignore_from_edge(-1, -1);
+	Edge ignore_to_edge(-1, -1);
+
+	if (!_is_point_inside(from)) {
+		float closest_dist = 1e20f;
+		Vector2 closest_point;
+
+		for (const Edge &amp;E : edges) {
+			const Edge &amp;e = E;
+			const Vector2 segment_a = points[e.points[0]].pos;
+			const Vector2 segment_b = points[e.points[1]].pos;
+			Vector2 closest = Geometry2D::get_closest_point_to_segment(from, segment_a, segment_b);
+			float d = from.distance_squared_to(closest);
+
+			if (d &lt; closest_dist) {
+				ignore_from_edge = E;
+				closest_dist = d;
+				closest_point = closest;
+			}
+		}
+
+		from = closest_point;
+	};
+
+	if (!_is_point_inside(to)) {
+		float closest_dist = 1e20f;
+		Vector2 closest_point;
+
+		for (const Edge &amp;E : edges) {
+			const Edge &amp;e = E;
+			const Vector2 segment_a = points[e.points[0]].pos;
+			const Vector2 segment_b = points[e.points[1]].pos;
+			Vector2 closest = Geometry2D::get_closest_point_to_segment(to, segment_a, segment_b);
+			float d = to.distance_squared_to(closest);
+
+			if (d &lt; closest_dist) {
+				ignore_to_edge = E;
+				closest_dist = d;
+				closest_point = closest;
+			}
+		}
+
+		to = closest_point;
+	};
+
+	//test direct connection
+	{
+		bool can_see_eachother = true;
+
+		for (const Edge &amp;E : edges) {
+			const Edge &amp;e = E;
+			if (e.points[0] == ignore_from_edge.points[0] &amp;&amp; e.points[1] == ignore_from_edge.points[1]) {
+				continue;
+			}
+			if (e.points[0] == ignore_to_edge.points[0] &amp;&amp; e.points[1] == ignore_to_edge.points[1]) {
+				continue;
+			}
+
+			Vector2 a = points[e.points[0]].pos;
+			Vector2 b = points[e.points[1]].pos;
+
+			if (Geometry2D::segment_intersects_segment(a, b, from, to, nullptr)) {
+				can_see_eachother = false;
+				break;
+			}
+		}
+
+		if (can_see_eachother) {
+			path.push_back(from);
+			path.push_back(to);
+			return path;
+		}
+	}
+
+	//add to graph
+
+	int aidx = points.size() - 2;
+	int bidx = points.size() - 1;
+	points.write[aidx].pos = from;
+	points.write[bidx].pos = to;
+	points.write[aidx].distance = 0;
+	points.write[bidx].distance = 0;
+	points.write[aidx].prev = -1;
+	points.write[bidx].prev = -1;
+	points.write[aidx].penalty = 0;
+	points.write[bidx].penalty = 0;
+
+	for (int i = 0; i &lt; points.size() - 2; i++) {
+		bool valid_a = true;
+		bool valid_b = true;
+		points.write[i].prev = -1;
+		points.write[i].distance = 0;
+
+		if (!_is_point_inside(from * 0.5 + points[i].pos * 0.5)) {
+			valid_a = false;
+		}
+
+		if (!_is_point_inside(to * 0.5 + points[i].pos * 0.5)) {
+			valid_b = false;
+		}
+
+		for (const Edge &amp;E : edges) {
+			const Edge &amp;e = E;
+
+			if (e.points[0] == i || e.points[1] == i) {
+				continue;
+			}
+
+			Vector2 a = points[e.points[0]].pos;
+			Vector2 b = points[e.points[1]].pos;
+
+			if (valid_a) {
+				if (e.points[0] != ignore_from_edge.points[1] &amp;&amp;
+						e.points[1] != ignore_from_edge.points[1] &amp;&amp;
+						e.points[0] != ignore_from_edge.points[0] &amp;&amp;
+						e.points[1] != ignore_from_edge.points[0]) {
+					if (Geometry2D::segment_intersects_segment(a, b, from, points[i].pos, nullptr)) {
+						valid_a = false;
+					}
+				}
+			}
+
+			if (valid_b) {
+				if (e.points[0] != ignore_to_edge.points[1] &amp;&amp;
+						e.points[1] != ignore_to_edge.points[1] &amp;&amp;
+						e.points[0] != ignore_to_edge.points[0] &amp;&amp;
+						e.points[1] != ignore_to_edge.points[0]) {
+					if (Geometry2D::segment_intersects_segment(a, b, to, points[i].pos, nullptr)) {
+						valid_b = false;
+					}
+				}
+			}
+
+			if (!valid_a &amp;&amp; !valid_b) {
+				break;
+			}
+		}
+
+		if (valid_a) {
+			points.write[i].connections.insert(aidx);
+			points.write[aidx].connections.insert(i);
+		}
+
+		if (valid_b) {
+			points.write[i].connections.insert(bidx);
+			points.write[bidx].connections.insert(i);
+		}
+	}
+	//solve graph
+
+	HashSet&lt;int&gt; open_list;
+
+	points.write[aidx].distance = 0;
+	points.write[aidx].prev = aidx;
+	for (const int &amp;E : points[aidx].connections) {
+		open_list.insert(E);
+		points.write[E].distance = from.distance_to(points[E].pos);
+		points.write[E].prev = aidx;
+	}
+
+	bool found_route = false;
+
+	while (true) {
+		if (open_list.is_empty()) {
+			print_verbose(&quot;Open list empty.&quot;);
+			break;
+		}
+		//check open list
+
+		int least_cost_point = -1;
+		float least_cost = 1e30;
+
+		//this could be faster (cache previous results)
+		for (const int &amp;E : open_list) {
+			const Point &amp;p = points[E];
+			float cost = p.distance;
+			cost += p.pos.distance_to(to);
+			cost += p.penalty;
+
+			if (cost &lt; least_cost) {
+				least_cost_point = E;
+				least_cost = cost;
+			}
+		}
+
+		const Point &amp;np = points[least_cost_point];
+		//open the neighbors for search
+
+		for (const int &amp;E : np.connections) {
+			Point &amp;p = points.write[E];
+			float distance = np.pos.distance_to(p.pos) + np.distance;
+
+			if (p.prev != -1) {
+				//oh this was visited already, can we win the cost?
+
+				if (p.distance &gt; distance) {
+					p.prev = least_cost_point; //reassign previous
+					p.distance = distance;
+				}
+			} else {
+				//add to open neighbors
+
+				p.prev = least_cost_point;
+				p.distance = distance;
+				open_list.insert(E);
+
+				if (E == bidx) {
+					//oh my reached end! stop algorithm
+					found_route = true;
+					break;
+				}
+			}
+		}
+
+		if (found_route) {
+			break;
+		}
+
+		open_list.erase(least_cost_point);
+	}
+
+	if (found_route) {
+		int at = bidx;
+		path.push_back(points[at].pos);
+		do {
+			at = points[at].prev;
+			path.push_back(points[at].pos);
+		} while (at != aidx);
+
+		path.reverse();
+	}
+
+	for (int i = 0; i &lt; points.size() - 2; i++) {
+		points.write[i].connections.erase(aidx);
+		points.write[i].connections.erase(bidx);
+		points.write[i].prev = -1;
+		points.write[i].distance = 0;
+	}
+
+	points.write[aidx].connections.clear();
+	points.write[aidx].prev = -1;
+	points.write[aidx].distance = 0;
+	points.write[bidx].connections.clear();
+	points.write[bidx].prev = -1;
+	points.write[bidx].distance = 0;
+
+	return path;
+}</pre></details></section><section><h2 id="f3"><code>void PolygonPathFinder::_set_data(const Dictionary &amp; p_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp#L386-L433">Строки 386–433</a> · Объявление или определение<p><a href="../../api/type-PolygonPathFinder.html">Справка PolygonPathFinder</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!p_data.has(&quot;points&quot;));</code>, <code>ERR_FAIL_COND(!p_data.has(&quot;connections&quot;));</code>, <code>ERR_FAIL_COND(!p_data.has(&quot;segments&quot;));</code>, <code>ERR_FAIL_COND(!p_data.has(&quot;bounds&quot;));</code></p><p>Вызовы в исходнике · <code>PolygonPathFinder::_set_data</code>, <code>p_data.has</code>, <code>c.size</code>, <code>p.size</code>, <code>points.resize</code>, <code>p.ptr</code>, <code>con.ptr</code>, <code>con.size</code></p><details><summary>Текст исходника</summary><pre>void PolygonPathFinder::_set_data(const Dictionary &amp;p_data) {
+	ERR_FAIL_COND(!p_data.has(&quot;points&quot;));
+	ERR_FAIL_COND(!p_data.has(&quot;connections&quot;));
+	ERR_FAIL_COND(!p_data.has(&quot;segments&quot;));
+	ERR_FAIL_COND(!p_data.has(&quot;bounds&quot;));
+
+	Vector&lt;Vector2&gt; p = p_data[&quot;points&quot;];
+	Array c = p_data[&quot;connections&quot;];
+
+	ERR_FAIL_COND(c.size() != p.size());
+	if (c.size()) {
+		return;
+	}
+
+	int pc = p.size();
+	points.resize(pc + 2);
+
+	const Vector2 *pr = p.ptr();
+	for (int i = 0; i &lt; pc; i++) {
+		points.write[i].pos = pr[i];
+		Vector&lt;int&gt; con = c[i];
+		const int *cr = con.ptr();
+		int cc = con.size();
+		for (int j = 0; j &lt; cc; j++) {
+			points.write[i].connections.insert(cr[j]);
+		}
+	}
+
+	if (p_data.has(&quot;penalties&quot;)) {
+		Vector&lt;real_t&gt; penalties = p_data[&quot;penalties&quot;];
+		if (penalties.size() == pc) {
+			const real_t *pr2 = penalties.ptr();
+			for (int i = 0; i &lt; pc; i++) {
+				points.write[i].penalty = pr2[i];
+			}
+		}
+	}
+
+	Vector&lt;int&gt; segs = p_data[&quot;segments&quot;];
+	int sc = segs.size();
+	ERR_FAIL_COND(sc &amp; 1);
+	const int *sr = segs.ptr();
+	for (int i = 0; i &lt; sc; i += 2) {
+		Edge e(sr[i], sr[i + 1]);
+		edges.insert(e);
+	}
+	bounds = p_data[&quot;bounds&quot;];
+}</pre></details></section><section><h2 id="f4"><code>Dictionary PolygonPathFinder::_get_data() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp#L435-L480">Строки 435–480</a> · Объявление или определение<p><a href="../../api/type-PolygonPathFinder.html">Справка PolygonPathFinder</a></p><p>Выражения возврата · <code>d</code></p><p>Вызовы в исходнике · <code>PolygonPathFinder::_get_data</code>, <code>p.resize</code>, <code>points.size</code>, <code>path_connections.resize</code>, <code>ind.resize</code>, <code>edges.size</code>, <code>penalties.resize</code>, <code>p.ptrw</code></p><details><summary>Текст исходника</summary><pre>Dictionary PolygonPathFinder::_get_data() const {
+	Dictionary d;
+	Vector&lt;Vector2&gt; p;
+	Vector&lt;int&gt; ind;
+	Array path_connections;
+	p.resize(MAX(0, points.size() - 2));
+	path_connections.resize(MAX(0, points.size() - 2));
+	ind.resize(edges.size() * 2);
+	Vector&lt;real_t&gt; penalties;
+	penalties.resize(MAX(0, points.size() - 2));
+	{
+		Vector2 *wp = p.ptrw();
+		real_t *pw = penalties.ptrw();
+
+		for (int i = 0; i &lt; points.size() - 2; i++) {
+			wp[i] = points[i].pos;
+			pw[i] = points[i].penalty;
+			Vector&lt;int&gt; c;
+			c.resize(points[i].connections.size());
+			{
+				int *cw = c.ptrw();
+				int idx = 0;
+				for (const int &amp;E : points[i].connections) {
+					cw[idx++] = E;
+				}
+			}
+			path_connections[i] = c;
+		}
+	}
+	{
+		int *iw = ind.ptrw();
+		int idx = 0;
+		for (const Edge &amp;E : edges) {
+			iw[idx++] = E.points[0];
+			iw[idx++] = E.points[1];
+		}
+	}
+
+	d[&quot;bounds&quot;] = bounds;
+	d[&quot;points&quot;] = p;
+	d[&quot;penalties&quot;] = penalties;
+	d[&quot;connections&quot;] = path_connections;
+	d[&quot;segments&quot;] = ind;
+
+	return d;
+}</pre></details></section><section><h2 id="f5"><code>bool PolygonPathFinder::is_point_inside(const Vector2 &amp; p_point) const</code></h2><p>Публичный контракт · <a href="../../api/type-PolygonPathFinder.html#entry-7fd8cde1fde00b">PolygonPathFinder.is_point_inside</a></p><p>Возвращает <code>_is_point_inside(p_point)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp#L482-L484">Строки 482–484</a> · Объявление или определение<p><a href="../../api/type-PolygonPathFinder.html">Справка PolygonPathFinder</a></p><p>Выражения возврата · <code>_is_point_inside(p_point)</code></p><p>Вызовы в исходнике · <code>PolygonPathFinder::is_point_inside</code></p><details><summary>Текст исходника</summary><pre>bool PolygonPathFinder::is_point_inside(const Vector2 &amp;p_point) const {
+	return _is_point_inside(p_point);
+}</pre></details></section><section><h2 id="f6"><code>Vector2 PolygonPathFinder::get_closest_point(const Vector2 &amp; p_point) const</code></h2><p>Публичный контракт · <a href="../../api/type-PolygonPathFinder.html#entry-0a5b5dd14dc1db">PolygonPathFinder.get_closest_point</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp#L486-L506">Строки 486–506</a> · Объявление или определение<p><a href="../../api/type-PolygonPathFinder.html">Справка PolygonPathFinder</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(Math::is_equal_approx(closest_dist, 1e20f), Vector2());</code></p><p>Выражения возврата · <code>closest_point</code></p><p>Вызовы в исходнике · <code>PolygonPathFinder::get_closest_point</code>, <code>Geometry2D::get_closest_point_to_segment</code>, <code>p_point.distance_squared_to</code>, <code>Math::is_equal_approx</code></p><details><summary>Текст исходника</summary><pre>Vector2 PolygonPathFinder::get_closest_point(const Vector2 &amp;p_point) const {
+	float closest_dist = 1e20f;
+	Vector2 closest_point;
+
+	for (const Edge &amp;E : edges) {
+		const Edge &amp;e = E;
+		const Vector2 segment_a = points[e.points[0]].pos;
+		const Vector2 segment_b = points[e.points[1]].pos;
+		Vector2 closest = Geometry2D::get_closest_point_to_segment(p_point, segment_a, segment_b);
+		float d = p_point.distance_squared_to(closest);
+
+		if (d &lt; closest_dist) {
+			closest_dist = d;
+			closest_point = closest;
+		}
+	}
+
+	ERR_FAIL_COND_V(Math::is_equal_approx(closest_dist, 1e20f), Vector2());
+
+	return closest_point;
+}</pre></details></section><section><h2 id="f7"><code>Vector&lt;Vector2&gt; PolygonPathFinder::get_intersections(const Vector2 &amp; p_from,const Vector2 &amp; p_to) const</code></h2><p>Публичный контракт · <a href="../../api/type-PolygonPathFinder.html#entry-ffc393a7c1a795">PolygonPathFinder.get_intersections</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp#L508-L522">Строки 508–522</a> · Объявление или определение<p><a href="../../api/type-PolygonPathFinder.html">Справка PolygonPathFinder</a></p><p>Выражения возврата · <code>inters</code></p><p>Вызовы в исходнике · <code>PolygonPathFinder::get_intersections</code>, <code>Geometry2D::segment_intersects_segment</code>, <code>inters.push_back</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;Vector2&gt; PolygonPathFinder::get_intersections(const Vector2 &amp;p_from, const Vector2 &amp;p_to) const {
+	Vector&lt;Vector2&gt; inters;
+
+	for (const Edge &amp;E : edges) {
+		Vector2 a = points[E.points[0]].pos;
+		Vector2 b = points[E.points[1]].pos;
+
+		Vector2 res;
+		if (Geometry2D::segment_intersects_segment(a, b, p_from, p_to, &amp;res)) {
+			inters.push_back(res);
+		}
+	}
+
+	return inters;
+}</pre></details></section><section><h2 id="f8"><code>Rect2 PolygonPathFinder::get_bounds() const</code></h2><p>Публичный контракт · <a href="../../api/type-PolygonPathFinder.html#entry-099404434eb1e3">PolygonPathFinder.get_bounds</a></p><p>Возвращает <code>bounds</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp#L524-L526">Строки 524–526</a> · Объявление или определение<p><a href="../../api/type-PolygonPathFinder.html">Справка PolygonPathFinder</a></p><p>Выражения возврата · <code>bounds</code></p><p>Вызовы в исходнике · <code>PolygonPathFinder::get_bounds</code></p><details><summary>Текст исходника</summary><pre>Rect2 PolygonPathFinder::get_bounds() const {
+	return bounds;
+}</pre></details></section><section><h2 id="f9"><code>void PolygonPathFinder::set_point_penalty(int p_point,float p_penalty)</code></h2><p>Публичный контракт · <a href="../../api/type-PolygonPathFinder.html#entry-38f5ec82d116d7">PolygonPathFinder.set_point_penalty</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp#L528-L531">Строки 528–531</a> · Объявление или определение<p><a href="../../api/type-PolygonPathFinder.html">Справка PolygonPathFinder</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_point, points.size() - 2);</code></p><p>Вызовы в исходнике · <code>PolygonPathFinder::set_point_penalty</code>, <code>points.size</code></p><details><summary>Текст исходника</summary><pre>void PolygonPathFinder::set_point_penalty(int p_point, float p_penalty) {
+	ERR_FAIL_INDEX(p_point, points.size() - 2);
+	points.write[p_point].penalty = p_penalty;
+}</pre></details></section><section><h2 id="f10"><code>float PolygonPathFinder::get_point_penalty(int p_point) const</code></h2><p>Публичный контракт · <a href="../../api/type-PolygonPathFinder.html#entry-f1b4d0c3f8e428">PolygonPathFinder.get_point_penalty</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp#L533-L536">Строки 533–536</a> · Объявление или определение<p><a href="../../api/type-PolygonPathFinder.html">Справка PolygonPathFinder</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_point, points.size() - 2, 0);</code></p><p>Выражения возврата · <code>points[p_point].penalty</code></p><p>Вызовы в исходнике · <code>PolygonPathFinder::get_point_penalty</code>, <code>points.size</code></p><details><summary>Текст исходника</summary><pre>float PolygonPathFinder::get_point_penalty(int p_point) const {
+	ERR_FAIL_INDEX_V(p_point, points.size() - 2, 0);
+	return points[p_point].penalty;
+}</pre></details></section><section><h2 id="f11"><code>void PolygonPathFinder::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp#L538-L552">Строки 538–552</a> · Объявление или определение<p><a href="../../api/type-PolygonPathFinder.html">Справка PolygonPathFinder</a></p><p>Вызовы в исходнике · <code>PolygonPathFinder::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void PolygonPathFinder::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;setup&quot;, &quot;points&quot;, &quot;connections&quot;), &amp;PolygonPathFinder::setup);
+	ClassDB::bind_method(D_METHOD(&quot;find_path&quot;, &quot;from&quot;, &quot;to&quot;), &amp;PolygonPathFinder::find_path);
+	ClassDB::bind_method(D_METHOD(&quot;get_intersections&quot;, &quot;from&quot;, &quot;to&quot;), &amp;PolygonPathFinder::get_intersections);
+	ClassDB::bind_method(D_METHOD(&quot;get_closest_point&quot;, &quot;point&quot;), &amp;PolygonPathFinder::get_closest_point);
+	ClassDB::bind_method(D_METHOD(&quot;is_point_inside&quot;, &quot;point&quot;), &amp;PolygonPathFinder::is_point_inside);
+	ClassDB::bind_method(D_METHOD(&quot;set_point_penalty&quot;, &quot;idx&quot;, &quot;penalty&quot;), &amp;PolygonPathFinder::set_point_penalty);
+	ClassDB::bind_method(D_METHOD(&quot;get_point_penalty&quot;, &quot;idx&quot;), &amp;PolygonPathFinder::get_point_penalty);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_bounds&quot;), &amp;PolygonPathFinder::get_bounds);
+	ClassDB::bind_method(D_METHOD(&quot;_set_data&quot;, &quot;data&quot;), &amp;PolygonPathFinder::_set_data);
+	ClassDB::bind_method(D_METHOD(&quot;_get_data&quot;), &amp;PolygonPathFinder::_get_data);
+
+	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, &quot;data&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_INTERNAL), &quot;_set_data&quot;, &quot;_get_data&quot;);
+}</pre></details></section><section><h2 id="f12"><code>PolygonPathFinder::PolygonPathFinder()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/2d/polygon_path_finder.cpp#L554-L555">Строки 554–555</a> · Объявление или определение<p><a href="../../api/type-PolygonPathFinder.html">Справка PolygonPathFinder</a></p><p>Вызовы в исходнике · <code>PolygonPathFinder::PolygonPathFinder</code></p><details><summary>Текст исходника</summary><pre>PolygonPathFinder::PolygonPathFinder() {
+}</pre></details></section></main></html>

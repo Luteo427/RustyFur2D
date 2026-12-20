@@ -1,0 +1,428 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/egl/egl_manager.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/egl/egl_manager.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp">Файл в релизе</a><section><h2 id="f0"><code>int EGLManager::_get_gldisplay_id(void * p_display)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L75-L154">Строки 75–154</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(eglGetError() != EGL_SUCCESS, -1);</code>, <code>ERR_FAIL_COND_V_MSG(new_gldisplay.egl_display == EGL_NO_DISPLAY, -1, &quot;Can&#x27;t create an EGL display.&quot;);</code>, <code>ERR_FAIL_V_MSG(-1, &quot;Can&#x27;t initialize an EGL display.&quot;);</code>, <code>ERR_FAIL_V_MSG(-1, &quot;OpenGL not supported.&quot;);</code></p><p>Выражения возврата · <code>i</code>, <code>displays.size() - 1</code></p><p>Вызовы в исходнике · <code>EGLManager::_get_gldisplay_id</code>, <code>displays.size</code>, <code>attribs.size</code>, <code>attribs.ptr</code>, <code>attribs.push_back</code>, <code>shader_cache_dir.is_empty</code>, <code>client_extensions_string.split</code>, <code>egl_extensions.has</code></p><details><summary>Текст исходника</summary><pre>int EGLManager::_get_gldisplay_id(void *p_display) {
+	// Look for a cached GLDisplay.
+	for (unsigned int i = 0; i &lt; displays.size(); i++) {
+		if (displays[i].display == p_display) {
+			return i;
+		}
+	}
+
+	// We didn&#x27;t find any, so we&#x27;ll have to create one, along with its own
+	// EGLDisplay and EGLContext.
+	GLDisplay new_gldisplay;
+	new_gldisplay.display = p_display;
+
+	if (GLAD_EGL_VERSION_1_5) {
+		Vector&lt;EGLAttrib&gt; attribs = _get_platform_display_attributes();
+		new_gldisplay.egl_display = eglGetPlatformDisplay(_get_platform_extension_enum(), new_gldisplay.display, (attribs.size() &gt; 0) ? attribs.ptr() : nullptr);
+	} else if (GLAD_EGL_EXT_platform_base) {
+#ifdef EGL_EXT_platform_base
+		// eglGetPlatformDisplayEXT wants its attributes as EGLint, so we&#x27;ll truncate
+		// what we already have. It&#x27;s a bit naughty but I&#x27;m really not sure what else
+		// we could do here.
+		Vector&lt;EGLint&gt; attribs;
+		for (const EGLAttrib &amp;attrib : _get_platform_display_attributes()) {
+			attribs.push_back((EGLint)attrib);
+		}
+
+		new_gldisplay.egl_display = eglGetPlatformDisplayEXT(_get_platform_extension_enum(), new_gldisplay.display, (attribs.size() &gt; 0) ? attribs.ptr() : nullptr);
+#endif // EGL_EXT_platform_base
+	} else {
+		NativeDisplayType *native_display_type = (NativeDisplayType *)new_gldisplay.display;
+		new_gldisplay.egl_display = eglGetDisplay(*native_display_type);
+	}
+
+	ERR_FAIL_COND_V(eglGetError() != EGL_SUCCESS, -1);
+
+	ERR_FAIL_COND_V_MSG(new_gldisplay.egl_display == EGL_NO_DISPLAY, -1, &quot;Can&#x27;t create an EGL display.&quot;);
+
+	if (!eglInitialize(new_gldisplay.egl_display, nullptr, nullptr)) {
+		ERR_FAIL_V_MSG(-1, &quot;Can&#x27;t initialize an EGL display.&quot;);
+	}
+
+	if (!eglBindAPI(_get_platform_api_enum())) {
+		ERR_FAIL_V_MSG(-1, &quot;OpenGL not supported.&quot;);
+	}
+
+	Error err = _gldisplay_create_context(new_gldisplay);
+
+	if (err != OK) {
+		eglTerminate(new_gldisplay.egl_display);
+		ERR_FAIL_V(-1);
+	}
+
+#ifdef EGL_ANDROID_blob_cache
+#if defined(EGL_STATIC)
+	bool has_blob_cache = true;
+#else
+	bool has_blob_cache = (eglSetBlobCacheFuncsANDROID != nullptr);
+#endif
+	if (has_blob_cache &amp;&amp; !shader_cache_dir.is_empty()) {
+		eglSetBlobCacheFuncsANDROID(new_gldisplay.egl_display, &amp;EGLManager::_set_cache, &amp;EGLManager::_get_cache);
+	}
+#endif
+
+#ifdef WINDOWS_ENABLED
+	String client_extensions_string = eglQueryString(new_gldisplay.egl_display, EGL_EXTENSIONS);
+	if (eglGetError() == EGL_SUCCESS) {
+		Vector&lt;String&gt; egl_extensions = client_extensions_string.split(&quot; &quot;);
+
+		if (egl_extensions.has(&quot;EGL_ANGLE_surface_orientation&quot;)) {
+			new_gldisplay.has_EGL_ANGLE_surface_orientation = true;
+			print_verbose(&quot;EGL: EGL_ANGLE_surface_orientation is supported.&quot;);
+		}
+	}
+#endif
+
+	displays.push_back(new_gldisplay);
+
+	// Return the new GLDisplay&#x27;s ID.
+	return displays.size() - 1;
+}</pre></details></section><section><h2 id="f1"><code>void EGLManager::_set_cache(const void * p_key,EGLsizeiANDROID p_key_size,const void * p_value,EGLsizeiANDROID p_value_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L159-L169">Строки 159–169</a> · Объявление или определение<p>Вызовы в исходнике · <code>EGLManager::_set_cache</code>, <code>CryptoCore::b64_encode_str</code>, <code>shader_cache_dir.path_join</code>, <code>FileAccess::open</code>, <code>file-&gt;store_buffer</code></p><details><summary>Текст исходника</summary><pre>void EGLManager::_set_cache(const void *p_key, EGLsizeiANDROID p_key_size, const void *p_value, EGLsizeiANDROID p_value_size) {
+	String name = CryptoCore::b64_encode_str((const uint8_t *)p_key, p_key_size).replace_char(&#x27;/&#x27;, &#x27;_&#x27;);
+	String path = shader_cache_dir.path_join(name) + &quot;.cache&quot;;
+
+	Error err = OK;
+	Ref&lt;FileAccess&gt; file = FileAccess::open(path, FileAccess::WRITE, &amp;err);
+	if (err != OK) {
+		return;
+	}
+	file-&gt;store_buffer((const uint8_t *)p_value, p_value_size);
+}</pre></details></section><section><h2 id="f2"><code>EGLsizeiANDROID EGLManager::_get_cache(const void * p_key,EGLsizeiANDROID p_key_size,void * p_value,EGLsizeiANDROID p_value_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L171-L185">Строки 171–185</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>len</code></p><p>Вызовы в исходнике · <code>EGLManager::_get_cache</code>, <code>CryptoCore::b64_encode_str</code>, <code>shader_cache_dir.path_join</code>, <code>FileAccess::open</code>, <code>file-&gt;get_length</code>, <code>file-&gt;get_buffer</code></p><details><summary>Текст исходника</summary><pre>EGLsizeiANDROID EGLManager::_get_cache(const void *p_key, EGLsizeiANDROID p_key_size, void *p_value, EGLsizeiANDROID p_value_size) {
+	String name = CryptoCore::b64_encode_str((const uint8_t *)p_key, p_key_size).replace_char(&#x27;/&#x27;, &#x27;_&#x27;);
+	String path = shader_cache_dir.path_join(name) + &quot;.cache&quot;;
+
+	Error err = OK;
+	Ref&lt;FileAccess&gt; file = FileAccess::open(path, FileAccess::READ, &amp;err);
+	if (err != OK) {
+		return 0;
+	}
+	EGLsizeiANDROID len = file-&gt;get_length();
+	if (len &lt;= p_value_size) {
+		file-&gt;get_buffer((uint8_t *)p_value, len);
+	}
+	return len;
+}</pre></details></section><section><h2 id="f3"><code>Error EGLManager::_gldisplay_create_context(GLDisplay &amp; p_gldisplay)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L188-L231">Строки 188–231</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(eglGetError() != EGL_SUCCESS, ERR_BUG);</code>, <code>ERR_FAIL_COND_V(config_count == 0, ERR_UNCONFIGURED);</code>, <code>ERR_FAIL_COND_V_MSG(p_gldisplay.egl_context == EGL_NO_CONTEXT, ERR_CANT_CREATE, vformat(&quot;Can&#x27;t create an EGL context. Error code: %d&quot;, eglGetError()));</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>EGLManager::_gldisplay_create_context</code>, <code>OS::get_singleton</code>, <code>context_attribs.size</code>, <code>context_attribs.ptr</code></p><details><summary>Текст исходника</summary><pre>Error EGLManager::_gldisplay_create_context(GLDisplay &amp;p_gldisplay) {
+	EGLint attribs[] = {
+		EGL_RED_SIZE,
+		1,
+		EGL_BLUE_SIZE,
+		1,
+		EGL_GREEN_SIZE,
+		1,
+		EGL_DEPTH_SIZE,
+		24,
+		EGL_NONE,
+	};
+
+	EGLint attribs_layered[] = {
+		EGL_RED_SIZE,
+		8,
+		EGL_GREEN_SIZE,
+		8,
+		EGL_GREEN_SIZE,
+		8,
+		EGL_ALPHA_SIZE,
+		8,
+		EGL_DEPTH_SIZE,
+		24,
+		EGL_NONE,
+	};
+
+	EGLint config_count = 0;
+
+	if (OS::get_singleton()-&gt;is_layered_allowed()) {
+		eglChooseConfig(p_gldisplay.egl_display, attribs_layered, &amp;p_gldisplay.egl_config, 1, &amp;config_count);
+	} else {
+		eglChooseConfig(p_gldisplay.egl_display, attribs, &amp;p_gldisplay.egl_config, 1, &amp;config_count);
+	}
+
+	ERR_FAIL_COND_V(eglGetError() != EGL_SUCCESS, ERR_BUG);
+	ERR_FAIL_COND_V(config_count == 0, ERR_UNCONFIGURED);
+
+	Vector&lt;EGLint&gt; context_attribs = _get_platform_context_attribs();
+	p_gldisplay.egl_context = eglCreateContext(p_gldisplay.egl_display, p_gldisplay.egl_config, EGL_NO_CONTEXT, (context_attribs.size() &gt; 0) ? context_attribs.ptr() : nullptr);
+	ERR_FAIL_COND_V_MSG(p_gldisplay.egl_context == EGL_NO_CONTEXT, ERR_CANT_CREATE, vformat(&quot;Can&#x27;t create an EGL context. Error code: %d&quot;, eglGetError()));
+
+	return OK;
+}</pre></details></section><section><h2 id="f4"><code>Error EGLManager::open_display(void * p_display)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L233-L240">Строки 233–240</a> · Объявление или определение<p>Выражения возврата · <code>ERR_CANT_CREATE</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>EGLManager::open_display</code></p><details><summary>Текст исходника</summary><pre>Error EGLManager::open_display(void *p_display) {
+	int gldisplay_id = _get_gldisplay_id(p_display);
+	if (gldisplay_id &lt; 0) {
+		return ERR_CANT_CREATE;
+	} else {
+		return OK;
+	}
+}</pre></details></section><section><h2 id="f5"><code>int EGLManager::display_get_native_visual_id(void * p_display)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L242-L255">Строки 242–255</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(gldisplay_id &lt; 0, ERR_CANT_CREATE);</code>, <code>ERR_FAIL_V(-1);</code></p><p>Выражения возврата · <code>native_visual_id</code></p><p>Вызовы в исходнике · <code>EGLManager::display_get_native_visual_id</code></p><details><summary>Текст исходника</summary><pre>int EGLManager::display_get_native_visual_id(void *p_display) {
+	int gldisplay_id = _get_gldisplay_id(p_display);
+	ERR_FAIL_COND_V(gldisplay_id &lt; 0, ERR_CANT_CREATE);
+
+	GLDisplay gldisplay = displays[gldisplay_id];
+
+	EGLint native_visual_id = -1;
+
+	if (!eglGetConfigAttrib(gldisplay.egl_display, gldisplay.egl_config, EGL_NATIVE_VISUAL_ID, &amp;native_visual_id)) {
+		ERR_FAIL_V(-1);
+	}
+
+	return native_visual_id;
+}</pre></details></section><section><h2 id="f6"><code>Error EGLManager::window_create(DisplayServerEnums::WindowID p_window_id,void * p_display,void * p_native_window,int p_width,int p_height)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L257-L323">Строки 257–323</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(gldisplay_id &lt; 0, ERR_CANT_CREATE);</code></p><p>Выражения возврата · <code>ERR_CANT_CREATE</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>EGLManager::window_create</code>, <code>windows.size</code>, <code>windows.resize</code>, <code>egl_attribs.push_back</code>, <code>egl_attribs.is_empty</code>, <code>egl_attribs.ptr</code></p><details><summary>Текст исходника</summary><pre>Error EGLManager::window_create(DisplayServerEnums::WindowID p_window_id, void *p_display, void *p_native_window, int p_width, int p_height) {
+	int gldisplay_id = _get_gldisplay_id(p_display);
+	ERR_FAIL_COND_V(gldisplay_id &lt; 0, ERR_CANT_CREATE);
+
+	GLDisplay &amp;gldisplay = displays[gldisplay_id];
+
+	// In order to ensure a fast lookup, make sure we got enough elements in the
+	// windows local vector to use the window id as an index.
+	if (p_window_id &gt;= (int)windows.size()) {
+		windows.resize(p_window_id + 1);
+	}
+
+	GLWindow &amp;glwindow = windows[p_window_id];
+	glwindow.gldisplay_id = gldisplay_id;
+
+	Vector&lt;EGLAttrib&gt; egl_attribs;
+
+#ifdef WINDOWS_ENABLED
+	if (gldisplay.has_EGL_ANGLE_surface_orientation) {
+		EGLint optimal_orientation;
+		if (eglGetConfigAttrib(gldisplay.egl_display, gldisplay.egl_config, EGL_OPTIMAL_SURFACE_ORIENTATION_ANGLE, &amp;optimal_orientation)) {
+			// We only need to support inverting Y for optimizing ANGLE on D3D11.
+			if (optimal_orientation &amp; EGL_SURFACE_ORIENTATION_INVERT_Y_ANGLE &amp;&amp; !(optimal_orientation &amp; EGL_SURFACE_ORIENTATION_INVERT_X_ANGLE)) {
+				egl_attribs.push_back(EGL_SURFACE_ORIENTATION_ANGLE);
+				egl_attribs.push_back(EGL_SURFACE_ORIENTATION_INVERT_Y_ANGLE);
+			}
+		} else {
+			ERR_PRINT(vformat(&quot;Failed to get EGL_OPTIMAL_SURFACE_ORIENTATION_ANGLE, error: 0x%08X&quot;, eglGetError()));
+		}
+	}
+
+	if (!egl_attribs.is_empty()) {
+		egl_attribs.push_back(EGL_NONE);
+	}
+#endif
+
+	if (GLAD_EGL_VERSION_1_5) {
+		glwindow.egl_surface = eglCreatePlatformWindowSurface(gldisplay.egl_display, gldisplay.egl_config, p_native_window, egl_attribs.ptr());
+	} else {
+		EGLNativeWindowType *native_window_type = (EGLNativeWindowType *)p_native_window;
+		glwindow.egl_surface = eglCreateWindowSurface(gldisplay.egl_display, gldisplay.egl_config, *native_window_type, nullptr);
+	}
+
+	if (glwindow.egl_surface == EGL_NO_SURFACE) {
+		return ERR_CANT_CREATE;
+	}
+
+	glwindow.initialized = true;
+
+#ifdef WINDOWS_ENABLED
+	if (gldisplay.has_EGL_ANGLE_surface_orientation) {
+		EGLint orientation;
+		if (eglQuerySurface(gldisplay.egl_display, glwindow.egl_surface, EGL_SURFACE_ORIENTATION_ANGLE, &amp;orientation)) {
+			if (orientation &amp; EGL_SURFACE_ORIENTATION_INVERT_Y_ANGLE &amp;&amp; !(orientation &amp; EGL_SURFACE_ORIENTATION_INVERT_X_ANGLE)) {
+				glwindow.flipped_y = true;
+				print_verbose(&quot;EGL: Using optimal surface orientation: Invert Y&quot;);
+			}
+		} else {
+			ERR_PRINT(vformat(&quot;Failed to get EGL_SURFACE_ORIENTATION_ANGLE, error: 0x%08X&quot;, eglGetError()));
+		}
+	}
+#endif
+
+	window_make_current(p_window_id);
+
+	return OK;
+}</pre></details></section><section><h2 id="f7"><code>void EGLManager::window_destroy(DisplayServerEnums::WindowID p_window_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L325-L343">Строки 325–343</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_window_id, (int)windows.size());</code>, <code>ERR_FAIL_INDEX(glwindow.gldisplay_id, (int)displays.size());</code></p><p>Вызовы в исходнике · <code>EGLManager::window_destroy</code>, <code>windows.size</code>, <code>displays.size</code></p><details><summary>Текст исходника</summary><pre>void EGLManager::window_destroy(DisplayServerEnums::WindowID p_window_id) {
+	ERR_FAIL_INDEX(p_window_id, (int)windows.size());
+
+	GLWindow &amp;glwindow = windows[p_window_id];
+
+	if (!glwindow.initialized) {
+		return;
+	}
+
+	glwindow.initialized = false;
+
+	ERR_FAIL_INDEX(glwindow.gldisplay_id, (int)displays.size());
+	GLDisplay &amp;gldisplay = displays[glwindow.gldisplay_id];
+
+	if (glwindow.egl_surface != EGL_NO_SURFACE) {
+		eglDestroySurface(gldisplay.egl_display, glwindow.egl_surface);
+		glwindow.egl_surface = nullptr;
+	}
+}</pre></details></section><section><h2 id="f8"><code>void EGLManager::release_current()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L345-L353">Строки 345–353</a> · Объявление или определение<p>Вызовы в исходнике · <code>EGLManager::release_current</code></p><details><summary>Текст исходника</summary><pre>void EGLManager::release_current() {
+	if (!current_window) {
+		return;
+	}
+
+	GLDisplay &amp;current_display = displays[current_window-&gt;gldisplay_id];
+
+	eglMakeCurrent(current_display.egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+}</pre></details></section><section><h2 id="f9"><code>void EGLManager::swap_buffers()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L355-L368">Строки 355–368</a> · Объявление или определение<p>Вызовы в исходнике · <code>EGLManager::swap_buffers</code></p><details><summary>Текст исходника</summary><pre>void EGLManager::swap_buffers() {
+	if (!current_window) {
+		return;
+	}
+
+	if (!current_window-&gt;initialized) {
+		WARN_PRINT(&quot;Current OpenGL window is uninitialized!&quot;);
+		return;
+	}
+
+	GLDisplay &amp;current_display = displays[current_window-&gt;gldisplay_id];
+
+	eglSwapBuffers(current_display.egl_display, current_window-&gt;egl_surface);
+}</pre></details></section><section><h2 id="f10"><code>void EGLManager::window_make_current(DisplayServerEnums::WindowID p_window_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L370-L390">Строки 370–390</a> · Объявление или определение<p>Вызовы в исходнике · <code>EGLManager::window_make_current</code>, <code>RasterizerGLES3::set_screen_flipped_y</code></p><details><summary>Текст исходника</summary><pre>void EGLManager::window_make_current(DisplayServerEnums::WindowID p_window_id) {
+	if (p_window_id == DisplayServerEnums::INVALID_WINDOW_ID) {
+		return;
+	}
+
+	GLWindow &amp;glwindow = windows[p_window_id];
+
+	if (&amp;glwindow == current_window || !glwindow.initialized) {
+		return;
+	}
+
+	current_window = &amp;glwindow;
+
+	GLDisplay &amp;current_display = displays[current_window-&gt;gldisplay_id];
+
+	eglMakeCurrent(current_display.egl_display, current_window-&gt;egl_surface, current_window-&gt;egl_surface, current_display.egl_context);
+
+#ifdef WINDOWS_ENABLED
+	RasterizerGLES3::set_screen_flipped_y(glwindow.flipped_y);
+#endif
+}</pre></details></section><section><h2 id="f11"><code>void EGLManager::set_use_vsync(bool p_use)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L392-L407">Строки 392–407</a> · Объявление или определение<p>Вызовы в исходнике · <code>EGLManager::set_use_vsync</code></p><details><summary>Текст исходника</summary><pre>void EGLManager::set_use_vsync(bool p_use) {
+	// We need an active window to get a display to set the vsync.
+	if (!current_window) {
+		return;
+	}
+
+	GLDisplay &amp;disp = displays[current_window-&gt;gldisplay_id];
+
+	int swap_interval = p_use ? 1 : 0;
+
+	if (!eglSwapInterval(disp.egl_display, swap_interval)) {
+		WARN_PRINT(&quot;Could not set V-Sync mode.&quot;);
+	}
+
+	use_vsync = p_use;
+}</pre></details></section><section><h2 id="f12"><code>bool EGLManager::is_using_vsync() const</code></h2><p>Возвращает <code>use_vsync</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L409-L411">Строки 409–411</a> · Объявление или определение<p>Выражения возврата · <code>use_vsync</code></p><p>Вызовы в исходнике · <code>EGLManager::is_using_vsync</code></p><details><summary>Текст исходника</summary><pre>bool EGLManager::is_using_vsync() const {
+	return use_vsync;
+}</pre></details></section><section><h2 id="f13"><code>EGLContext EGLManager::get_context(DisplayServerEnums::WindowID p_window_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L413-L423">Строки 413–423</a> · Объявление или определение<p>Выражения возврата · <code>EGL_NO_CONTEXT</code>, <code>display.egl_context</code></p><p>Вызовы в исходнике · <code>EGLManager::get_context</code></p><details><summary>Текст исходника</summary><pre>EGLContext EGLManager::get_context(DisplayServerEnums::WindowID p_window_id) {
+	GLWindow &amp;glwindow = windows[p_window_id];
+
+	if (!glwindow.initialized) {
+		return EGL_NO_CONTEXT;
+	}
+
+	GLDisplay &amp;display = displays[glwindow.gldisplay_id];
+
+	return display.egl_context;
+}</pre></details></section><section><h2 id="f14"><code>EGLDisplay EGLManager::get_display(DisplayServerEnums::WindowID p_window_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L425-L435">Строки 425–435</a> · Объявление или определение<p>Выражения возврата · <code>EGL_NO_CONTEXT</code>, <code>display.egl_display</code></p><p>Вызовы в исходнике · <code>EGLManager::get_display</code></p><details><summary>Текст исходника</summary><pre>EGLDisplay EGLManager::get_display(DisplayServerEnums::WindowID p_window_id) {
+	GLWindow &amp;glwindow = windows[p_window_id];
+
+	if (!glwindow.initialized) {
+		return EGL_NO_CONTEXT;
+	}
+
+	GLDisplay &amp;display = displays[glwindow.gldisplay_id];
+
+	return display.egl_display;
+}</pre></details></section><section><h2 id="f15"><code>EGLConfig EGLManager::get_config(DisplayServerEnums::WindowID p_window_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L437-L447">Строки 437–447</a> · Объявление или определение<p>Выражения возврата · <code>nullptr</code>, <code>display.egl_config</code></p><p>Вызовы в исходнике · <code>EGLManager::get_config</code></p><details><summary>Текст исходника</summary><pre>EGLConfig EGLManager::get_config(DisplayServerEnums::WindowID p_window_id) {
+	GLWindow &amp;glwindow = windows[p_window_id];
+
+	if (!glwindow.initialized) {
+		return nullptr;
+	}
+
+	GLDisplay &amp;display = displays[glwindow.gldisplay_id];
+
+	return display.egl_config;
+}</pre></details></section><section><h2 id="f16"><code>Error EGLManager::initialize(void * p_native_display)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L449-L533">Строки 449–533</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(ERR_UNAVAILABLE, &quot;Can&#x27;t load EGL dynamic library.&quot;);</code>, <code>ERR_FAIL_V_MSG(ERR_UNAVAILABLE, &quot;Can&#x27;t get a valid initial EGL display.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(!GLAD_EGL_VERSION_1_4, ERR_UNAVAILABLE, vformat(&quot;EGL version is too old! %d.%d &lt; 1.4&quot;, major, minor));</code>, <code>ERR_FAIL_V_MSG(ERR_UNAVAILABLE, vformat(&quot;EGL platform extension \&quot;%s\&quot; not found.&quot;, platform));</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>EGLManager::initialize</code>, <code>attribs.push_back</code>, <code>attribs.ptr</code>, <code>Engine::get_singleton</code>, <code>shader_cache_dir.is_empty</code>, <code>DirAccess::open</code>, <code>da.is_null</code>, <code>da-&gt;change_dir</code></p><details><summary>Текст исходника</summary><pre>Error EGLManager::initialize(void *p_native_display) {
+#if defined(GLAD_ENABLED) &amp;&amp; !defined(EGL_STATIC)
+	// Loading EGL with a new display gets us just the bare minimum API. We&#x27;ll then
+	// have to temporarily get a proper display and reload EGL once again to
+	// initialize everything else.
+	if (!gladLoaderLoadEGL(EGL_NO_DISPLAY)) {
+		ERR_FAIL_V_MSG(ERR_UNAVAILABLE, &quot;Can&#x27;t load EGL dynamic library.&quot;);
+	}
+
+	EGLDisplay tmp_display = EGL_NO_DISPLAY;
+
+	if (GLAD_EGL_EXT_platform_base) {
+#ifdef EGL_EXT_platform_base
+		// eglGetPlatformDisplayEXT wants its attributes as EGLint.
+		Vector&lt;EGLint&gt; attribs;
+		for (const EGLAttrib &amp;attrib : _get_platform_display_attributes()) {
+			attribs.push_back((EGLint)attrib);
+		}
+		tmp_display = eglGetPlatformDisplayEXT(_get_platform_extension_enum(), p_native_display, attribs.ptr());
+#endif // EGL_EXT_platform_base
+	} else {
+		WARN_PRINT(&quot;EGL: EGL_EXT_platform_base not found during init, using default platform.&quot;);
+		EGLNativeDisplayType *native_display_type = (EGLNativeDisplayType *)p_native_display;
+		tmp_display = eglGetDisplay(*native_display_type);
+	}
+
+	if (tmp_display == EGL_NO_DISPLAY) {
+		eglTerminate(tmp_display);
+		ERR_FAIL_V_MSG(ERR_UNAVAILABLE, &quot;Can&#x27;t get a valid initial EGL display.&quot;);
+	}
+
+	eglInitialize(tmp_display, nullptr, nullptr);
+
+	int version = gladLoaderLoadEGL(tmp_display);
+	if (!version) {
+		eglTerminate(tmp_display);
+		ERR_FAIL_V_MSG(ERR_UNAVAILABLE, &quot;Can&#x27;t load EGL dynamic library.&quot;);
+	}
+
+	int major = GLAD_VERSION_MAJOR(version);
+	int minor = GLAD_VERSION_MINOR(version);
+
+	print_verbose(vformat(&quot;Loaded EGL %d.%d&quot;, major, minor));
+
+	ERR_FAIL_COND_V_MSG(!GLAD_EGL_VERSION_1_4, ERR_UNAVAILABLE, vformat(&quot;EGL version is too old! %d.%d &lt; 1.4&quot;, major, minor));
+
+	eglTerminate(tmp_display);
+#endif
+
+#ifdef EGL_ANDROID_blob_cache
+	shader_cache_dir = Engine::get_singleton()-&gt;get_shader_cache_path();
+	if (shader_cache_dir.is_empty()) {
+		shader_cache_dir = &quot;user://&quot;;
+	}
+	Error err = OK;
+	Ref&lt;DirAccess&gt; da = DirAccess::open(shader_cache_dir);
+	if (da.is_null()) {
+		ERR_PRINT(&quot;EGL: Can&#x27;t create shader cache folder, no shader caching will happen: &quot; + shader_cache_dir);
+		shader_cache_dir = String();
+	} else {
+		err = da-&gt;change_dir(String(&quot;shader_cache&quot;).path_join(&quot;EGL&quot;));
+		if (err != OK) {
+			err = da-&gt;make_dir_recursive(String(&quot;shader_cache&quot;).path_join(&quot;EGL&quot;));
+		}
+		if (err != OK) {
+			ERR_PRINT(&quot;EGL: Can&#x27;t create shader cache folder, no shader caching will happen: &quot; + shader_cache_dir);
+			shader_cache_dir = String();
+		} else {
+			shader_cache_dir = shader_cache_dir.path_join(String(&quot;shader_cache&quot;).path_join(&quot;EGL&quot;));
+		}
+	}
+#endif
+
+	String client_extensions_string = eglQueryString(EGL_NO_DISPLAY, EGL_EXTENSIONS);
+
+	// If the above method fails, we don&#x27;t support client extensions, so there&#x27;s nothing to check.
+	if (eglGetError() == EGL_SUCCESS) {
+		const char *platform = _get_platform_extension_name();
+		if (!client_extensions_string.split(&quot; &quot;).has(platform)) {
+			ERR_FAIL_V_MSG(ERR_UNAVAILABLE, vformat(&quot;EGL platform extension \&quot;%s\&quot; not found.&quot;, platform));
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f17"><code>EGLManager::EGLManager()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L535-L536">Строки 535–536</a> · Объявление или определение<p>Вызовы в исходнике · <code>EGLManager::EGLManager</code></p><details><summary>Текст исходника</summary><pre>EGLManager::EGLManager() {
+}</pre></details></section><section><h2 id="f18"><code>EGLManager::~EGLManager()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/egl/egl_manager.cpp#L538-L542">Строки 538–542</a> · Объявление или определение<p>Вызовы в исходнике · <code>displays.size</code></p><details><summary>Текст исходника</summary><pre>EGLManager::~EGLManager() {
+	for (unsigned int i = 0; i &lt; displays.size(); i++) {
+		eglTerminate(displays[i].egl_display);
+	}
+}</pre></details></section></main></html>

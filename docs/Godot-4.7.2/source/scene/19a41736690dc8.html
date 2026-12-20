@@ -1,0 +1,298 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/debugger/scene_debugger_object.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/debugger/scene_debugger_object.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/scene_debugger_object.cpp">Файл в релизе</a><section><h2 id="f0"><code>SceneDebuggerObject::SceneDebuggerObject(Object * p_obj)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/scene_debugger_object.cpp#L40-L95">Строки 40–95</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneDebuggerObject::SceneDebuggerObject</code>, <code>p_obj-&gt;get_instance_id</code>, <code>p_obj-&gt;get_class</code>, <code>p_obj-&gt;get_script_instance</code>, <code>si-&gt;get_script</code>, <code>properties.push_back</code>, <code>node-&gt;get_name</code>, <code>node-&gt;get_multiplayer_authority</code></p><details><summary>Текст исходника</summary><pre>SceneDebuggerObject::SceneDebuggerObject(Object *p_obj) {
+	if (!p_obj) {
+		return;
+	}
+
+	id = p_obj-&gt;get_instance_id();
+	class_name = p_obj-&gt;get_class();
+
+	if (ScriptInstance *si = p_obj-&gt;get_script_instance()) {
+		// Read script instance constants and variables.
+		if (!si-&gt;get_script().is_null()) {
+			Script *s = si-&gt;get_script().ptr();
+			_parse_script_properties(s, si);
+		}
+	}
+
+	if (Node *node = Object::cast_to&lt;Node&gt;(p_obj)) {
+		{
+			PropertyInfo pi(Variant::STRING_NAME, &quot;name&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NONE);
+			properties.push_back(SceneDebuggerProperty(pi, node-&gt;get_name()));
+		}
+
+		// For debugging multiplayer.
+		{
+			PropertyInfo pi(Variant::INT, String(&quot;Node/multiplayer_authority&quot;), PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_READ_ONLY);
+			properties.push_back(SceneDebuggerProperty(pi, node-&gt;get_multiplayer_authority()));
+		}
+
+		// Add specialized NodePath info (if inside tree).
+		if (node-&gt;is_inside_tree()) {
+			PropertyInfo pi(Variant::NODE_PATH, String(&quot;Node/path&quot;));
+			properties.push_back(SceneDebuggerProperty(pi, node-&gt;get_path()));
+		} else { // Can&#x27;t ask for path if a node is not in tree.
+			PropertyInfo pi(Variant::STRING, String(&quot;Node/path&quot;));
+			properties.push_back(SceneDebuggerProperty(pi, &quot;[Orphan]&quot;));
+		}
+	} else if (Script *s = Object::cast_to&lt;Script&gt;(p_obj)) {
+		// Add script constants (no instance).
+		_parse_script_properties(s, nullptr);
+	}
+
+	// Add base object properties.
+	List&lt;PropertyInfo&gt; pinfo;
+	p_obj-&gt;get_property_list(&amp;pinfo, true);
+	for (PropertyInfo &amp;E : pinfo) {
+		const Variant &amp;m = p_obj-&gt;get(E.name);
+
+		if (!m.is_null() &amp;&amp; E.type == Variant::OBJECT &amp;&amp; E.hint == PROPERTY_HINT_NODE_TYPE &amp;&amp; E.usage &amp; PROPERTY_USAGE_EDITOR) {
+			E.hint_string = DebuggerMarshalls::parse_type_from_variant(m);
+		}
+
+		if (E.usage &amp; (PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_GROUP | PROPERTY_USAGE_SUBGROUP | PROPERTY_USAGE_CATEGORY)) {
+			properties.push_back(SceneDebuggerProperty(E, m));
+		}
+	}
+}</pre></details></section><section><h2 id="f1"><code>void SceneDebuggerObject::_parse_script_properties(Script * p_script,ScriptInstance * p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/scene_debugger_object.cpp#L97-L187">Строки 97–187</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneDebuggerObject::_parse_script_properties</code>, <code>p_script-&gt;get_members</code>, <code>p_script-&gt;get_constants</code>, <code>p_script-&gt;get_base_script</code>, <code>base.is_valid</code>, <code>base.ptr</code>, <code>base-&gt;get_members</code>, <code>base-&gt;get_constants</code></p><details><summary>Текст исходника</summary><pre>void SceneDebuggerObject::_parse_script_properties(Script *p_script, ScriptInstance *p_instance) {
+	typedef HashMap&lt;const Script *, HashSet&lt;StringName&gt;&gt; ScriptMemberMap;
+	typedef HashMap&lt;const Script *, HashMap&lt;StringName, Variant&gt;&gt; ScriptConstantsMap;
+
+	ScriptMemberMap members;
+	if (p_instance) {
+		members[p_script] = HashSet&lt;StringName&gt;();
+		p_script-&gt;get_members(&amp;(members[p_script]));
+	}
+
+	ScriptConstantsMap constants;
+	constants[p_script] = HashMap&lt;StringName, Variant&gt;();
+	p_script-&gt;get_constants(&amp;(constants[p_script]));
+
+	Ref&lt;Script&gt; base = p_script-&gt;get_base_script();
+	while (base.is_valid()) {
+		if (p_instance) {
+			members[base.ptr()] = HashSet&lt;StringName&gt;();
+			base-&gt;get_members(&amp;(members[base.ptr()]));
+		}
+
+		constants[base.ptr()] = HashMap&lt;StringName, Variant&gt;();
+		base-&gt;get_constants(&amp;(constants[base.ptr()]));
+
+		base = base-&gt;get_base_script();
+	}
+
+	HashSet&lt;String&gt; exported_members;
+	HashMap&lt;String, PropertyInfo&gt; non_exported_members;
+
+	if (p_instance) {
+		List&lt;PropertyInfo&gt; pinfo;
+		p_instance-&gt;get_property_list(&amp;pinfo);
+		for (const PropertyInfo &amp;E : pinfo) {
+			if (E.usage &amp; (PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_CATEGORY)) {
+				exported_members.insert(E.name);
+			} else {
+				PropertyInfo pi = E;
+				pi.usage |= PROPERTY_USAGE_EDITOR;
+				non_exported_members.insert(E.name, pi);
+			}
+		}
+	}
+
+	// Members
+	for (KeyValue&lt;const Script *, HashSet&lt;StringName&gt;&gt; sm : members) {
+		for (const StringName &amp;E : sm.value) {
+			if (exported_members.has(E)) {
+				continue; // Exported variables already show up in the inspector.
+			}
+			if (String(E).begins_with(&quot;@&quot;)) {
+				continue; // Skip groups.
+			}
+
+			Variant m;
+			if (p_instance-&gt;get(E, m)) {
+				const String script_path = sm.key == p_script ? &quot;&quot; : sm.key-&gt;get_path().get_file() + &quot;/&quot;;
+				if (!m.is_null() &amp;&amp; m.get_type() == Variant::OBJECT) {
+					PropertyInfo pi(m.get_type(), &quot;Members/&quot; + script_path + E, PROPERTY_HINT_OBJECT_ID, DebuggerMarshalls::parse_type_from_variant(m));
+					properties.push_back(SceneDebuggerProperty(pi, m));
+				} else {
+					PropertyInfo pi;
+					const PropertyInfo *pi_ptr = non_exported_members.getptr(E);
+					if (pi_ptr == nullptr) {
+						pi.type = m.get_type();
+					} else {
+						pi = *pi_ptr;
+					}
+					pi.name = &quot;Members/&quot; + script_path + E;
+
+					properties.push_back(SceneDebuggerProperty(pi, m));
+				}
+			}
+		}
+	}
+	// Constants
+	for (KeyValue&lt;const Script *, HashMap&lt;StringName, Variant&gt;&gt; &amp;sc : constants) {
+		for (const KeyValue&lt;StringName, Variant&gt; &amp;E : sc.value) {
+			const String script_path = sc.key == p_script ? &quot;&quot; : sc.key-&gt;get_path().get_file() + &quot;/&quot;;
+			if (!E.value.is_null() &amp;&amp; E.value.get_type() == Variant::OBJECT) {
+				PropertyInfo pi(E.value.get_type(), &quot;Constants/&quot; + E.key, PROPERTY_HINT_OBJECT_ID, DebuggerMarshalls::parse_type_from_variant(E.value), PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_READ_ONLY);
+				properties.push_back(SceneDebuggerProperty(pi, E.value));
+			} else {
+				PropertyInfo pi(E.value.get_type(), &quot;Constants/&quot; + script_path + E.key);
+				pi.usage |= PROPERTY_USAGE_READ_ONLY;
+
+				properties.push_back(SceneDebuggerProperty(pi, E.value));
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>void SceneDebuggerObject::serialize(Array &amp; r_arr,int p_max_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/scene_debugger_object.cpp#L189-L224">Строки 189–224</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneDebuggerObject::serialize</code>, <code>res.is_valid</code>, <code>res-&gt;get_path</code>, <code>prop.push_back</code>, <code>send_props.push_back</code>, <code>r_arr.push_back</code></p><details><summary>Текст исходника</summary><pre>void SceneDebuggerObject::serialize(Array &amp;r_arr, int p_max_size) {
+	Array send_props;
+	for (SceneDebuggerProperty &amp;property : properties) {
+		const PropertyInfo &amp;pi = property.first;
+		Variant &amp;var = property.second;
+
+		Ref&lt;Resource&gt; res = var;
+
+		Array prop = { pi.name, pi.type };
+		PropertyHint hint = pi.hint;
+		String hint_string = pi.hint_string;
+		if (res.is_valid() &amp;&amp; !res-&gt;get_path().is_empty()) {
+			// HACK: Overwrite `PropertyInfo` with the current runtime type.
+			// This allows untyped variables to be displayed correctly.
+			prop[1] = Variant::OBJECT;
+
+			var = res-&gt;get_path();
+		} else { //only send information that can be sent..
+			int len = 0; //test how big is this to encode
+			encode_variant(var, nullptr, len);
+			if (len &gt; p_max_size) { //limit to max size
+				hint = PROPERTY_HINT_OBJECT_TOO_BIG;
+				hint_string = &quot;&quot;;
+				var = Variant();
+			}
+		}
+		prop.push_back(hint);
+		prop.push_back(hint_string);
+		prop.push_back(pi.usage);
+		prop.push_back(var);
+		send_props.push_back(prop);
+	}
+	r_arr.push_back(uint64_t(id));
+	r_arr.push_back(class_name);
+	r_arr.push_back(send_props);
+}</pre></details></section><section><h2 id="f3"><code>CHECK_TYPE(p_what,p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/scene_debugger_object.cpp#L226">Строки 226–226</a> · Функциональный макрос<p>Вызовы в исходнике · <code>p_what.get_type</code></p><details><summary>Текст исходника</summary><pre>#define CHECK_TYPE(p_what, p_type) ERR_FAIL_COND(p_what.get_type() != Variant::p_type)</pre></details></section><section><h2 id="f4"><code>void SceneDebuggerObject::deserialize(const Array &amp; p_arr)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/scene_debugger_object.cpp#L228-L235">Строки 228–235</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_arr.size() &lt; 3);</code></p><p>Вызовы в исходнике · <code>SceneDebuggerObject::deserialize</code>, <code>p_arr.size</code></p><details><summary>Текст исходника</summary><pre>void SceneDebuggerObject::deserialize(const Array &amp;p_arr) {
+	ERR_FAIL_COND(p_arr.size() &lt; 3);
+	CHECK_TYPE(p_arr[0], INT);
+	CHECK_TYPE(p_arr[1], STRING);
+	CHECK_TYPE(p_arr[2], ARRAY);
+
+	deserialize(uint64_t(p_arr[0]), p_arr[1], p_arr[2]);
+}</pre></details></section><section><h2 id="f5"><code>void SceneDebuggerObject::deserialize(uint64_t p_id,const String &amp; p_class_name,const Array &amp; p_props)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/scene_debugger_object.cpp#L237-L276">Строки 237–276</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(prop.size() != 6);</code></p><p>Вызовы в исходнике · <code>SceneDebuggerObject::deserialize</code>, <code>p_props.size</code>, <code>prop.size</code>, <code>Variant::Type</code>, <code>var.is_zero</code>, <code>var.get_type</code>, <code>hint_string.is_empty</code>, <code>properties.push_back</code></p><details><summary>Текст исходника</summary><pre>void SceneDebuggerObject::deserialize(uint64_t p_id, const String &amp;p_class_name, const Array &amp;p_props) {
+	id = p_id;
+	class_name = p_class_name;
+
+	for (int i = 0; i &lt; p_props.size(); i++) {
+		CHECK_TYPE(p_props[i], ARRAY);
+		Array prop = p_props[i];
+
+		ERR_FAIL_COND(prop.size() != 6);
+		CHECK_TYPE(prop[0], STRING);
+		CHECK_TYPE(prop[1], INT);
+		CHECK_TYPE(prop[2], INT);
+		CHECK_TYPE(prop[3], STRING);
+		CHECK_TYPE(prop[4], INT);
+
+		PropertyInfo pinfo;
+		pinfo.name = prop[0];
+		pinfo.type = Variant::Type(int(prop[1]));
+		pinfo.hint = PropertyHint(int(prop[2]));
+		pinfo.hint_string = prop[3];
+		pinfo.usage = PropertyUsageFlags(int(prop[4]));
+		Variant var = prop[5];
+
+		if (pinfo.type == Variant::OBJECT) {
+			if (var.is_zero()) {
+				var = Ref&lt;Resource&gt;();
+			} else if (var.get_type() == Variant::OBJECT) {
+				if (((Object *)var)-&gt;is_class(&quot;EncodedObjectAsID&quot;)) {
+					var = Object::cast_to&lt;EncodedObjectAsID&gt;(var)-&gt;get_object_id();
+					pinfo.type = var.get_type();
+					pinfo.hint = PROPERTY_HINT_OBJECT_ID;
+					if (pinfo.hint_string.is_empty()) {
+						pinfo.hint_string = &quot;Object&quot;;
+					}
+				}
+			}
+		}
+		properties.push_back(SceneDebuggerProperty(pinfo, var));
+	}
+}</pre></details></section><section><h2 id="f6"><code>SceneDebuggerTree::SceneDebuggerTree(Node * p_root)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/scene_debugger_object.cpp#L278-L327">Строки 278–327</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneDebuggerTree::SceneDebuggerTree</code>, <code>stack.push_back</code>, <code>stack.size</code>, <code>stack.front</code>, <code>stack.pop_front</code>, <code>n-&gt;get_child_count</code>, <code>stack.push_front</code>, <code>n-&gt;get_child</code></p><details><summary>Текст исходника</summary><pre>SceneDebuggerTree::SceneDebuggerTree(Node *p_root) {
+	// Flatten tree into list, depth first, use stack to avoid recursion.
+	List&lt;Node *&gt; stack;
+	stack.push_back(p_root);
+	bool is_root = true;
+	const StringName &amp;is_visible_sn = SNAME(&quot;is_visible&quot;);
+	const StringName &amp;is_visible_in_tree_sn = SNAME(&quot;is_visible_in_tree&quot;);
+	while (stack.size()) {
+		Node *n = stack.front()-&gt;get();
+		stack.pop_front();
+
+		int count = n-&gt;get_child_count();
+		for (int i = 0; i &lt; count; i++) {
+			stack.push_front(n-&gt;get_child(count - i - 1));
+		}
+
+		int view_flags = 0;
+		if (is_root) {
+			// Prevent root window visibility from being changed.
+			is_root = false;
+		} else if (n-&gt;has_method(is_visible_sn)) {
+			const Variant visible = n-&gt;call(is_visible_sn);
+			if (visible.get_type() == Variant::BOOL) {
+				view_flags = RemoteNode::VIEW_HAS_VISIBLE_METHOD;
+				view_flags |= uint8_t(visible) * RemoteNode::VIEW_VISIBLE;
+			}
+			if (n-&gt;has_method(is_visible_in_tree_sn)) {
+				const Variant visible_in_tree = n-&gt;call(is_visible_in_tree_sn);
+				if (visible_in_tree.get_type() == Variant::BOOL) {
+					view_flags |= uint8_t(visible_in_tree) * RemoteNode::VIEW_VISIBLE_IN_TREE;
+				}
+			}
+		}
+
+		String class_name;
+		ScriptInstance *script_instance = n-&gt;get_script_instance();
+		if (script_instance) {
+			Ref&lt;Script&gt; script = script_instance-&gt;get_script();
+			if (script.is_valid()) {
+				class_name = script-&gt;get_global_name();
+
+				if (class_name.is_empty()) {
+					// If there is no class_name in this script we just take the script path.
+					class_name = script-&gt;get_path();
+				}
+			}
+		}
+		nodes.push_back(RemoteNode(count, n-&gt;get_name(), class_name.is_empty() ? n-&gt;get_class() : class_name, n-&gt;get_instance_id(), n-&gt;get_scene_file_path(), view_flags));
+	}
+}</pre></details></section><section><h2 id="f7"><code>void SceneDebuggerTree::serialize(Array &amp; p_arr)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/scene_debugger_object.cpp#L329-L338">Строки 329–338</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneDebuggerTree::serialize</code>, <code>p_arr.push_back</code></p><details><summary>Текст исходника</summary><pre>void SceneDebuggerTree::serialize(Array &amp;p_arr) {
+	for (const RemoteNode &amp;n : nodes) {
+		p_arr.push_back(n.child_count);
+		p_arr.push_back(n.name);
+		p_arr.push_back(n.type_name);
+		p_arr.push_back(n.id);
+		p_arr.push_back(n.scene_file_path);
+		p_arr.push_back(n.view_flags);
+	}
+}</pre></details></section><section><h2 id="f8"><code>void SceneDebuggerTree::deserialize(const Array &amp; p_arr)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/scene_debugger_object.cpp#L340-L353">Строки 340–353</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_arr.size() &lt; 6);</code></p><p>Вызовы в исходнике · <code>SceneDebuggerTree::deserialize</code>, <code>p_arr.size</code>, <code>nodes.push_back</code></p><details><summary>Текст исходника</summary><pre>void SceneDebuggerTree::deserialize(const Array &amp;p_arr) {
+	int idx = 0;
+	while (p_arr.size() &gt; idx) {
+		ERR_FAIL_COND(p_arr.size() &lt; 6);
+		CHECK_TYPE(p_arr[idx], INT); // child_count.
+		CHECK_TYPE(p_arr[idx + 1], STRING); // name.
+		CHECK_TYPE(p_arr[idx + 2], STRING); // type_name.
+		CHECK_TYPE(p_arr[idx + 3], INT); // id.
+		CHECK_TYPE(p_arr[idx + 4], STRING); // scene_file_path.
+		CHECK_TYPE(p_arr[idx + 5], INT); // view_flags.
+		nodes.push_back(RemoteNode(p_arr[idx], p_arr[idx + 1], p_arr[idx + 2], p_arr[idx + 3], p_arr[idx + 4], p_arr[idx + 5]));
+		idx += 6;
+	}
+}</pre></details></section></main></html>

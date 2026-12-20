@@ -1,0 +1,292 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/settings/editor_command_palette.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/settings/editor_command_palette.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp">Файл в релизе</a><section><h2 id="f0"><code>float EditorCommandPalette::_score_path(const String &amp; p_search,const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L51-L68">Строки 51–68</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Выражения возврата · <code>score * (1.0f - 0.1f * (float(pos) / p_path.length()))</code>, <code>score * (0.8f - 0.1f * (float(p_path.length() - pos) / p_path.length()))</code>, <code>score * 0.69f</code></p><p>Вызовы в исходнике · <code>EditorCommandPalette::_score_path</code>, <code>p_search.length</code>, <code>p_path.length</code>, <code>p_path.findn</code>, <code>p_path.rfindn</code></p><details><summary>Текст исходника</summary><pre>float EditorCommandPalette::_score_path(const String &amp;p_search, const String &amp;p_path) {
+	float score = 0.9f + .1f * (p_search.length() / (float)p_path.length());
+
+	// Positive bias for matches close to the beginning of the file name.
+	int pos = p_path.findn(p_search);
+	if (pos != -1) {
+		return score * (1.0f - 0.1f * (float(pos) / p_path.length()));
+	}
+
+	// Positive bias for matches close to the end of the path.
+	pos = p_path.rfindn(p_search);
+	if (pos != -1) {
+		return score * (0.8f - 0.1f * (float(p_path.length() - pos) / p_path.length()));
+	}
+
+	// Remaining results belong to the same class of results.
+	return score * 0.69f;
+}</pre></details></section><section><h2 id="f1"><code>void EditorCommandPalette::_update_command_search(const String &amp; search_text)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L70-L154">Строки 70–154</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(commands.is_empty());</code></p><p>Вызовы в исходнике · <code>EditorCommandPalette::_update_command_search</code>, <code>commands.is_empty</code>, <code>search_text.is_subsequence_ofn</code>, <code>search_text.is_empty</code>, <code>key_name.to_lower</code>, <code>display_name.to_lower</code>, <code>entries.push_back</code>, <code>search_options-&gt;get_root</code></p><details><summary>Текст исходника</summary><pre>void EditorCommandPalette::_update_command_search(const String &amp;search_text) {
+	ERR_FAIL_COND(commands.is_empty());
+
+	HashMap&lt;String, TreeItem *&gt; sections;
+	TreeItem *first_section = nullptr;
+
+	// Filter possible candidates.
+	Vector&lt;CommandEntry&gt; entries;
+	for (const KeyValue&lt;String, Command&gt; &amp;E : commands) {
+		CommandEntry r;
+		r.key_name = E.key;
+		r.display_name = E.value.name;
+		r.shortcut_text = E.value.shortcut_text;
+		r.last_used = E.value.last_used;
+
+		bool is_subsequence_of_key_name = search_text.is_subsequence_ofn(r.key_name);
+		bool is_subsequence_of_display_name = search_text.is_subsequence_ofn(r.display_name);
+
+		if (is_subsequence_of_key_name || is_subsequence_of_display_name) {
+			if (!search_text.is_empty()) {
+				float key_name_score = is_subsequence_of_key_name ? _score_path(search_text, r.key_name.to_lower()) : .0f;
+				float display_name_score = is_subsequence_of_display_name ? _score_path(search_text, r.display_name.to_lower()) : .0f;
+
+				r.score = MAX(key_name_score, display_name_score);
+			}
+
+			entries.push_back(r);
+		}
+	}
+
+	TreeItem *root = search_options-&gt;get_root();
+	root-&gt;clear_children();
+
+	if (entries.is_empty()) {
+		get_ok_button()-&gt;set_disabled(true);
+
+		return;
+	}
+
+	if (!search_text.is_empty()) {
+		SortArray&lt;CommandEntry, CommandEntryComparator&gt; sorter;
+		sorter.sort(entries.ptrw(), entries.size());
+	} else {
+		SortArray&lt;CommandEntry, CommandHistoryComparator&gt; sorter;
+		sorter.sort(entries.ptrw(), entries.size());
+	}
+
+	const int entry_limit = MIN(entries.size(), 300);
+	for (int i = 0; i &lt; entry_limit; i++) {
+		String section_name = entries[i].key_name.get_slicec(&#x27;/&#x27;, 0);
+		TreeItem *section;
+
+		if (sections.has(section_name)) {
+			section = sections[section_name];
+		} else {
+			section = search_options-&gt;create_item(root);
+
+			if (!first_section) {
+				first_section = section;
+			}
+
+			String item_name = section_name.capitalize();
+			section-&gt;set_text(0, item_name);
+			section-&gt;set_selectable(0, false);
+			section-&gt;set_selectable(1, false);
+			section-&gt;set_custom_bg_color(0, get_theme_color(SNAME(&quot;prop_subsection&quot;), EditorStringName(Editor)));
+			section-&gt;set_custom_bg_color(1, get_theme_color(SNAME(&quot;prop_subsection&quot;), EditorStringName(Editor)));
+
+			sections[section_name] = section;
+		}
+
+		TreeItem *ti = search_options-&gt;create_item(section);
+		String shortcut_text = entries[i].shortcut_text == &quot;None&quot; ? &quot;&quot; : entries[i].shortcut_text;
+		ti-&gt;set_text(0, entries[i].display_name);
+		ti-&gt;set_metadata(0, entries[i].key_name);
+		ti-&gt;set_text_alignment(1, HORIZONTAL_ALIGNMENT_RIGHT);
+		ti-&gt;set_text(1, shortcut_text);
+		Color c = get_theme_color(SceneStringName(font_color), EditorStringName(Editor)) * Color(1, 1, 1, 0.5);
+		ti-&gt;set_custom_color(1, c);
+	}
+
+	TreeItem *to_select = first_section-&gt;get_first_child();
+	to_select-&gt;select(0);
+	search_options-&gt;ensure_cursor_is_visible();
+}</pre></details></section><section><h2 id="f2"><code>void EditorCommandPalette::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L156-L159">Строки 156–159</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Вызовы в исходнике · <code>EditorCommandPalette::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void EditorCommandPalette::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;add_command&quot;, &quot;command_name&quot;, &quot;key_name&quot;, &quot;binded_callable&quot;, &quot;shortcut_text&quot;), &amp;EditorCommandPalette::_add_command, DEFVAL(&quot;None&quot;));
+	ClassDB::bind_method(D_METHOD(&quot;remove_command&quot;, &quot;key_name&quot;), &amp;EditorCommandPalette::remove_command);
+}</pre></details></section><section><h2 id="f3"><code>void EditorCommandPalette::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L161-L183">Строки 161–183</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Вызовы в исходнике · <code>EditorCommandPalette::_notification</code>, <code>EditorSettings::get_singleton</code>, <code>shortcut.is_valid</code>, <code>shortcut-&gt;get_as_text</code></p><details><summary>Текст исходника</summary><pre>void EditorCommandPalette::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_VISIBILITY_CHANGED: {
+			if (!is_visible()) {
+				prev_rect = Rect2i(get_position(), get_size());
+				was_showed = true;
+			}
+		} break;
+
+		case EditorSettings::NOTIFICATION_EDITOR_SETTINGS_CHANGED: {
+			if (!EditorSettings::get_singleton()-&gt;check_changed_settings_in_group(&quot;shortcuts&quot;)) {
+				break;
+			}
+
+			for (KeyValue&lt;String, Command&gt; &amp;kv : commands) {
+				Command &amp;c = kv.value;
+				if (c.shortcut.is_valid()) {
+					c.shortcut_text = c.shortcut-&gt;get_as_text();
+				}
+			}
+		} break;
+	}
+}</pre></details></section><section><h2 id="f4"><code>void EditorCommandPalette::_confirmed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L185-L192">Строки 185–192</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Вызовы в исходнике · <code>EditorCommandPalette::_confirmed</code>, <code>search_options-&gt;get_selected</code>, <code>selected_option-&gt;get_metadata</code>, <code>command_key.is_empty</code></p><details><summary>Текст исходника</summary><pre>void EditorCommandPalette::_confirmed() {
+	TreeItem *selected_option = search_options-&gt;get_selected();
+	const String command_key = selected_option != nullptr ? selected_option-&gt;get_metadata(0) : &quot;&quot;;
+	if (!command_key.is_empty()) {
+		hide();
+		execute_command(command_key);
+	}
+}</pre></details></section><section><h2 id="f5"><code>void EditorCommandPalette::open_popup()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L194-L206">Строки 194–206</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Вызовы в исходнике · <code>EditorCommandPalette::open_popup</code>, <code>command_search_box-&gt;clear</code>, <code>command_search_box-&gt;grab_focus</code>, <code>search_options-&gt;scroll_to_item</code>, <code>search_options-&gt;get_root</code></p><details><summary>Текст исходника</summary><pre>void EditorCommandPalette::open_popup() {
+	if (was_showed) {
+		popup(prev_rect);
+	} else {
+		_update_command_search(String());
+		popup_centered_clamped(Size2(600, 440) * EDSCALE, 0.8f);
+	}
+
+	command_search_box-&gt;clear();
+	command_search_box-&gt;grab_focus();
+
+	search_options-&gt;scroll_to_item(search_options-&gt;get_root());
+}</pre></details></section><section><h2 id="f6"><code>void EditorCommandPalette::get_actions_list(List&lt;String&gt; * p_list) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L208-L212">Строки 208–212</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Вызовы в исходнике · <code>EditorCommandPalette::get_actions_list</code>, <code>p_list-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorCommandPalette::get_actions_list(List&lt;String&gt; *p_list) const {
+	for (const KeyValue&lt;String, Command&gt; &amp;E : commands) {
+		p_list-&gt;push_back(E.key);
+	}
+}</pre></details></section><section><h2 id="f7"><code>void EditorCommandPalette::remove_command(String p_key_name)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorCommandPalette.html#entry-d2188c8caf1799">EditorCommandPalette.remove_command</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L214-L218">Строки 214–218</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(!commands.has(p_key_name), &quot;The Command &#x27;&quot; + String(p_key_name) + &quot;&#x27; doesn&#x27;t exists. Unable to remove it.&quot;);</code></p><p>Вызовы в исходнике · <code>EditorCommandPalette::remove_command</code>, <code>commands.has</code>, <code>commands.erase</code></p><details><summary>Текст исходника</summary><pre>void EditorCommandPalette::remove_command(String p_key_name) {
+	ERR_FAIL_COND_MSG(!commands.has(p_key_name), &quot;The Command &#x27;&quot; + String(p_key_name) + &quot;&#x27; doesn&#x27;t exists. Unable to remove it.&quot;);
+
+	commands.erase(p_key_name);
+}</pre></details></section><section><h2 id="f8"><code>void EditorCommandPalette::add_command(String p_command_name,String p_key_name,Callable p_action,const Ref&lt;Shortcut&gt; &amp; p_shortcut)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorCommandPalette.html#entry-ac620de2002309">EditorCommandPalette.add_command</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L220-L234">Строки 220–234</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(commands.has(p_key_name), &quot;The Command &#x27;&quot; + String(p_command_name) + &quot;&#x27; already exists. Unable to add it.&quot;);</code></p><p>Вызовы в исходнике · <code>EditorCommandPalette::add_command</code>, <code>commands.has</code>, <code>p_shortcut.is_null</code>, <code>p_shortcut-&gt;get_as_text</code></p><details><summary>Текст исходника</summary><pre>void EditorCommandPalette::add_command(String p_command_name, String p_key_name, Callable p_action, const Ref&lt;Shortcut&gt; &amp;p_shortcut) {
+	ERR_FAIL_COND_MSG(commands.has(p_key_name), &quot;The Command &#x27;&quot; + String(p_command_name) + &quot;&#x27; already exists. Unable to add it.&quot;);
+
+	Command command;
+	command.name = p_command_name;
+	command.callable = p_action;
+	if (p_shortcut.is_null()) {
+		command.shortcut_text = &quot;None&quot;;
+	} else {
+		command.shortcut = p_shortcut;
+		command.shortcut_text = p_shortcut-&gt;get_as_text();
+	}
+
+	commands[p_key_name] = command;
+}</pre></details></section><section><h2 id="f9"><code>void EditorCommandPalette::_add_command(String p_command_name,String p_key_name,Callable p_binded_action,String p_shortcut_text)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L236-L251">Строки 236–251</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(commands.has(p_key_name), &quot;The Command &#x27;&quot; + String(p_command_name) + &quot;&#x27; already exists. Unable to add it.&quot;);</code></p><p>Вызовы в исходнике · <code>EditorCommandPalette::_add_command</code>, <code>commands.has</code>, <code>EditorSettings::get_singleton</code>, <code>command_history.has</code></p><details><summary>Текст исходника</summary><pre>void EditorCommandPalette::_add_command(String p_command_name, String p_key_name, Callable p_binded_action, String p_shortcut_text) {
+	ERR_FAIL_COND_MSG(commands.has(p_key_name), &quot;The Command &#x27;&quot; + String(p_command_name) + &quot;&#x27; already exists. Unable to add it.&quot;);
+
+	Command command;
+	command.name = p_command_name;
+	command.callable = p_binded_action;
+	command.shortcut_text = p_shortcut_text;
+
+	// Commands added from plugins don&#x27;t exist yet when the history is loaded, so we assign the last use time here if it was recorded.
+	Dictionary command_history = EditorSettings::get_singleton()-&gt;get_project_metadata(&quot;command_palette&quot;, &quot;command_history&quot;, Dictionary());
+	if (command_history.has(p_key_name)) {
+		command.last_used = command_history[p_key_name];
+	}
+
+	commands[p_key_name] = command;
+}</pre></details></section><section><h2 id="f10"><code>void EditorCommandPalette::execute_command(const String &amp; p_command_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L253-L266">Строки 253–266</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(!commands.has(p_command_key), p_command_key + &quot; not found.&quot;);</code></p><p>Вызовы в исходнике · <code>EditorCommandPalette::execute_command</code>, <code>commands.has</code>, <code>OS::get_singleton</code>, <code>callable.callp</code>, <code>EditorToaster::get_singleton</code>, <code>Variant::get_callable_error_text</code></p><details><summary>Текст исходника</summary><pre>void EditorCommandPalette::execute_command(const String &amp;p_command_key) {
+	ERR_FAIL_COND_MSG(!commands.has(p_command_key), p_command_key + &quot; not found.&quot;);
+	commands[p_command_key].last_used = OS::get_singleton()-&gt;get_unix_time();
+	_save_history();
+
+	Variant ret;
+	Callable::CallError ce;
+	const Callable &amp;callable = commands[p_command_key].callable;
+	callable.callp(nullptr, 0, ret, ce);
+
+	if (ce.error != Callable::CallError::CALL_OK) {
+		EditorToaster::get_singleton()-&gt;popup_str(vformat(TTR(&quot;Failed to execute command \&quot;%s\&quot;:\n%s.&quot;), p_command_key, Variant::get_callable_error_text(callable, nullptr, 0, ce)), EditorToaster::SEVERITY_ERROR);
+	}
+}</pre></details></section><section><h2 id="f11"><code>void EditorCommandPalette::register_shortcuts_as_command()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L268-L287">Строки 268–287</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Вызовы в исходнике · <code>EditorCommandPalette::register_shortcuts_as_command</code>, <code>ev.instantiate</code>, <code>ev-&gt;set_shortcut</code>, <code>EditorNode::get_singleton</code>, <code>unregistered_shortcuts.clear</code>, <code>EditorSettings::get_singleton</code>, <code>commands.has</code></p><details><summary>Текст исходника</summary><pre>void EditorCommandPalette::register_shortcuts_as_command() {
+	for (const KeyValue&lt;String, Pair&lt;String, Ref&lt;Shortcut&gt;&gt;&gt; &amp;E : unregistered_shortcuts) {
+		String command_name = E.value.first;
+		Ref&lt;Shortcut&gt; shortcut = E.value.second;
+		Ref&lt;InputEventShortcut&gt; ev;
+		ev.instantiate();
+		ev-&gt;set_shortcut(shortcut);
+		add_command(command_name, E.key, callable_mp(EditorNode::get_singleton()-&gt;get_viewport(), &amp;Viewport::push_input).bind(ev, false), shortcut);
+	}
+	unregistered_shortcuts.clear();
+
+	// Load command use history.
+	Dictionary command_history = EditorSettings::get_singleton()-&gt;get_project_metadata(&quot;command_palette&quot;, &quot;command_history&quot;, Dictionary());
+	for (const KeyValue&lt;Variant, Variant&gt; &amp;history_kv : command_history) {
+		const String &amp;history_key = history_kv.key;
+		if (commands.has(history_key)) {
+			commands[history_key].last_used = history_kv.value;
+		}
+	}
+}</pre></details></section><section><h2 id="f12"><code>Ref&lt;Shortcut&gt; EditorCommandPalette::add_shortcut_command(const String &amp; p_command,const String &amp; p_key,Ref&lt;Shortcut&gt; p_shortcut)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L289-L302">Строки 289–302</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Выражения возврата · <code>p_shortcut</code></p><p>Вызовы в исходнике · <code>EditorCommandPalette::add_shortcut_command</code>, <code>ev.instantiate</code>, <code>ev-&gt;set_shortcut</code>, <code>EditorNode::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Shortcut&gt; EditorCommandPalette::add_shortcut_command(const String &amp;p_command, const String &amp;p_key, Ref&lt;Shortcut&gt; p_shortcut) {
+	if (is_inside_tree()) {
+		Ref&lt;InputEventShortcut&gt; ev;
+		ev.instantiate();
+		ev-&gt;set_shortcut(p_shortcut);
+		add_command(p_command, p_key, callable_mp(EditorNode::get_singleton()-&gt;get_viewport(), &amp;Viewport::push_input).bind(ev, false), p_shortcut);
+	} else {
+		const String key_name = String(p_key);
+		const String command_name = String(p_command);
+		Pair pair = Pair(command_name, p_shortcut);
+		unregistered_shortcuts[key_name] = pair;
+	}
+	return p_shortcut;
+}</pre></details></section><section><h2 id="f13"><code>void EditorCommandPalette::_save_history() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L304-L313">Строки 304–313</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Вызовы в исходнике · <code>EditorCommandPalette::_save_history</code>, <code>EditorSettings::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void EditorCommandPalette::_save_history() const {
+	Dictionary command_history;
+
+	for (const KeyValue&lt;String, Command&gt; &amp;E : commands) {
+		if (E.value.last_used &gt; 0) {
+			command_history[E.key] = E.value.last_used;
+		}
+	}
+	EditorSettings::get_singleton()-&gt;set_project_metadata(&quot;command_palette&quot;, &quot;command_history&quot;, command_history);
+}</pre></details></section><section><h2 id="f14"><code>EditorCommandPalette * EditorCommandPalette::get_singleton()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L315-L320">Строки 315–320</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Выражения возврата · <code>singleton</code></p><p>Вызовы в исходнике · <code>EditorCommandPalette::get_singleton</code></p><details><summary>Текст исходника</summary><pre>EditorCommandPalette *EditorCommandPalette::get_singleton() {
+	if (singleton == nullptr) {
+		singleton = memnew(EditorCommandPalette);
+	}
+	return singleton;
+}</pre></details></section><section><h2 id="f15"><code>EditorCommandPalette::EditorCommandPalette()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L322-L356">Строки 322–356</a> · Объявление или определение<p><a href="../../api/type-EditorCommandPalette.html">Справка EditorCommandPalette</a></p><p>Вызовы в исходнике · <code>EditorCommandPalette::EditorCommandPalette</code>, <code>command_search_box-&gt;set_placeholder</code>, <code>command_search_box-&gt;set_accessibility_name</code>, <code>command_search_box-&gt;set_v_size_flags</code>, <code>command_search_box-&gt;connect</code>, <code>margin_container_csb-&gt;add_child</code>, <code>vbc-&gt;add_child</code>, <code>mc-&gt;set_theme_type_variation</code></p><details><summary>Текст исходника</summary><pre>EditorCommandPalette::EditorCommandPalette() {
+	set_hide_on_ok(false);
+	connect(SceneStringName(confirmed), callable_mp(this, &amp;EditorCommandPalette::_confirmed));
+
+	VBoxContainer *vbc = memnew(VBoxContainer);
+	add_child(vbc);
+
+	command_search_box = memnew(FilterLineEdit);
+	command_search_box-&gt;set_placeholder(TTRC(&quot;Filter Commands&quot;));
+	command_search_box-&gt;set_accessibility_name(TTRC(&quot;Filter Commands&quot;));
+	command_search_box-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	command_search_box-&gt;connect(SceneStringName(text_changed), callable_mp(this, &amp;EditorCommandPalette::_update_command_search));
+	MarginContainer *margin_container_csb = memnew(MarginContainer);
+	margin_container_csb-&gt;add_child(command_search_box);
+	vbc-&gt;add_child(margin_container_csb);
+	register_text_enter(command_search_box);
+
+	MarginContainer *mc = memnew(MarginContainer);
+	mc-&gt;set_theme_type_variation(&quot;NoBorderHorizontalWindow&quot;);
+	mc-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	mc-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	vbc-&gt;add_child(mc);
+
+	search_options = memnew(Tree);
+	command_search_box-&gt;set_forward_control(search_options);
+	search_options-&gt;connect(&quot;item_activated&quot;, callable_mp(this, &amp;EditorCommandPalette::_confirmed));
+	search_options-&gt;connect(SceneStringName(item_selected), callable_mp((BaseButton *)get_ok_button(), &amp;BaseButton::set_disabled).bind(false));
+	search_options-&gt;connect(&quot;nothing_selected&quot;, callable_mp((BaseButton *)get_ok_button(), &amp;BaseButton::set_disabled).bind(true));
+	search_options-&gt;create_item();
+	search_options-&gt;set_hide_root(true);
+	search_options-&gt;set_columns(2);
+	search_options-&gt;set_column_custom_minimum_width(0, int(8 * EDSCALE));
+	search_options-&gt;set_scroll_hint_mode(Tree::SCROLL_HINT_MODE_BOTH);
+	mc-&gt;add_child(search_options, true);
+}</pre></details></section><section><h2 id="f16"><code>Ref&lt;Shortcut&gt; ED_SHORTCUT_AND_COMMAND(const String &amp; p_path,const String &amp; p_name,Key p_keycode,String p_command_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L358-L366">Строки 358–366</a> · Объявление или определение<p>Выражения возврата · <code>shortcut</code></p><p>Вызовы в исходнике · <code>p_command_name.is_empty</code>, <code>EditorCommandPalette::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Shortcut&gt; ED_SHORTCUT_AND_COMMAND(const String &amp;p_path, const String &amp;p_name, Key p_keycode, String p_command_name) {
+	if (p_command_name.is_empty()) {
+		p_command_name = p_name;
+	}
+
+	Ref&lt;Shortcut&gt; shortcut = ED_SHORTCUT(p_path, p_name, p_keycode);
+	EditorCommandPalette::get_singleton()-&gt;add_shortcut_command(p_command_name, p_path, shortcut);
+	return shortcut;
+}</pre></details></section><section><h2 id="f17"><code>Ref&lt;Shortcut&gt; ED_SHORTCUT_ARRAY_AND_COMMAND(const String &amp; p_path,const String &amp; p_name,const PackedInt32Array &amp; p_keycodes,String p_command_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_command_palette.cpp#L368-L376">Строки 368–376</a> · Объявление или определение<p>Выражения возврата · <code>shortcut</code></p><p>Вызовы в исходнике · <code>p_command_name.is_empty</code>, <code>EditorCommandPalette::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Shortcut&gt; ED_SHORTCUT_ARRAY_AND_COMMAND(const String &amp;p_path, const String &amp;p_name, const PackedInt32Array &amp;p_keycodes, String p_command_name) {
+	if (p_command_name.is_empty()) {
+		p_command_name = p_name;
+	}
+
+	Ref&lt;Shortcut&gt; shortcut = ED_SHORTCUT_ARRAY(p_path, p_name, p_keycodes);
+	EditorCommandPalette::get_singleton()-&gt;add_shortcut_command(p_command_name, p_path, shortcut);
+	return shortcut;
+}</pre></details></section></main></html>

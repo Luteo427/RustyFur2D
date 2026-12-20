@@ -1,0 +1,287 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/camera/camera_feed_linux.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/camera/camera_feed_linux.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp">Файл в релизе</a><section><h2 id="f0"><code>void CameraFeedLinux::update_buffer_thread_func(void * p_func)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L40-L45">Строки 40–45</a> · Объявление или определение<p>Вызовы в исходнике · <code>CameraFeedLinux::update_buffer_thread_func</code>, <code>camera_feed_linux-&gt;_update_buffer</code></p><details><summary>Текст исходника</summary><pre>void CameraFeedLinux::update_buffer_thread_func(void *p_func) {
+	if (p_func) {
+		CameraFeedLinux *camera_feed_linux = (CameraFeedLinux *)p_func;
+		camera_feed_linux-&gt;_update_buffer();
+	}
+}</pre></details></section><section><h2 id="f1"><code>void CameraFeedLinux::_update_buffer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L47-L52">Строки 47–52</a> · Объявление или определение<p>Вызовы в исходнике · <code>CameraFeedLinux::_update_buffer</code>, <code>exit_flag.is_set</code></p><details><summary>Текст исходника</summary><pre>void CameraFeedLinux::_update_buffer() {
+	while (!exit_flag.is_set()) {
+		_read_frame();
+		usleep(10000);
+	}
+}</pre></details></section><section><h2 id="f2"><code>void CameraFeedLinux::_query_device(const String &amp; p_device_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L54-L105">Строки 54–105</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(file_descriptor == -1, vformat(&quot;Cannot open file descriptor for %s. Error: %d.&quot;, p_device_name, errno));</code>, <code>ERR_FAIL_MSG(vformat(&quot;Cannot query device. Error: %d.&quot;, errno));</code></p><p>Вызовы в исходнике · <code>CameraFeedLinux::_query_device</code>, <code>p_device_name.ascii</code></p><details><summary>Текст исходника</summary><pre>void CameraFeedLinux::_query_device(const String &amp;p_device_name) {
+	file_descriptor = open(p_device_name.ascii().get_data(), O_RDWR | O_NONBLOCK, 0);
+	ERR_FAIL_COND_MSG(file_descriptor == -1, vformat(&quot;Cannot open file descriptor for %s. Error: %d.&quot;, p_device_name, errno));
+
+	struct v4l2_capability capability;
+	if (ioctl(file_descriptor, VIDIOC_QUERYCAP, &amp;capability) == -1) {
+		ERR_FAIL_MSG(vformat(&quot;Cannot query device. Error: %d.&quot;, errno));
+	}
+	name = String((char *)capability.card);
+
+	for (int index = 0;; index++) {
+		struct v4l2_fmtdesc fmtdesc;
+		memset(&amp;fmtdesc, 0, sizeof(fmtdesc));
+		fmtdesc.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+		fmtdesc.index = index;
+
+		if (ioctl(file_descriptor, VIDIOC_ENUM_FMT, &amp;fmtdesc) == -1) {
+			break;
+		}
+
+		for (int res_index = 0;; res_index++) {
+			struct v4l2_frmsizeenum frmsizeenum;
+			memset(&amp;frmsizeenum, 0, sizeof(frmsizeenum));
+			frmsizeenum.pixel_format = fmtdesc.pixelformat;
+			frmsizeenum.index = res_index;
+
+			if (ioctl(file_descriptor, VIDIOC_ENUM_FRAMESIZES, &amp;frmsizeenum) == -1) {
+				break;
+			}
+
+			for (int framerate_index = 0;; framerate_index++) {
+				struct v4l2_frmivalenum frmivalenum;
+				memset(&amp;frmivalenum, 0, sizeof(frmivalenum));
+				frmivalenum.pixel_format = fmtdesc.pixelformat;
+				frmivalenum.width = frmsizeenum.discrete.width;
+				frmivalenum.height = frmsizeenum.discrete.height;
+				frmivalenum.index = framerate_index;
+
+				if (ioctl(file_descriptor, VIDIOC_ENUM_FRAMEINTERVALS, &amp;frmivalenum) == -1) {
+					if (framerate_index == 0) {
+						_add_format(fmtdesc, frmsizeenum.discrete, -1, 1);
+					}
+					break;
+				}
+
+				_add_format(fmtdesc, frmsizeenum.discrete, frmivalenum.discrete.numerator, frmivalenum.discrete.denominator);
+			}
+		}
+	}
+
+	close(file_descriptor);
+}</pre></details></section><section><h2 id="f3"><code>void CameraFeedLinux::_add_format(v4l2_fmtdesc p_description,v4l2_frmsize_discrete p_size,int p_frame_numerator,int p_frame_denominator)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L107-L117">Строки 107–117</a> · Объявление или определение<p>Вызовы в исходнике · <code>CameraFeedLinux::_add_format</code>, <code>formats.push_back</code></p><details><summary>Текст исходника</summary><pre>void CameraFeedLinux::_add_format(v4l2_fmtdesc p_description, v4l2_frmsize_discrete p_size, int p_frame_numerator, int p_frame_denominator) {
+	FeedFormat feed_format;
+	feed_format.width = p_size.width;
+	feed_format.height = p_size.height;
+	feed_format.format = String((char *)p_description.description);
+	feed_format.frame_numerator = p_frame_numerator;
+	feed_format.frame_denominator = p_frame_denominator;
+	feed_format.pixel_format = p_description.pixelformat;
+	print_verbose(vformat(&quot;%s %dx%d@%d/%dfps&quot;, (char *)p_description.description, p_size.width, p_size.height, p_frame_denominator, p_frame_numerator));
+	formats.push_back(feed_format);
+}</pre></details></section><section><h2 id="f4"><code>bool CameraFeedLinux::_request_buffers()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L119-L162">Строки 119–162</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(false, vformat(&quot;ioctl(VIDIOC_REQBUFS) error: %d.&quot;, errno));</code>, <code>ERR_FAIL_COND_V_MSG(requestbuffers.count &lt; 2, false, &quot;Not enough buffers granted.&quot;);</code>, <code>ERR_FAIL_V_MSG(false, vformat(&quot;ioctl(VIDIOC_QUERYBUF) error: %d.&quot;, errno));</code>, <code>ERR_FAIL_V_MSG(false, &quot;Mapping buffers failed.&quot;);</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>CameraFeedLinux::_request_buffers</code></p><details><summary>Текст исходника</summary><pre>bool CameraFeedLinux::_request_buffers() {
+	struct v4l2_requestbuffers requestbuffers;
+
+	memset(&amp;requestbuffers, 0, sizeof(requestbuffers));
+	requestbuffers.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+	requestbuffers.memory = V4L2_MEMORY_MMAP;
+	requestbuffers.count = 4;
+
+	if (ioctl(file_descriptor, VIDIOC_REQBUFS, &amp;requestbuffers) == -1) {
+		ERR_FAIL_V_MSG(false, vformat(&quot;ioctl(VIDIOC_REQBUFS) error: %d.&quot;, errno));
+	}
+
+	ERR_FAIL_COND_V_MSG(requestbuffers.count &lt; 2, false, &quot;Not enough buffers granted.&quot;);
+
+	buffer_count = requestbuffers.count;
+	buffers = new StreamingBuffer[buffer_count];
+
+	for (unsigned int i = 0; i &lt; buffer_count; i++) {
+		struct v4l2_buffer buffer;
+
+		memset(&amp;buffer, 0, sizeof(buffer));
+		buffer.type = requestbuffers.type;
+		buffer.memory = V4L2_MEMORY_MMAP;
+		buffer.index = i;
+
+		if (ioctl(file_descriptor, VIDIOC_QUERYBUF, &amp;buffer) == -1) {
+			delete[] buffers;
+			ERR_FAIL_V_MSG(false, vformat(&quot;ioctl(VIDIOC_QUERYBUF) error: %d.&quot;, errno));
+		}
+
+		buffers[i].length = buffer.length;
+		buffers[i].start = mmap(nullptr, buffer.length, PROT_READ | PROT_WRITE, MAP_SHARED, file_descriptor, buffer.m.offset);
+
+		if (buffers[i].start == MAP_FAILED) {
+			for (unsigned int b = 0; b &lt; i; b++) {
+				_unmap_buffers(i);
+			}
+			delete[] buffers;
+			ERR_FAIL_V_MSG(false, &quot;Mapping buffers failed.&quot;);
+		}
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f5"><code>bool CameraFeedLinux::_start_capturing()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L164-L186">Строки 164–186</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(false, vformat(&quot;ioctl(VIDIOC_QBUF) error: %d.&quot;, errno));</code>, <code>ERR_FAIL_V_MSG(false, vformat(&quot;ioctl(VIDIOC_STREAMON) error: %d.&quot;, errno));</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>CameraFeedLinux::_start_capturing</code></p><details><summary>Текст исходника</summary><pre>bool CameraFeedLinux::_start_capturing() {
+	for (unsigned int i = 0; i &lt; buffer_count; i++) {
+		struct v4l2_buffer buffer;
+
+		memset(&amp;buffer, 0, sizeof(buffer));
+		buffer.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+		buffer.memory = V4L2_MEMORY_MMAP;
+		buffer.index = i;
+
+		if (ioctl(file_descriptor, VIDIOC_QBUF, &amp;buffer) == -1) {
+			ERR_FAIL_V_MSG(false, vformat(&quot;ioctl(VIDIOC_QBUF) error: %d.&quot;, errno));
+		}
+	}
+
+	enum v4l2_buf_type type;
+	type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+
+	if (ioctl(file_descriptor, VIDIOC_STREAMON, &amp;type) == -1) {
+		ERR_FAIL_V_MSG(false, vformat(&quot;ioctl(VIDIOC_STREAMON) error: %d.&quot;, errno));
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f6"><code>void CameraFeedLinux::_read_frame()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L188-L207">Строки 188–207</a> · Объявление или определение<p>Вызовы в исходнике · <code>CameraFeedLinux::_read_frame</code>, <code>exit_flag.set</code>, <code>buffer_decoder-&gt;decode</code></p><details><summary>Текст исходника</summary><pre>void CameraFeedLinux::_read_frame() {
+	struct v4l2_buffer buffer;
+	memset(&amp;buffer, 0, sizeof(buffer));
+	buffer.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+	buffer.memory = V4L2_MEMORY_MMAP;
+
+	if (ioctl(file_descriptor, VIDIOC_DQBUF, &amp;buffer) == -1) {
+		if (errno != EAGAIN) {
+			print_error(vformat(&quot;ioctl(VIDIOC_DQBUF) error: %d.&quot;, errno));
+			exit_flag.set();
+		}
+		return;
+	}
+
+	buffer_decoder-&gt;decode(buffers[buffer.index]);
+
+	if (ioctl(file_descriptor, VIDIOC_QBUF, &amp;buffer) == -1) {
+		print_error(vformat(&quot;ioctl(VIDIOC_QBUF) error: %d.&quot;, errno));
+	}
+}</pre></details></section><section><h2 id="f7"><code>void CameraFeedLinux::_stop_capturing()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L209-L216">Строки 209–216</a> · Объявление или определение<p>Вызовы в исходнике · <code>CameraFeedLinux::_stop_capturing</code></p><details><summary>Текст исходника</summary><pre>void CameraFeedLinux::_stop_capturing() {
+	enum v4l2_buf_type type;
+	type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+
+	if (ioctl(file_descriptor, VIDIOC_STREAMOFF, &amp;type) == -1) {
+		print_error(vformat(&quot;ioctl(VIDIOC_STREAMOFF) error: %d.&quot;, errno));
+	}
+}</pre></details></section><section><h2 id="f8"><code>void CameraFeedLinux::_unmap_buffers(unsigned int p_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L218-L222">Строки 218–222</a> · Объявление или определение<p>Вызовы в исходнике · <code>CameraFeedLinux::_unmap_buffers</code></p><details><summary>Текст исходника</summary><pre>void CameraFeedLinux::_unmap_buffers(unsigned int p_count) {
+	for (unsigned int i = 0; i &lt; p_count; i++) {
+		munmap(buffers[i].start, buffers[i].length);
+	}
+}</pre></details></section><section><h2 id="f9"><code>void CameraFeedLinux::_start_thread()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L224-L228">Строки 224–228</a> · Объявление или определение<p>Вызовы в исходнике · <code>CameraFeedLinux::_start_thread</code>, <code>exit_flag.clear</code>, <code>thread-&gt;start</code></p><details><summary>Текст исходника</summary><pre>void CameraFeedLinux::_start_thread() {
+	exit_flag.clear();
+	thread = memnew(Thread);
+	thread-&gt;start(CameraFeedLinux::update_buffer_thread_func, this);
+}</pre></details></section><section><h2 id="f10"><code>String CameraFeedLinux::get_device_name() const</code></h2><p>Возвращает <code>device_name</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L230-L232">Строки 230–232</a> · Объявление или определение<p>Выражения возврата · <code>device_name</code></p><p>Вызовы в исходнике · <code>CameraFeedLinux::get_device_name</code></p><details><summary>Текст исходника</summary><pre>String CameraFeedLinux::get_device_name() const {
+	return device_name;
+}</pre></details></section><section><h2 id="f11"><code>bool CameraFeedLinux::activate_feed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L234-L243">Строки 234–243</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(selected_format == -1, false, &quot;CameraFeed format needs to be set before activating.&quot;);</code>, <code>ERR_FAIL_V_MSG(false, &quot;Could not activate feed.&quot;);</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>CameraFeedLinux::activate_feed</code>, <code>device_name.ascii</code></p><details><summary>Текст исходника</summary><pre>bool CameraFeedLinux::activate_feed() {
+	ERR_FAIL_COND_V_MSG(selected_format == -1, false, &quot;CameraFeed format needs to be set before activating.&quot;);
+	file_descriptor = open(device_name.ascii().get_data(), O_RDWR | O_NONBLOCK, 0);
+	if (_request_buffers() &amp;&amp; _start_capturing()) {
+		buffer_decoder = _create_buffer_decoder();
+		_start_thread();
+		return true;
+	}
+	ERR_FAIL_V_MSG(false, &quot;Could not activate feed.&quot;);
+}</pre></details></section><section><h2 id="f12"><code>BufferDecoder * CameraFeedLinux::_create_buffer_decoder()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L245-L270">Строки 245–270</a> · Объявление или определение<p>Выражения возврата · <code>memnew(JpegBufferDecoder(this))</code>, <code>memnew(SeparateYuyvBufferDecoder(this))</code>, <code>memnew(YuyvToGrayscaleBufferDecoder(this))</code>, <code>memnew(CopyBufferDecoder(this, false))</code></p><p>Вызовы в исходнике · <code>CameraFeedLinux::_create_buffer_decoder</code></p><details><summary>Текст исходника</summary><pre>BufferDecoder *CameraFeedLinux::_create_buffer_decoder() {
+	switch (formats[selected_format].pixel_format) {
+		case V4L2_PIX_FMT_MJPEG:
+		case V4L2_PIX_FMT_JPEG:
+			return memnew(JpegBufferDecoder(this));
+		case V4L2_PIX_FMT_YUYV:
+		case V4L2_PIX_FMT_YYUV:
+		case V4L2_PIX_FMT_YVYU:
+		case V4L2_PIX_FMT_UYVY:
+		case V4L2_PIX_FMT_VYUY: {
+			String output = parameters[&quot;output&quot;];
+			if (output == &quot;separate&quot;) {
+				return memnew(SeparateYuyvBufferDecoder(this));
+			}
+			if (output == &quot;grayscale&quot;) {
+				return memnew(YuyvToGrayscaleBufferDecoder(this));
+			}
+			if (output == &quot;copy&quot;) {
+				return memnew(CopyBufferDecoder(this, false));
+			}
+			return memnew(YuyvToRgbBufferDecoder(this));
+		}
+		default:
+			return memnew(CopyBufferDecoder(this, true));
+	}
+}</pre></details></section><section><h2 id="f13"><code>void CameraFeedLinux::deactivate_feed()</code></h2><p>Сигналы в теле · <code>format_changed</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L272-L289">Строки 272–289</a> · Объявление или определение<p>Вызовы в исходнике · <code>CameraFeedLinux::deactivate_feed</code>, <code>exit_flag.set</code>, <code>thread-&gt;wait_to_finish</code>, <code>RenderingServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void CameraFeedLinux::deactivate_feed() {
+	exit_flag.set();
+	thread-&gt;wait_to_finish();
+	memdelete(thread);
+	_stop_capturing();
+	_unmap_buffers(buffer_count);
+	delete[] buffers;
+	memdelete(buffer_decoder);
+	for (int i = 0; i &lt; CameraServer::FEED_IMAGES; i++) {
+		RID placeholder = RenderingServer::get_singleton()-&gt;texture_2d_placeholder_create();
+		RenderingServer::get_singleton()-&gt;texture_replace(texture[i], placeholder);
+	}
+	base_width = 0;
+	base_height = 0;
+	close(file_descriptor);
+
+	emit_signal(SNAME(&quot;format_changed&quot;));
+}</pre></details></section><section><h2 id="f14"><code>Array CameraFeedLinux::get_formats() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L291-L303">Строки 291–303</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>CameraFeedLinux::get_formats</code>, <code>result.push_back</code></p><details><summary>Текст исходника</summary><pre>Array CameraFeedLinux::get_formats() const {
+	Array result;
+	for (const FeedFormat &amp;format : formats) {
+		Dictionary dictionary;
+		dictionary[&quot;width&quot;] = format.width;
+		dictionary[&quot;height&quot;] = format.height;
+		dictionary[&quot;format&quot;] = format.format;
+		dictionary[&quot;frame_numerator&quot;] = format.frame_numerator;
+		dictionary[&quot;frame_denominator&quot;] = format.frame_denominator;
+		result.push_back(dictionary);
+	}
+	return result;
+}</pre></details></section><section><h2 id="f15"><code>CameraFeed::FeedFormat CameraFeedLinux::get_format() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L305-L308">Строки 305–308</a> · Объявление или определение<p>Выражения возврата · <code>selected_format == -1 ? feed_format : formats[selected_format]</code></p><p>Вызовы в исходнике · <code>CameraFeedLinux::get_format</code></p><details><summary>Текст исходника</summary><pre>CameraFeed::FeedFormat CameraFeedLinux::get_format() const {
+	FeedFormat feed_format = {};
+	return selected_format == -1 ? feed_format : formats[selected_format];
+}</pre></details></section><section><h2 id="f16"><code>bool CameraFeedLinux::set_format(int p_index,const Dictionary &amp; p_parameters)</code></h2><p>Сигналы в теле · <code>format_changed</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L310-L351">Строки 310–351</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(active, false, &quot;Feed is active.&quot;);</code>, <code>ERR_FAIL_INDEX_V_MSG(p_index, formats.size(), false, &quot;Invalid format index.&quot;);</code>, <code>ERR_FAIL_V_MSG(false, vformat(&quot;Cannot set format, error: %d.&quot;, errno));</code>, <code>ERR_FAIL_V_MSG(false, vformat(&quot;Cannot set framerate, error: %d.&quot;, errno));</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>CameraFeedLinux::set_format</code>, <code>formats.size</code>, <code>device_name.ascii</code>, <code>p_parameters.duplicate</code></p><details><summary>Текст исходника</summary><pre>bool CameraFeedLinux::set_format(int p_index, const Dictionary &amp;p_parameters) {
+	ERR_FAIL_COND_V_MSG(active, false, &quot;Feed is active.&quot;);
+	ERR_FAIL_INDEX_V_MSG(p_index, formats.size(), false, &quot;Invalid format index.&quot;);
+
+	FeedFormat feed_format = formats[p_index];
+
+	file_descriptor = open(device_name.ascii().get_data(), O_RDWR | O_NONBLOCK, 0);
+
+	struct v4l2_format format;
+	memset(&amp;format, 0, sizeof(format));
+	format.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+	format.fmt.pix.width = feed_format.width;
+	format.fmt.pix.height = feed_format.height;
+	format.fmt.pix.pixelformat = feed_format.pixel_format;
+
+	if (ioctl(file_descriptor, VIDIOC_S_FMT, &amp;format) == -1) {
+		close(file_descriptor);
+		ERR_FAIL_V_MSG(false, vformat(&quot;Cannot set format, error: %d.&quot;, errno));
+	}
+
+	if (feed_format.frame_numerator &gt; 0) {
+		struct v4l2_streamparm param;
+		memset(&amp;param, 0, sizeof(param));
+
+		param.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+		param.parm.capture.capability = V4L2_CAP_TIMEPERFRAME;
+		param.parm.capture.timeperframe.numerator = feed_format.frame_numerator;
+		param.parm.capture.timeperframe.denominator = feed_format.frame_denominator;
+
+		if (ioctl(file_descriptor, VIDIOC_S_PARM, &amp;param) == -1) {
+			close(file_descriptor);
+			ERR_FAIL_V_MSG(false, vformat(&quot;Cannot set framerate, error: %d.&quot;, errno));
+		}
+	}
+	close(file_descriptor);
+
+	parameters = p_parameters.duplicate();
+	selected_format = p_index;
+	emit_signal(SNAME(&quot;format_changed&quot;));
+
+	return true;
+}</pre></details></section><section><h2 id="f17"><code>CameraFeedLinux::CameraFeedLinux(const String &amp; p_device_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L353-L356">Строки 353–356</a> · Объявление или определение<p>Вызовы в исходнике · <code>CameraFeedLinux::CameraFeedLinux</code></p><details><summary>Текст исходника</summary><pre>CameraFeedLinux::CameraFeedLinux(const String &amp;p_device_name) {
+	device_name = p_device_name;
+	_query_device(device_name);
+}</pre></details></section><section><h2 id="f18"><code>CameraFeedLinux::~CameraFeedLinux()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/camera/camera_feed_linux.cpp#L358-L362">Строки 358–362</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>CameraFeedLinux::~CameraFeedLinux() {
+	if (is_active()) {
+		deactivate_feed();
+	}
+}</pre></details></section></main></html>

@@ -1,0 +1,178 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/3d/remote_transform_3d.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/3d/remote_transform_3d.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp">Файл в релизе</a><section><h2 id="f0"><code>void RemoteTransform3D::_update_cache()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L35-L45">Строки 35–45</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Вызовы в исходнике · <code>RemoteTransform3D::_update_cache</code>, <code>node-&gt;is_ancestor_of</code>, <code>node-&gt;get_instance_id</code></p><details><summary>Текст исходника</summary><pre>void RemoteTransform3D::_update_cache() {
+	cache = ObjectID();
+	if (has_node(remote_node)) {
+		Node *node = get_node(remote_node);
+		if (!node || this == node || node-&gt;is_ancestor_of(this) || is_ancestor_of(node)) {
+			return;
+		}
+
+		cache = node-&gt;get_instance_id();
+	}
+}</pre></details></section><section><h2 id="f1"><code>void RemoteTransform3D::_update_remote()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L47-L102">Строки 47–102</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Вызовы в исходнике · <code>RemoteTransform3D::_update_remote</code>, <code>cache.is_null</code>, <code>target_node-&gt;is_inside_tree</code>, <code>target_node-&gt;set_global_transform</code>, <code>target_node-&gt;set_transform</code>, <code>target_node-&gt;get_global_transform</code>, <code>target_node-&gt;get_transform</code>, <code>basis.get_column</code></p><details><summary>Текст исходника</summary><pre>void RemoteTransform3D::_update_remote() {
+	if (!is_inside_tree()) {
+		return;
+	}
+
+	if (cache.is_null()) {
+		return;
+	}
+
+	Node3D *target_node = ObjectDB::get_instance&lt;Node3D&gt;(cache);
+	if (!target_node) {
+		return;
+	}
+
+	if (!target_node-&gt;is_inside_tree()) {
+		return;
+	}
+
+	Transform3D our_trans = use_global_coordinates ? get_global_transform() : get_transform();
+
+	if (update_remote_position &amp;&amp; update_remote_rotation &amp;&amp; update_remote_scale) {
+		if (use_global_coordinates) {
+			target_node-&gt;set_global_transform(our_trans);
+		} else {
+			target_node-&gt;set_transform(our_trans);
+		}
+	} else {
+		Transform3D target_trans = use_global_coordinates ? target_node-&gt;get_global_transform() : target_node-&gt;get_transform();
+
+		if (update_remote_rotation &amp;&amp; update_remote_scale) {
+			target_trans.basis = our_trans.basis;
+		} else if (update_remote_rotation) {
+			for (int i = 0; i &lt; 3; i++) {
+				Vector3 our_col = our_trans.basis.get_column(i);
+				Vector3 target_col = target_trans.basis.get_column(i);
+				target_trans.basis.set_column(i, our_col.normalized() * target_col.length());
+			}
+		} else if (update_remote_scale) {
+			for (int i = 0; i &lt; 3; i++) {
+				Vector3 our_col = our_trans.basis.get_column(i);
+				Vector3 target_col = target_trans.basis.get_column(i);
+				target_trans.basis.set_column(i, target_col.normalized() * our_col.length());
+			}
+		}
+
+		if (update_remote_position) {
+			target_trans.origin = our_trans.origin;
+		}
+
+		if (use_global_coordinates) {
+			target_node-&gt;set_global_transform(target_trans);
+		} else {
+			target_node-&gt;set_transform(target_trans);
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>void RemoteTransform3D::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L104-L131">Строки 104–131</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Вызовы в исходнике · <code>RemoteTransform3D::_notification</code>, <code>cache.is_valid</code>, <code>n-&gt;reset_physics_interpolation</code></p><details><summary>Текст исходника</summary><pre>void RemoteTransform3D::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ENTER_TREE: {
+			_update_cache();
+		} break;
+
+		case NOTIFICATION_RESET_PHYSICS_INTERPOLATION: {
+			if (cache.is_valid()) {
+				_update_remote();
+				Node3D *n = ObjectDB::get_instance&lt;Node3D&gt;(cache);
+				if (n) {
+					n-&gt;reset_physics_interpolation();
+				}
+			}
+		} break;
+
+		case NOTIFICATION_LOCAL_TRANSFORM_CHANGED:
+		case NOTIFICATION_TRANSFORM_CHANGED: {
+			if (!is_inside_tree()) {
+				break;
+			}
+
+			if (cache.is_valid()) {
+				_update_remote();
+			}
+		} break;
+	}
+}</pre></details></section><section><h2 id="f3"><code>void RemoteTransform3D::set_remote_node(const NodePath &amp; p_remote_node)</code></h2><p>Публичный контракт · <a href="../../api/type-RemoteTransform3D.html#entry-0a8ea4bde69783">RemoteTransform3D.set_remote_node</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L133-L145">Строки 133–145</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Вызовы в исходнике · <code>RemoteTransform3D::set_remote_node</code></p><details><summary>Текст исходника</summary><pre>void RemoteTransform3D::set_remote_node(const NodePath &amp;p_remote_node) {
+	if (remote_node == p_remote_node) {
+		return;
+	}
+
+	remote_node = p_remote_node;
+	if (is_inside_tree()) {
+		_update_cache();
+		_update_remote();
+	}
+
+	update_configuration_warnings();
+}</pre></details></section><section><h2 id="f4"><code>NodePath RemoteTransform3D::get_remote_node() const</code></h2><p>Публичный контракт · <a href="../../api/type-RemoteTransform3D.html#entry-4cb9b34ac1dc47">RemoteTransform3D.get_remote_node</a></p><p>Возвращает <code>remote_node</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L147-L149">Строки 147–149</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Выражения возврата · <code>remote_node</code></p><p>Вызовы в исходнике · <code>RemoteTransform3D::get_remote_node</code></p><details><summary>Текст исходника</summary><pre>NodePath RemoteTransform3D::get_remote_node() const {
+	return remote_node;
+}</pre></details></section><section><h2 id="f5"><code>void RemoteTransform3D::set_use_global_coordinates(const bool p_enable)</code></h2><p>Публичный контракт · <a href="../../api/type-RemoteTransform3D.html#entry-f3925310ce60f2">RemoteTransform3D.set_use_global_coordinates</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L151-L161">Строки 151–161</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Вызовы в исходнике · <code>RemoteTransform3D::set_use_global_coordinates</code></p><details><summary>Текст исходника</summary><pre>void RemoteTransform3D::set_use_global_coordinates(const bool p_enable) {
+	if (use_global_coordinates == p_enable) {
+		return;
+	}
+
+	use_global_coordinates = p_enable;
+
+	set_notify_transform(use_global_coordinates);
+	set_notify_local_transform(!use_global_coordinates);
+	_update_remote();
+}</pre></details></section><section><h2 id="f6"><code>bool RemoteTransform3D::get_use_global_coordinates() const</code></h2><p>Публичный контракт · <a href="../../api/type-RemoteTransform3D.html#entry-f85b5c53e2e1b9">RemoteTransform3D.get_use_global_coordinates</a></p><p>Возвращает <code>use_global_coordinates</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L163-L165">Строки 163–165</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Выражения возврата · <code>use_global_coordinates</code></p><p>Вызовы в исходнике · <code>RemoteTransform3D::get_use_global_coordinates</code></p><details><summary>Текст исходника</summary><pre>bool RemoteTransform3D::get_use_global_coordinates() const {
+	return use_global_coordinates;
+}</pre></details></section><section><h2 id="f7"><code>void RemoteTransform3D::set_update_position(const bool p_update)</code></h2><p>Публичный контракт · <a href="../../api/type-RemoteTransform3D.html#entry-23fb1d6c77e641">RemoteTransform3D.set_update_position</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L167-L173">Строки 167–173</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Вызовы в исходнике · <code>RemoteTransform3D::set_update_position</code></p><details><summary>Текст исходника</summary><pre>void RemoteTransform3D::set_update_position(const bool p_update) {
+	if (update_remote_position == p_update) {
+		return;
+	}
+	update_remote_position = p_update;
+	_update_remote();
+}</pre></details></section><section><h2 id="f8"><code>bool RemoteTransform3D::get_update_position() const</code></h2><p>Публичный контракт · <a href="../../api/type-RemoteTransform3D.html#entry-4fc28429386ea5">RemoteTransform3D.get_update_position</a></p><p>Возвращает <code>update_remote_position</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L175-L177">Строки 175–177</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Выражения возврата · <code>update_remote_position</code></p><p>Вызовы в исходнике · <code>RemoteTransform3D::get_update_position</code></p><details><summary>Текст исходника</summary><pre>bool RemoteTransform3D::get_update_position() const {
+	return update_remote_position;
+}</pre></details></section><section><h2 id="f9"><code>void RemoteTransform3D::set_update_rotation(const bool p_update)</code></h2><p>Публичный контракт · <a href="../../api/type-RemoteTransform3D.html#entry-66d9889061aa16">RemoteTransform3D.set_update_rotation</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L179-L185">Строки 179–185</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Вызовы в исходнике · <code>RemoteTransform3D::set_update_rotation</code></p><details><summary>Текст исходника</summary><pre>void RemoteTransform3D::set_update_rotation(const bool p_update) {
+	if (update_remote_rotation == p_update) {
+		return;
+	}
+	update_remote_rotation = p_update;
+	_update_remote();
+}</pre></details></section><section><h2 id="f10"><code>bool RemoteTransform3D::get_update_rotation() const</code></h2><p>Публичный контракт · <a href="../../api/type-RemoteTransform3D.html#entry-4b290e41abdfb0">RemoteTransform3D.get_update_rotation</a></p><p>Возвращает <code>update_remote_rotation</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L187-L189">Строки 187–189</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Выражения возврата · <code>update_remote_rotation</code></p><p>Вызовы в исходнике · <code>RemoteTransform3D::get_update_rotation</code></p><details><summary>Текст исходника</summary><pre>bool RemoteTransform3D::get_update_rotation() const {
+	return update_remote_rotation;
+}</pre></details></section><section><h2 id="f11"><code>void RemoteTransform3D::set_update_scale(const bool p_update)</code></h2><p>Публичный контракт · <a href="../../api/type-RemoteTransform3D.html#entry-52e9605e03ff8c">RemoteTransform3D.set_update_scale</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L191-L197">Строки 191–197</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Вызовы в исходнике · <code>RemoteTransform3D::set_update_scale</code></p><details><summary>Текст исходника</summary><pre>void RemoteTransform3D::set_update_scale(const bool p_update) {
+	if (update_remote_scale == p_update) {
+		return;
+	}
+	update_remote_scale = p_update;
+	_update_remote();
+}</pre></details></section><section><h2 id="f12"><code>bool RemoteTransform3D::get_update_scale() const</code></h2><p>Публичный контракт · <a href="../../api/type-RemoteTransform3D.html#entry-b73822a07629fd">RemoteTransform3D.get_update_scale</a></p><p>Возвращает <code>update_remote_scale</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L199-L201">Строки 199–201</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Выражения возврата · <code>update_remote_scale</code></p><p>Вызовы в исходнике · <code>RemoteTransform3D::get_update_scale</code></p><details><summary>Текст исходника</summary><pre>bool RemoteTransform3D::get_update_scale() const {
+	return update_remote_scale;
+}</pre></details></section><section><h2 id="f13"><code>void RemoteTransform3D::force_update_cache()</code></h2><p>Публичный контракт · <a href="../../api/type-RemoteTransform3D.html#entry-604b545b4c7ab9">RemoteTransform3D.force_update_cache</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L203-L205">Строки 203–205</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Вызовы в исходнике · <code>RemoteTransform3D::force_update_cache</code></p><details><summary>Текст исходника</summary><pre>void RemoteTransform3D::force_update_cache() {
+	_update_cache();
+}</pre></details></section><section><h2 id="f14"><code>PackedStringArray RemoteTransform3D::get_configuration_warnings() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L207-L215">Строки 207–215</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Выражения возврата · <code>warnings</code></p><p>Вызовы в исходнике · <code>RemoteTransform3D::get_configuration_warnings</code>, <code>Node3D::get_configuration_warnings</code>, <code>warnings.push_back</code></p><details><summary>Текст исходника</summary><pre>PackedStringArray RemoteTransform3D::get_configuration_warnings() const {
+	PackedStringArray warnings = Node3D::get_configuration_warnings();
+
+	if (!has_node(remote_node) || !Object::cast_to&lt;Node3D&gt;(get_node(remote_node))) {
+		warnings.push_back(RTR(&quot;The \&quot;Remote Path\&quot; property must point to a valid Node3D or Node3D-derived node to work.&quot;));
+	}
+
+	return warnings;
+}</pre></details></section><section><h2 id="f15"><code>void RemoteTransform3D::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L217-L239">Строки 217–239</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Вызовы в исходнике · <code>RemoteTransform3D::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void RemoteTransform3D::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_remote_node&quot;, &quot;path&quot;), &amp;RemoteTransform3D::set_remote_node);
+	ClassDB::bind_method(D_METHOD(&quot;get_remote_node&quot;), &amp;RemoteTransform3D::get_remote_node);
+	ClassDB::bind_method(D_METHOD(&quot;force_update_cache&quot;), &amp;RemoteTransform3D::force_update_cache);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_use_global_coordinates&quot;, &quot;use_global_coordinates&quot;), &amp;RemoteTransform3D::set_use_global_coordinates);
+	ClassDB::bind_method(D_METHOD(&quot;get_use_global_coordinates&quot;), &amp;RemoteTransform3D::get_use_global_coordinates);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_update_position&quot;, &quot;update_remote_position&quot;), &amp;RemoteTransform3D::set_update_position);
+	ClassDB::bind_method(D_METHOD(&quot;get_update_position&quot;), &amp;RemoteTransform3D::get_update_position);
+	ClassDB::bind_method(D_METHOD(&quot;set_update_rotation&quot;, &quot;update_remote_rotation&quot;), &amp;RemoteTransform3D::set_update_rotation);
+	ClassDB::bind_method(D_METHOD(&quot;get_update_rotation&quot;), &amp;RemoteTransform3D::get_update_rotation);
+	ClassDB::bind_method(D_METHOD(&quot;set_update_scale&quot;, &quot;update_remote_scale&quot;), &amp;RemoteTransform3D::set_update_scale);
+	ClassDB::bind_method(D_METHOD(&quot;get_update_scale&quot;), &amp;RemoteTransform3D::get_update_scale);
+
+	ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, &quot;remote_path&quot;, PROPERTY_HINT_NODE_PATH_VALID_TYPES, &quot;Node3D&quot;), &quot;set_remote_node&quot;, &quot;get_remote_node&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;use_global_coordinates&quot;), &quot;set_use_global_coordinates&quot;, &quot;get_use_global_coordinates&quot;);
+
+	ADD_GROUP(&quot;Update&quot;, &quot;update_&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;update_position&quot;), &quot;set_update_position&quot;, &quot;get_update_position&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;update_rotation&quot;), &quot;set_update_rotation&quot;, &quot;get_update_rotation&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;update_scale&quot;), &quot;set_update_scale&quot;, &quot;get_update_scale&quot;);
+}</pre></details></section><section><h2 id="f16"><code>RemoteTransform3D::RemoteTransform3D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/remote_transform_3d.cpp#L241-L244">Строки 241–244</a> · Объявление или определение<p><a href="../../api/type-RemoteTransform3D.html">Справка RemoteTransform3D</a></p><p>Вызовы в исходнике · <code>RemoteTransform3D::RemoteTransform3D</code></p><details><summary>Текст исходника</summary><pre>RemoteTransform3D::RemoteTransform3D() {
+	set_notify_transform(use_global_coordinates);
+	set_notify_local_transform(!use_global_coordinates);
+}</pre></details></section></main></html>

@@ -1,0 +1,315 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/resources/portable_compressed_texture.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/resources/portable_compressed_texture.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp">Файл в релизе</a><section><h2 id="f0"><code>PortableCompressedTexture2D::CompressionMode get_expected_compression_mode(Image::Format format)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L43-L54">Строки 43–54</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V(PortableCompressedTexture2D::COMPRESSION_MODE_LOSSLESS);</code></p><p>Выражения возврата · <code>PortableCompressedTexture2D::COMPRESSION_MODE_S3TC</code>, <code>PortableCompressedTexture2D::COMPRESSION_MODE_ETC2</code>, <code>PortableCompressedTexture2D::COMPRESSION_MODE_BPTC</code>, <code>PortableCompressedTexture2D::COMPRESSION_MODE_ASTC</code></p><details><summary>Текст исходника</summary><pre>static PortableCompressedTexture2D::CompressionMode get_expected_compression_mode(Image::Format format) {
+	if ((format &gt;= Image::FORMAT_DXT1 &amp;&amp; format &lt;= Image::FORMAT_RGTC_RG) || format == Image::FORMAT_DXT5_RA_AS_RG) {
+		return PortableCompressedTexture2D::COMPRESSION_MODE_S3TC;
+	} else if (format &gt;= Image::FORMAT_ETC &amp;&amp; format &lt;= Image::FORMAT_ETC2_RA_AS_RG) {
+		return PortableCompressedTexture2D::COMPRESSION_MODE_ETC2;
+	} else if (format &gt;= Image::FORMAT_BPTC_RGBA &amp;&amp; format &lt;= Image::FORMAT_BPTC_RGBFU) {
+		return PortableCompressedTexture2D::COMPRESSION_MODE_BPTC;
+	} else if (format &gt;= Image::FORMAT_ASTC_4x4 &amp;&amp; format &lt;= Image::FORMAT_ASTC_8x8_HDR) {
+		return PortableCompressedTexture2D::COMPRESSION_MODE_ASTC;
+	}
+	ERR_FAIL_V(PortableCompressedTexture2D::COMPRESSION_MODE_LOSSLESS);
+}</pre></details></section><section><h2 id="f1"><code>void PortableCompressedTexture2D::_set_data(const Vector&lt;uint8_t&gt; &amp; p_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L56-L145">Строки 56–145</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(data_size &lt; 20);</code>, <code>ERR_FAIL_COND(data_size &lt; 4);</code>, <code>ERR_FAIL_COND(mipsize &gt; data_size);</code>, <code>ERR_FAIL_COND(img-&gt;is_empty());</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::_set_data</code>, <code>p_data.is_empty</code>, <code>p_data.ptr</code>, <code>p_data.size</code>, <code>Image::Format</code>, <code>img-&gt;is_empty</code>, <code>img-&gt;get_format</code>, <code>img-&gt;convert</code></p><details><summary>Текст исходника</summary><pre>void PortableCompressedTexture2D::_set_data(const Vector&lt;uint8_t&gt; &amp;p_data) {
+	if (p_data.is_empty()) {
+		return; //nothing to do
+	}
+
+	const uint8_t *data = p_data.ptr();
+	uint32_t data_size = p_data.size();
+	ERR_FAIL_COND(data_size &lt; 20);
+	compression_mode = CompressionMode(decode_uint16(data));
+	DataFormat data_format = DataFormat(decode_uint16(data + 2));
+	format = Image::Format(decode_uint32(data + 4));
+	uint32_t mipmap_count = decode_uint32(data + 8);
+	size.width = decode_uint32(data + 12);
+	size.height = decode_uint32(data + 16);
+	mipmaps = mipmap_count &gt; 1;
+
+	data += 20;
+	data_size -= 20;
+
+	Ref&lt;Image&gt; image;
+
+	switch (compression_mode) {
+		case COMPRESSION_MODE_LOSSLESS:
+		case COMPRESSION_MODE_LOSSY: {
+			ImageMemLoadFunc loader_func;
+			if (data_format == DATA_FORMAT_UNDEFINED) {
+				loader_func = nullptr;
+			} else if (data_format == DATA_FORMAT_PNG) {
+				loader_func = Image::_png_mem_unpacker_func;
+			} else if (data_format == DATA_FORMAT_WEBP) {
+				loader_func = Image::_webp_mem_loader_func;
+			} else {
+				ERR_FAIL();
+			}
+			Vector&lt;uint8_t&gt; image_data;
+
+			ERR_FAIL_COND(data_size &lt; 4);
+			for (uint32_t i = 0; i &lt; mipmap_count; i++) {
+				uint32_t mipsize = decode_uint32(data);
+				data += 4;
+				data_size -= 4;
+				ERR_FAIL_COND(mipsize &gt; data_size);
+				Ref&lt;Image&gt; img = loader_func == nullptr
+						? memnew(Image(data, data_size))
+						: Ref&lt;Image&gt;(loader_func(data, data_size));
+				ERR_FAIL_COND(img-&gt;is_empty());
+				if (img-&gt;get_format() != format) { // May happen due to webp/png in the tiny mipmaps.
+					img-&gt;convert(format);
+				}
+				image_data.append_array(img-&gt;get_data());
+
+				data += mipsize;
+				data_size -= mipsize;
+			}
+
+			image.instantiate(size.width, size.height, mipmaps, format, image_data);
+
+		} break;
+		case COMPRESSION_MODE_BASIS_UNIVERSAL: {
+			ERR_FAIL_NULL(Image::basis_universal_unpacker_ptr);
+			image = Image::basis_universal_unpacker_ptr(data, data_size);
+			format = image-&gt;get_format();
+		} break;
+		case COMPRESSION_MODE_S3TC:
+		case COMPRESSION_MODE_ETC2:
+		case COMPRESSION_MODE_BPTC:
+		case COMPRESSION_MODE_ASTC: {
+			image.instantiate(size.width, size.height, mipmaps, format, p_data.slice(20));
+		} break;
+	}
+	ERR_FAIL_COND(image.is_null());
+
+	if (texture.is_null()) {
+		texture = RenderingServer::get_singleton()-&gt;texture_2d_create(image);
+	} else {
+		RID new_texture = RenderingServer::get_singleton()-&gt;texture_2d_create(image);
+		RenderingServer::get_singleton()-&gt;texture_replace(texture, new_texture);
+	}
+
+	image_stored = true;
+	size_override = size;
+	RenderingServer::get_singleton()-&gt;texture_set_size_override(texture, size_override.width, size_override.height);
+	alpha_cache.unref();
+
+	if (keep_all_compressed_buffers || keep_compressed_buffer) {
+		compressed_buffer = p_data;
+	} else {
+		compressed_buffer.clear();
+	}
+}</pre></details></section><section><h2 id="f2"><code>PortableCompressedTexture2D::CompressionMode PortableCompressedTexture2D::get_compression_mode() const</code></h2><p>Публичный контракт · <a href="../../api/type-PortableCompressedTexture2D.html#entry-2fab62133ba513">PortableCompressedTexture2D.get_compression_mode</a></p><p>Возвращает <code>compression_mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L147-L149">Строки 147–149</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Выражения возврата · <code>compression_mode</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::get_compression_mode</code></p><details><summary>Текст исходника</summary><pre>PortableCompressedTexture2D::CompressionMode PortableCompressedTexture2D::get_compression_mode() const {
+	return compression_mode;
+}</pre></details></section><section><h2 id="f3"><code>Vector&lt;uint8_t&gt; PortableCompressedTexture2D::_get_data() const</code></h2><p>Возвращает <code>compressed_buffer</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L150-L152">Строки 150–152</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Выражения возврата · <code>compressed_buffer</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::_get_data</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;uint8_t&gt; PortableCompressedTexture2D::_get_data() const {
+	return compressed_buffer;
+}</pre></details></section><section><h2 id="f4"><code>void PortableCompressedTexture2D::create_from_image(const Ref&lt;Image&gt; &amp; p_image,CompressionMode p_compression_mode,bool p_normal_map,float p_lossy_quality)</code></h2><p>Публичный контракт · <a href="../../api/type-PortableCompressedTexture2D.html#entry-5c356d1c67f0b6">PortableCompressedTexture2D.create_from_image</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L154-L239">Строки 154–239</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_image.is_null() || p_image-&gt;is_empty());</code>, <code>ERR_FAIL_COND(p_image-&gt;is_compressed());</code>, <code>ERR_FAIL_MSG(&quot;Basis Universal compression can only run in editor build.&quot;);</code>, <code>ERR_FAIL_COND_MSG(expected_compression_mode != p_compression_mode, vformat(&quot;Mismatched compression mode for image format %s, expected %s, got %s.&quot;, Image::get_format_name(p_image-&gt;get_format()), compression_mode_names[expected_compression_mode], compression_mode_names[p_compression_mode]));</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::create_from_image</code>, <code>p_image.is_null</code>, <code>p_image-&gt;is_empty</code>, <code>buffer.resize</code>, <code>buffer.ptrw</code>, <code>p_image-&gt;get_format</code>, <code>p_image-&gt;get_mipmap_count</code>, <code>p_image-&gt;get_width</code></p><details><summary>Текст исходника</summary><pre>void PortableCompressedTexture2D::create_from_image(const Ref&lt;Image&gt; &amp;p_image, CompressionMode p_compression_mode, bool p_normal_map, float p_lossy_quality) {
+	ERR_FAIL_COND(p_image.is_null() || p_image-&gt;is_empty());
+
+	Vector&lt;uint8_t&gt; buffer;
+
+	buffer.resize(20);
+	encode_uint16(p_compression_mode, buffer.ptrw());
+	encode_uint16(DATA_FORMAT_UNDEFINED, buffer.ptrw() + 2);
+	encode_uint32(p_image-&gt;get_format(), buffer.ptrw() + 4);
+	encode_uint32(p_image-&gt;get_mipmap_count() + 1, buffer.ptrw() + 8);
+	encode_uint32(p_image-&gt;get_width(), buffer.ptrw() + 12);
+	encode_uint32(p_image-&gt;get_height(), buffer.ptrw() + 16);
+
+	switch (p_compression_mode) {
+		case COMPRESSION_MODE_LOSSLESS:
+		case COMPRESSION_MODE_LOSSY: {
+			bool lossless_force_png = GLOBAL_GET_CACHED(bool, &quot;rendering/textures/lossless_compression/force_png&quot;) ||
+					!Image::_webp_mem_loader_func; // WebP module disabled.
+			bool use_webp = !lossless_force_png &amp;&amp; p_image-&gt;get_width() &lt;= 16383 &amp;&amp; p_image-&gt;get_height() &lt;= 16383; // WebP has a size limit.
+			for (int i = 0; i &lt; p_image-&gt;get_mipmap_count() + 1; i++) {
+				Vector&lt;uint8_t&gt; data;
+				if (p_compression_mode == COMPRESSION_MODE_LOSSY) {
+					data = Image::webp_lossy_packer(i ? p_image-&gt;get_image_from_mipmap(i) : p_image, p_lossy_quality);
+					encode_uint16(DATA_FORMAT_WEBP, buffer.ptrw() + 2);
+				} else {
+					if (use_webp) {
+						data = Image::webp_lossless_packer(i ? p_image-&gt;get_image_from_mipmap(i) : p_image);
+						encode_uint16(DATA_FORMAT_WEBP, buffer.ptrw() + 2);
+					} else {
+						data = Image::png_packer(i ? p_image-&gt;get_image_from_mipmap(i) : p_image);
+						encode_uint16(DATA_FORMAT_PNG, buffer.ptrw() + 2);
+					}
+				}
+				int data_len = data.size();
+				buffer.resize(buffer.size() + 4);
+				encode_uint32(data_len, buffer.ptrw() + buffer.size() - 4);
+				buffer.append_array(data);
+			}
+		} break;
+		case COMPRESSION_MODE_BASIS_UNIVERSAL: {
+#ifdef TOOLS_ENABLED
+			ERR_FAIL_COND(p_image-&gt;is_compressed());
+			encode_uint16(DATA_FORMAT_BASIS_UNIVERSAL, buffer.ptrw() + 2);
+			Image::UsedChannels uc = p_image-&gt;detect_used_channels(p_normal_map ? Image::COMPRESS_SOURCE_NORMAL : Image::COMPRESS_SOURCE_GENERIC);
+			Vector&lt;uint8_t&gt; budata = Image::basis_universal_packer(p_image, uc, basisu_params);
+			buffer.append_array(budata);
+#else
+			ERR_FAIL_MSG(&quot;Basis Universal compression can only run in editor build.&quot;);
+#endif
+		} break;
+		case COMPRESSION_MODE_S3TC:
+		case COMPRESSION_MODE_ETC2:
+		case COMPRESSION_MODE_BPTC:
+		case COMPRESSION_MODE_ASTC: {
+			encode_uint16(DATA_FORMAT_IMAGE, buffer.ptrw() + 2);
+			Ref&lt;Image&gt; copy = p_image;
+			if (p_image-&gt;is_compressed()) {
+				CompressionMode expected_compression_mode = get_expected_compression_mode(p_image-&gt;get_format());
+				ERR_FAIL_COND_MSG(expected_compression_mode != p_compression_mode, vformat(&quot;Mismatched compression mode for image format %s, expected %s, got %s.&quot;, Image::get_format_name(p_image-&gt;get_format()), compression_mode_names[expected_compression_mode], compression_mode_names[p_compression_mode]));
+			} else {
+				copy = p_image-&gt;duplicate();
+				switch (p_compression_mode) {
+					case COMPRESSION_MODE_S3TC:
+						copy-&gt;compress(Image::COMPRESS_S3TC);
+						break;
+					case COMPRESSION_MODE_ETC2:
+						copy-&gt;compress(Image::COMPRESS_ETC2);
+						break;
+					case COMPRESSION_MODE_BPTC:
+						copy-&gt;compress(Image::COMPRESS_BPTC);
+						break;
+					case COMPRESSION_MODE_ASTC:
+						copy-&gt;compress(Image::COMPRESS_ASTC);
+						break;
+					default: {
+					}
+				}
+			}
+			encode_uint32(copy-&gt;get_format(), buffer.ptrw() + 4);
+			buffer.append_array(copy-&gt;get_data());
+
+		} break;
+	}
+
+	_set_data(buffer);
+}</pre></details></section><section><h2 id="f5"><code>Image::Format PortableCompressedTexture2D::get_format() const</code></h2><p>Возвращает <code>format</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L241-L243">Строки 241–243</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Выражения возврата · <code>format</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::get_format</code></p><details><summary>Текст исходника</summary><pre>Image::Format PortableCompressedTexture2D::get_format() const {
+	return format;
+}</pre></details></section><section><h2 id="f6"><code>Ref&lt;Image&gt; PortableCompressedTexture2D::get_image() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L245-L251">Строки 245–251</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Выражения возврата · <code>RenderingServer::get_singleton()-&gt;texture_2d_get(texture)</code>, <code>Ref&lt;Image&gt;()</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::get_image</code>, <code>RenderingServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Image&gt; PortableCompressedTexture2D::get_image() const {
+	if (image_stored) {
+		return RenderingServer::get_singleton()-&gt;texture_2d_get(texture);
+	} else {
+		return Ref&lt;Image&gt;();
+	}
+}</pre></details></section><section><h2 id="f7"><code>int PortableCompressedTexture2D::get_width() const</code></h2><p>Возвращает <code>size.width</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L253-L255">Строки 253–255</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Выражения возврата · <code>size.width</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::get_width</code></p><details><summary>Текст исходника</summary><pre>int PortableCompressedTexture2D::get_width() const {
+	return size.width;
+}</pre></details></section><section><h2 id="f8"><code>int PortableCompressedTexture2D::get_height() const</code></h2><p>Возвращает <code>size.height</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L257-L259">Строки 257–259</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Выражения возврата · <code>size.height</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::get_height</code></p><details><summary>Текст исходника</summary><pre>int PortableCompressedTexture2D::get_height() const {
+	return size.height;
+}</pre></details></section><section><h2 id="f9"><code>RID PortableCompressedTexture2D::get_rid() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L261-L267">Строки 261–267</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Выражения возврата · <code>texture</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::get_rid</code>, <code>texture.is_null</code>, <code>RenderingServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>RID PortableCompressedTexture2D::get_rid() const {
+	if (texture.is_null()) {
+		// We are in trouble, create something temporary.
+		texture = RenderingServer::get_singleton()-&gt;texture_2d_placeholder_create();
+	}
+	return texture;
+}</pre></details></section><section><h2 id="f10"><code>bool PortableCompressedTexture2D::has_alpha() const</code></h2><p>Возвращает <code>(format == Image::FORMAT_LA8 || format == Image::FORMAT_RGBA8)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L269-L271">Строки 269–271</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Выражения возврата · <code>(format == Image::FORMAT_LA8 || format == Image::FORMAT_RGBA8)</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::has_alpha</code></p><details><summary>Текст исходника</summary><pre>bool PortableCompressedTexture2D::has_alpha() const {
+	return (format == Image::FORMAT_LA8 || format == Image::FORMAT_RGBA8);
+}</pre></details></section><section><h2 id="f11"><code>void PortableCompressedTexture2D::draw(RID p_canvas_item,const Point2 &amp; p_pos,const Color &amp; p_modulate,bool p_transpose) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L273-L278">Строки 273–278</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::draw</code>, <code>RenderingServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void PortableCompressedTexture2D::draw(RID p_canvas_item, const Point2 &amp;p_pos, const Color &amp;p_modulate, bool p_transpose) const {
+	if (size.width == 0 || size.height == 0) {
+		return;
+	}
+	RenderingServer::get_singleton()-&gt;canvas_item_add_texture_rect(p_canvas_item, Rect2(p_pos, size), texture, false, p_modulate, p_transpose);
+}</pre></details></section><section><h2 id="f12"><code>void PortableCompressedTexture2D::draw_rect(RID p_canvas_item,const Rect2 &amp; p_rect,bool p_tile,const Color &amp; p_modulate,bool p_transpose) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L280-L285">Строки 280–285</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::draw_rect</code>, <code>RenderingServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void PortableCompressedTexture2D::draw_rect(RID p_canvas_item, const Rect2 &amp;p_rect, bool p_tile, const Color &amp;p_modulate, bool p_transpose) const {
+	if (size.width == 0 || size.height == 0) {
+		return;
+	}
+	RenderingServer::get_singleton()-&gt;canvas_item_add_texture_rect(p_canvas_item, p_rect, texture, p_tile, p_modulate, p_transpose);
+}</pre></details></section><section><h2 id="f13"><code>void PortableCompressedTexture2D::draw_rect_region(RID p_canvas_item,const Rect2 &amp; p_rect,const Rect2 &amp; p_src_rect,const Color &amp; p_modulate,bool p_transpose,bool p_clip_uv) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L287-L292">Строки 287–292</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::draw_rect_region</code>, <code>RenderingServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void PortableCompressedTexture2D::draw_rect_region(RID p_canvas_item, const Rect2 &amp;p_rect, const Rect2 &amp;p_src_rect, const Color &amp;p_modulate, bool p_transpose, bool p_clip_uv) const {
+	if (size.width == 0 || size.height == 0) {
+		return;
+	}
+	RenderingServer::get_singleton()-&gt;canvas_item_add_texture_rect_region(p_canvas_item, p_rect, texture, p_src_rect, p_modulate, p_transpose, p_clip_uv);
+}</pre></details></section><section><h2 id="f14"><code>bool PortableCompressedTexture2D::is_pixel_opaque(int p_x,int p_y) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L294-L325">Строки 294–325</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Выражения возврата · <code>true</code>, <code>alpha_cache-&gt;get_bit(x, y)</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::is_pixel_opaque</code>, <code>alpha_cache.is_null</code>, <code>img.is_valid</code>, <code>img-&gt;is_compressed</code>, <code>img-&gt;duplicate</code>, <code>decom-&gt;decompress</code>, <code>alpha_cache.instantiate</code>, <code>alpha_cache-&gt;create_from_image_alpha</code></p><details><summary>Текст исходника</summary><pre>bool PortableCompressedTexture2D::is_pixel_opaque(int p_x, int p_y) const {
+	if (alpha_cache.is_null()) {
+		Ref&lt;Image&gt; img = get_image();
+		if (img.is_valid()) {
+			if (img-&gt;is_compressed()) { //must decompress, if compressed
+				Ref&lt;Image&gt; decom = img-&gt;duplicate();
+				decom-&gt;decompress();
+				img = decom;
+			}
+			alpha_cache.instantiate();
+			alpha_cache-&gt;create_from_image_alpha(img);
+		}
+	}
+
+	if (alpha_cache.is_valid()) {
+		int aw = int(alpha_cache-&gt;get_size().width);
+		int ah = int(alpha_cache-&gt;get_size().height);
+		if (aw == 0 || ah == 0) {
+			return true;
+		}
+
+		int x = p_x * aw / size.width;
+		int y = p_y * ah / size.height;
+
+		x = CLAMP(x, 0, aw - 1);
+		y = CLAMP(y, 0, ah - 1);
+
+		return alpha_cache-&gt;get_bit(x, y);
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f15"><code>void PortableCompressedTexture2D::set_size_override(const Size2 &amp; p_size)</code></h2><p>Публичный контракт · <a href="../../api/type-PortableCompressedTexture2D.html#entry-0de3c269618836">PortableCompressedTexture2D.set_size_override</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L327-L330">Строки 327–330</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::set_size_override</code>, <code>RenderingServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void PortableCompressedTexture2D::set_size_override(const Size2 &amp;p_size) {
+	size_override = p_size;
+	RenderingServer::get_singleton()-&gt;texture_set_size_override(texture, size_override.width, size_override.height);
+}</pre></details></section><section><h2 id="f16"><code>Size2 PortableCompressedTexture2D::get_size_override() const</code></h2><p>Публичный контракт · <a href="../../api/type-PortableCompressedTexture2D.html#entry-eb6c385546919d">PortableCompressedTexture2D.get_size_override</a></p><p>Возвращает <code>size_override</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L332-L334">Строки 332–334</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Выражения возврата · <code>size_override</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::get_size_override</code></p><details><summary>Текст исходника</summary><pre>Size2 PortableCompressedTexture2D::get_size_override() const {
+	return size_override;
+}</pre></details></section><section><h2 id="f17"><code>void PortableCompressedTexture2D::set_path(const String &amp; p_path,bool p_take_over)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L336-L342">Строки 336–342</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::set_path</code>, <code>texture.is_valid</code>, <code>RenderingServer::get_singleton</code>, <code>Resource::set_path</code></p><details><summary>Текст исходника</summary><pre>void PortableCompressedTexture2D::set_path(const String &amp;p_path, bool p_take_over) {
+	if (texture.is_valid()) {
+		RenderingServer::get_singleton()-&gt;texture_set_path(texture, p_path);
+	}
+
+	Resource::set_path(p_path, p_take_over);
+}</pre></details></section><section><h2 id="f18"><code>void PortableCompressedTexture2D::set_keep_all_compressed_buffers(bool p_keep)</code></h2><p>Публичный контракт · <a href="../../api/type-PortableCompressedTexture2D.html#entry-ee8116362974f5">PortableCompressedTexture2D.set_keep_all_compressed_buffers</a></p><p>Записывает <code>p_keep</code> в <code>keep_all_compressed_buffers</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L346-L348">Строки 346–348</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::set_keep_all_compressed_buffers</code></p><details><summary>Текст исходника</summary><pre>void PortableCompressedTexture2D::set_keep_all_compressed_buffers(bool p_keep) {
+	keep_all_compressed_buffers = p_keep;
+}</pre></details></section><section><h2 id="f19"><code>bool PortableCompressedTexture2D::is_keeping_all_compressed_buffers()</code></h2><p>Публичный контракт · <a href="../../api/type-PortableCompressedTexture2D.html#entry-46eb6b9bd8b0f4">PortableCompressedTexture2D.is_keeping_all_compressed_buffers</a></p><p>Возвращает <code>keep_all_compressed_buffers</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L350-L352">Строки 350–352</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Выражения возврата · <code>keep_all_compressed_buffers</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::is_keeping_all_compressed_buffers</code></p><details><summary>Текст исходника</summary><pre>bool PortableCompressedTexture2D::is_keeping_all_compressed_buffers() {
+	return keep_all_compressed_buffers;
+}</pre></details></section><section><h2 id="f20"><code>void PortableCompressedTexture2D::set_keep_compressed_buffer(bool p_keep)</code></h2><p>Публичный контракт · <a href="../../api/type-PortableCompressedTexture2D.html#entry-05f3d4f87a0def">PortableCompressedTexture2D.set_keep_compressed_buffer</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L354-L359">Строки 354–359</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::set_keep_compressed_buffer</code>, <code>compressed_buffer.clear</code></p><details><summary>Текст исходника</summary><pre>void PortableCompressedTexture2D::set_keep_compressed_buffer(bool p_keep) {
+	keep_compressed_buffer = p_keep;
+	if (!p_keep) {
+		compressed_buffer.clear();
+	}
+}</pre></details></section><section><h2 id="f21"><code>bool PortableCompressedTexture2D::is_keeping_compressed_buffer() const</code></h2><p>Публичный контракт · <a href="../../api/type-PortableCompressedTexture2D.html#entry-55a7afc6467d1e">PortableCompressedTexture2D.is_keeping_compressed_buffer</a></p><p>Возвращает <code>keep_compressed_buffer</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L361-L363">Строки 361–363</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Выражения возврата · <code>keep_compressed_buffer</code></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::is_keeping_compressed_buffer</code></p><details><summary>Текст исходника</summary><pre>bool PortableCompressedTexture2D::is_keeping_compressed_buffer() const {
+	return keep_compressed_buffer;
+}</pre></details></section><section><h2 id="f22"><code>void PortableCompressedTexture2D::set_basisu_compressor_params(int p_uastc_level,float p_rdo_quality_loss)</code></h2><p>Публичный контракт · <a href="../../api/type-PortableCompressedTexture2D.html#entry-460e56dcd1cb1e">PortableCompressedTexture2D.set_basisu_compressor_params</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L365-L368">Строки 365–368</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::set_basisu_compressor_params</code></p><details><summary>Текст исходника</summary><pre>void PortableCompressedTexture2D::set_basisu_compressor_params(int p_uastc_level, float p_rdo_quality_loss) {
+	basisu_params.uastc_level = p_uastc_level;
+	basisu_params.rdo_quality_loss = p_rdo_quality_loss;
+}</pre></details></section><section><h2 id="f23"><code>void PortableCompressedTexture2D::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L370-L399">Строки 370–399</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Вызовы в исходнике · <code>PortableCompressedTexture2D::_bind_methods</code>, <code>ClassDB::bind_method</code>, <code>ClassDB::bind_static_method</code></p><details><summary>Текст исходника</summary><pre>void PortableCompressedTexture2D::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;create_from_image&quot;, &quot;image&quot;, &quot;compression_mode&quot;, &quot;normal_map&quot;, &quot;lossy_quality&quot;), &amp;PortableCompressedTexture2D::create_from_image, DEFVAL(false), DEFVAL(0.8));
+	ClassDB::bind_method(D_METHOD(&quot;get_compression_mode&quot;), &amp;PortableCompressedTexture2D::get_compression_mode);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_size_override&quot;, &quot;size&quot;), &amp;PortableCompressedTexture2D::set_size_override);
+	ClassDB::bind_method(D_METHOD(&quot;get_size_override&quot;), &amp;PortableCompressedTexture2D::get_size_override);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_keep_compressed_buffer&quot;, &quot;keep&quot;), &amp;PortableCompressedTexture2D::set_keep_compressed_buffer);
+	ClassDB::bind_method(D_METHOD(&quot;is_keeping_compressed_buffer&quot;), &amp;PortableCompressedTexture2D::is_keeping_compressed_buffer);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_basisu_compressor_params&quot;, &quot;uastc_level&quot;, &quot;rdo_quality_loss&quot;), &amp;PortableCompressedTexture2D::set_basisu_compressor_params);
+
+	ClassDB::bind_method(D_METHOD(&quot;_set_data&quot;, &quot;data&quot;), &amp;PortableCompressedTexture2D::_set_data);
+	ClassDB::bind_method(D_METHOD(&quot;_get_data&quot;), &amp;PortableCompressedTexture2D::_get_data);
+
+	ClassDB::bind_static_method(&quot;PortableCompressedTexture2D&quot;, D_METHOD(&quot;set_keep_all_compressed_buffers&quot;, &quot;keep&quot;), &amp;PortableCompressedTexture2D::set_keep_all_compressed_buffers);
+	ClassDB::bind_static_method(&quot;PortableCompressedTexture2D&quot;, D_METHOD(&quot;is_keeping_all_compressed_buffers&quot;), &amp;PortableCompressedTexture2D::is_keeping_all_compressed_buffers);
+
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_BYTE_ARRAY, &quot;_data&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_INTERNAL), &quot;_set_data&quot;, &quot;_get_data&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, &quot;size_override&quot;, PROPERTY_HINT_NONE, &quot;suffix:px&quot;), &quot;set_size_override&quot;, &quot;get_size_override&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;keep_compressed_buffer&quot;), &quot;set_keep_compressed_buffer&quot;, &quot;is_keeping_compressed_buffer&quot;);
+
+	BIND_ENUM_CONSTANT(COMPRESSION_MODE_LOSSLESS);
+	BIND_ENUM_CONSTANT(COMPRESSION_MODE_LOSSY);
+	BIND_ENUM_CONSTANT(COMPRESSION_MODE_BASIS_UNIVERSAL);
+	BIND_ENUM_CONSTANT(COMPRESSION_MODE_S3TC);
+	BIND_ENUM_CONSTANT(COMPRESSION_MODE_ETC2);
+	BIND_ENUM_CONSTANT(COMPRESSION_MODE_BPTC);
+	BIND_ENUM_CONSTANT(COMPRESSION_MODE_ASTC);
+}</pre></details></section><section><h2 id="f24"><code>PortableCompressedTexture2D::~PortableCompressedTexture2D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/portable_compressed_texture.cpp#L401-L406">Строки 401–406</a> · Объявление или определение<p><a href="../../api/type-PortableCompressedTexture2D.html">Справка PortableCompressedTexture2D</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(RenderingServer::get_singleton());</code></p><p>Вызовы в исходнике · <code>texture.is_valid</code>, <code>RenderingServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>PortableCompressedTexture2D::~PortableCompressedTexture2D() {
+	if (texture.is_valid()) {
+		ERR_FAIL_NULL(RenderingServer::get_singleton());
+		RenderingServer::get_singleton()-&gt;free_rid(texture);
+	}
+}</pre></details></section></main></html>

@@ -1,0 +1,214 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/string/translation.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/string/translation.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp">Файл в релизе</a><section><h2 id="f0"><code>void _check_for_incompatibility(const String &amp; p_msgctxt,const String &amp; p_msgid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L38-L58">Строки 38–58</a> · Объявление или определение<p>Вызовы в исходнике · <code>p_msgctxt.is_empty</code>, <code>p_msgid.is_empty</code>, <code>p_msgctxt.contains_char</code>, <code>p_msgid.contains_char</code></p><details><summary>Текст исходника</summary><pre>void _check_for_incompatibility(const String &amp;p_msgctxt, const String &amp;p_msgid) {
+	// Gettext PO and MO files use an empty untranslated string without context
+	// to store metadata.
+	if (p_msgctxt.is_empty() &amp;&amp; p_msgid.is_empty()) {
+		WARN_PRINT(&quot;Both context and the untranslated string are empty. This may cause issues with the translation system and external tools.&quot;);
+	}
+
+	// The EOT character (0x04) is used as a separator between context and
+	// untranslated string in the MO file format. This convention is also used
+	// by `get_message_list()`.
+	//
+	// It&#x27;s unusual to have this character in the context or untranslated
+	// string. But it doesn&#x27;t do any harm as long as you are aware of this when
+	// using the relevant APIs and tools.
+	if (p_msgctxt.contains_char(0x04)) {
+		WARN_PRINT(vformat(&quot;Found EOT character (0x04) within context &#x27;%s&#x27;. This may cause issues with the translation system and external tools.&quot;, p_msgctxt));
+	}
+	if (p_msgid.contains_char(0x04)) {
+		WARN_PRINT(vformat(&quot;Found EOT character (0x04) within untranslated string &#x27;%s&#x27;. This may cause issues with the translation system and external tools.&quot;, p_msgid));
+	}
+}</pre></details></section><section><h2 id="f1"><code>Dictionary Translation::_get_messages() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L60-L73">Строки 60–73</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Выражения возврата · <code>d</code></p><p>Вызовы в исходнике · <code>Translation::_get_messages</code>, <code>storage_value.resize</code>, <code>value.size</code></p><details><summary>Текст исходника</summary><pre>Dictionary Translation::_get_messages() const {
+	Dictionary d;
+	for (const KeyValue&lt;MessageKey, Vector&lt;StringName&gt;&gt; &amp;E : translation_map) {
+		const Array &amp;storage_key = { E.key.msgctxt, E.key.msgid };
+
+		Array storage_value;
+		storage_value.resize(E.value.size());
+		for (int i = 0; i &lt; E.value.size(); i++) {
+			storage_value[i] = E.value[i];
+		}
+		d[storage_key] = storage_value;
+	}
+	return d;
+}</pre></details></section><section><h2 id="f2"><code>void Translation::_set_messages(const Dictionary &amp; p_messages)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L75-L112">Строки 75–112</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Вызовы в исходнике · <code>Translation::_set_messages</code>, <code>translation_map.clear</code>, <code>key.get_type</code>, <code>storage_value.is_empty</code>, <code>msgstrs.resize</code>, <code>storage_value.size</code>, <code>Variant::get_type_name</code></p><details><summary>Текст исходника</summary><pre>void Translation::_set_messages(const Dictionary &amp;p_messages) {
+	translation_map.clear();
+
+	for (const KeyValue&lt;Variant, Variant&gt; &amp;kv : p_messages) {
+		switch (kv.key.get_type()) {
+			// Old version, no context or plural support.
+			case Variant::STRING:
+			case Variant::STRING_NAME: {
+				const MessageKey msg_key = { StringName(), kv.key };
+				_check_for_incompatibility(msg_key.msgctxt, msg_key.msgid);
+				translation_map[msg_key] = { kv.value };
+			} break;
+
+			// Current version.
+			case Variant::ARRAY: {
+				const Array &amp;storage_key = kv.key;
+				const MessageKey msg_key = { storage_key[0], storage_key[1] };
+
+				const Array &amp;storage_value = kv.value;
+				ERR_CONTINUE_MSG(storage_value.is_empty(), vformat(&quot;No translated strings for untranslated string &#x27;%s&#x27; with context &#x27;%s&#x27;.&quot;, msg_key.msgid, msg_key.msgctxt));
+
+				Vector&lt;StringName&gt; msgstrs;
+				msgstrs.resize(storage_value.size());
+				for (int i = 0; i &lt; storage_value.size(); i++) {
+					msgstrs.write[i] = storage_value[i];
+				}
+
+				_check_for_incompatibility(msg_key.msgctxt, msg_key.msgid);
+				translation_map[msg_key] = msgstrs;
+			} break;
+
+			default: {
+				WARN_PRINT(vformat(&quot;Invalid key type in messages dictionary: %s.&quot;, Variant::get_type_name(kv.key.get_type())));
+				continue;
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f3"><code>Vector&lt;String&gt; Translation::_get_message_list() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L114-L125">Строки 114–125</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Выражения возврата · <code>keys</code></p><p>Вызовы в исходнике · <code>Translation::_get_message_list</code>, <code>keys.resize</code>, <code>msgstrs.size</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; Translation::_get_message_list() const {
+	List&lt;StringName&gt; msgstrs;
+	get_message_list(&amp;msgstrs);
+
+	Vector&lt;String&gt; keys;
+	keys.resize(msgstrs.size());
+	int idx = 0;
+	for (const StringName &amp;msgstr : msgstrs) {
+		keys.write[idx++] = msgstr;
+	}
+	return keys;
+}</pre></details></section><section><h2 id="f4"><code>Vector&lt;String&gt; Translation::get_translated_message_list() const</code></h2><p>Публичный контракт · <a href="../../api/type-Translation.html#entry-1b38b9ca7ac15b">Translation.get_translated_message_list</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L127-L135">Строки 127–135</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Выражения возврата · <code>msgstrs</code></p><p>Вызовы в исходнике · <code>Translation::get_translated_message_list</code>, <code>msgstrs.push_back</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; Translation::get_translated_message_list() const {
+	Vector&lt;String&gt; msgstrs;
+	for (const KeyValue&lt;MessageKey, Vector&lt;StringName&gt;&gt; &amp;E : translation_map) {
+		for (const StringName &amp;msgstr : E.value) {
+			msgstrs.push_back(msgstr);
+		}
+	}
+	return msgstrs;
+}</pre></details></section><section><h2 id="f5"><code>void Translation::set_locale(const String &amp; p_locale)</code></h2><p>Публичный контракт · <a href="../../api/type-Translation.html#entry-7c59c11314acea">Translation.set_locale</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L137-L144">Строки 137–144</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Вызовы в исходнике · <code>Translation::set_locale</code>, <code>TranslationServer::get_singleton</code>, <code>plural_rules_override.is_empty</code></p><details><summary>Текст исходника</summary><pre>void Translation::set_locale(const String &amp;p_locale) {
+	locale = TranslationServer::get_singleton()-&gt;standardize_locale(p_locale);
+
+	if (plural_rules_cache &amp;&amp; plural_rules_override.is_empty()) {
+		memdelete(plural_rules_cache);
+		plural_rules_cache = nullptr;
+	}
+}</pre></details></section><section><h2 id="f6"><code>void Translation::add_message(const StringName &amp; p_src_text,const StringName &amp; p_xlated_text,const StringName &amp; p_context)</code></h2><p>Публичный контракт · <a href="../../api/type-Translation.html#entry-9ad4164cb24ecd">Translation.add_message</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L146-L149">Строки 146–149</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Вызовы в исходнике · <code>Translation::add_message</code></p><details><summary>Текст исходника</summary><pre>void Translation::add_message(const StringName &amp;p_src_text, const StringName &amp;p_xlated_text, const StringName &amp;p_context) {
+	_check_for_incompatibility(p_context, p_src_text);
+	translation_map[{ p_context, p_src_text }] = { p_xlated_text };
+}</pre></details></section><section><h2 id="f7"><code>void Translation::add_plural_message(const StringName &amp; p_src_text,const Vector&lt;String&gt; &amp; p_plural_xlated_texts,const StringName &amp; p_context)</code></h2><p>Публичный контракт · <a href="../../api/type-Translation.html#entry-d27931b77f89b9">Translation.add_plural_message</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L151-L162">Строки 151–162</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_plural_xlated_texts.is_empty(), &quot;Parameter vector p_plural_xlated_texts passed in is empty.&quot;);</code></p><p>Вызовы в исходнике · <code>Translation::add_plural_message</code>, <code>p_plural_xlated_texts.is_empty</code>, <code>msgstrs.resize</code>, <code>p_plural_xlated_texts.size</code></p><details><summary>Текст исходника</summary><pre>void Translation::add_plural_message(const StringName &amp;p_src_text, const Vector&lt;String&gt; &amp;p_plural_xlated_texts, const StringName &amp;p_context) {
+	ERR_FAIL_COND_MSG(p_plural_xlated_texts.is_empty(), &quot;Parameter vector p_plural_xlated_texts passed in is empty.&quot;);
+
+	Vector&lt;StringName&gt; msgstrs;
+	msgstrs.resize(p_plural_xlated_texts.size());
+	for (int i = 0; i &lt; p_plural_xlated_texts.size(); i++) {
+		msgstrs.write[i] = p_plural_xlated_texts[i];
+	}
+
+	_check_for_incompatibility(p_context, p_src_text);
+	translation_map[{ p_context, p_src_text }] = msgstrs;
+}</pre></details></section><section><h2 id="f8"><code>StringName Translation::get_message(const StringName &amp; p_src_text,const StringName &amp; p_context) const</code></h2><p>Публичный контракт · <a href="../../api/type-Translation.html#entry-cf65bde79dfdb1">Translation.get_message</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L164-L177">Строки 164–177</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Проверки в теле · <code>DEV_ASSERT(!msgstrs-&gt;is_empty());</code></p><p>Выражения возврата · <code>ret</code>, <code>StringName()</code>, <code>msgstrs-&gt;get(0)</code></p><p>Вызовы в исходнике · <code>Translation::get_message</code>, <code>translation_map.getptr</code>, <code>msgstrs-&gt;is_empty</code>, <code>msgstrs-&gt;get</code></p><details><summary>Текст исходника</summary><pre>StringName Translation::get_message(const StringName &amp;p_src_text, const StringName &amp;p_context) const {
+	StringName ret;
+	if (GDVIRTUAL_CALL(_get_message, p_src_text, p_context, ret)) {
+		return ret;
+	}
+
+	const Vector&lt;StringName&gt; *msgstrs = translation_map.getptr({ p_context, p_src_text });
+	if (msgstrs == nullptr) {
+		return StringName();
+	}
+
+	DEV_ASSERT(!msgstrs-&gt;is_empty()); // Should be prevented when adding messages.
+	return msgstrs-&gt;get(0);
+}</pre></details></section><section><h2 id="f9"><code>StringName Translation::get_plural_message(const StringName &amp; p_src_text,const StringName &amp; p_plural_text,int p_n,const StringName &amp; p_context) const</code></h2><p>Публичный контракт · <a href="../../api/type-Translation.html#entry-3aeb2be200472c">Translation.get_plural_message</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L179-L195">Строки 179–195</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(p_n &lt; 0, StringName(), &quot;N passed into translation to get a plural message should not be negative. For negative numbers, use singular translation please. Search \&quot;gettext PO Plural Forms\&quot; online for details on translating negative numbers.&quot;);</code>, <code>ERR_FAIL_INDEX_V_MSG(index, msgstrs-&gt;size(), StringName(), &quot;Plural index returned or number of plural translations is not valid.&quot;);</code></p><p>Выражения возврата · <code>ret</code>, <code>StringName()</code>, <code>msgstrs-&gt;get(index)</code></p><p>Вызовы в исходнике · <code>Translation::get_plural_message</code>, <code>translation_map.getptr</code>, <code>msgstrs-&gt;size</code>, <code>msgstrs-&gt;get</code></p><details><summary>Текст исходника</summary><pre>StringName Translation::get_plural_message(const StringName &amp;p_src_text, const StringName &amp;p_plural_text, int p_n, const StringName &amp;p_context) const {
+	StringName ret;
+	if (GDVIRTUAL_CALL(_get_plural_message, p_src_text, p_plural_text, p_n, p_context, ret)) {
+		return ret;
+	}
+
+	ERR_FAIL_COND_V_MSG(p_n &lt; 0, StringName(), &quot;N passed into translation to get a plural message should not be negative. For negative numbers, use singular translation please. Search \&quot;gettext PO Plural Forms\&quot; online for details on translating negative numbers.&quot;);
+
+	const Vector&lt;StringName&gt; *msgstrs = translation_map.getptr({ p_context, p_src_text });
+	if (msgstrs == nullptr) {
+		return StringName();
+	}
+
+	const int index = _get_plural_rules()-&gt;evaluate(p_n);
+	ERR_FAIL_INDEX_V_MSG(index, msgstrs-&gt;size(), StringName(), &quot;Plural index returned or number of plural translations is not valid.&quot;);
+	return msgstrs-&gt;get(index);
+}</pre></details></section><section><h2 id="f10"><code>void Translation::erase_message(const StringName &amp; p_src_text,const StringName &amp; p_context)</code></h2><p>Публичный контракт · <a href="../../api/type-Translation.html#entry-64df2ee70b5b34">Translation.erase_message</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L197-L199">Строки 197–199</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Вызовы в исходнике · <code>Translation::erase_message</code>, <code>translation_map.erase</code></p><details><summary>Текст исходника</summary><pre>void Translation::erase_message(const StringName &amp;p_src_text, const StringName &amp;p_context) {
+	translation_map.erase({ p_context, p_src_text });
+}</pre></details></section><section><h2 id="f11"><code>void Translation::get_message_list(List&lt;StringName&gt; * r_messages) const</code></h2><p>Публичный контракт · <a href="../../api/type-Translation.html#entry-fa0a6f98a073a7">Translation.get_message_list</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L201-L210">Строки 201–210</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Вызовы в исходнике · <code>Translation::get_message_list</code>, <code>msgctxt.is_empty</code>, <code>r_messages-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void Translation::get_message_list(List&lt;StringName&gt; *r_messages) const {
+	for (const KeyValue&lt;MessageKey, Vector&lt;StringName&gt;&gt; &amp;E : translation_map) {
+		if (E.key.msgctxt.is_empty()) {
+			r_messages-&gt;push_back(E.key.msgid);
+		} else {
+			// Separated by the EOT character. Compatible with the MO file format.
+			r_messages-&gt;push_back(vformat(&quot;%s\x04%s&quot;, E.key.msgctxt, E.key.msgid));
+		}
+	}
+}</pre></details></section><section><h2 id="f12"><code>int Translation::get_message_count() const</code></h2><p>Публичный контракт · <a href="../../api/type-Translation.html#entry-d55cf23a3ac533">Translation.get_message_count</a></p><p>Возвращает <code>translation_map.size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L212-L214">Строки 212–214</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Выражения возврата · <code>translation_map.size()</code></p><p>Вызовы в исходнике · <code>Translation::get_message_count</code>, <code>translation_map.size</code></p><details><summary>Текст исходника</summary><pre>int Translation::get_message_count() const {
+	return translation_map.size();
+}</pre></details></section><section><h2 id="f13"><code>PluralRules * Translation::_get_plural_rules() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L216-L240">Строки 216–240</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Проверки в теле · <code>DEV_ASSERT(plural_rules_cache != nullptr);</code></p><p>Выражения возврата · <code>plural_rules_cache</code></p><p>Вызовы в исходнике · <code>Translation::_get_plural_rules</code>, <code>plural_rules_override.is_empty</code>, <code>PluralRules::parse</code>, <code>TranslationServer::get_singleton</code>, <code>default_rule.is_empty</code></p><details><summary>Текст исходника</summary><pre>PluralRules *Translation::_get_plural_rules() const {
+	if (plural_rules_cache) {
+		return plural_rules_cache;
+	}
+
+	if (!plural_rules_override.is_empty()) {
+		plural_rules_cache = PluralRules::parse(plural_rules_override);
+	}
+
+	if (!plural_rules_cache) {
+		// Locale&#x27;s default plural rules.
+		const String &amp;default_rule = TranslationServer::get_singleton()-&gt;get_plural_rules(locale);
+		if (!default_rule.is_empty()) {
+			plural_rules_cache = PluralRules::parse(default_rule);
+		}
+
+		// Use English plural rules as a fallback.
+		if (!plural_rules_cache) {
+			plural_rules_cache = PluralRules::parse(&quot;nplurals=2; plural=(n != 1);&quot;);
+		}
+	}
+
+	DEV_ASSERT(plural_rules_cache != nullptr);
+	return plural_rules_cache;
+}</pre></details></section><section><h2 id="f14"><code>void Translation::set_plural_rules_override(const String &amp; p_rules)</code></h2><p>Публичный контракт · <a href="../../api/type-Translation.html#entry-c0a881002ef286">Translation.set_plural_rules_override</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L242-L248">Строки 242–248</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Вызовы в исходнике · <code>Translation::set_plural_rules_override</code></p><details><summary>Текст исходника</summary><pre>void Translation::set_plural_rules_override(const String &amp;p_rules) {
+	plural_rules_override = p_rules;
+	if (plural_rules_cache) {
+		memdelete(plural_rules_cache);
+		plural_rules_cache = nullptr;
+	}
+}</pre></details></section><section><h2 id="f15"><code>String Translation::get_plural_rules_override() const</code></h2><p>Публичный контракт · <a href="../../api/type-Translation.html#entry-9847fc29917938">Translation.get_plural_rules_override</a></p><p>Возвращает <code>plural_rules_override</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L250-L252">Строки 250–252</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Выражения возврата · <code>plural_rules_override</code></p><p>Вызовы в исходнике · <code>Translation::get_plural_rules_override</code></p><details><summary>Текст исходника</summary><pre>String Translation::get_plural_rules_override() const {
+	return plural_rules_override;
+}</pre></details></section><section><h2 id="f16"><code>int Translation::get_nplurals() const</code></h2><p>Возвращает <code>_get_plural_rules()-&gt;get_nplurals()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L254-L256">Строки 254–256</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Выражения возврата · <code>_get_plural_rules()-&gt;get_nplurals()</code></p><p>Вызовы в исходнике · <code>Translation::get_nplurals</code></p><details><summary>Текст исходника</summary><pre>int Translation::get_nplurals() const {
+	return _get_plural_rules()-&gt;get_nplurals();
+}</pre></details></section><section><h2 id="f17"><code>void Translation::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L258-L280">Строки 258–280</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><p>Вызовы в исходнике · <code>Translation::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void Translation::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_locale&quot;, &quot;locale&quot;), &amp;Translation::set_locale);
+	ClassDB::bind_method(D_METHOD(&quot;get_locale&quot;), &amp;Translation::get_locale);
+	ClassDB::bind_method(D_METHOD(&quot;add_message&quot;, &quot;src_message&quot;, &quot;xlated_message&quot;, &quot;context&quot;), &amp;Translation::add_message, DEFVAL(StringName()));
+	ClassDB::bind_method(D_METHOD(&quot;add_plural_message&quot;, &quot;src_message&quot;, &quot;xlated_messages&quot;, &quot;context&quot;), &amp;Translation::add_plural_message, DEFVAL(StringName()));
+	ClassDB::bind_method(D_METHOD(&quot;get_message&quot;, &quot;src_message&quot;, &quot;context&quot;), &amp;Translation::get_message, DEFVAL(StringName()));
+	ClassDB::bind_method(D_METHOD(&quot;get_plural_message&quot;, &quot;src_message&quot;, &quot;src_plural_message&quot;, &quot;n&quot;, &quot;context&quot;), &amp;Translation::get_plural_message, DEFVAL(StringName()));
+	ClassDB::bind_method(D_METHOD(&quot;erase_message&quot;, &quot;src_message&quot;, &quot;context&quot;), &amp;Translation::erase_message, DEFVAL(StringName()));
+	ClassDB::bind_method(D_METHOD(&quot;get_message_list&quot;), &amp;Translation::_get_message_list);
+	ClassDB::bind_method(D_METHOD(&quot;get_translated_message_list&quot;), &amp;Translation::get_translated_message_list);
+	ClassDB::bind_method(D_METHOD(&quot;get_message_count&quot;), &amp;Translation::get_message_count);
+	ClassDB::bind_method(D_METHOD(&quot;_set_messages&quot;, &quot;messages&quot;), &amp;Translation::_set_messages);
+	ClassDB::bind_method(D_METHOD(&quot;_get_messages&quot;), &amp;Translation::_get_messages);
+	ClassDB::bind_method(D_METHOD(&quot;set_plural_rules_override&quot;, &quot;rules&quot;), &amp;Translation::set_plural_rules_override);
+	ClassDB::bind_method(D_METHOD(&quot;get_plural_rules_override&quot;), &amp;Translation::get_plural_rules_override);
+
+	GDVIRTUAL_BIND(_get_plural_message, &quot;src_message&quot;, &quot;src_plural_message&quot;, &quot;n&quot;, &quot;context&quot;);
+	GDVIRTUAL_BIND(_get_message, &quot;src_message&quot;, &quot;context&quot;);
+
+	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, &quot;messages&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_INTERNAL), &quot;_set_messages&quot;, &quot;_get_messages&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, &quot;locale&quot;, PROPERTY_HINT_LOCALE_ID), &quot;set_locale&quot;, &quot;get_locale&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, &quot;plural_rules_override&quot;), &quot;set_plural_rules_override&quot;, &quot;get_plural_rules_override&quot;);
+}</pre></details></section><section><h2 id="f18"><code>Translation::~Translation()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/translation.cpp#L282-L287">Строки 282–287</a> · Объявление или определение<p><a href="../../api/type-Translation.html">Справка Translation</a></p><details><summary>Текст исходника</summary><pre>Translation::~Translation() {
+	if (plural_rules_cache) {
+		memdelete(plural_rules_cache);
+		plural_rules_cache = nullptr;
+	}
+}</pre></details></section></main></html>

@@ -1,0 +1,326 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/2d/audio_stream_player_2d.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/2d/audio_stream_player_2d.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp">Файл в релизе</a><section><h2 id="f0"><code>void AudioStreamPlayer2D::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L48-L80">Строки 48–80</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::_notification</code>, <code>internal-&gt;notification</code>, <code>AudioServer::get_singleton</code>, <code>setplay.get</code>, <code>active.is_set</code>, <code>setplayback.is_valid</code>, <code>active.set</code>, <code>setplayback.unref</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::_notification(int p_what) {
+	internal-&gt;notification(p_what);
+
+	switch (p_what) {
+		case NOTIFICATION_ENTER_TREE: {
+			AudioServer::get_singleton()-&gt;add_listener_changed_callback(_listener_changed_cb, this);
+		} break;
+
+		case NOTIFICATION_EXIT_TREE: {
+			AudioServer::get_singleton()-&gt;remove_listener_changed_callback(_listener_changed_cb, this);
+		} break;
+
+		case NOTIFICATION_INTERNAL_PHYSICS_PROCESS: {
+			// Update anything related to position first, if possible of course.
+			if (setplay.get() &gt; 0 || (internal-&gt;active.is_set() &amp;&amp; last_mix_count != AudioServer::get_singleton()-&gt;get_mix_count()) || force_update_panning) {
+				force_update_panning = false;
+				_update_panning();
+			}
+
+			if (setplayback.is_valid() &amp;&amp; setplay.get() &gt;= 0) {
+				internal-&gt;active.set();
+				AudioServer::get_singleton()-&gt;start_playback_stream(setplayback, _get_actual_bus(), volume_vector, setplay.get(), internal-&gt;pitch_scale);
+				setplayback.unref();
+				setplay.set(-1);
+			}
+
+			if (!internal-&gt;stream_playbacks.is_empty() &amp;&amp; internal-&gt;active.is_set()) {
+				internal-&gt;process();
+			}
+			internal-&gt;ensure_playback_limit();
+		} break;
+	}
+}</pre></details></section><section><h2 id="f1"><code>StringName AudioStreamPlayer2D::_get_actual_bus()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L83-L121">Строки 83–121</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(world_2d.is_null(), SceneStringName(Master));</code>, <code>ERR_FAIL_NULL_V(space_state, SceneStringName(Master));</code></p><p>Выражения возврата · <code>internal-&gt;bus</code>, <code>area2d-&gt;get_audio_bus_name()</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::_get_actual_bus</code>, <code>world_2d.is_null</code>, <code>PhysicsServer2D::get_singleton</code>, <code>world_2d-&gt;get_space</code>, <code>space_state-&gt;intersect_point</code>, <code>area2d-&gt;is_overriding_audio_bus</code>, <code>area2d-&gt;get_audio_bus_name</code></p><details><summary>Текст исходника</summary><pre>StringName AudioStreamPlayer2D::_get_actual_bus() {
+#ifndef PHYSICS_2D_DISABLED
+	if (area_mask == 0) {
+		return internal-&gt;bus;
+	}
+
+	Vector2 global_pos = get_global_position();
+
+	//check if any area is diverting sound into a bus
+	Ref&lt;World2D&gt; world_2d = get_world_2d();
+	ERR_FAIL_COND_V(world_2d.is_null(), SceneStringName(Master));
+
+	PhysicsDirectSpaceState2D *space_state = PhysicsServer2D::get_singleton()-&gt;space_get_direct_state(world_2d-&gt;get_space());
+	ERR_FAIL_NULL_V(space_state, SceneStringName(Master));
+	PhysicsDirectSpaceState2D::ShapeResult sr[MAX_INTERSECT_AREAS];
+
+	PhysicsDirectSpaceState2D::PointParameters point_params;
+	point_params.position = global_pos;
+	point_params.collision_mask = area_mask;
+	point_params.collide_with_bodies = false;
+	point_params.collide_with_areas = true;
+
+	int areas = space_state-&gt;intersect_point(point_params, sr, MAX_INTERSECT_AREAS);
+	for (int i = 0; i &lt; areas; i++) {
+		Area2D *area2d = Object::cast_to&lt;Area2D&gt;(sr[i].collider);
+		if (!area2d) {
+			continue;
+		}
+
+		if (!area2d-&gt;is_overriding_audio_bus()) {
+			continue;
+		}
+
+		return area2d-&gt;get_audio_bus_name();
+	}
+#endif // PHYSICS_2D_DISABLED
+
+	return internal-&gt;bus;
+}</pre></details></section><section><h2 id="f2"><code>void AudioStreamPlayer2D::_update_panning()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L124-L205">Строки 124–205</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(world_2d.is_null());</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::_update_panning</code>, <code>active.is_set</code>, <code>stream.is_null</code>, <code>world_2d.is_null</code>, <code>world_2d-&gt;get_viewports</code>, <code>volume_vector.resize</code>, <code>vp-&gt;is_audio_listener_2d</code>, <code>vp-&gt;get_visible_rect</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::_update_panning() {
+	if (!internal-&gt;active.is_set() || internal-&gt;stream.is_null()) {
+		return;
+	}
+
+	Ref&lt;World2D&gt; world_2d = get_world_2d();
+	ERR_FAIL_COND(world_2d.is_null());
+
+	Vector2 global_pos = get_global_position();
+
+	HashSet&lt;Viewport *&gt; viewports(world_2d-&gt;get_viewports());
+
+	volume_vector.resize(4);
+	volume_vector.write[0] = AudioFrame(0, 0);
+	volume_vector.write[1] = AudioFrame(0, 0);
+	volume_vector.write[2] = AudioFrame(0, 0);
+	volume_vector.write[3] = AudioFrame(0, 0);
+
+	StringName actual_bus = _get_actual_bus();
+
+	for (Viewport *vp : viewports) {
+		if (!vp-&gt;is_audio_listener_2d()) {
+			continue;
+		}
+		//compute matrix to convert to screen
+		Vector2 screen_size = vp-&gt;get_visible_rect().size;
+		Vector2 listener_in_global;
+		Vector2 relative_to_listener;
+
+		//screen in global is used for attenuation
+		AudioListener2D *listener = vp-&gt;get_audio_listener_2d();
+		Transform2D full_canvas_transform = vp-&gt;get_global_canvas_transform() * vp-&gt;get_canvas_transform();
+		if (listener) {
+			listener_in_global = listener-&gt;get_global_position();
+			relative_to_listener = (global_pos - listener_in_global).rotated(-listener-&gt;get_global_rotation());
+			relative_to_listener *= full_canvas_transform.get_scale(); // Default listener scales with canvas size, do the same here.
+		} else {
+			listener_in_global = full_canvas_transform.affine_inverse().xform(screen_size * 0.5);
+			relative_to_listener = full_canvas_transform.xform(global_pos) - screen_size * 0.5;
+		}
+
+		float dist = global_pos.distance_to(listener_in_global); // Distance to listener, or screen if none.
+
+		if (dist &gt; max_distance) {
+			continue; // Can&#x27;t hear this sound in this viewport.
+		}
+
+		float multiplier = Math::pow(1.0f - dist / max_distance, attenuation);
+		multiplier *= Math::db_to_linear(internal-&gt;volume_db); // Also apply player volume!
+
+		float pan = relative_to_listener.x / screen_size.x;
+		// Don&#x27;t let the panning effect extend (too far) beyond the screen.
+		pan = CLAMP(pan, -1, 1);
+
+		// Bake in a constant factor here to allow the project setting defaults for 2d and 3d to be normalized to 1.0.
+		pan *= panning_strength * cached_global_panning_strength * 0.5f;
+
+		pan = CLAMP(pan + 0.5, 0.0, 1.0);
+
+		float l = 1.0 - pan;
+		float r = pan;
+
+		const AudioFrame &amp;prev_sample = volume_vector[0];
+		AudioFrame new_sample = AudioFrame(l, r) * multiplier;
+
+		volume_vector.write[0] = AudioFrame(MAX(prev_sample[0], new_sample[0]), MAX(prev_sample[1], new_sample[1]));
+	}
+
+	for (const Ref&lt;AudioStreamPlayback&gt; &amp;playback : internal-&gt;stream_playbacks) {
+		AudioServer::get_singleton()-&gt;set_playback_bus_exclusive(playback, actual_bus, volume_vector);
+	}
+
+	for (const Ref&lt;AudioStreamPlayback&gt; &amp;playback : internal-&gt;stream_playbacks) {
+		AudioServer::get_singleton()-&gt;set_playback_pitch_scale(playback, internal-&gt;pitch_scale);
+		if (playback-&gt;get_is_sample() &amp;&amp; playback-&gt;get_sample_playback().is_valid()) {
+			Ref&lt;AudioSamplePlayback&gt; sample_playback = playback-&gt;get_sample_playback();
+			AudioServer::get_singleton()-&gt;update_sample_playback_pitch_scale(sample_playback, internal-&gt;pitch_scale);
+		}
+	}
+
+	last_mix_count = AudioServer::get_singleton()-&gt;get_mix_count();
+}</pre></details></section><section><h2 id="f3"><code>void AudioStreamPlayer2D::set_stream(Ref&lt;AudioStream&gt; p_stream)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-50006328a7468a">AudioStreamPlayer2D.set_stream</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L207-L209">Строки 207–209</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::set_stream</code>, <code>internal-&gt;set_stream</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::set_stream(Ref&lt;AudioStream&gt; p_stream) {
+	internal-&gt;set_stream(p_stream);
+}</pre></details></section><section><h2 id="f4"><code>Ref&lt;AudioStream&gt; AudioStreamPlayer2D::get_stream() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-6297fd8f2b7ac1">AudioStreamPlayer2D.get_stream</a></p><p>Возвращает <code>internal-&gt;stream</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L211-L213">Строки 211–213</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>internal-&gt;stream</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_stream</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioStream&gt; AudioStreamPlayer2D::get_stream() const {
+	return internal-&gt;stream;
+}</pre></details></section><section><h2 id="f5"><code>void AudioStreamPlayer2D::set_volume_db(float p_volume)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-4728988a3ba621">AudioStreamPlayer2D.set_volume_db</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L215-L218">Строки 215–218</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(Math::is_nan(p_volume), &quot;Volume can&#x27;t be set to NaN.&quot;);</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::set_volume_db</code>, <code>Math::is_nan</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::set_volume_db(float p_volume) {
+	ERR_FAIL_COND_MSG(Math::is_nan(p_volume), &quot;Volume can&#x27;t be set to NaN.&quot;);
+	internal-&gt;volume_db = p_volume;
+}</pre></details></section><section><h2 id="f6"><code>float AudioStreamPlayer2D::get_volume_db() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-d17de52049e118">AudioStreamPlayer2D.get_volume_db</a></p><p>Возвращает <code>internal-&gt;volume_db</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L220-L222">Строки 220–222</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>internal-&gt;volume_db</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_volume_db</code></p><details><summary>Текст исходника</summary><pre>float AudioStreamPlayer2D::get_volume_db() const {
+	return internal-&gt;volume_db;
+}</pre></details></section><section><h2 id="f7"><code>void AudioStreamPlayer2D::set_volume_linear(float p_volume)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-4773081813f662">AudioStreamPlayer2D.set_volume_linear</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L224-L226">Строки 224–226</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::set_volume_linear</code>, <code>Math::linear_to_db</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::set_volume_linear(float p_volume) {
+	set_volume_db(Math::linear_to_db(p_volume));
+}</pre></details></section><section><h2 id="f8"><code>float AudioStreamPlayer2D::get_volume_linear() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-37a23c08290df9">AudioStreamPlayer2D.get_volume_linear</a></p><p>Возвращает <code>Math::db_to_linear(get_volume_db())</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L228-L230">Строки 228–230</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>Math::db_to_linear(get_volume_db())</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_volume_linear</code>, <code>Math::db_to_linear</code></p><details><summary>Текст исходника</summary><pre>float AudioStreamPlayer2D::get_volume_linear() const {
+	return Math::db_to_linear(get_volume_db());
+}</pre></details></section><section><h2 id="f9"><code>void AudioStreamPlayer2D::set_pitch_scale(float p_pitch_scale)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-6c1c8de91387b5">AudioStreamPlayer2D.set_pitch_scale</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L232-L234">Строки 232–234</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::set_pitch_scale</code>, <code>internal-&gt;set_pitch_scale</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::set_pitch_scale(float p_pitch_scale) {
+	internal-&gt;set_pitch_scale(p_pitch_scale);
+}</pre></details></section><section><h2 id="f10"><code>float AudioStreamPlayer2D::get_pitch_scale() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-445fee1a4294e6">AudioStreamPlayer2D.get_pitch_scale</a></p><p>Возвращает <code>internal-&gt;pitch_scale</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L236-L238">Строки 236–238</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>internal-&gt;pitch_scale</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_pitch_scale</code></p><details><summary>Текст исходника</summary><pre>float AudioStreamPlayer2D::get_pitch_scale() const {
+	return internal-&gt;pitch_scale;
+}</pre></details></section><section><h2 id="f11"><code>void AudioStreamPlayer2D::play(float p_from_pos)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-b38bc500d77aac">AudioStreamPlayer2D.play</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L240-L256">Строки 240–256</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::play</code>, <code>internal-&gt;play_basic</code>, <code>stream_playback.is_null</code>, <code>setplay.set</code>, <code>stream_playback-&gt;get_is_sample</code>, <code>stream_playback-&gt;get_sample_playback</code>, <code>AudioServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::play(float p_from_pos) {
+	Ref&lt;AudioStreamPlayback&gt; stream_playback = internal-&gt;play_basic();
+	if (stream_playback.is_null()) {
+		return;
+	}
+	setplayback = stream_playback;
+	setplay.set(p_from_pos);
+
+	// Sample handling.
+	if (stream_playback-&gt;get_is_sample() &amp;&amp; stream_playback-&gt;get_sample_playback().is_valid()) {
+		Ref&lt;AudioSamplePlayback&gt; sample_playback = stream_playback-&gt;get_sample_playback();
+		sample_playback-&gt;offset = p_from_pos;
+		sample_playback-&gt;bus = _get_actual_bus();
+
+		AudioServer::get_singleton()-&gt;start_sample_playback(sample_playback);
+	}
+}</pre></details></section><section><h2 id="f12"><code>void AudioStreamPlayer2D::seek(float p_seconds)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-473694249159b5">AudioStreamPlayer2D.seek</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L258-L260">Строки 258–260</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::seek</code>, <code>internal-&gt;seek</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::seek(float p_seconds) {
+	internal-&gt;seek(p_seconds);
+}</pre></details></section><section><h2 id="f13"><code>void AudioStreamPlayer2D::stop()</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-9e81009e2a0a63">AudioStreamPlayer2D.stop</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L262-L265">Строки 262–265</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::stop</code>, <code>setplay.set</code>, <code>internal-&gt;stop_basic</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::stop() {
+	setplay.set(-1);
+	internal-&gt;stop_basic();
+}</pre></details></section><section><h2 id="f14"><code>bool AudioStreamPlayer2D::is_playing() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-df647663b850bc">AudioStreamPlayer2D.is_playing</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L267-L272">Строки 267–272</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>true</code>, <code>internal-&gt;is_playing()</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::is_playing</code>, <code>setplay.get</code>, <code>internal-&gt;is_playing</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamPlayer2D::is_playing() const {
+	if (setplay.get() &gt;= 0) {
+		return true; // play() has been called this frame, but no playback exists just yet.
+	}
+	return internal-&gt;is_playing();
+}</pre></details></section><section><h2 id="f15"><code>float AudioStreamPlayer2D::get_playback_position()</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-abdde94b6d6c8a">AudioStreamPlayer2D.get_playback_position</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L274-L279">Строки 274–279</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>setplay.get()</code>, <code>internal-&gt;get_playback_position()</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_playback_position</code>, <code>setplay.get</code>, <code>internal-&gt;get_playback_position</code></p><details><summary>Текст исходника</summary><pre>float AudioStreamPlayer2D::get_playback_position() {
+	if (setplay.get() &gt;= 0) {
+		return setplay.get(); // play() has been called this frame, but no playback exists just yet.
+	}
+	return internal-&gt;get_playback_position();
+}</pre></details></section><section><h2 id="f16"><code>void AudioStreamPlayer2D::set_bus(const StringName &amp; p_bus)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-35e270200a3f1f">AudioStreamPlayer2D.set_bus</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L281-L283">Строки 281–283</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::set_bus</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::set_bus(const StringName &amp;p_bus) {
+	internal-&gt;bus = p_bus; // This will be pushed to the audio server during the next physics timestep, which is fast enough.
+}</pre></details></section><section><h2 id="f17"><code>StringName AudioStreamPlayer2D::get_bus() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-3884075d9f79c4">AudioStreamPlayer2D.get_bus</a></p><p>Возвращает <code>internal-&gt;get_bus()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L285-L287">Строки 285–287</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>internal-&gt;get_bus()</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_bus</code>, <code>internal-&gt;get_bus</code></p><details><summary>Текст исходника</summary><pre>StringName AudioStreamPlayer2D::get_bus() const {
+	return internal-&gt;get_bus();
+}</pre></details></section><section><h2 id="f18"><code>void AudioStreamPlayer2D::set_autoplay(bool p_enable)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-213cb9fca58ad2">AudioStreamPlayer2D.set_autoplay</a></p><p>Записывает <code>p_enable</code> в <code>internal-&gt;autoplay</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L289-L291">Строки 289–291</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::set_autoplay</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::set_autoplay(bool p_enable) {
+	internal-&gt;autoplay = p_enable;
+}</pre></details></section><section><h2 id="f19"><code>bool AudioStreamPlayer2D::is_autoplay_enabled() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-ee489a7a0fe57e">AudioStreamPlayer2D.is_autoplay_enabled</a></p><p>Возвращает <code>internal-&gt;autoplay</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L293-L295">Строки 293–295</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>internal-&gt;autoplay</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::is_autoplay_enabled</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamPlayer2D::is_autoplay_enabled() const {
+	return internal-&gt;autoplay;
+}</pre></details></section><section><h2 id="f20"><code>void AudioStreamPlayer2D::_set_playing(bool p_enable)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L297-L299">Строки 297–299</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::_set_playing</code>, <code>internal-&gt;set_playing</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::_set_playing(bool p_enable) {
+	internal-&gt;set_playing(p_enable);
+}</pre></details></section><section><h2 id="f21"><code>void AudioStreamPlayer2D::_validate_property(PropertyInfo &amp; p_property) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L301-L303">Строки 301–303</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::_validate_property</code>, <code>internal-&gt;validate_property</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::_validate_property(PropertyInfo &amp;p_property) const {
+	internal-&gt;validate_property(p_property);
+}</pre></details></section><section><h2 id="f22"><code>void AudioStreamPlayer2D::set_max_distance(float p_pixels)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-e54cf8fd8e52f7">AudioStreamPlayer2D.set_max_distance</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L305-L308">Строки 305–308</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_pixels &lt;= 0.0);</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::set_max_distance</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::set_max_distance(float p_pixels) {
+	ERR_FAIL_COND(p_pixels &lt;= 0.0);
+	max_distance = p_pixels;
+}</pre></details></section><section><h2 id="f23"><code>float AudioStreamPlayer2D::get_max_distance() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-f17d3cd70285d7">AudioStreamPlayer2D.get_max_distance</a></p><p>Возвращает <code>max_distance</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L310-L312">Строки 310–312</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>max_distance</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_max_distance</code></p><details><summary>Текст исходника</summary><pre>float AudioStreamPlayer2D::get_max_distance() const {
+	return max_distance;
+}</pre></details></section><section><h2 id="f24"><code>void AudioStreamPlayer2D::set_attenuation(float p_curve)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-a64ef399bb7c88">AudioStreamPlayer2D.set_attenuation</a></p><p>Записывает <code>p_curve</code> в <code>attenuation</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L314-L316">Строки 314–316</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::set_attenuation</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::set_attenuation(float p_curve) {
+	attenuation = p_curve;
+}</pre></details></section><section><h2 id="f25"><code>float AudioStreamPlayer2D::get_attenuation() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-a0167a4fe9f451">AudioStreamPlayer2D.get_attenuation</a></p><p>Возвращает <code>attenuation</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L318-L320">Строки 318–320</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>attenuation</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_attenuation</code></p><details><summary>Текст исходника</summary><pre>float AudioStreamPlayer2D::get_attenuation() const {
+	return attenuation;
+}</pre></details></section><section><h2 id="f26"><code>void AudioStreamPlayer2D::set_area_mask(uint32_t p_mask)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-d2a5f3ad29fc03">AudioStreamPlayer2D.set_area_mask</a></p><p>Записывает <code>p_mask</code> в <code>area_mask</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L322-L324">Строки 322–324</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::set_area_mask</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::set_area_mask(uint32_t p_mask) {
+	area_mask = p_mask;
+}</pre></details></section><section><h2 id="f27"><code>uint32_t AudioStreamPlayer2D::get_area_mask() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-59879bb1b6eae0">AudioStreamPlayer2D.get_area_mask</a></p><p>Возвращает <code>area_mask</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L326-L328">Строки 326–328</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>area_mask</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_area_mask</code></p><details><summary>Текст исходника</summary><pre>uint32_t AudioStreamPlayer2D::get_area_mask() const {
+	return area_mask;
+}</pre></details></section><section><h2 id="f28"><code>void AudioStreamPlayer2D::set_stream_paused(bool p_pause)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-90b39c6e7dca78">AudioStreamPlayer2D.set_stream_paused</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L330-L332">Строки 330–332</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::set_stream_paused</code>, <code>internal-&gt;set_stream_paused</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::set_stream_paused(bool p_pause) {
+	internal-&gt;set_stream_paused(p_pause);
+}</pre></details></section><section><h2 id="f29"><code>bool AudioStreamPlayer2D::get_stream_paused() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-967c334de5fe36">AudioStreamPlayer2D.get_stream_paused</a></p><p>Возвращает <code>internal-&gt;get_stream_paused()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L334-L336">Строки 334–336</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>internal-&gt;get_stream_paused()</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_stream_paused</code>, <code>internal-&gt;get_stream_paused</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamPlayer2D::get_stream_paused() const {
+	return internal-&gt;get_stream_paused();
+}</pre></details></section><section><h2 id="f30"><code>bool AudioStreamPlayer2D::has_stream_playback()</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-9b79433daca806">AudioStreamPlayer2D.has_stream_playback</a></p><p>Возвращает <code>internal-&gt;has_stream_playback()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L338-L340">Строки 338–340</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>internal-&gt;has_stream_playback()</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::has_stream_playback</code>, <code>internal-&gt;has_stream_playback</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamPlayer2D::has_stream_playback() {
+	return internal-&gt;has_stream_playback();
+}</pre></details></section><section><h2 id="f31"><code>Ref&lt;AudioStreamPlayback&gt; AudioStreamPlayer2D::get_stream_playback()</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-58174d73dd7043">AudioStreamPlayer2D.get_stream_playback</a></p><p>Возвращает <code>internal-&gt;get_stream_playback()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L342-L344">Строки 342–344</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>internal-&gt;get_stream_playback()</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_stream_playback</code>, <code>internal-&gt;get_stream_playback</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioStreamPlayback&gt; AudioStreamPlayer2D::get_stream_playback() {
+	return internal-&gt;get_stream_playback();
+}</pre></details></section><section><h2 id="f32"><code>void AudioStreamPlayer2D::set_max_polyphony(int p_max_polyphony)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-38f707e7122541">AudioStreamPlayer2D.set_max_polyphony</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L346-L348">Строки 346–348</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::set_max_polyphony</code>, <code>internal-&gt;set_max_polyphony</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::set_max_polyphony(int p_max_polyphony) {
+	internal-&gt;set_max_polyphony(p_max_polyphony);
+}</pre></details></section><section><h2 id="f33"><code>int AudioStreamPlayer2D::get_max_polyphony() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-872fff66008493">AudioStreamPlayer2D.get_max_polyphony</a></p><p>Возвращает <code>internal-&gt;max_polyphony</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L350-L352">Строки 350–352</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>internal-&gt;max_polyphony</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_max_polyphony</code></p><details><summary>Текст исходника</summary><pre>int AudioStreamPlayer2D::get_max_polyphony() const {
+	return internal-&gt;max_polyphony;
+}</pre></details></section><section><h2 id="f34"><code>void AudioStreamPlayer2D::set_panning_strength(float p_panning_strength)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-3bc90adfc10c5a">AudioStreamPlayer2D.set_panning_strength</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L354-L357">Строки 354–357</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_panning_strength &lt; 0, &quot;Panning strength must be a positive number.&quot;);</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::set_panning_strength</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::set_panning_strength(float p_panning_strength) {
+	ERR_FAIL_COND_MSG(p_panning_strength &lt; 0, &quot;Panning strength must be a positive number.&quot;);
+	panning_strength = p_panning_strength;
+}</pre></details></section><section><h2 id="f35"><code>float AudioStreamPlayer2D::get_panning_strength() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-bb8ff439875f9e">AudioStreamPlayer2D.get_panning_strength</a></p><p>Возвращает <code>panning_strength</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L359-L361">Строки 359–361</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>panning_strength</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_panning_strength</code></p><details><summary>Текст исходника</summary><pre>float AudioStreamPlayer2D::get_panning_strength() const {
+	return panning_strength;
+}</pre></details></section><section><h2 id="f36"><code>AudioServer::PlaybackType AudioStreamPlayer2D::get_playback_type() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-09cf4af15ac9ac">AudioStreamPlayer2D.get_playback_type</a></p><p>Возвращает <code>internal-&gt;get_playback_type()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L363-L365">Строки 363–365</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>internal-&gt;get_playback_type()</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::get_playback_type</code>, <code>internal-&gt;get_playback_type</code></p><details><summary>Текст исходника</summary><pre>AudioServer::PlaybackType AudioStreamPlayer2D::get_playback_type() const {
+	return internal-&gt;get_playback_type();
+}</pre></details></section><section><h2 id="f37"><code>void AudioStreamPlayer2D::set_playback_type(AudioServer::PlaybackType p_playback_type)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamPlayer2D.html#entry-ba29dab2444f9b">AudioStreamPlayer2D.set_playback_type</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L367-L369">Строки 367–369</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::set_playback_type</code>, <code>internal-&gt;set_playback_type</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::set_playback_type(AudioServer::PlaybackType p_playback_type) {
+	internal-&gt;set_playback_type(p_playback_type);
+}</pre></details></section><section><h2 id="f38"><code>bool AudioStreamPlayer2D::_set(const StringName &amp; p_name,const Variant &amp; p_value)</code></h2><p>Возвращает <code>internal-&gt;set(p_name, p_value)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L371-L373">Строки 371–373</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>internal-&gt;set(p_name, p_value)</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::_set</code>, <code>internal-&gt;set</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamPlayer2D::_set(const StringName &amp;p_name, const Variant &amp;p_value) {
+	return internal-&gt;set(p_name, p_value);
+}</pre></details></section><section><h2 id="f39"><code>bool AudioStreamPlayer2D::_get(const StringName &amp; p_name,Variant &amp; r_ret) const</code></h2><p>Возвращает <code>internal-&gt;get(p_name, r_ret)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L375-L377">Строки 375–377</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Выражения возврата · <code>internal-&gt;get(p_name, r_ret)</code></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::_get</code>, <code>internal-&gt;get</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamPlayer2D::_get(const StringName &amp;p_name, Variant &amp;r_ret) const {
+	return internal-&gt;get(p_name, r_ret);
+}</pre></details></section><section><h2 id="f40"><code>void AudioStreamPlayer2D::_get_property_list(List&lt;PropertyInfo&gt; * p_list) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L379-L381">Строки 379–381</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::_get_property_list</code>, <code>internal-&gt;get_property_list</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::_get_property_list(List&lt;PropertyInfo&gt; *p_list) const {
+	internal-&gt;get_property_list(p_list);
+}</pre></details></section><section><h2 id="f41"><code>void AudioStreamPlayer2D::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L383-L451">Строки 383–451</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::_bind_methods</code>, <code>ClassDB::bind_method</code>, <code>AudioStream::get_class_static</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlayer2D::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_stream&quot;, &quot;stream&quot;), &amp;AudioStreamPlayer2D::set_stream);
+	ClassDB::bind_method(D_METHOD(&quot;get_stream&quot;), &amp;AudioStreamPlayer2D::get_stream);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_volume_db&quot;, &quot;volume_db&quot;), &amp;AudioStreamPlayer2D::set_volume_db);
+	ClassDB::bind_method(D_METHOD(&quot;get_volume_db&quot;), &amp;AudioStreamPlayer2D::get_volume_db);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_volume_linear&quot;, &quot;volume_linear&quot;), &amp;AudioStreamPlayer2D::set_volume_linear);
+	ClassDB::bind_method(D_METHOD(&quot;get_volume_linear&quot;), &amp;AudioStreamPlayer2D::get_volume_linear);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_pitch_scale&quot;, &quot;pitch_scale&quot;), &amp;AudioStreamPlayer2D::set_pitch_scale);
+	ClassDB::bind_method(D_METHOD(&quot;get_pitch_scale&quot;), &amp;AudioStreamPlayer2D::get_pitch_scale);
+
+	ClassDB::bind_method(D_METHOD(&quot;play&quot;, &quot;from_position&quot;), &amp;AudioStreamPlayer2D::play, DEFVAL(0.0));
+	ClassDB::bind_method(D_METHOD(&quot;seek&quot;, &quot;to_position&quot;), &amp;AudioStreamPlayer2D::seek);
+	ClassDB::bind_method(D_METHOD(&quot;stop&quot;), &amp;AudioStreamPlayer2D::stop);
+
+	ClassDB::bind_method(D_METHOD(&quot;is_playing&quot;), &amp;AudioStreamPlayer2D::is_playing);
+	ClassDB::bind_method(D_METHOD(&quot;get_playback_position&quot;), &amp;AudioStreamPlayer2D::get_playback_position);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_bus&quot;, &quot;bus&quot;), &amp;AudioStreamPlayer2D::set_bus);
+	ClassDB::bind_method(D_METHOD(&quot;get_bus&quot;), &amp;AudioStreamPlayer2D::get_bus);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_autoplay&quot;, &quot;enable&quot;), &amp;AudioStreamPlayer2D::set_autoplay);
+	ClassDB::bind_method(D_METHOD(&quot;is_autoplay_enabled&quot;), &amp;AudioStreamPlayer2D::is_autoplay_enabled);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_playing&quot;, &quot;enable&quot;), &amp;AudioStreamPlayer2D::_set_playing);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_max_distance&quot;, &quot;pixels&quot;), &amp;AudioStreamPlayer2D::set_max_distance);
+	ClassDB::bind_method(D_METHOD(&quot;get_max_distance&quot;), &amp;AudioStreamPlayer2D::get_max_distance);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_attenuation&quot;, &quot;curve&quot;), &amp;AudioStreamPlayer2D::set_attenuation);
+	ClassDB::bind_method(D_METHOD(&quot;get_attenuation&quot;), &amp;AudioStreamPlayer2D::get_attenuation);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_area_mask&quot;, &quot;mask&quot;), &amp;AudioStreamPlayer2D::set_area_mask);
+	ClassDB::bind_method(D_METHOD(&quot;get_area_mask&quot;), &amp;AudioStreamPlayer2D::get_area_mask);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_stream_paused&quot;, &quot;pause&quot;), &amp;AudioStreamPlayer2D::set_stream_paused);
+	ClassDB::bind_method(D_METHOD(&quot;get_stream_paused&quot;), &amp;AudioStreamPlayer2D::get_stream_paused);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_max_polyphony&quot;, &quot;max_polyphony&quot;), &amp;AudioStreamPlayer2D::set_max_polyphony);
+	ClassDB::bind_method(D_METHOD(&quot;get_max_polyphony&quot;), &amp;AudioStreamPlayer2D::get_max_polyphony);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_panning_strength&quot;, &quot;panning_strength&quot;), &amp;AudioStreamPlayer2D::set_panning_strength);
+	ClassDB::bind_method(D_METHOD(&quot;get_panning_strength&quot;), &amp;AudioStreamPlayer2D::get_panning_strength);
+
+	ClassDB::bind_method(D_METHOD(&quot;has_stream_playback&quot;), &amp;AudioStreamPlayer2D::has_stream_playback);
+	ClassDB::bind_method(D_METHOD(&quot;get_stream_playback&quot;), &amp;AudioStreamPlayer2D::get_stream_playback);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_playback_type&quot;, &quot;playback_type&quot;), &amp;AudioStreamPlayer2D::set_playback_type);
+	ClassDB::bind_method(D_METHOD(&quot;get_playback_type&quot;), &amp;AudioStreamPlayer2D::get_playback_type);
+
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, &quot;stream&quot;, PROPERTY_HINT_RESOURCE_TYPE, AudioStream::get_class_static()), &quot;set_stream&quot;, &quot;get_stream&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;volume_db&quot;, PROPERTY_HINT_RANGE, &quot;-80,24,suffix:dB&quot;), &quot;set_volume_db&quot;, &quot;get_volume_db&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;volume_linear&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NONE), &quot;set_volume_linear&quot;, &quot;get_volume_linear&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;pitch_scale&quot;, PROPERTY_HINT_RANGE, &quot;0.01,4,0.01,or_greater&quot;), &quot;set_pitch_scale&quot;, &quot;get_pitch_scale&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;playing&quot;, PROPERTY_HINT_ONESHOT, &quot;&quot;, PROPERTY_USAGE_EDITOR), &quot;set_playing&quot;, &quot;is_playing&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;autoplay&quot;), &quot;set_autoplay&quot;, &quot;is_autoplay_enabled&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;stream_paused&quot;, PROPERTY_HINT_NONE, &quot;&quot;), &quot;set_stream_paused&quot;, &quot;get_stream_paused&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;max_distance&quot;, PROPERTY_HINT_RANGE, &quot;1,4096,1,or_greater,exp,suffix:px&quot;), &quot;set_max_distance&quot;, &quot;get_max_distance&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;attenuation&quot;, PROPERTY_HINT_EXP_EASING, &quot;attenuation&quot;), &quot;set_attenuation&quot;, &quot;get_attenuation&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;max_polyphony&quot;, PROPERTY_HINT_NONE, &quot;&quot;), &quot;set_max_polyphony&quot;, &quot;get_max_polyphony&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;panning_strength&quot;, PROPERTY_HINT_RANGE, &quot;0,3,0.01,or_greater&quot;), &quot;set_panning_strength&quot;, &quot;get_panning_strength&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, &quot;bus&quot;, PROPERTY_HINT_ENUM, &quot;&quot;), &quot;set_bus&quot;, &quot;get_bus&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;area_mask&quot;, PROPERTY_HINT_LAYERS_2D_PHYSICS), &quot;set_area_mask&quot;, &quot;get_area_mask&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;playback_type&quot;, PROPERTY_HINT_ENUM, &quot;Default,Stream,Sample&quot;), &quot;set_playback_type&quot;, &quot;get_playback_type&quot;);
+
+	ADD_SIGNAL(MethodInfo(&quot;finished&quot;));
+}</pre></details></section><section><h2 id="f42"><code>AudioStreamPlayer2D::AudioStreamPlayer2D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L453-L457">Строки 453–457</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><p>Вызовы в исходнике · <code>AudioStreamPlayer2D::AudioStreamPlayer2D</code></p><details><summary>Текст исходника</summary><pre>AudioStreamPlayer2D::AudioStreamPlayer2D() {
+	internal = memnew(AudioStreamPlayerInternal(this, callable_mp(this, &amp;AudioStreamPlayer2D::play), callable_mp(this, &amp;AudioStreamPlayer2D::stop), true));
+	cached_global_panning_strength = GLOBAL_GET_CACHED(float, &quot;audio/general/2d_panning_strength&quot;);
+	set_hide_clip_children(true);
+}</pre></details></section><section><h2 id="f43"><code>AudioStreamPlayer2D::~AudioStreamPlayer2D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/audio_stream_player_2d.cpp#L459-L461">Строки 459–461</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlayer2D.html">Справка AudioStreamPlayer2D</a></p><details><summary>Текст исходника</summary><pre>AudioStreamPlayer2D::~AudioStreamPlayer2D() {
+	memdelete(internal);
+}</pre></details></section></main></html>

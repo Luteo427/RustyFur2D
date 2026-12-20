@@ -1,0 +1,433 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/gui/flow_container.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/gui/flow_container.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp">Файл в релизе</a><section><h2 id="f0"><code>void FlowContainer::_resort()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L46-L348">Строки 46–348</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Вызовы в исходнике · <code>FlowContainer::_resort</code>, <code>child-&gt;get_bound_minimum_size</code>, <code>child-&gt;get_combined_maximum_size</code>, <code>lines_data.push_back</code>, <code>child-&gt;get_v_size_flags</code>, <code>child-&gt;get_stretch_ratio</code>, <code>child-&gt;get_h_size_flags</code>, <code>last_child-&gt;get_bound_minimum_size</code></p><details><summary>Текст исходника</summary><pre>void FlowContainer::_resort() {
+	// Avoid resorting if invisible.
+	if (!is_visible_in_tree()) {
+		return;
+	}
+
+	bool rtl = is_layout_rtl();
+
+	HashMap&lt;Control *, Size2i&gt; children_minsize_cache;
+	HashMap&lt;Control *, Size2i&gt; children_maxsize_cache;
+	HashMap&lt;Control *, int&gt; children_stretch_cache;
+
+	Vector&lt;_LineData&gt; lines_data;
+
+	Vector2i ofs;
+	int line_height = 0;
+	int line_length = 0;
+	float line_stretch_ratio_total = 0;
+	int current_container_size = vertical ? get_size().y : get_size().x;
+	int children_in_current_line = 0;
+	Control *last_child = nullptr;
+
+	// First pass for line wrapping and minimum size calculation.
+	for (int i = 0; i &lt; get_child_count(); i++) {
+		Control *child = as_sortable_control(get_child(i));
+		if (!child) {
+			continue;
+		}
+
+		Size2i child_msc = child-&gt;get_bound_minimum_size();
+		Size2i child_max_size = child-&gt;get_combined_maximum_size();
+
+		if (vertical) { /* VERTICAL */
+			if (children_in_current_line &gt; 0) {
+				ofs.y += theme_cache.v_separation;
+			}
+			if (ofs.y + child_msc.y &gt; current_container_size) {
+				line_length = ofs.y - theme_cache.v_separation;
+				lines_data.push_back(_LineData{ children_in_current_line, line_height, line_length, current_container_size - line_length, line_stretch_ratio_total, true });
+
+				// Move in new column (vertical line).
+				ofs.x += line_height + theme_cache.h_separation;
+				ofs.y = 0;
+				line_height = 0;
+				line_stretch_ratio_total = 0;
+				children_in_current_line = 0;
+			}
+
+			line_height = MAX(line_height, child_msc.x);
+			if (child-&gt;get_v_size_flags().has_flag(SIZE_EXPAND)) {
+				line_stretch_ratio_total += child-&gt;get_stretch_ratio();
+			}
+			ofs.y += child_msc.y;
+
+		} else { /* HORIZONTAL */
+			if (children_in_current_line &gt; 0) {
+				ofs.x += theme_cache.h_separation;
+			}
+			if (ofs.x + child_msc.x &gt; current_container_size) {
+				line_length = ofs.x - theme_cache.h_separation;
+				lines_data.push_back(_LineData{ children_in_current_line, line_height, line_length, current_container_size - line_length, line_stretch_ratio_total, true });
+
+				// Move in new line.
+				ofs.y += line_height + theme_cache.v_separation;
+				ofs.x = 0;
+				line_height = 0;
+				line_stretch_ratio_total = 0;
+				children_in_current_line = 0;
+			}
+
+			line_height = MAX(line_height, child_msc.y);
+			if (child-&gt;get_h_size_flags().has_flag(SIZE_EXPAND)) {
+				line_stretch_ratio_total += child-&gt;get_stretch_ratio();
+			}
+			ofs.x += child_msc.x;
+		}
+
+		last_child = child;
+		children_minsize_cache[child] = child_msc;
+		children_maxsize_cache[child] = child_max_size;
+		children_in_current_line++;
+	}
+	line_length = vertical ? (ofs.y) : (ofs.x);
+	bool is_filled = false;
+	if (last_child != nullptr) {
+		is_filled = vertical ? (ofs.y + last_child-&gt;get_bound_minimum_size().y &gt; current_container_size ? true : false) : (ofs.x + last_child-&gt;get_bound_minimum_size().x &gt; current_container_size ? true : false);
+	}
+	lines_data.push_back(_LineData{ children_in_current_line, line_height, line_length, current_container_size - line_length, line_stretch_ratio_total, is_filled });
+
+	// Second pass for in-line expansion and alignment.
+
+	int current_line_idx = 0;
+	int child_idx_in_line = 0;
+
+	ofs.x = 0;
+	ofs.y = 0;
+
+	for (int i = 0; i &lt; get_child_count(); i++) {
+		Control *child = as_sortable_control(get_child(i));
+		if (!child) {
+			continue;
+		}
+		Size2i child_size = children_minsize_cache[child];
+
+		_LineData line_data = lines_data[current_line_idx];
+		if (child_idx_in_line &gt;= lines_data[current_line_idx].child_count) {
+			current_line_idx++;
+			child_idx_in_line = 0;
+			if (vertical) {
+				ofs.x += line_data.min_line_height + theme_cache.h_separation;
+				ofs.y = 0;
+			} else {
+				ofs.x = 0;
+				ofs.y += line_data.min_line_height + theme_cache.v_separation;
+			}
+			line_data = lines_data[current_line_idx];
+		}
+
+		if (child_idx_in_line == 0) {
+			Vector&lt;Control *&gt; line_children;
+			for (int j = i; j &lt; get_child_count() &amp;&amp; line_children.size() &lt; lines_data[current_line_idx].child_count; j++) {
+				Control *line_child = as_sortable_control(get_child(j));
+				if (!line_child) {
+					continue;
+				}
+
+				line_children.push_back(line_child);
+				children_stretch_cache[line_child] = 0;
+			}
+
+			int line_remaining_stretch = line_data.stretch_avail;
+			Vector&lt;Control *&gt; stretch_children;
+			Vector&lt;bool&gt; stretch_children_active;
+			line_stretch_ratio_total = 0;
+
+			for (int j = 0; j &lt; line_children.size(); j++) {
+				Control *line_child = line_children[j];
+				bool can_stretch = vertical ? line_child-&gt;get_v_size_flags().has_flag(SIZE_EXPAND) : line_child-&gt;get_h_size_flags().has_flag(SIZE_EXPAND);
+				if (!can_stretch) {
+					continue;
+				}
+
+				stretch_children.push_back(line_child);
+				stretch_children_active.push_back(true);
+				line_stretch_ratio_total += line_child-&gt;get_stretch_ratio();
+			}
+
+			while (line_stretch_ratio_total &gt; 0) {
+				bool refit_successful = true;
+
+				for (int j = 0; j &lt; stretch_children.size(); j++) {
+					if (!stretch_children_active[j]) {
+						continue;
+					}
+
+					Control *line_child = stretch_children[j];
+					float stretch_ratio = line_child-&gt;get_stretch_ratio();
+					int child_stretch = line_remaining_stretch * stretch_ratio / line_stretch_ratio_total;
+
+					const Size2i &amp;child_min_size = children_minsize_cache[line_child];
+					const Size2i &amp;child_max_size = children_maxsize_cache[line_child];
+					int child_axis_min = vertical ? child_min_size.height : child_min_size.width;
+					int child_axis_max = vertical ? child_max_size.height : child_max_size.width;
+					int max_stretch = child_axis_max &gt;= 0 ? MAX(child_axis_max - child_axis_min, 0) : INT_MAX;
+
+					if (child_stretch &gt; max_stretch) {
+						children_stretch_cache[line_child] = max_stretch;
+						stretch_children_active.write[j] = false;
+						line_stretch_ratio_total -= stretch_ratio;
+						line_remaining_stretch -= max_stretch;
+						refit_successful = false;
+						break;
+					}
+				}
+
+				if (refit_successful) {
+					for (int j = 0; j &lt; stretch_children.size(); j++) {
+						if (!stretch_children_active[j]) {
+							continue;
+						}
+
+						Control *line_child = stretch_children[j];
+						children_stretch_cache[line_child] = line_remaining_stretch * line_child-&gt;get_stretch_ratio() / line_stretch_ratio_total;
+					}
+					break;
+				}
+			}
+
+			int used_stretch = 0;
+			for (int j = 0; j &lt; line_children.size(); j++) {
+				used_stretch += children_stretch_cache[line_children[j]];
+			}
+			lines_data.write[current_line_idx].stretch_avail = MAX(line_data.stretch_avail - used_stretch, 0);
+			line_data = lines_data[current_line_idx];
+		}
+
+		// The first child of each line adds the offset caused by the alignment,
+		// but only if there is remaining space after expansion/capping.
+		if (child_idx_in_line == 0 &amp;&amp; line_data.stretch_avail &gt; 0) {
+			int alignment_ofs = 0;
+			bool is_not_first_line_and_not_filled = current_line_idx != 0 &amp;&amp; !line_data.is_filled;
+			float prior_stretch_avail = is_not_first_line_and_not_filled ? lines_data[current_line_idx - 1].stretch_avail : 0.0;
+			switch (alignment) {
+				case ALIGNMENT_BEGIN: {
+					if (last_wrap_alignment != LAST_WRAP_ALIGNMENT_INHERIT &amp;&amp; is_not_first_line_and_not_filled) {
+						if (last_wrap_alignment == LAST_WRAP_ALIGNMENT_END) {
+							alignment_ofs = line_data.stretch_avail - prior_stretch_avail;
+						} else if (last_wrap_alignment == LAST_WRAP_ALIGNMENT_CENTER) {
+							alignment_ofs = (line_data.stretch_avail - prior_stretch_avail) * 0.5;
+						}
+					}
+				} break;
+				case ALIGNMENT_CENTER: {
+					if (last_wrap_alignment != LAST_WRAP_ALIGNMENT_INHERIT &amp;&amp; last_wrap_alignment != LAST_WRAP_ALIGNMENT_CENTER &amp;&amp; is_not_first_line_and_not_filled) {
+						if (last_wrap_alignment == LAST_WRAP_ALIGNMENT_END) {
+							alignment_ofs = line_data.stretch_avail - (prior_stretch_avail * 0.5);
+						} else { // Is LAST_WRAP_ALIGNMENT_BEGIN
+							alignment_ofs = prior_stretch_avail * 0.5;
+						}
+					} else {
+						alignment_ofs = line_data.stretch_avail * 0.5;
+					}
+				} break;
+				case ALIGNMENT_END: {
+					if (last_wrap_alignment != LAST_WRAP_ALIGNMENT_INHERIT &amp;&amp; last_wrap_alignment != LAST_WRAP_ALIGNMENT_END &amp;&amp; is_not_first_line_and_not_filled) {
+						if (last_wrap_alignment == LAST_WRAP_ALIGNMENT_BEGIN) {
+							alignment_ofs = prior_stretch_avail;
+						} else { // Is LAST_WRAP_ALIGNMENT_CENTER
+							alignment_ofs = prior_stretch_avail + (line_data.stretch_avail - prior_stretch_avail) * 0.5;
+						}
+					} else {
+						alignment_ofs = line_data.stretch_avail;
+					}
+				} break;
+				default:
+					break;
+			}
+			if (vertical) { /* VERTICAL */
+				ofs.y += alignment_ofs;
+			} else { /* HORIZONTAL */
+				ofs.x += alignment_ofs;
+			}
+		}
+
+		bool is_unsupported_texture_rect = false;
+		if (lines_data.size() &gt; 1) {
+			TextureRect *trect = Object::cast_to&lt;TextureRect&gt;(child);
+			if (trect) {
+				TextureRect::ExpandMode mode = trect-&gt;get_expand_mode();
+				if (mode == TextureRect::EXPAND_FIT_WIDTH || mode == TextureRect::EXPAND_FIT_WIDTH_PROPORTIONAL ||
+						mode == TextureRect::EXPAND_FIT_HEIGHT || mode == TextureRect::EXPAND_FIT_HEIGHT_PROPORTIONAL) {
+					is_unsupported_texture_rect = true;
+				}
+			}
+		}
+
+		if (is_unsupported_texture_rect) {
+			// Temporary fix for editor crash. Changing size of TextureRect with EXPAND_FIT_* ExpandModes can lead to infinite loop if child items are moved between lines.
+			WARN_PRINT_ONCE(&quot;TextureRects with Fit Expand Modes are currently not supported inside FlowContainers with multiple lines&quot;);
+			child_size = child-&gt;get_size();
+		} else if (vertical) { /* VERTICAL */
+			if (child-&gt;get_h_size_flags().has_flag(SIZE_FILL) || child-&gt;get_h_size_flags().has_flag(SIZE_SHRINK_CENTER) || child-&gt;get_h_size_flags().has_flag(SIZE_SHRINK_END)) {
+				child_size.width = line_data.min_line_height;
+			}
+
+			if (child-&gt;get_v_size_flags().has_flag(SIZE_EXPAND)) {
+				int stretch = children_stretch_cache.has(child) ? children_stretch_cache[child] : 0;
+				child_size.height += stretch;
+			}
+
+		} else { /* HORIZONTAL */
+			if (child-&gt;get_v_size_flags().has_flag(SIZE_FILL) || child-&gt;get_v_size_flags().has_flag(SIZE_SHRINK_CENTER) || child-&gt;get_v_size_flags().has_flag(SIZE_SHRINK_END)) {
+				child_size.height = line_data.min_line_height;
+			}
+
+			if (child-&gt;get_h_size_flags().has_flag(SIZE_EXPAND)) {
+				int stretch = children_stretch_cache.has(child) ? children_stretch_cache[child] : 0;
+				child_size.width += stretch;
+			}
+		}
+
+		Rect2 child_rect = Rect2(ofs, child_size);
+		if (reverse_fill &amp;&amp; !vertical) {
+			child_rect.position.y = get_rect().size.y - child_rect.position.y - child_rect.size.height;
+		}
+		if ((rtl &amp;&amp; !vertical) || ((rtl != reverse_fill) &amp;&amp; vertical)) {
+			child_rect.position.x = get_rect().size.x - child_rect.position.x - child_rect.size.width;
+		}
+
+		fit_child_in_rect(child, child_rect);
+
+		if (vertical) { /* VERTICAL */
+			ofs.y += child_size.height + theme_cache.v_separation;
+		} else { /* HORIZONTAL */
+			ofs.x += child_size.width + theme_cache.h_separation;
+		}
+
+		child_idx_in_line++;
+	}
+	cached_size = (vertical ? ofs.x : ofs.y) + line_height;
+	cached_line_count = lines_data.size();
+	cached_line_max_child_count = lines_data.size() &gt; 0 ? lines_data[0].child_count : 0;
+}</pre></details></section><section><h2 id="f1"><code>Size2 FlowContainer::_get_minimum_size(bool p_use_desired_sizes) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L350-L372">Строки 350–372</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Выражения возврата · <code>minimum</code></p><p>Вызовы в исходнике · <code>FlowContainer::_get_minimum_size</code>, <code>c-&gt;get_bound_desired_size</code>, <code>c-&gt;get_bound_minimum_size</code></p><details><summary>Текст исходника</summary><pre>Size2 FlowContainer::_get_minimum_size(bool p_use_desired_sizes) const {
+	Size2i minimum;
+
+	for (int i = 0; i &lt; get_child_count(); i++) {
+		Control *c = as_sortable_control(get_child(i), SortableVisibilityMode::VISIBLE);
+		if (!c) {
+			continue;
+		}
+
+		Size2i size = p_use_desired_sizes ? c-&gt;get_bound_desired_size() : c-&gt;get_bound_minimum_size();
+
+		if (vertical) { /* VERTICAL */
+			minimum.height = MAX(minimum.height, size.height);
+			minimum.width = cached_size;
+
+		} else { /* HORIZONTAL */
+			minimum.width = MAX(minimum.width, size.width);
+			minimum.height = cached_size;
+		}
+	}
+
+	return minimum;
+}</pre></details></section><section><h2 id="f2"><code>Size2 FlowContainer::get_minimum_size() const</code></h2><p>Возвращает <code>_get_minimum_size(false)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L374-L376">Строки 374–376</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Выражения возврата · <code>_get_minimum_size(false)</code></p><p>Вызовы в исходнике · <code>FlowContainer::get_minimum_size</code></p><details><summary>Текст исходника</summary><pre>Size2 FlowContainer::get_minimum_size() const {
+	return _get_minimum_size(false);
+}</pre></details></section><section><h2 id="f3"><code>Size2 FlowContainer::get_desired_size() const</code></h2><p>Возвращает <code>_get_minimum_size(true)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L378-L380">Строки 378–380</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Выражения возврата · <code>_get_minimum_size(true)</code></p><p>Вызовы в исходнике · <code>FlowContainer::get_desired_size</code></p><details><summary>Текст исходника</summary><pre>Size2 FlowContainer::get_desired_size() const {
+	return _get_minimum_size(true);
+}</pre></details></section><section><h2 id="f4"><code>Vector&lt;int&gt; FlowContainer::get_allowed_size_flags_horizontal() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L382-L392">Строки 382–392</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Выражения возврата · <code>flags</code></p><p>Вызовы в исходнике · <code>FlowContainer::get_allowed_size_flags_horizontal</code>, <code>flags.append</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;int&gt; FlowContainer::get_allowed_size_flags_horizontal() const {
+	Vector&lt;int&gt; flags;
+	flags.append(SIZE_FILL);
+	if (!vertical) {
+		flags.append(SIZE_EXPAND);
+	}
+	flags.append(SIZE_SHRINK_BEGIN);
+	flags.append(SIZE_SHRINK_CENTER);
+	flags.append(SIZE_SHRINK_END);
+	return flags;
+}</pre></details></section><section><h2 id="f5"><code>Vector&lt;int&gt; FlowContainer::get_allowed_size_flags_vertical() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L394-L404">Строки 394–404</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Выражения возврата · <code>flags</code></p><p>Вызовы в исходнике · <code>FlowContainer::get_allowed_size_flags_vertical</code>, <code>flags.append</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;int&gt; FlowContainer::get_allowed_size_flags_vertical() const {
+	Vector&lt;int&gt; flags;
+	flags.append(SIZE_FILL);
+	if (vertical) {
+		flags.append(SIZE_EXPAND);
+	}
+	flags.append(SIZE_SHRINK_BEGIN);
+	flags.append(SIZE_SHRINK_CENTER);
+	flags.append(SIZE_SHRINK_END);
+	return flags;
+}</pre></details></section><section><h2 id="f6"><code>void FlowContainer::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L406-L422">Строки 406–422</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Вызовы в исходнике · <code>FlowContainer::_notification</code></p><details><summary>Текст исходника</summary><pre>void FlowContainer::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_SORT_CHILDREN: {
+			_resort();
+			update_minimum_size();
+		} break;
+
+		case NOTIFICATION_THEME_CHANGED: {
+			update_minimum_size();
+		} break;
+
+		case NOTIFICATION_TRANSLATION_CHANGED:
+		case NOTIFICATION_LAYOUT_DIRECTION_CHANGED: {
+			queue_sort();
+		} break;
+	}
+}</pre></details></section><section><h2 id="f7"><code>void FlowContainer::_validate_property(PropertyInfo &amp; p_property) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L424-L428">Строки 424–428</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Вызовы в исходнике · <code>FlowContainer::_validate_property</code></p><details><summary>Текст исходника</summary><pre>void FlowContainer::_validate_property(PropertyInfo &amp;p_property) const {
+	if (is_fixed &amp;&amp; p_property.name == &quot;vertical&quot;) {
+		p_property.usage = PROPERTY_USAGE_NONE;
+	}
+}</pre></details></section><section><h2 id="f8"><code>int FlowContainer::get_line_count() const</code></h2><p>Публичный контракт · <a href="../../api/type-FlowContainer.html#entry-c0a04c25f1fbde">FlowContainer.get_line_count</a></p><p>Возвращает <code>cached_line_count</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L430-L432">Строки 430–432</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Выражения возврата · <code>cached_line_count</code></p><p>Вызовы в исходнике · <code>FlowContainer::get_line_count</code></p><details><summary>Текст исходника</summary><pre>int FlowContainer::get_line_count() const {
+	return cached_line_count;
+}</pre></details></section><section><h2 id="f9"><code>int FlowContainer::get_line_max_child_count() const</code></h2><p>Возвращает <code>cached_line_max_child_count</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L434-L436">Строки 434–436</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Выражения возврата · <code>cached_line_max_child_count</code></p><p>Вызовы в исходнике · <code>FlowContainer::get_line_max_child_count</code></p><details><summary>Текст исходника</summary><pre>int FlowContainer::get_line_max_child_count() const {
+	return cached_line_max_child_count;
+}</pre></details></section><section><h2 id="f10"><code>void FlowContainer::set_alignment(AlignmentMode p_alignment)</code></h2><p>Публичный контракт · <a href="../../api/type-FlowContainer.html#entry-7757275440b872">FlowContainer.set_alignment</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L438-L444">Строки 438–444</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Вызовы в исходнике · <code>FlowContainer::set_alignment</code></p><details><summary>Текст исходника</summary><pre>void FlowContainer::set_alignment(AlignmentMode p_alignment) {
+	if (alignment == p_alignment) {
+		return;
+	}
+	alignment = p_alignment;
+	_resort();
+}</pre></details></section><section><h2 id="f11"><code>FlowContainer::AlignmentMode FlowContainer::get_alignment() const</code></h2><p>Публичный контракт · <a href="../../api/type-FlowContainer.html#entry-2d519cd41d86b0">FlowContainer.get_alignment</a></p><p>Возвращает <code>alignment</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L446-L448">Строки 446–448</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Выражения возврата · <code>alignment</code></p><p>Вызовы в исходнике · <code>FlowContainer::get_alignment</code></p><details><summary>Текст исходника</summary><pre>FlowContainer::AlignmentMode FlowContainer::get_alignment() const {
+	return alignment;
+}</pre></details></section><section><h2 id="f12"><code>void FlowContainer::set_last_wrap_alignment(LastWrapAlignmentMode p_last_wrap_alignment)</code></h2><p>Публичный контракт · <a href="../../api/type-FlowContainer.html#entry-f95310a90412ca">FlowContainer.set_last_wrap_alignment</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L450-L456">Строки 450–456</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Вызовы в исходнике · <code>FlowContainer::set_last_wrap_alignment</code></p><details><summary>Текст исходника</summary><pre>void FlowContainer::set_last_wrap_alignment(LastWrapAlignmentMode p_last_wrap_alignment) {
+	if (last_wrap_alignment == p_last_wrap_alignment) {
+		return;
+	}
+	last_wrap_alignment = p_last_wrap_alignment;
+	_resort();
+}</pre></details></section><section><h2 id="f13"><code>FlowContainer::LastWrapAlignmentMode FlowContainer::get_last_wrap_alignment() const</code></h2><p>Публичный контракт · <a href="../../api/type-FlowContainer.html#entry-5d790db6660a9d">FlowContainer.get_last_wrap_alignment</a></p><p>Возвращает <code>last_wrap_alignment</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L458-L460">Строки 458–460</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Выражения возврата · <code>last_wrap_alignment</code></p><p>Вызовы в исходнике · <code>FlowContainer::get_last_wrap_alignment</code></p><details><summary>Текст исходника</summary><pre>FlowContainer::LastWrapAlignmentMode FlowContainer::get_last_wrap_alignment() const {
+	return last_wrap_alignment;
+}</pre></details></section><section><h2 id="f14"><code>void FlowContainer::set_vertical(bool p_vertical)</code></h2><p>Публичный контракт · <a href="../../api/type-FlowContainer.html#entry-a45bfe4c886b98">FlowContainer.set_vertical</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L462-L467">Строки 462–467</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(is_fixed, &quot;Can&#x27;t change orientation of &quot; + get_class() + &quot;.&quot;);</code></p><p>Вызовы в исходнике · <code>FlowContainer::set_vertical</code></p><details><summary>Текст исходника</summary><pre>void FlowContainer::set_vertical(bool p_vertical) {
+	ERR_FAIL_COND_MSG(is_fixed, &quot;Can&#x27;t change orientation of &quot; + get_class() + &quot;.&quot;);
+	vertical = p_vertical;
+	update_minimum_size();
+	_resort();
+}</pre></details></section><section><h2 id="f15"><code>bool FlowContainer::is_vertical() const</code></h2><p>Публичный контракт · <a href="../../api/type-FlowContainer.html#entry-07940723d3bb00">FlowContainer.is_vertical</a></p><p>Возвращает <code>vertical</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L469-L471">Строки 469–471</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Выражения возврата · <code>vertical</code></p><p>Вызовы в исходнике · <code>FlowContainer::is_vertical</code></p><details><summary>Текст исходника</summary><pre>bool FlowContainer::is_vertical() const {
+	return vertical;
+}</pre></details></section><section><h2 id="f16"><code>void FlowContainer::set_reverse_fill(bool p_reverse_fill)</code></h2><p>Публичный контракт · <a href="../../api/type-FlowContainer.html#entry-db099cdc2a7bb5">FlowContainer.set_reverse_fill</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L473-L479">Строки 473–479</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Вызовы в исходнике · <code>FlowContainer::set_reverse_fill</code></p><details><summary>Текст исходника</summary><pre>void FlowContainer::set_reverse_fill(bool p_reverse_fill) {
+	if (reverse_fill == p_reverse_fill) {
+		return;
+	}
+	reverse_fill = p_reverse_fill;
+	_resort();
+}</pre></details></section><section><h2 id="f17"><code>bool FlowContainer::is_reverse_fill() const</code></h2><p>Публичный контракт · <a href="../../api/type-FlowContainer.html#entry-bdf68599944d12">FlowContainer.is_reverse_fill</a></p><p>Возвращает <code>reverse_fill</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L481-L483">Строки 481–483</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Выражения возврата · <code>reverse_fill</code></p><p>Вызовы в исходнике · <code>FlowContainer::is_reverse_fill</code></p><details><summary>Текст исходника</summary><pre>bool FlowContainer::is_reverse_fill() const {
+	return reverse_fill;
+}</pre></details></section><section><h2 id="f18"><code>FlowContainer::FlowContainer(bool p_vertical)</code></h2><p>Записывает <code>p_vertical</code> в <code>vertical</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L485-L487">Строки 485–487</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Вызовы в исходнике · <code>FlowContainer::FlowContainer</code></p><details><summary>Текст исходника</summary><pre>FlowContainer::FlowContainer(bool p_vertical) {
+	vertical = p_vertical;
+}</pre></details></section><section><h2 id="f19"><code>void FlowContainer::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/flow_container.cpp#L489-L516">Строки 489–516</a> · Объявление или определение<p><a href="../../api/type-FlowContainer.html">Справка FlowContainer</a></p><p>Вызовы в исходнике · <code>FlowContainer::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void FlowContainer::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;get_line_count&quot;), &amp;FlowContainer::get_line_count);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_alignment&quot;, &quot;alignment&quot;), &amp;FlowContainer::set_alignment);
+	ClassDB::bind_method(D_METHOD(&quot;get_alignment&quot;), &amp;FlowContainer::get_alignment);
+	ClassDB::bind_method(D_METHOD(&quot;set_last_wrap_alignment&quot;, &quot;last_wrap_alignment&quot;), &amp;FlowContainer::set_last_wrap_alignment);
+	ClassDB::bind_method(D_METHOD(&quot;get_last_wrap_alignment&quot;), &amp;FlowContainer::get_last_wrap_alignment);
+	ClassDB::bind_method(D_METHOD(&quot;set_vertical&quot;, &quot;vertical&quot;), &amp;FlowContainer::set_vertical);
+	ClassDB::bind_method(D_METHOD(&quot;is_vertical&quot;), &amp;FlowContainer::is_vertical);
+	ClassDB::bind_method(D_METHOD(&quot;set_reverse_fill&quot;, &quot;reverse_fill&quot;), &amp;FlowContainer::set_reverse_fill);
+	ClassDB::bind_method(D_METHOD(&quot;is_reverse_fill&quot;), &amp;FlowContainer::is_reverse_fill);
+
+	BIND_ENUM_CONSTANT(ALIGNMENT_BEGIN);
+	BIND_ENUM_CONSTANT(ALIGNMENT_CENTER);
+	BIND_ENUM_CONSTANT(ALIGNMENT_END);
+	BIND_ENUM_CONSTANT(LAST_WRAP_ALIGNMENT_INHERIT);
+	BIND_ENUM_CONSTANT(LAST_WRAP_ALIGNMENT_BEGIN);
+	BIND_ENUM_CONSTANT(LAST_WRAP_ALIGNMENT_CENTER);
+	BIND_ENUM_CONSTANT(LAST_WRAP_ALIGNMENT_END);
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;alignment&quot;, PROPERTY_HINT_ENUM, &quot;Begin,Center,End&quot;), &quot;set_alignment&quot;, &quot;get_alignment&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;last_wrap_alignment&quot;, PROPERTY_HINT_ENUM, &quot;Inherit,Begin,Center,End&quot;), &quot;set_last_wrap_alignment&quot;, &quot;get_last_wrap_alignment&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;vertical&quot;), &quot;set_vertical&quot;, &quot;is_vertical&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;reverse_fill&quot;), &quot;set_reverse_fill&quot;, &quot;is_reverse_fill&quot;);
+
+	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, FlowContainer, h_separation);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, FlowContainer, v_separation);
+}</pre></details></section></main></html>

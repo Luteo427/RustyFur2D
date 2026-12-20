@@ -1,0 +1,77 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/mono/editor/GodotTools/GodotTools/Internals/GodotSharpDirs.cs</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/mono/editor/GodotTools/GodotTools/Internals/GodotSharpDirs.cs</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools/Internals/GodotSharpDirs.cs">Файл в релизе</a><section><h2 id="f0"><code>GodotTools.Internals.GodotSharpDirs::DetermineProjectLocation()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools/Internals/GodotSharpDirs.cs#L67-L90">Строки 67–90</a> · Объявление или определение<p>Вызовы в исходнике · <code>ProjectSettings.GetSetting</code>, <code>string.IsNullOrEmpty</code>, <code>ProjectSettings.SetSetting</code>, <code>slnParentDir.StartsWith</code>, <code>Path.Combine</code>, <code>ProjectSettings.GlobalizePath</code>, <code>string.Concat</code></p><details><summary>Текст исходника</summary><pre>        public static void DetermineProjectLocation()
+        {
+            _projectAssemblyName = (string?)ProjectSettings.GetSetting(&quot;dotnet/project/assembly_name&quot;);
+            if (string.IsNullOrEmpty(_projectAssemblyName))
+            {
+                _projectAssemblyName = CSharpProjectName;
+                ProjectSettings.SetSetting(&quot;dotnet/project/assembly_name&quot;, _projectAssemblyName);
+            }
+
+            string? slnParentDir = (string?)ProjectSettings.GetSetting(&quot;dotnet/project/solution_directory&quot;);
+            if (string.IsNullOrEmpty(slnParentDir))
+                slnParentDir = &quot;res://&quot;;
+            else if (!slnParentDir.StartsWith(&quot;res://&quot;, StringComparison.Ordinal))
+                slnParentDir = &quot;res://&quot; + slnParentDir;
+
+            // The csproj should be in the same folder as project.godot.
+            string csprojParentDir = &quot;res://&quot;;
+
+            // Set csproj path first and use it to find the sln/slnx file with the assembly
+            _projectCsProjPath = Path.Combine(ProjectSettings.GlobalizePath(csprojParentDir),
+                string.Concat(_projectAssemblyName, &quot;.csproj&quot;));
+
+            _projectSlnPath = FindSolutionFileWithAssemblyName(slnParentDir, _projectAssemblyName);
+        }</pre></details></section><section><h2 id="f1"><code>GodotTools.Internals.GodotSharpDirs::FindSolutionFileWithAssemblyName(string directory, string assemblyName)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools/Internals/GodotSharpDirs.cs#L92-L143">Строки 92–143</a> · Объявление или определение<p>Выражения возврата · <code>Path.Combine(slnAbsolutePath, $&quot;{assemblyName}.sln&quot;)</code>, <code>matchingSolutions[0]</code></p><p>Вызовы в исходнике · <code>Path.GetFullPath</code>, <code>ProjectSettings.GlobalizePath</code>, <code>solutionFilePaths.AddRange</code>, <code>Directory.GetFiles</code>, <code>Path.Combine</code>, <code>SolutionSerializers.GetSerializerByMoniker</code>, <code>Path.GetDirectoryName</code>, <code>serializer.OpenAsync</code></p><details><summary>Текст исходника</summary><pre>        private static string FindSolutionFileWithAssemblyName(string directory, string assemblyName)
+        {
+            // Will convert &quot;..&quot; to load solutions from parent directory when appropriate
+            string slnAbsolutePath = Path.GetFullPath(ProjectSettings.GlobalizePath(directory));
+
+            List&lt;string&gt; solutionFilePaths = new();
+            solutionFilePaths.AddRange(Directory.GetFiles(slnAbsolutePath, &quot;*.sln&quot;));
+            solutionFilePaths.AddRange(Directory.GetFiles(slnAbsolutePath, &quot;*.slnx&quot;));
+
+            if (solutionFilePaths.Count == 0)
+                return Path.Combine(slnAbsolutePath, $&quot;{assemblyName}.sln&quot;);
+
+            List&lt;string&gt; matchingSolutions = new();
+
+            foreach (string solutionFilePath in solutionFilePaths)
+            {
+                ISolutionSerializer? serializer = SolutionSerializers.GetSerializerByMoniker(solutionFilePath);
+                if (serializer is null)
+                    continue;
+
+                string? solutionDirectory = Path.GetDirectoryName(solutionFilePath);
+                if (solutionDirectory is null)
+                    continue;
+
+                var solution = serializer.OpenAsync(solutionFilePath, CancellationToken.None).Result;
+
+                foreach (var project in solution.SolutionProjects)
+                {
+                    // Convert &#x27;\&#x27; path separators on Windows to &#x27;/&#x27; to match Godot&#x27;s Unix style separators
+                    var absoluteProjectFilePath = Path.GetFullPath(project.FilePath, solutionDirectory).Replace(&#x27;\\&#x27;, &#x27;/&#x27;);
+
+                    if (string.Equals(absoluteProjectFilePath, _projectCsProjPath, StringComparison.Ordinal))
+                        matchingSolutions.Add(solutionFilePath);
+                }
+            }
+
+            switch (matchingSolutions.Count)
+            {
+                case 1:
+                    return matchingSolutions[0];
+
+                case &gt; 1:
+                    GD.PushError(
+                        $&quot;Multiple solutions containing a project with assembly name &#x27;{assemblyName}&#x27; were found:\n&quot;
+                        + $&quot;{string.Join(&#x27;\n&#x27;, matchingSolutions).Replace(&#x27;\\&#x27;, &#x27;/&#x27;)}\n&quot;
+                        + &quot;Please ensure only one solution contains the project assembly.\n&quot;
+                        + &quot;If you have recently migrated to .slnx please ensure that you have removed the unused .sln.&quot;);
+                    break;
+            }
+
+            return Path.Combine(slnAbsolutePath, $&quot;{assemblyName}.sln&quot;);
+        }</pre></details></section><section><h2 id="f2"><code>GodotTools.Internals.GodotSharpDirs::LogsDirPathFor(string solution, string configuration)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools/Internals/GodotSharpDirs.cs#L189-L190">Строки 189–190</a> · Объявление или определение<p>Вызовы в исходнике · <code>Path.Combine</code>, <code>solution.Md5Text</code></p><details><summary>Текст исходника</summary><pre>        public static string LogsDirPathFor(string solution, string configuration)
+            =&gt; Path.Combine(BuildLogsDirs, $&quot;{solution.Md5Text()}_{configuration}&quot;);</pre></details></section><section><h2 id="f3"><code>GodotTools.Internals.GodotSharpDirs::LogsDirPathFor(string configuration)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools/Internals/GodotSharpDirs.cs#L192-L193">Строки 192–193</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public static string LogsDirPathFor(string configuration)
+            =&gt; LogsDirPathFor(ProjectSlnPath, configuration);</pre></details></section></main></html>

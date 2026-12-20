@@ -1,0 +1,428 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/templates/hash_set.h</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/templates/hash_set.h</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h">Файл в релизе</a><section><h2 id="f0"><code>_FORCE_INLINE_ uint32_t HashSet::_hash(const TKey &amp; p_key) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L64-L72">Строки 64–72</a> · Объявление или определение<p>Выражения возврата · <code>hash</code></p><p>Вызовы в исходнике · <code>Hasher::hash</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t _hash(const TKey &amp;p_key) const {
+		uint32_t hash = Hasher::hash(p_key);
+
+		if (unlikely(hash == EMPTY_HASH)) {
+			hash = EMPTY_HASH + 1;
+		}
+
+		return hash;
+	}</pre></details></section><section><h2 id="f1"><code>_FORCE_INLINE_ void HashSet::_increment_mod(uint32_t &amp; r_idx,const uint32_t p_capacity)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L74-L80">Строки 74–80</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ static constexpr void _increment_mod(uint32_t &amp;r_idx, const uint32_t p_capacity) {
+		r_idx++;
+		// `if` is faster than both fastmod and mod.
+		if (unlikely(r_idx == p_capacity)) {
+			r_idx = 0;
+		}
+	}</pre></details></section><section><h2 id="f2"><code>_FORCE_INLINE_ uint32_t HashSet::_get_probe_length(const uint32_t p_hash_idx,const uint32_t p_hash,const uint32_t p_capacity,const uint64_t p_capacity_inv)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L82-L87">Строки 82–87</a> · Объявление или определение<p>Выражения возврата · <code>distance_idx &gt;= p_capacity ? distance_idx - p_capacity : distance_idx</code></p><details><summary>Текст исходника</summary><pre>	static _FORCE_INLINE_ uint32_t _get_probe_length(const uint32_t p_hash_idx, const uint32_t p_hash, const uint32_t p_capacity, const uint64_t p_capacity_inv) {
+		const uint32_t original_idx = fastmod(p_hash, p_capacity_inv, p_capacity);
+		const uint32_t distance_idx = p_hash_idx - original_idx + p_capacity;
+		// At most p_capacity over 0, so we can use an if (faster than fastmod).
+		return distance_idx &gt;= p_capacity ? distance_idx - p_capacity : distance_idx;
+	}</pre></details></section><section><h2 id="f3"><code>bool HashSet::_lookup_key_idx(const TKey &amp; p_key,uint32_t &amp; r_key_idx) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L89-L117">Строки 89–117</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>Comparator::compare</code></p><details><summary>Текст исходника</summary><pre>	bool _lookup_key_idx(const TKey &amp;p_key, uint32_t &amp;r_key_idx) const {
+		if (_keys == nullptr || _size == 0) {
+			return false; // Failed lookups, no elements
+		}
+
+		const uint32_t capacity = hash_table_size_primes[_capacity_idx];
+		const uint64_t capacity_inv = hash_table_size_primes_inv[_capacity_idx];
+		uint32_t hash = _hash(p_key);
+		uint32_t hash_idx = fastmod(hash, capacity_inv, capacity);
+		uint32_t distance = 0;
+
+		while (true) {
+			if (_hashes[hash_idx] == EMPTY_HASH) {
+				return false;
+			}
+
+			if (_hashes[hash_idx] == hash &amp;&amp; Comparator::compare(_keys[_hash_idx_to_key_idx[hash_idx]], p_key)) {
+				r_key_idx = _hash_idx_to_key_idx[hash_idx];
+				return true;
+			}
+
+			if (distance &gt; _get_probe_length(hash_idx, _hashes[hash_idx], capacity, capacity_inv)) {
+				return false;
+			}
+
+			_increment_mod(hash_idx, capacity);
+			distance++;
+		}
+	}</pre></details></section><section><h2 id="f4"><code>uint32_t HashSet::_insert_with_hash(uint32_t p_hash,uint32_t p_key_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L119-L147">Строки 119–147</a> · Объявление или определение<p>Выражения возврата · <code>hash_idx</code></p><details><summary>Текст исходника</summary><pre>	uint32_t _insert_with_hash(uint32_t p_hash, uint32_t p_key_idx) {
+		const uint32_t capacity = hash_table_size_primes[_capacity_idx];
+		const uint64_t capacity_inv = hash_table_size_primes_inv[_capacity_idx];
+		uint32_t hash = p_hash;
+		uint32_t key_idx = p_key_idx;
+		uint32_t distance = 0;
+		uint32_t hash_idx = fastmod(hash, capacity_inv, capacity);
+
+		while (true) {
+			if (_hashes[hash_idx] == EMPTY_HASH) {
+				_hashes[hash_idx] = hash;
+				_key_idx_to_hash_idx[key_idx] = hash_idx;
+				_hash_idx_to_key_idx[hash_idx] = key_idx;
+				return hash_idx;
+			}
+
+			// Not an empty slot, let&#x27;s check the probing length of the existing one.
+			uint32_t existing_probe_len = _get_probe_length(hash_idx, _hashes[hash_idx], capacity, capacity_inv);
+			if (existing_probe_len &lt; distance) {
+				_key_idx_to_hash_idx[key_idx] = hash_idx;
+				SWAP(hash, _hashes[hash_idx]);
+				SWAP(key_idx, _hash_idx_to_key_idx[hash_idx]);
+				distance = existing_probe_len;
+			}
+
+			_increment_mod(hash_idx, capacity);
+			distance++;
+		}
+	}</pre></details></section><section><h2 id="f5"><code>void HashSet::_resize_and_rehash(uint32_t p_new_capacity_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L149-L171">Строки 149–171</a> · Объявление или определение<p>Вызовы в исходнике · <code>Memory::alloc_static_zeroed</code>, <code>Memory::realloc_static</code>, <code>Memory::alloc_static</code>, <code>Memory::free_static</code></p><details><summary>Текст исходника</summary><pre>	void _resize_and_rehash(uint32_t p_new_capacity_idx) {
+		// Capacity can&#x27;t be 0.
+		_capacity_idx = MAX((uint32_t)MIN_CAPACITY_INDEX, p_new_capacity_idx);
+
+		uint32_t capacity = hash_table_size_primes[_capacity_idx];
+
+		uint32_t *old_hashes = _hashes;
+		uint32_t *old_key_to_hash = _key_idx_to_hash_idx;
+
+		static_assert(EMPTY_HASH == 0, &quot;Assuming EMPTY_HASH = 0 for alloc_static_zeroed call&quot;);
+		_hashes = reinterpret_cast&lt;uint32_t *&gt;(Memory::alloc_static_zeroed(sizeof(uint32_t) * capacity));
+		_keys = reinterpret_cast&lt;TKey *&gt;(Memory::realloc_static(_keys, sizeof(TKey) * capacity));
+		_key_idx_to_hash_idx = reinterpret_cast&lt;uint32_t *&gt;(Memory::alloc_static(sizeof(uint32_t) * capacity));
+		_hash_idx_to_key_idx = reinterpret_cast&lt;uint32_t *&gt;(Memory::realloc_static(_hash_idx_to_key_idx, sizeof(uint32_t) * capacity));
+
+		for (uint32_t i = 0; i &lt; _size; i++) {
+			uint32_t h = old_hashes[old_key_to_hash[i]];
+			_insert_with_hash(h, i);
+		}
+
+		Memory::free_static(old_hashes);
+		Memory::free_static(old_key_to_hash);
+	}</pre></details></section><section><h2 id="f6"><code>_FORCE_INLINE_ int32_t HashSet::_insert(const TKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L174-L203">Строки 174–203</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(_capacity_idx + 1 == HASH_TABLE_SIZE_MAX, -1, &quot;Hash table maximum capacity reached, aborting insertion.&quot;);</code></p><p>Выражения возврата · <code>key_idx</code>, <code>_size - 1</code></p><p>Вызовы в исходнике · <code>Memory::alloc_static_zeroed</code>, <code>Memory::alloc_static</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int32_t _insert(const TKey &amp;p_key) {
+		uint32_t capacity = hash_table_size_primes[_capacity_idx];
+		if (unlikely(_keys == nullptr)) {
+			// Allocate on demand to save memory.
+
+			static_assert(EMPTY_HASH == 0, &quot;Assuming EMPTY_HASH = 0 for alloc_static_zeroed call&quot;);
+			_hashes = reinterpret_cast&lt;uint32_t *&gt;(Memory::alloc_static_zeroed(sizeof(uint32_t) * capacity));
+			_keys = reinterpret_cast&lt;TKey *&gt;(Memory::alloc_static(sizeof(TKey) * capacity));
+			_key_idx_to_hash_idx = reinterpret_cast&lt;uint32_t *&gt;(Memory::alloc_static(sizeof(uint32_t) * capacity));
+			_hash_idx_to_key_idx = reinterpret_cast&lt;uint32_t *&gt;(Memory::alloc_static(sizeof(uint32_t) * capacity));
+		}
+
+		uint32_t key_idx = 0;
+		bool exists = _lookup_key_idx(p_key, key_idx);
+
+		if (exists) {
+			return key_idx;
+		} else {
+			if (_size + 1 &gt; MAX_OCCUPANCY * capacity) {
+				ERR_FAIL_COND_V_MSG(_capacity_idx + 1 == HASH_TABLE_SIZE_MAX, -1, &quot;Hash table maximum capacity reached, aborting insertion.&quot;);
+				_resize_and_rehash(_capacity_idx + 1);
+			}
+
+			uint32_t hash = _hash(p_key);
+			memnew_placement(&amp;_keys[_size], TKey(p_key));
+			_insert_with_hash(hash, _size);
+			_size++;
+			return _size - 1;
+		}
+	}</pre></details></section><section><h2 id="f7"><code>void HashSet::_init_from(const HashSet &amp; p_other)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L205-L229">Строки 205–229</a> · Объявление или определение<p>Вызовы в исходнике · <code>Memory::alloc_static</code></p><details><summary>Текст исходника</summary><pre>	void _init_from(const HashSet &amp;p_other) {
+		_capacity_idx = p_other._capacity_idx;
+		_size = p_other._size;
+
+		if (p_other._size == 0) {
+			return;
+		}
+
+		uint32_t capacity = hash_table_size_primes[_capacity_idx];
+
+		_hashes = reinterpret_cast&lt;uint32_t *&gt;(Memory::alloc_static(sizeof(uint32_t) * capacity));
+		_keys = reinterpret_cast&lt;TKey *&gt;(Memory::alloc_static(sizeof(TKey) * capacity));
+		_key_idx_to_hash_idx = reinterpret_cast&lt;uint32_t *&gt;(Memory::alloc_static(sizeof(uint32_t) * capacity));
+		_hash_idx_to_key_idx = reinterpret_cast&lt;uint32_t *&gt;(Memory::alloc_static(sizeof(uint32_t) * capacity));
+
+		for (uint32_t i = 0; i &lt; _size; i++) {
+			memnew_placement(&amp;_keys[i], TKey(p_other._keys[i]));
+			_key_idx_to_hash_idx[i] = p_other._key_idx_to_hash_idx[i];
+		}
+
+		for (uint32_t i = 0; i &lt; capacity; i++) {
+			_hashes[i] = p_other._hashes[i];
+			_hash_idx_to_key_idx[i] = p_other._hash_idx_to_key_idx[i];
+		}
+	}</pre></details></section><section><h2 id="f8"><code>_FORCE_INLINE_ uint32_t HashSet::get_capacity() const</code></h2><p>Возвращает <code>hash_table_size_primes[_capacity_idx]</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L232">Строки 232–232</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t get_capacity() const { return hash_table_size_primes[_capacity_idx]; }</pre></details></section><section><h2 id="f9"><code>_FORCE_INLINE_ uint32_t HashSet::size() const</code></h2><p>Возвращает <code>_size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L233">Строки 233–233</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t size() const { return _size; }</pre></details></section><section><h2 id="f10"><code>bool HashSet::is_empty() const</code></h2><p>Возвращает <code>_size == 0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L237-L239">Строки 237–239</a> · Объявление или определение<p>Выражения возврата · <code>_size == 0</code></p><details><summary>Текст исходника</summary><pre>	bool is_empty() const {
+		return _size == 0;
+	}</pre></details></section><section><h2 id="f11"><code>void HashSet::clear()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L241-L256">Строки 241–256</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	void clear() {
+		if (_keys == nullptr || _size == 0) {
+			return;
+		}
+
+		uint32_t capacity = hash_table_size_primes[_capacity_idx];
+		memset(_hashes, EMPTY_HASH, sizeof(EMPTY_HASH) * capacity);
+
+		if constexpr (!std::is_trivially_destructible_v&lt;TKey&gt;) {
+			for (uint32_t i = 0; i &lt; _size; i++) {
+				_keys[i].~TKey();
+			}
+		}
+
+		_size = 0;
+	}</pre></details></section><section><h2 id="f12"><code>_FORCE_INLINE_ bool HashSet::has(const TKey &amp; p_key) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L258-L261">Строки 258–261</a> · Объявление или определение<p>Выражения возврата · <code>_lookup_key_idx(p_key, _idx)</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool has(const TKey &amp;p_key) const {
+		uint32_t _idx = 0;
+		return _lookup_key_idx(p_key, _idx);
+	}</pre></details></section><section><h2 id="f13"><code>bool HashSet::erase(const TKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L263-L299">Строки 263–299</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><details><summary>Текст исходника</summary><pre>	bool erase(const TKey &amp;p_key) {
+		uint32_t key_idx = 0;
+		bool exists = _lookup_key_idx(p_key, key_idx);
+
+		if (!exists) {
+			return false;
+		}
+
+		uint32_t hash_idx = _key_idx_to_hash_idx[key_idx];
+
+		const uint32_t capacity = hash_table_size_primes[_capacity_idx];
+		const uint64_t capacity_inv = hash_table_size_primes_inv[_capacity_idx];
+		uint32_t next_hash_idx = fastmod(hash_idx + 1, capacity_inv, capacity);
+		while (_hashes[next_hash_idx] != EMPTY_HASH &amp;&amp; _get_probe_length(next_hash_idx, _hashes[next_hash_idx], capacity, capacity_inv) != 0) {
+			uint32_t cur_key_idx = _hash_idx_to_key_idx[hash_idx];
+			uint32_t next_key_idx = _hash_idx_to_key_idx[next_hash_idx];
+			SWAP(_key_idx_to_hash_idx[cur_key_idx], _key_idx_to_hash_idx[next_key_idx]);
+			SWAP(_hashes[next_hash_idx], _hashes[hash_idx]);
+			SWAP(_hash_idx_to_key_idx[next_hash_idx], _hash_idx_to_key_idx[hash_idx]);
+
+			hash_idx = next_hash_idx;
+			_increment_mod(next_hash_idx, capacity);
+		}
+
+		_hashes[hash_idx] = EMPTY_HASH;
+		_keys[key_idx].~TKey();
+		_size--;
+		if (key_idx &lt; _size) {
+			// Not the last key, move the last one here to keep keys contiguous.
+			memnew_placement(&amp;_keys[key_idx], TKey(_keys[_size]));
+			_keys[_size].~TKey();
+			_key_idx_to_hash_idx[key_idx] = _key_idx_to_hash_idx[_size];
+			_hash_idx_to_key_idx[_key_idx_to_hash_idx[_size]] = key_idx;
+		}
+
+		return true;
+	}</pre></details></section><section><h2 id="f14"><code>void HashSet::reserve(uint32_t p_new_capacity)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L303-L323">Строки 303–323</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(new_capacity_idx + 1 == (uint32_t)HASH_TABLE_SIZE_MAX, nullptr);</code></p><details><summary>Текст исходника</summary><pre>	void reserve(uint32_t p_new_capacity) {
+		uint32_t new_capacity_idx = _capacity_idx;
+
+		while (hash_table_size_primes[new_capacity_idx] &lt; p_new_capacity) {
+			ERR_FAIL_COND_MSG(new_capacity_idx + 1 == (uint32_t)HASH_TABLE_SIZE_MAX, nullptr);
+			new_capacity_idx++;
+		}
+
+		if (new_capacity_idx == _capacity_idx) {
+			if (p_new_capacity &lt; _size) {
+				WARN_VERBOSE(&quot;reserve() called with a capacity smaller than the current size. This is likely a mistake.&quot;);
+			}
+			return;
+		}
+
+		if (_keys == nullptr) {
+			_capacity_idx = new_capacity_idx;
+			return; // Unallocated yet.
+		}
+		_resize_and_rehash(new_capacity_idx);
+	}</pre></details></section><section><h2 id="f15"><code>_FORCE_INLINE_ const TKey &amp; HashSet::Iterator::operator *() const</code></h2><p>Возвращает <code>_keys[_key_idx]</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L328-L330">Строки 328–330</a> · Объявление или определение<p>Выражения возврата · <code>_keys[_key_idx]</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ const TKey &amp;operator*() const {
+			return _keys[_key_idx];
+		}</pre></details></section><section><h2 id="f16"><code>_FORCE_INLINE_ const TKey * HashSet::Iterator::operator -&gt;() const</code></h2><p>Возвращает <code>&amp;_keys[_key_idx]</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L331-L333">Строки 331–333</a> · Объявление или определение<p>Выражения возврата · <code>&amp;_keys[_key_idx]</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ const TKey *operator-&gt;() const {
+			return &amp;_keys[_key_idx];
+		}</pre></details></section><section><h2 id="f17"><code>operator-&gt;()</code></h2><p>Возвращает <code>&amp;_keys[_key_idx]</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L331-L333">Строки 331–333</a> · Объявление или определение<p>Выражения возврата · <code>&amp;_keys[_key_idx]</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ const TKey *operator-&gt;() const {
+			return &amp;_keys[_key_idx];
+		}</pre></details></section><section><h2 id="f18"><code>_FORCE_INLINE_ Iterator &amp; HashSet::Iterator::operator ++()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L334-L342">Строки 334–342</a> · Объявление или определение<p>Выражения возврата · <code>*this</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ Iterator &amp;operator++() {
+			_key_idx++;
+			if (_key_idx &gt;= (int32_t)_num_keys) {
+				_key_idx = -1;
+				_keys = nullptr;
+				_num_keys = 0;
+			}
+			return *this;
+		}</pre></details></section><section><h2 id="f19"><code>_FORCE_INLINE_ Iterator &amp; HashSet::Iterator::operator --()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L343-L351">Строки 343–351</a> · Объявление или определение<p>Выражения возврата · <code>*this</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ Iterator &amp;operator--() {
+			_key_idx--;
+			if (_key_idx &lt; 0) {
+				_key_idx = -1;
+				_keys = nullptr;
+				_num_keys = 0;
+			}
+			return *this;
+		}</pre></details></section><section><h2 id="f20"><code>_FORCE_INLINE_ bool HashSet::Iterator::operator ==(const Iterator &amp; b) const</code></h2><p>Возвращает <code>_keys == b._keys &amp;&amp; _key_idx == b._key_idx</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L353">Строки 353–353</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator==(const Iterator &amp;b) const { return _keys == b._keys &amp;&amp; _key_idx == b._key_idx; }</pre></details></section><section><h2 id="f21"><code>operator==(const Iterator &amp;b)</code></h2><p>Возвращает <code>_keys == b._keys &amp;&amp; _key_idx == b._key_idx</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L353">Строки 353–353</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator==(const Iterator &amp;b) const { return _keys == b._keys &amp;&amp; _key_idx == b._key_idx; }</pre></details></section><section><h2 id="f22"><code>_FORCE_INLINE_ bool HashSet::Iterator::operator !=(const Iterator &amp; b) const</code></h2><p>Возвращает <code>_keys != b._keys || _key_idx != b._key_idx</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L354">Строки 354–354</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator!=(const Iterator &amp;b) const { return _keys != b._keys || _key_idx != b._key_idx; }</pre></details></section><section><h2 id="f23"><code>operator!=(const Iterator &amp;b)</code></h2><p>Возвращает <code>_keys != b._keys || _key_idx != b._key_idx</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L354">Строки 354–354</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator!=(const Iterator &amp;b) const { return _keys != b._keys || _key_idx != b._key_idx; }</pre></details></section><section><h2 id="f24"><code>_FORCE_INLINE_ HashSet::Iterator::operator bool() const</code></h2><p>Возвращает <code>_keys != nullptr</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L356-L358">Строки 356–358</a> · Объявление или определение<p>Выражения возврата · <code>_keys != nullptr</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ explicit operator bool() const {
+			return _keys != nullptr;
+		}</pre></details></section><section><h2 id="f25"><code>_FORCE_INLINE_ HashSet::Iterator::Iterator(const TKey * p_keys,uint32_t p_num_keys,int32_t p_key_idx=-1)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L360-L364">Строки 360–364</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ Iterator(const TKey *p_keys, uint32_t p_num_keys, int32_t p_key_idx = -1) {
+			_keys = p_keys;
+			_num_keys = p_num_keys;
+			_key_idx = p_key_idx;
+		}</pre></details></section><section><h2 id="f26"><code>_FORCE_INLINE_ HashSet::Iterator::Iterator()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L365">Строки 365–365</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ Iterator() {}</pre></details></section><section><h2 id="f27"><code>_FORCE_INLINE_ HashSet::Iterator::Iterator(const Iterator &amp; p_it)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L366-L370">Строки 366–370</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ Iterator(const Iterator &amp;p_it) {
+			_keys = p_it._keys;
+			_num_keys = p_it._num_keys;
+			_key_idx = p_it._key_idx;
+		}</pre></details></section><section><h2 id="f28"><code>_FORCE_INLINE_ void HashSet::Iterator::operator =(const Iterator &amp; p_it)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L371-L375">Строки 371–375</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ void operator=(const Iterator &amp;p_it) {
+			_keys = p_it._keys;
+			_num_keys = p_it._num_keys;
+			_key_idx = p_it._key_idx;
+		}</pre></details></section><section><h2 id="f29"><code>operator=(const Iterator &amp;p_it)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L371-L375">Строки 371–375</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ void operator=(const Iterator &amp;p_it) {
+			_keys = p_it._keys;
+			_num_keys = p_it._num_keys;
+			_key_idx = p_it._key_idx;
+		}</pre></details></section><section><h2 id="f30"><code>_FORCE_INLINE_ Iterator HashSet::begin() const</code></h2><p>Возвращает <code>_size ? Iterator(_keys, _size, 0) : Iterator()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L383-L385">Строки 383–385</a> · Объявление или определение<p>Выражения возврата · <code>_size ? Iterator(_keys, _size, 0) : Iterator()</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Iterator begin() const {
+		return _size ? Iterator(_keys, _size, 0) : Iterator();
+	}</pre></details></section><section><h2 id="f31"><code>_FORCE_INLINE_ Iterator HashSet::end() const</code></h2><p>Возвращает <code>Iterator()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L386-L388">Строки 386–388</a> · Объявление или определение<p>Выражения возврата · <code>Iterator()</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Iterator end() const {
+		return Iterator();
+	}</pre></details></section><section><h2 id="f32"><code>_FORCE_INLINE_ Iterator HashSet::last() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L389-L394">Строки 389–394</a> · Объявление или определение<p>Выражения возврата · <code>Iterator()</code>, <code>Iterator(_keys, _size, _size - 1)</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Iterator last() const {
+		if (_size == 0) {
+			return Iterator();
+		}
+		return Iterator(_keys, _size, _size - 1);
+	}</pre></details></section><section><h2 id="f33"><code>_FORCE_INLINE_ Iterator HashSet::find(const TKey &amp; p_key) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L396-L403">Строки 396–403</a> · Объявление или определение<p>Выражения возврата · <code>end()</code>, <code>Iterator(_keys, _size, key_idx)</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Iterator find(const TKey &amp;p_key) const {
+		uint32_t key_idx = 0;
+		bool exists = _lookup_key_idx(p_key, key_idx);
+		if (!exists) {
+			return end();
+		}
+		return Iterator(_keys, _size, key_idx);
+	}</pre></details></section><section><h2 id="f34"><code>_FORCE_INLINE_ void HashSet::remove(const Iterator &amp; p_iter)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L405-L409">Строки 405–409</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void remove(const Iterator &amp;p_iter) {
+		if (p_iter) {
+			erase(*p_iter);
+		}
+	}</pre></details></section><section><h2 id="f35"><code>Iterator HashSet::insert(const TKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L413-L416">Строки 413–416</a> · Объявление или определение<p>Выражения возврата · <code>Iterator(_keys, _size, key_idx)</code></p><details><summary>Текст исходника</summary><pre>	Iterator insert(const TKey &amp;p_key) {
+		uint32_t key_idx = _insert(p_key);
+		return Iterator(_keys, _size, key_idx);
+	}</pre></details></section><section><h2 id="f36"><code>HashSet::HashSet(const HashSet &amp; p_other)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L420-L422">Строки 420–422</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	explicit HashSet(const HashSet &amp;p_other) {
+		_init_from(p_other);
+	}</pre></details></section><section><h2 id="f37"><code>HashSet::HashSet(HashSet &amp;&amp; p_other)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L424-L440">Строки 424–440</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	HashSet(HashSet &amp;&amp;p_other) {
+		_keys = p_other._keys;
+		_hash_idx_to_key_idx = p_other._hash_idx_to_key_idx;
+		_key_idx_to_hash_idx = p_other._key_idx_to_hash_idx;
+		_hashes = p_other._hashes;
+
+		_capacity_idx = p_other._capacity_idx;
+		_size = p_other._size;
+
+		p_other._keys = nullptr;
+		p_other._hash_idx_to_key_idx = nullptr;
+		p_other._hashes = nullptr;
+		p_other._key_idx_to_hash_idx = nullptr;
+
+		p_other._capacity_idx = 0;
+		p_other._size = 0;
+	}</pre></details></section><section><h2 id="f38"><code>void HashSet::operator =(const HashSet &amp; p_other)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L442-L461">Строки 442–461</a> · Объявление или определение<p>Вызовы в исходнике · <code>Memory::free_static</code></p><details><summary>Текст исходника</summary><pre>	void operator=(const HashSet &amp;p_other) {
+		if (this == &amp;p_other) {
+			return; // Ignore self assignment.
+		}
+
+		clear();
+
+		if (_keys != nullptr) {
+			Memory::free_static(_keys);
+			Memory::free_static(_key_idx_to_hash_idx);
+			Memory::free_static(_hash_idx_to_key_idx);
+			Memory::free_static(_hashes);
+			_keys = nullptr;
+			_hashes = nullptr;
+			_hash_idx_to_key_idx = nullptr;
+			_key_idx_to_hash_idx = nullptr;
+		}
+
+		_init_from(p_other);
+	}</pre></details></section><section><h2 id="f39"><code>operator=(const HashSet &amp;p_other)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L442-L461">Строки 442–461</a> · Объявление или определение<p>Вызовы в исходнике · <code>Memory::free_static</code></p><details><summary>Текст исходника</summary><pre>	void operator=(const HashSet &amp;p_other) {
+		if (this == &amp;p_other) {
+			return; // Ignore self assignment.
+		}
+
+		clear();
+
+		if (_keys != nullptr) {
+			Memory::free_static(_keys);
+			Memory::free_static(_key_idx_to_hash_idx);
+			Memory::free_static(_hash_idx_to_key_idx);
+			Memory::free_static(_hashes);
+			_keys = nullptr;
+			_hashes = nullptr;
+			_hash_idx_to_key_idx = nullptr;
+			_key_idx_to_hash_idx = nullptr;
+		}
+
+		_init_from(p_other);
+	}</pre></details></section><section><h2 id="f40"><code>void HashSet::operator =(HashSet &amp;&amp; p_other)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L463-L475">Строки 463–475</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	void operator=(HashSet &amp;&amp;p_other) {
+		if (this == &amp;p_other) {
+			return; // Ignore self assignment.
+		}
+
+		SWAP(_keys, p_other._keys);
+		SWAP(_hash_idx_to_key_idx, p_other._hash_idx_to_key_idx);
+		SWAP(_key_idx_to_hash_idx, p_other._key_idx_to_hash_idx);
+		SWAP(_hashes, p_other._hashes);
+
+		SWAP(_capacity_idx, p_other._capacity_idx);
+		SWAP(_size, p_other._size);
+	}</pre></details></section><section><h2 id="f41"><code>operator=(HashSet &amp;&amp;p_other)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L463-L475">Строки 463–475</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	void operator=(HashSet &amp;&amp;p_other) {
+		if (this == &amp;p_other) {
+			return; // Ignore self assignment.
+		}
+
+		SWAP(_keys, p_other._keys);
+		SWAP(_hash_idx_to_key_idx, p_other._hash_idx_to_key_idx);
+		SWAP(_key_idx_to_hash_idx, p_other._key_idx_to_hash_idx);
+		SWAP(_hashes, p_other._hashes);
+
+		SWAP(_capacity_idx, p_other._capacity_idx);
+		SWAP(_size, p_other._size);
+	}</pre></details></section><section><h2 id="f42"><code>bool HashSet::operator ==(const HashSet &amp; p_other) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L477-L487">Строки 477–487</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>p_other.has</code></p><details><summary>Текст исходника</summary><pre>	bool operator==(const HashSet &amp;p_other) const {
+		if (_size != p_other._size) {
+			return false;
+		}
+		for (uint32_t i = 0; i &lt; _size; i++) {
+			if (!p_other.has(_keys[i])) {
+				return false;
+			}
+		}
+		return true;
+	}</pre></details></section><section><h2 id="f43"><code>operator==(const HashSet &amp;p_other)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L477-L487">Строки 477–487</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>p_other.has</code></p><details><summary>Текст исходника</summary><pre>	bool operator==(const HashSet &amp;p_other) const {
+		if (_size != p_other._size) {
+			return false;
+		}
+		for (uint32_t i = 0; i &lt; _size; i++) {
+			if (!p_other.has(_keys[i])) {
+				return false;
+			}
+		}
+		return true;
+	}</pre></details></section><section><h2 id="f44"><code>bool HashSet::operator !=(const HashSet &amp; p_other) const</code></h2><p>Возвращает <code>!(*this == p_other)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L488-L490">Строки 488–490</a> · Объявление или определение<p>Выражения возврата · <code>!(*this == p_other)</code></p><details><summary>Текст исходника</summary><pre>	bool operator!=(const HashSet &amp;p_other) const {
+		return !(*this == p_other);
+	}</pre></details></section><section><h2 id="f45"><code>operator!=(const HashSet &amp;p_other)</code></h2><p>Возвращает <code>!(*this == p_other)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L488-L490">Строки 488–490</a> · Объявление или определение<p>Выражения возврата · <code>!(*this == p_other)</code></p><details><summary>Текст исходника</summary><pre>	bool operator!=(const HashSet &amp;p_other) const {
+		return !(*this == p_other);
+	}</pre></details></section><section><h2 id="f46"><code>HashSet::HashSet(uint32_t p_initial_capacity)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L492-L496">Строки 492–496</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	HashSet(uint32_t p_initial_capacity) {
+		// Capacity can&#x27;t be 0.
+		_capacity_idx = 0;
+		reserve(p_initial_capacity);
+	}</pre></details></section><section><h2 id="f47"><code>HashSet::HashSet()</code></h2><p>Записывает <code>MIN_CAPACITY_INDEX</code> в <code>_capacity_idx</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L497-L499">Строки 497–499</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	HashSet() {
+		_capacity_idx = MIN_CAPACITY_INDEX;
+	}</pre></details></section><section><h2 id="f48"><code>HashSet::HashSet(std::initializer_list&lt;TKey&gt; p_init)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L500-L505">Строки 500–505</a> · Объявление или определение<p>Вызовы в исходнике · <code>p_init.size</code></p><details><summary>Текст исходника</summary><pre>	HashSet(std::initializer_list&lt;TKey&gt; p_init) {
+		reserve(p_init.size());
+		for (const TKey &amp;E : p_init) {
+			insert(E);
+		}
+	}</pre></details></section><section><h2 id="f49"><code>void HashSet::reset()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L507-L521">Строки 507–521</a> · Объявление или определение<p>Вызовы в исходнике · <code>Memory::free_static</code></p><details><summary>Текст исходника</summary><pre>	void reset() {
+		clear();
+
+		if (_keys != nullptr) {
+			Memory::free_static(_keys);
+			Memory::free_static(_key_idx_to_hash_idx);
+			Memory::free_static(_hash_idx_to_key_idx);
+			Memory::free_static(_hashes);
+			_keys = nullptr;
+			_hashes = nullptr;
+			_hash_idx_to_key_idx = nullptr;
+			_key_idx_to_hash_idx = nullptr;
+		}
+		_capacity_idx = MIN_CAPACITY_INDEX;
+	}</pre></details></section><section><h2 id="f50"><code>HashSet::~HashSet()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/hash_set.h#L523-L532">Строки 523–532</a> · Объявление или определение<p>Вызовы в исходнике · <code>Memory::free_static</code></p><details><summary>Текст исходника</summary><pre>	~HashSet() {
+		clear();
+
+		if (_keys != nullptr) {
+			Memory::free_static(_keys);
+			Memory::free_static(_key_idx_to_hash_idx);
+			Memory::free_static(_hash_idx_to_key_idx);
+			Memory::free_static(_hashes);
+		}
+	}</pre></details></section></main></html>

@@ -1,0 +1,719 @@
+<!doctype html><meta charset=utf-8><style>body{font:16px/1.5 system-ui;max-width:76rem;margin:2rem auto}pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}article{border-top:1px solid #ccc;padding:1rem}</style><title>com.unity.xr.management 4.6.1</title><nav><a href="../index.html">Справочник</a> · <a href="index.html">Архивы</a></nav><h1>com.unity.xr.management 4.6.1</h1><p>Исходный текст статей из Documentation~. Пути иллюстраций и относительных ссылок относятся к структуре пакета.</p><article id="p0"><h2>Advanced configuration for plug-in management</h2><small>package/Documentation~/EndUser.md</small><pre>---
+uid: xr-plug-in-management-end-user
+---
+# Advanced configuration for plug-in management
+
+To use the XR Plug-in Manager to manage XR plug-ins and settings, refer to the following documentation in the Unity Manual:
+
+| Topic | Description |
+| :---  | :---        |
+| [Choose XR provider plug-ins](xref:xr-configure-providers) | How to configure your project to use specific XR provider plug-ins, such as OpenXR. |
+| [XR Plug-in Management settings](xref:xr-plugin-management) | Reference information describing the XR Plug-in Management settings. |
+
+The topics on this page describe more advanced uses of the XR Plug-in Manager and its API. Refer to this information when:
+
+* You want to control when XR provider plug-ins are loaded and initialized
+* You want to decide at runtime which XR provider plug-in to use
+* You want to set the order in which the XR provider plug-in manager attempts to load plug-ins
+* You want to assign values to XR provider plug-in settings at build or runtime using a script
+
+&lt;a id=&quot;automatic-xr-loading&quot;&gt;&lt;/a&gt;
+&lt;a id=&quot;load-xr-plug-ins&quot;&gt;&lt;/a&gt;
+## Load XR plug-ins
+
+By default, XR Plug-in Management initializes automatically and starts your XR environment when the application loads. At runtime, this happens immediately before the first Scene loads. In Play mode, this happens immediately after the first Scene loads, but before `Start` is called on your GameObjects. In both scenarios, XR should be set up before calling the MonoBehaviour [Start](https://docs.unity3d.com/ScriptReference/MonoBehaviour.Start.html) method, so you should be able to query the state of XR in the `Start` method of your GameObjects.
+
+Alternately, you can wait until after the `Start` event completes and manually initialize XR.
+
+&gt; [!IMPORTANT]
+&gt; Do not start manual initialization of XR until after the Unity `Start` event completes. The Unity graphics system must be completely initialized before you can manually initialize XR, which isn&#x27;t guaranteed until after `Start` is finished. (Automatic XR initialization take places before graphics initialization, but there&#x27;s no way to invoke manual XR initalization early enough.)
+
+If you want to start XR on a per-Scene basis (for example, to start in 2D and transition into VR), follow these steps:
+
+1. Access the **Project Settings** window (menu: **Edit** &amp;gt; **Project Settings**).
+2. Select the **XR Plug-in Management** tab on the left.
+3. Disable the **Initialize on start** option for each platform you support.
+4. At runtime, call the following methods on `XRGeneralSettings.Instance.Manager` to add/create, remove, and reorder the Loaders from your scripts:
+
+|Method|Description|
+|---|---|
+|`InitializeLoader(Async)`|Sets up the XR environment to run manually. Should be called on or after [Start](https://docs.unity3d.com/ScriptReference/MonoBehaviour.Start.html) has finished to avoid conflicts with graphics initialization sequence.|
+|`StartSubsystems`|Starts XR and puts your application into XR mode.|
+|`StopSubsystems`|Stops XR and takes your application out of XR mode. You can call `StartSubsystems` again to go back into XR mode.|
+|`DeinitializeLoader`|Shuts down XR and removes it entirely. You must call `InitializeLoader(Async)` before you can run XR again.|
+
+To handle pause state changes in the Editor, subscribe to the [`EditorApplication.pauseStateChanged`](https://docs.unity3d.com/ScriptReference/EditorApplication-pauseStateChanged.html) API, then stop and start the subsystems according to the new pause state that the `pauseStateChange` delegate method returns.
+
+The following code shows an example of how to manually control XR using XR Plug-in Management:
+
+```csharp
+using System.Collections;
+using UnityEngine;
+
+using UnityEngine.XR.Management;
+
+public class ManualXRControl
+{
+    public IEnumerator StartXRCoroutine()
+    {
+        Debug.Log(&quot;Initializing XR...&quot;);
+        yield return XRGeneralSettings.Instance.Manager.InitializeLoader();
+
+        if (XRGeneralSettings.Instance.Manager.activeLoader == null)
+        {
+            Debug.LogError(&quot;Initializing XR Failed. Check Editor or Player log for details.&quot;);
+        }
+        else
+        {
+            Debug.Log(&quot;Starting XR...&quot;);
+            XRGeneralSettings.Instance.Manager.StartSubsystems();
+        }
+    }
+
+    void StopXR()
+    {
+        Debug.Log(&quot;Stopping XR...&quot;);
+
+        XRGeneralSettings.Instance.Manager.StopSubsystems();
+        XRGeneralSettings.Instance.Manager.DeinitializeLoader();
+        Debug.Log(&quot;XR stopped completely.&quot;);
+    }
+}
+```
+
+&lt;a id=&quot;managing-xr-loader-lifecycles-manually&quot;&gt;&lt;/a&gt;
+&lt;a id=&quot;manage-xr-loader-lifecycles&quot;&gt;&lt;/a&gt;
+## Manage XR loader lifecycles
+
+The previous section showed how to manage the entire XR system lifecycle. If you require more granular control, you can manage an individual loader&#x27;s lifecycle instead.
+
+### API
+
+You can use the following methods in your script to control the lifecycle of XR manually:
+
+|**Method**|**Description**|
+|---|---|
+|`XRLoader.Initialize`|Sets up the XR environment to run manually and initializes all subsystems for the XR loader.|
+|`XRLoader.Start`|Starts XR and requests the XR loader to start all initialized subsystems.|
+|`XRLoader.Stop`|Stops XR and requests the XR loader to stop all initialized subsystems. You can call `StartSubsystems` again to go back into XR mode.|
+|`XRLoader.Deinitialize`|Shuts down the XR loader and de-initializes all initialized subsystems. You must call `XRLoader.Initialize` before you can use the loader again.|
+
+The following code example demonstrates how to manage individual loaders at runtime.
+
+&gt; [!IMPORTANT]
+&gt; The following example circumvents XR Management Lifecycle control. When you take this route, you must manually manage the lifecycle of all the loaders initialized in this manner. APIs that expect to use XR Plug-In Management to acquire subsystems from a loader will not function properly when manually handling loader lifecycles.
+&gt;
+&gt; If you need a specific loader initialized but want that loader to still be managed by XR Plug-In Management, look into the &#x27;[Modifying the Loader List](#example-modifying-the-loader-list)&#x27; section on how to do that.
+
+### Example
+
+```csharp
+using System;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.XR.Management;
+
+public class RuntimeXRLoaderManager : MonoBehaviour
+{
+    XRLoader m_SelectedXRLoader;
+
+    void StartXR(int loaderIndex)
+    {
+        // Once a loader has been selected, prevent the RuntimeXRLoaderManager from
+        // losing access to the selected loader
+        if (m_SelectedXRLoader == null)
+        {
+            m_SelectedXRLoader = XRGeneralSettings.Instance.Manager.activeLoaders[loaderIndex];
+        }
+        StartCoroutine(StartXRCoroutine());
+    }
+
+    IEnumerator StartXRCoroutine()
+    {
+        Debug.Log(&quot;Init XR loader&quot;);
+
+        var initSuccess = m_SelectedXRLoader.Initialize();
+        if (!initSuccess)
+        {
+            Debug.LogError(&quot;Error initializing selected loader.&quot;);
+        }
+        else
+        {
+            yield return null;
+            Debug.Log(&quot;Start XR loader&quot;);
+            var startSuccess = m_SelectedXRLoader.Start();
+            if (!startSuccess)
+            {
+                yield return null;
+                Debug.LogError(&quot;Error starting selected loader.&quot;);
+                m_SelectedXRLoader.Deinitialize();
+            }
+        }
+    }
+
+    void StopXR()
+    {
+        Debug.Log(&quot;Stopping XR Loader...&quot;);
+        m_SelectedXRLoader.Stop();
+        m_SelectedXRLoader.Deinitialize();
+        m_SelectedXRLoader = null;
+        Debug.Log(&quot;XR Loader stopped completely.&quot;);
+    }
+}
+```
+
+## Use XR Plug-In Management to initialize a specific loader
+
+Sometimes, you may want to include multiple loaders in a build and have them fall through in a specific order. By default, XR Plug-In Management will attempt to initialize the loader in alphabetical order based on the loaders&#x27; name. If this isn&#x27;t adequate you can modify the loader list in Edit Mode, Play Mode, and in a built player with some caveats.
+
+1) In Edit Mode, you may modify the loaders list without restriction.
+
+2) You may reorder or remove loaders from the loader list at runtime. A new loader that wasn&#x27;t known at startup can&#x27;t be added to the loader list at runtime. Any attempt to add an unknown loader to the list at runtime will fail.
+
+    This means that you are able to do the following during runtime:
+
+    - Remove loaders from the list of loaders.
+    - Re-add loaders that were previously removed.
+    - Reorder the list of loaders.
+
+3) Any operation on the XR Plug-in Manager UI will reset the ordering to the original alphabetical ordering.
+
+&lt;a id=&quot;example-modifying-the-loader-list&quot;&gt;&lt;/a&gt;
+### Example: Modify the active loader list at runtime
+
+If you wish to reorder the set of loaders so XR Plug-In Management attempts to initialize a specific loader first you could do the following at runtime:
+
+```csharp
+    var generalSettings = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTarget.Standalone);
+    var settingsManager = generalSettings.Manager;
+
+    // Get a readonly reference to the current set of loaders.
+    var readonlyCurrentLoaders = settingsManager.activeLoaders;
+
+    // Modifying the loader list order
+    var reorderedLoadersList = new List&lt;XRLoader&gt;();
+    foreach (var loader in readonlyCurrentLoaders)
+    {
+#if UNITY_ANDROID
+        if (loader is XRFooLoader)
+        {
+            // Insert &#x27;Foo&#x27; Loaders at head of list
+            reorderedLoaderList.Insert(loader, 0);
+        }
+        else if (loader is XRBarLoader)
+        {
+            // Insert &#x27;Bar&#x27; Loaders at back of list
+            reorderedLoaderList.Insert(loader, reorderedLoaderList.Count);
+        }
+#else // !UNITY_ANDROID
+        if (loader is XRBarLoader)
+        {
+            // Insert &#x27;Bar&#x27; Loaders at head of list
+            reorderedLoaderList.Insert(loader, 0);
+        }
+        else if (loader is XRFooLoader)
+        {
+            // Insert &#x27;Foo&#x27; Loaders at back of list
+            reorderedLoaderList.Insert(loader, reorderedLoaderList.Count);
+        }
+#endif // end UNITY_ANDROID
+    }
+
+    // Would only fail if the new list contains a loader that was
+    // not in the original list.
+    if (!settingsManager.TrySetLoaders(reorderedLoadersList))
+        Debug.Log(&quot;Failed to set the reordered loader list! Refer to the documentation for additional information!&quot;);
+
+```
+
+### Example: general modifications of the loader list
+
+You can also modify the loader list in other more general ways. The following example shows how to use `TryAdd`, `TryRemove`, and `TrySet` in a variety of ways.
+
+```csharp
+    var generalSettings = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTarget.Standalone);
+    var settingsManager = generalSettings.Manager;
+
+    // Get example loaders as XRLoaders
+    var fooLoader = new FooLoader() as XRLoader;
+    var barLoader = new BarLoader() as XRLoader;
+
+    // Adding new loaders
+    // Append the new FooLoader
+    if (!settingsManager.TryAddLoader(fooLoader))
+        Debug.Log(&quot;Adding new Foo Loader failed! Refer to the documentation for additional information!&quot;);
+
+    // Insert the new BarLoader at the start of the list
+    if (!settingsManager.TryAddLoader(barLoader, 0))
+        Debug.Log(&quot;Adding new Bar Loader failed! Refer to the documentation for additional information!&quot;);
+
+    // Removing loaders
+    if (!settingsManager.TryRemoveLoader(fooLoader))
+        Debug.Log(&quot;Failed to remove the fooLoader! Refer to the documentation for additional information!&quot;);
+
+    // Modifying the loader list order
+    var readonlyCurrentLoaders = settingsManager.activeLoaders;
+
+    // Copy the returned read only list
+    var currentLoaders = new List&lt;XRLoader&gt;(readonlyCurrentLoaders);
+
+    // Reverse the list
+    currentLoaders.Reverse();
+
+    if (!settingsManager.TrySetLoaders(currentLoaders))
+        Debug.Log(&quot;Failed to set the reordered loader list! Refer to the documentation for additional information!&quot;);
+```
+
+You would most likely place this script in a custom pre-process build script, but that isn&#x27;t required. Regardless of the script&#x27;s location, you should do this as a setup step before you start a build as XR Plug-in Manager will serialize this list as part of the build execution.
+
+&lt;a id=&quot;customizing build and runtime settings&quot;&gt;&lt;/a&gt;
+## Customize build and runtime settings
+
+Any package that needs build or runtime settings should provide a settings data type for use. This data type appears in the **Project Settings** window, underneath a top level **XR** node.
+
+You can use scripts to configure the settings for a specific plug-in, or change the active and inactive plug-ins per build target.
+
+### Example: Access custom settings
+
+&gt; [!NOTE]
+&gt; The code in this example doesn&#x27;t install any plug-ins for you. Make sure your plug-ins are installed and available before you try this script.
+
+```csharp
+    var metadata = XRPackageMetadataStore.GetMetadataForPackage(my_pacakge_id);
+    assets = AssetDatabase.FindAssets($&quot;t:{metadata.settingsType}&quot;);
+    var assetPath = AssetDatabase.GUIDToAssetPath(assets[0]);
+
+    // Settings access is type specific. You will need information from your plug-in documentation
+    // to know how to get at specific instances and properties.
+
+    // You must know the type of the settings you are accessing.
+    var directInstance  = AssetDatabase.LoadAssetAtPath(assetPath, typeof(full.typename.for.pluginsettings));
+
+    // You must know the access method for getting build target specific settings data.
+    var buildTargetSettings = directInstance.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);
+
+    // Do something with settings...
+
+    // Mark instance dirty and save any changes.
+    EditorUtility.SetDirty(directInstance);
+    AssetDatabase.SaveAssets();
+```
+
+### Example: Configure plug-ins per build target
+
+&gt; [!NOTE]
+&gt; The code in this example doesn&#x27;t install any plug-ins for you. Make sure your plug-ins are installed and available before you try this script.
+
+To add a plug-in to the set of assigned plug-ins for a build target:
+
+```csharp
+    var buildTargetSettings = XRGeneralSettingsPerBuildTarget.SettingsForBuildTarget(BuildTarget.Standalone);
+    var pluginsSettings = buildTargetSettings.AssignedSettings;
+    var didAssign = XRPackageMetadataStore.AssignLoader(pluginsSettings, &quot;full.typename.for.pluginloader&quot;, BuildTargetGroup.Standalone);
+
+    if (!didAssign)
+    {
+        // Report error or do something here.
+        ...
+    }
+```
+
+To remove a plug-in from the set of assigned plug-ins for a build target:
+
+```csharp
+    var buildTargetSettings = XRGeneralSettingsPerBuildTarget.SettingsForBuildTarget(BuildTarget.Standalone);
+    var pluginsSettings = buildTargetSettings.AssignedSettings;
+    var didRemove = XRPackageMetadataStore.RemoveLoader(pluginsSettings, &quot;full.typename.for.pluginloader&quot;, BuildTargetGroup.Standalone);
+
+    if (!didRemove)
+    {
+        // Report error or do something here.
+        ...
+    }
+```
+</pre></article><article id="p1"><h2>Package author documentation</h2><small>package/Documentation~/Provider.md</small><pre>---
+uid: xr-plug-in-management-provider
+---
+# Package author documentation
+
+## XR Plug-in Management packages and Unity packages
+
+All **XR Plug-in Management** packages must also be full Unity packages. The package does not have to be registered or exist in any external repository or package server. It can live within the `Assets` folder. The only requirement is that you define the package with a `package.json` file and a unique package id.
+
+For more information, see documentation on [Unity Packages](https://docs.unity3d.com/Manual/PackagesList.html).
+
+## Lifecycle management
+
+This package enables you to manage the lifecycle of XR SDK subsystems without the need for boilerplate code. The `XRManagerSettings`class provides a scriptable object that your app can use to start, stop, initialize, and deinitialize a set of subsystems defined in an `XRLoader` instance.
+
+Providers must create a subclass of `XRLoader` to make a Loader available for their particular runtime scheme.
+
+The `XRLoader` interface looks like this:
+
+```csharp
+public abstract class XRLoader : ScriptableObject
+{
+    public virtual bool Initialize() { return false; }
+
+    public virtual bool Start() { return false; }
+
+    public virtual bool Stop() { return false; }
+
+    public virtual bool Deinitialize() { return false; }
+
+    public abstract T GetLoadedSubsystem&lt;T&gt;() where T : IntegratedSubsystem;
+}
+```
+
+To handle subsystem management in a type-safe manner, derive from the `XRLoaderHelper` class. For an example, see *[Samples/SampleLoader.cs](/Samples/SampleLoader.cs)*.
+
+An `XRLoader` is a [ScriptableObject](https://docs.unity3d.com/Manual/class-ScriptableObject.html), which means you can create one or more instances of it. Each `XRLoader` subclass defines the subsystems and their load order, and manages the set of subsystems they require.
+
+Add all the `XRLoader` instances you created to the **Loaders** property of the **XRManagerSettings**, and arrange them in the order you want them to load. When initializing Loaders, **XR Manager Settings** calls each `XRLoader` instance it has a reference to, in the order you specify, and attempts to initialize each one. The first Loader to initialize successfully becomes the active Loader and Unity stops all further attempts to initialize other Loaders. Once that happens, you can query the static `XRManagerSettings.ActiveLoader` instance to access the active Loader. If all Loaders fail to initialize, Unity sets `activeLoader` to null.
+
+Scene-based automatic lifecycle management hooks into the following `MonoBehaviour` callback points:
+
+|Callback|Lifecycle step|
+|---|---|
+|OnEnable|Find the first Loader that initialized successfully and set `ActiveLoader`.|
+|Start|Start all subsystems.|
+|OnDisable|Stop all subsystems.|
+|OnDestroy|Deinitialize all subsystems and remove the `ActiveLoader` instance.|
+
+Application lifetime-based automatic lifecycle management hooks into the following callback points:
+
+|Callback|Lifecycle step|
+|---|---|
+|Runtime initialization after assemblies loaded|Find the first Loader that succeeds initialization and set `ActiveLoader`.|
+|Runtime initialization before splash screen displays|Start all subsystems.|
+|OnDisable|Stop all subsystems.|
+|OnDestroy|Deintialize all subsystems and remove the `ActiveLoader` instance.|
+
+## Configuring build and runtime settings through Unified Settings
+
+A provider might need additional settings to help manage build issues or runtime configuration. To do this, add an `XRConfigurationData` attribute to a ScriptableObject, and define a set of properties you want to surface to allow users to control configuration. Unity displays configuration options in the **XR** section of the **Unified Settings** window.
+
+Unity manages the lifecycle of one instance of the class marked with the attribute through the [EditorBuildSettings](https://docs.unity3d.com/ScriptReference/EditorBuildSettings.html) config object API. If you don&#x27;t provide a dedicated UI, configuration settings are displayed in the **Unified Settings** window using the standard **Scriptable Object** UI Inspector. You can create a custom **Editor** for your configuration settings type, which then replaces the standard Inspector in the **Unified Settings** window.
+
+The provider needs to handle getting the settings from `EditorUserBuildSettings` into the built application. You can do this with a custom build processing script. If you only need to make sure that you have access to the same settings at runtime, you can derive from `XRBuildHelper&lt;T&gt;`. This is a generic abstract base class that takes the build settings stored in `EditorUserBuildSettings` and gets them into the built application for runtime access.
+
+The simplest build script for your package would look like this:
+
+```csharp
+public class MyBuildProcessor : XRBuildHelper&lt;MySettings&gt;
+{
+    public override string BuildSettingsKey { get { return &quot;MyPackageSettingsKey&quot;; } }
+}
+```
+
+You can override the build processing steps from `IPreprocessBuildWithReport` and `IPostprocessBuildWithReport`, but make sure you call to the base class implementation. If you don’t, your settings don&#x27;t transfer to the built application.
+
+```csharp
+public class MyBuildProcessor : XRBuildHelper&lt;MySettings&gt;
+{
+    public override string BuildSettingsKey { get { return &quot;MyPackageSettingsKey&quot;; } }
+
+    public override void OnPreprocessBuild(BuildReport report)
+    {
+        base.OnPreprocessBuild(report);
+        // Do your work here
+    }
+
+    public override void OnPostprocessBuild(BuildReport report)
+    {
+        base.OnPreprocessBuild(report);
+        // Do your work here
+    }
+}
+```
+
+If you want to support different settings per platform at build time, you can override `UnityEngine.Object SettingsForBuildTargetGroup(BuildTargetGroup buildTargetGroup)` and use the `buildTargetGroup` attribute to retrieve the appropriate platform settings. By default, this method uses the key associated with the settings instance to copy the entire settings object from `EditorUserBuildSettings` to `PlayerSettings`.
+
+```csharp
+public class MyBuildProcessor : XRBuildHelper&lt;MySettings&gt;
+{
+    public override string BuildSettingsKey { get { return &quot;MyPackageSettingsKey&quot;; } }
+
+    public override UnityEngine.Object SettingsForBuildTargetGroup(BuildTargetGroup buildTargetGroup)
+    {
+        // Get platform specific settings and return them. Use something like the following
+        // for simple settings data that isn&#x27;t platform specific.
+        UnityEngine.Object settingsObj = null;
+        EditorBuildSettings.TryGetConfigObject(BuildSettingsKey, out settingsObj);
+        if (settingsObj == null || !(settingsObj is T))
+            return null;
+
+        return settingsObj;
+
+    }
+}
+```
+
+If you need more extensive support and/or complete control, you can make a copy of the `SampleBuildProcessor` in the `Samples/Editor` folder and work from there.
+
+## Package metadata
+
+Your plug-in must provide metadata information for it to be usable by the **XR Plug-in Management** system. Your plug-in must implement the following interfaces:
+
+* IXRPackage
+* IXRPackageMetadata
+* IXRLoaderMetadata
+
+The system will use .Net reflection to find all types implementing the **IXRPackage** interface. It will then attempt to instantiate each one and populate the metadata store with the information provided by each instance.
+
+You can only have one instance of **IXRPackage** within a given Unity package. The **IXRMetadata.packageId** field must return the same id as set in the package&#x27;s `package.json` file.
+
+## Example: Simple, minimal package information setup:
+
+```csharp
+    class MyPackage : IXRPackage
+    {
+        private class MyLoaderMetadata : IXRLoaderMetadata
+        {
+            public string loaderName { get; set; }
+            public string loaderType { get; set; }
+            public List&lt;BuildTargetGroup&gt; supportedBuildTargets { get; set; }
+        }
+
+        private class MyPackageMetadata : IXRPackageMetadata
+        {
+            public string packageName { get; set; }
+            public string packageId { get; set; }
+            public string settingsType { get; set; }
+            public List&lt;IXRLoaderMetadata&gt; loaderMetadata { get; set; }
+        }
+
+        private static IXRPackageMetadata s_Metadata = new MyPackageMetadata(){
+                packageName = &quot;My XR Plug-in&quot;,
+                packageId = &quot;my.xr.package&quot;,
+                settingsType = &quot;My.Package.MyPackageSettings&quot;,
+                loaderMetadata = new List&lt;IXRLoaderMetadata&gt;() {
+                new MyLoaderMetadata() {
+                        loaderName = &quot;My Loader&quot;,
+                        loaderType = &quot;My.Package.MyLoader&quot;,
+                        supportedBuildTargets = new List&lt;BuildTargetGroup&gt;() {
+                            BuildTargetGroup.Standalone,
+                            BuildTargetGroup.Android,
+                            BuildTargetGroup.iOS
+                        }
+                    },
+                }
+            };
+
+        public IXRPackageMetadata metadata =&gt; s_Metadata;
+
+        public bool PopulateNewSettingsInstance(ScriptableObject obj)
+        {
+            MyPackageSettings packageSettings = obj as MyPackageSettings;
+            if (packageSettings != null)
+            {
+                // Do something here if you need to...
+            }
+            return false;
+
+        }
+    }
+```
+
+## Package initialization
+
+Implementing the Package Metadata allows the **XR Plug-in Management** system to auto create and initialize your loaders and settings instances. The system will pass any new instances of your settings to the `PopulateNewSettingsInstance` function to allow your plug-in to do post creation initialization of the new instance data if needed.
+
+## Providing a custom loader UI for the loader selection screen
+
+A package author can provide a custom UI for their loader within one or more build targets. See `XRCustomLoaderUI` for more information about the API. The image below was rendered by the sample provided in this package.
+
+![Sample Loader UI](images/CustomLoaderUI.png)
+
+**Note:** If you&#x27;re using the samples, make sure to add them to a Unity package. Otherwise, the XR Plug-in Management UI won&#x27;t work correctly. See Unity documentation on [custom packages](https://docs.unity3d.com/Manual/CustomPackages.html) to learn more about custom package requirements.
+
+## Displaying plug-in notifications in the XR Plug-in Management window
+
+If your package loader needs to notify the user about upcoming changes to the package, XR Plug-in Management provides an API that allows packages to display a tooltip and icon inside the XR Plug-in Management window in the Unity Editor.
+
+![Example notification in the XR Plug-in Management windowI](images/XRPluginManagementNotificationIcons.png)
+
+To do this, use the `UnityEngine.XR.Management.PackageNotificationUtils` API.  The code example below shows The code example below shows how to register your package with an icon, tooltip, and optionally a URL. Clicking the icon will redirect the user to a resource with more information.
+
+```csharp
+// The following sample assumes some package &quot;com.unity.xr.foobar&quot; has all
+// relevant package information
+class FoobarLoaderMetadata : IXRLoaderMetadata
+{
+    public string loaderName { get; set; }
+    public string loaderType { get; set; }
+    public List&lt;BuildTargetGroup&gt; supportedBuildTargets { get; set; }
+}
+
+class FoobarPackageMetadata : IXRPackageMetadata
+{
+    public string packageName { get; set; }
+    public string packageId { get; set; }
+    public string settingsType { get; set; }
+    public List&lt;IXRLoaderMetadata&gt; loaderMetadata { get; set; }
+}
+
+static IXRPackageMetadata s_Metadata = new FoobarPackageMetadata() {
+        packageName = &quot;Foobar Package&quot;,
+        packageId = &quot;com.unity.xr.foobar&quot;,
+        settingsType = typeof(SampleSettings).FullName,
+
+        loaderMetadata = new List&lt;IXRLoaderMetadata&gt;() {
+            new FoobarLoaderMetadata() {
+                loaderName = &quot;Foobar Loader&quot;,
+                loaderType = typeof(SampleLoader).FullName,
+                supportedBuildTargets = new List&lt;BuildTargetGroup&gt;() {
+                    BuildTargetGroup.Standalone,
+                    BuildTargetGroup.WSA
+                }
+            }
+        }
+};
+
+// This is the tooltip string that will be shown in the XR Plug-in Management window when the user
+// mouses over the icon
+const string k_PackageNotificationTooltip =
+@&quot;This is a sample and will not work if copied verbatim.&quot;;
+
+// This is a string that links to the Unity Editor built-in icon for a warning symbol.
+const GUIContent k_PackageNotificationIcon = EditorGUIUtility.IconContent(&quot;console.warnicon.sml&quot;);
+
+// This is the link that opens when the user clicks on the icon in the XR Plug-in Management window.
+const string k_PackageNotificationManagementDocsURL = @&quot;https://docs.unity3d.com/Packages/com.unity.xr.management@latest/index.html&quot;;
+
+public IXRPackageMetadata metadata
+{
+    get
+    {
+        // Register package notification information any time the metadata is
+        // requested. This prevents domain reloads from losing your notification.
+        var packageNotificationInfo = new PackageNotificationInfo(
+            EditorGUIUtility.IconContent(k_PackageNotificationIcon),
+            k_PackageNotificationTooltip,
+            k_PackageNotificationManagementDocsURL);
+
+        PackageNotificationUtils.RegisterPackageNotificationInformation(
+            s_Metadata.packageId,
+            packageNotificationInfo);
+
+        return s_Metadata;
+    }
+}
+
+```
+
+The code above should display a notification in the XR Plug-in Management window.
+
+**Note:** The code samples in `SampleMetadata.cs` contain further examples of how to use this API.
+
+## Installing the XR Plug-in Management package
+
+Most XR SDK Provider packages typically include XR Plug-in Management, so you shouldn&#x27;t need to install it. If you do need to install it, follow the instructions in the [Package Manager documentation](https://docs.unity3d.com/Packages/com.unity.package-manager-ui@latest/index.html).
+</pre></article><article id="p2"><h2>TableOfContents</h2><small>package/Documentation~/TableOfContents.md</small><pre>* [Introduction](xref:xr-plug-in-management-manual)
+* [Advanced XR plug-in management](xref:xr-plug-in-management-end-user)
+* [Implement a provider](xref:xr-plug-in-management-provider)
+</pre></article><article id="p3"><h2>com.unity.xr.management</h2><small>package/Documentation~/com.unity.xr.management.md</small><pre>---
+redirect_url: index.html
+---
+
+The content on this page has been moved to the [Introduction](xref:xr-plug-in-management-manual) page.</pre></article><article id="p4"><h2>About the XR Plug-in Management package</h2><small>package/Documentation~/index.md</small><pre>---
+uid: xr-plug-in-management-manual
+---
+# About the XR Plug-in Management package
+
+Application developers use the XR Plug-in Management package to configure and manage the XR provider plug-ins in their Unity projects.
+
+XR provider plug-in developers can use the **XR Plug-in Management** package to streamline **XR plug-in** lifecycle management and, optionally, provide users with build time UI through the Unity **Unified Settings** system.
+
+## Installation
+
+You can install the XR Plug-in Management package directly from the Unity Project Settings. Refer to [Configuring XR](xref:configuring-project-for-xr) for instructions.
+
+
+### Use a specific production version of the package
+
+For a released version of the package in production, referencing the package is no different than any other released package. If you can see the package in the **Package Manager** window, you can select and install it from there. Alternatively, you can add it manually to `manifest.json` like this:
+
+```json
+    &quot;dependencies&quot;: {
+        //...
+        &quot;com.unity.xr.management&quot;:&quot;&lt;full version number&gt;&quot;
+    }
+```
+
+### Use a local copy of the package
+
+If you want to use a local version of the package directly, you can point the Package Manager at a local folder as the location from which to get the package from.
+
+Use the **Add package from disk** function on the Unity Package Manager window or edit your project&#x27;s package `manifest.json`:
+
+```json
+    &quot;dependencies&quot;: {
+        //...
+        &quot;com.unity.xr.management&quot;:&quot;file:path/to/package/root&quot;
+    }
+```
+
+The root folder of a package is the one where the `package.json` file is located.
+
+## Technical details
+
+### Requirements
+
+This version of XR Plug-in Management is compatible with the following versions of the Unity Editor:
+
+* 2022.3 and newer
+
+### Known limitations
+
+Attempting to manually initialize XR using [XRManagerSettings.InitializeLoader](https://docs.unity3d.com/Packages/com.unity.xr.management@4.0/api/UnityEngine.XR.Management.XRManagerSettings.html#UnityEngine_XR_Management_XRManagerSettings_InitializeLoader) from [Awake](https://docs.unity3d.com/ScriptReference/MonoBehaviour.Awake.html) could potentially interfere with graphics initialization. If you wish to manually initialize XR then call `InitializeLoader` from [Start](https://docs.unity3d.com/ScriptReference/MonoBehaviour.Start.html) to ensure the graphics initialization has completed.
+
+### Package contents
+
+This version of XR Plug-in Management includes:
+
+* **XRManagerSettings** - This is a **ScriptableObject** that you can use to manage **XRLoader** instances and their lifecycle.
+* **XRLoader** - This is the base class all Loaders should derive from. It provides a basic API that the **XRManagerSettings** can use to manage lifecycle, and a simple API you can use to request specific subsystems from the Loader.
+* **XRConfigurationData** - This is an attribute that allows for build and runtime settings to be hosted within the **Unified Settings** window. All instances display under the top-level **XR** entry within the **Unified Settings** window, using the name supplied in the script as part of the attribute. The management package uses the **EditorBuildSettings** config object API, stored with the key provided in the attribute, to maintain and manage the lifecycle for one instance of the build settings. You can access the configuration settings instance by retrieving the instance associated with the chosen key (as set in the attribute) from **EditorBuildSettings**.
+* **XRPackageInitializationBase** - Helper class to derive from that simplifies package initialization. Helps to create default instances of the package&#x27;s `XRLoader` and default settings when you install the package. Initialization only runs once, and you shouldn&#x27;t depend on the user to create the specified instances on their own.
+* **XRBuildHelper** - Abstract class useful for handling some of the boilerplate around moving settings from the Editor to the runtime. If you derive from this class and specify the appropriate settings type, the system moves settings of that type from `EditorUserBuildSettings` to `PlayerSettings` so that the system can use them at runtime.
+* **XRGeneralSettings** - Contains settings that apply to all XR Plug-ins, rather than any single provider.
+* **Samples folder** - Contains an implementation of all parts of XR Plug-in Management. You can copy this folder to your Project or package to start implementing XR Plug-in Management for your needs.
+</pre></article><article id="p5"><h2>Upgrade Guide to 4.0.0</h2><small>package/Documentation~/upgrade-guide.md</small><pre>---
+uid: xr-plug-in-management-upgrade-guide
+---
+
+# Upgrade Guide to 4.0.0
+
+Runtime behavior of **XRManagerSettings.loaders** property has changed to return a shallow copy of the list of loaders. This list can be operated on without affecting the original currently held list. However, the list itself can be set to a mutated list as long as it follows the following guidelines:
+
+* It only reorders the elements.
+* It only adds loaders that are of the same type as a loader that was present and registered prior to initial startup.
+* It only removes loaders.
+
+While this was always the intended runtime behavior for this collection, it was not actually enforced before this release.
+</pre></article><article id="p6"><h2>What&#x27;s new in version 4.0.0</h2><small>package/Documentation~/whats-new.md</small><pre>---
+uid: xr-plug-in-management-whats-new
+---
+
+# What&#x27;s new in version 4.0.0
+
+Summary of changes in **XR Plug-in Management** package version 4.0.0-pre.4.
+
+The main updates in this release include:
+
+Added
+* API to support packages providing their own rendered UI in the Loader Selection pane.
+* API for providing notifications per package in the Loader Selection pane.
+
+Updated
+* Added sample code to documentation to show how to manage an individual loader manually.
+* The **XRManagerSettings.loaders** collection now returns a copy of the collection at runtime. Before this, modifying the list was reflected immediately in the running **XRManagerSettings** instance. This is no longer the case.
+
+Fixed
+* Small bug in package resolution that could cause the ui To gray out when returning from Play.
+* If there are no loaders set for a target platform, Unity no longer copies `XRGeneralSettings` to the built target.
+
+
+For a full list of changes and updates in this version, see the **XR Plug-in Management** package changelog.
+</pre></article>

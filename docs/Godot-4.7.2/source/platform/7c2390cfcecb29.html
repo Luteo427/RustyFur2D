@@ -1,0 +1,194 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/linuxbsd/x11/detect_prime_x11.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/linuxbsd/x11/detect_prime_x11.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/x11/detect_prime_x11.cpp">Файл в релизе</a><section><h2 id="f0"><code>int silent_error_handler(Display * display,XErrorEvent * error)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/x11/detect_prime_x11.cpp#L65-L76">Строки 65–76</a> · Объявление или определение<p>Выражения возврата · <code>0</code></p><p>Вызовы в исходнике · <code>String::utf8</code></p><details><summary>Текст исходника</summary><pre>int silent_error_handler(Display *display, XErrorEvent *error) {
+	static char message[1024];
+	XGetErrorText(display, error-&gt;error_code, message, sizeof(message));
+	print_verbose(vformat(&quot;XServer error: %s&quot;
+						  &quot;\n   Major opcode of failed request: %d&quot;
+						  &quot;\n   Serial number of failed request: %d&quot;
+						  &quot;\n   Current serial number in output stream: %d&quot;,
+			String::utf8(message), (uint64_t)error-&gt;request_code, (uint64_t)error-&gt;minor_code, (uint64_t)error-&gt;serial));
+
+	quick_exit(1);
+	return 0;
+}</pre></details></section><section><h2 id="f1"><code>void DetectPrimeX11::create_context()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/x11/detect_prime_x11.cpp#L79-L138">Строки 79–138</a> · Объявление или определение<p>Вызовы в исходнике · <code>DetectPrimeX11::create_context</code></p><details><summary>Текст исходника</summary><pre>void DetectPrimeX11::create_context() {
+	XSetErrorHandler(&amp;silent_error_handler);
+
+	Display *x11_display = XOpenDisplay(nullptr);
+	Window x11_window;
+	GLXContext glx_context;
+
+	static int visual_attribs[] = {
+		GLX_RENDER_TYPE, GLX_RGBA_BIT,
+		GLX_DRAWABLE_TYPE, GLX_WINDOW_BIT,
+		GLX_DOUBLEBUFFER, true,
+		GLX_RED_SIZE, 1,
+		GLX_GREEN_SIZE, 1,
+		GLX_BLUE_SIZE, 1,
+		GLX_DEPTH_SIZE, 24,
+		None
+	};
+
+	if (gladLoaderLoadGLX(x11_display, XScreenNumberOfScreen(XDefaultScreenOfDisplay(x11_display))) == 0) {
+		print_verbose(&quot;Unable to load GLX, GPU detection skipped.&quot;);
+		quick_exit(1);
+	}
+	int fbcount;
+	GLXFBConfig fbconfig = nullptr;
+	XVisualInfo *vi = nullptr;
+
+	XSetWindowAttributes swa;
+	swa.event_mask = StructureNotifyMask;
+	swa.border_pixel = 0;
+	unsigned long valuemask = CWBorderPixel | CWColormap | CWEventMask;
+
+	GLXFBConfig *fbc = glXChooseFBConfig(x11_display, DefaultScreen(x11_display), visual_attribs, &amp;fbcount);
+	if (!fbc) {
+		quick_exit(1);
+	}
+
+	vi = glXGetVisualFromFBConfig(x11_display, fbc[0]);
+
+	fbconfig = fbc[0];
+
+	static int context_attribs[] = {
+		GLX_CONTEXT_MAJOR_VERSION_ARB, 3,
+		GLX_CONTEXT_MINOR_VERSION_ARB, 3,
+		GLX_CONTEXT_PROFILE_MASK_ARB, GLX_CONTEXT_CORE_PROFILE_BIT_ARB,
+		GLX_CONTEXT_FLAGS_ARB, GLX_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB,
+		None
+	};
+
+	glx_context = glXCreateContextAttribsARB(x11_display, fbconfig, nullptr, true, context_attribs);
+
+	swa.colormap = XCreateColormap(x11_display, RootWindow(x11_display, vi-&gt;screen), vi-&gt;visual, AllocNone);
+	x11_window = XCreateWindow(x11_display, RootWindow(x11_display, vi-&gt;screen), 0, 0, 10, 10, 0, vi-&gt;depth, InputOutput, vi-&gt;visual, valuemask, &amp;swa);
+
+	if (!x11_window) {
+		quick_exit(1);
+	}
+
+	glXMakeCurrent(x11_display, x11_window, glx_context);
+	XFree(vi);
+}</pre></details></section><section><h2 id="f2"><code>int DetectPrimeX11::detect_prime()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/x11/detect_prime_x11.cpp#L140-L263">Строки 140–263</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>preferred</code></p><p>Вызовы в исходнике · <code>DetectPrimeX11::detect_prime</code></p><details><summary>Текст исходника</summary><pre>int DetectPrimeX11::detect_prime() {
+	pid_t p;
+	int priorities[2] = {};
+	String vendors[2];
+	String renderers[2];
+
+	vendors[0] = &quot;Unknown&quot;;
+	vendors[1] = &quot;Unknown&quot;;
+	renderers[0] = &quot;Unknown&quot;;
+	renderers[1] = &quot;Unknown&quot;;
+
+	for (int i = 0; i &lt; 2; ++i) {
+		int fdset[2];
+
+		if (pipe(fdset) == -1) {
+			print_verbose(&quot;Failed to pipe(), using default GPU&quot;);
+			return 0;
+		}
+
+		// Fork so the driver initialization can crash without taking down the engine.
+		p = fork();
+
+		if (p &gt; 0) {
+			// Main thread
+
+			int stat_loc = 0;
+			char string[201];
+			string[200] = &#x27;\0&#x27;;
+
+			close(fdset[1]);
+
+			waitpid(p, &amp;stat_loc, 0);
+
+			if (!stat_loc) {
+				// No need to do anything complicated here. Anything less than
+				// PIPE_BUF will be delivered in one read() call.
+				// Leave it &#x27;Unknown&#x27; otherwise.
+				if (read(fdset[0], string, sizeof(string) - 1) &gt; 0) {
+					vendors[i] = string;
+					renderers[i] = string + strlen(string) + 1;
+				}
+			}
+
+			close(fdset[0]);
+
+		} else {
+			// In child, exit() here will not quit the engine.
+
+			// Prevent false leak reports as we will not be properly
+			// cleaning up these processes, and fork() makes a copy
+			// of all globals.
+			CoreGlobals::leak_reporting_enabled = false;
+
+			char string[201];
+
+			close(fdset[0]);
+
+			if (i) {
+				setenv(&quot;DRI_PRIME&quot;, &quot;1&quot;, 1);
+			}
+
+			create_context();
+
+			PFNGLGETSTRINGPROC glGetString = (PFNGLGETSTRINGPROC)glXGetProcAddressARB((GLubyte *)&quot;glGetString&quot;);
+			if (!glGetString) {
+				print_verbose(&quot;Unable to get glGetString, GPU detection skipped.&quot;);
+				quick_exit(1);
+			}
+
+			const char *vendor = (const char *)glGetString(GL_VENDOR);
+			const char *renderer = (const char *)glGetString(GL_RENDERER);
+
+			unsigned int vendor_len = strlen(vendor) + 1;
+			unsigned int renderer_len = strlen(renderer) + 1;
+
+			if (vendor_len + renderer_len &gt;= sizeof(string)) {
+				renderer_len = 200 - vendor_len;
+			}
+
+			memcpy(&amp;string, vendor, vendor_len);
+			memcpy(&amp;string[vendor_len], renderer, renderer_len);
+
+			if (write(fdset[1], string, vendor_len + renderer_len) == -1) {
+				print_verbose(&quot;Couldn&#x27;t write vendor/renderer string.&quot;);
+			}
+			close(fdset[1]);
+
+			// The function quick_exit() is used because exit() will call destructors on static objects copied by fork().
+			// These objects will be freed anyway when the process finishes execution.
+			quick_exit(0);
+		}
+	}
+
+	int preferred = 0;
+	int priority = 0;
+
+	if (vendors[0] == vendors[1]) {
+		print_verbose(&quot;Only one GPU found, using default.&quot;);
+		return 0;
+	}
+
+	for (int i = 1; i &gt;= 0; --i) {
+		const Vendor *v = vendor_map;
+		while (v-&gt;glxvendor) {
+			if (v-&gt;glxvendor == vendors[i]) {
+				priorities[i] = v-&gt;priority;
+
+				if (v-&gt;priority &gt;= priority) {
+					priority = v-&gt;priority;
+					preferred = i;
+				}
+			}
+			++v;
+		}
+	}
+
+	print_verbose(&quot;Found renderers:&quot;);
+	for (int i = 0; i &lt; 2; ++i) {
+		print_verbose(&quot;Renderer &quot; + itos(i) + &quot;: &quot; + renderers[i] + &quot; with priority: &quot; + itos(priorities[i]));
+	}
+
+	print_verbose(&quot;Using renderer: &quot; + renderers[preferred]);
+	return preferred;
+}</pre></details></section></main></html>

@@ -1,0 +1,188 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/mono/editor/GodotTools/GodotTools.IdeMessaging/Peer.cs</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/mono/editor/GodotTools/GodotTools.IdeMessaging/Peer.cs</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging/Peer.cs">Файл в релизе</a><section><h2 id="f0"><code>GodotTools.IdeMessaging.Peer::RequestHandler(Peer peer, MessageContent content)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging/Peer.cs#L40">Строки 40–40</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public delegate Task&lt;Response&gt; RequestHandler(Peer peer, MessageContent content);</pre></details></section><section><h2 id="f1"><code>GodotTools.IdeMessaging.Peer::Peer(TcpClient tcpClient, IHandshake handshake, IMessageHandler messageHandler, ILogger logger)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging/Peer.cs#L69-L82">Строки 69–82</a> · Объявление или определение<p>Вызовы в исходнике · <code>tcpClient.GetStream</code></p><details><summary>Текст исходника</summary><pre>        public Peer(TcpClient tcpClient, IHandshake handshake, IMessageHandler messageHandler, ILogger logger)
+        {
+            this.tcpClient = tcpClient;
+            this.handshake = handshake;
+            this.messageHandler = messageHandler;
+
+            Logger = logger;
+
+            NetworkStream clientStream = tcpClient.GetStream();
+            clientStream.WriteTimeout = ClientWriteTimeout;
+
+            clientReader = new StreamReader(clientStream, Encoding.UTF8);
+            clientWriter = new StreamWriter(clientStream, Encoding.UTF8) { NewLine = &quot;\n&quot; };
+        }</pre></details></section><section><h2 id="f2"><code>GodotTools.IdeMessaging.Peer::Process()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging/Peer.cs#L84-L148">Строки 84–148</a> · Объявление или определение<p>Вызовы в исходнике · <code>decoder.Decode</code>, <code>Logger.LogError</code>, <code>Logger.LogDebug</code>, <code>messageHandler.HandleRequest</code>, <code>requestsSem.UseAsync</code>, <code>requestAwaiterQueues.TryGetValue</code>, <code>queue.Dequeue</code>, <code>responseAwaiter.SetResult</code></p><details><summary>Текст исходника</summary><pre>        public async Task Process()
+        {
+            try
+            {
+                var decoder = new MessageDecoder();
+
+                string? messageLine;
+                while ((messageLine = await ReadLine()) != null)
+                {
+                    var state = decoder.Decode(messageLine, out var msg);
+
+                    if (state == MessageDecoder.State.Decoding)
+                        continue; // Not finished decoding yet
+
+                    if (state == MessageDecoder.State.Errored)
+                    {
+                        Logger.LogError($&quot;Received message line with invalid format: {messageLine}&quot;);
+                        continue;
+                    }
+
+                    Logger.LogDebug($&quot;Received message: {msg}&quot;);
+
+                    try
+                    {
+                        if (msg!.Kind == MessageKind.Request)
+                        {
+                            var responseContent = await messageHandler.HandleRequest(this, msg.Id, msg.Content, Logger);
+                            await WriteMessage(new Message(MessageKind.Response, msg.Id, responseContent));
+                        }
+                        else if (msg.Kind == MessageKind.Response)
+                        {
+                            ResponseAwaiter responseAwaiter;
+
+                            using (await requestsSem.UseAsync())
+                            {
+                                if (!requestAwaiterQueues.TryGetValue(msg.Id, out var queue) || queue.Count &lt;= 0)
+                                {
+                                    Logger.LogError($&quot;Received unexpected response: {msg.Id}&quot;);
+                                    return;
+                                }
+
+                                responseAwaiter = queue.Dequeue();
+                            }
+
+                            responseAwaiter.SetResult(msg.Content);
+                        }
+                        else
+                        {
+                            throw new IndexOutOfRangeException($&quot;Invalid message kind {msg.Kind}&quot;);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.LogError($&quot;Message handler for &#x27;{msg}&#x27; failed with exception&quot;, e);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                if (!IsDisposed || !(e is SocketException || e.InnerException is SocketException))
+                {
+                    Logger.LogError(&quot;Unhandled exception in the peer loop&quot;, e);
+                }
+            }
+        }</pre></details></section><section><h2 id="f3"><code>GodotTools.IdeMessaging.Peer::DoHandshake(string identity)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging/Peer.cs#L150-L180">Строки 150–180</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>handshake.GetHandshakeLine</code>, <code>Logger.LogError</code>, <code>Task.WhenAny</code>, <code>Task.Delay</code>, <code>handshake.IsValidPeerHandshake</code>, <code>Logger.LogInfo</code></p><details><summary>Текст исходника</summary><pre>        public async Task&lt;bool&gt; DoHandshake(string identity)
+        {
+            if (!await WriteLine(handshake.GetHandshakeLine(identity)))
+            {
+                Logger.LogError(&quot;Could not write handshake&quot;);
+                return false;
+            }
+
+            var readHandshakeTask = ReadLine();
+
+            if (await Task.WhenAny(readHandshakeTask, Task.Delay(8000)) != readHandshakeTask)
+            {
+                Logger.LogError(&quot;Timeout waiting for the client handshake&quot;);
+                return false;
+            }
+
+            string? peerHandshake = await readHandshakeTask;
+
+            if (peerHandshake == null || !handshake.IsValidPeerHandshake(peerHandshake, out remoteIdentity, Logger))
+            {
+                Logger.LogError(&quot;Received invalid handshake: &quot; + peerHandshake);
+                return false;
+            }
+
+            IsConnected = true;
+            Connected?.Invoke();
+
+            Logger.LogInfo(&quot;Peer connection started&quot;);
+
+            return true;
+        }</pre></details></section><section><h2 id="f4"><code>GodotTools.IdeMessaging.Peer::ReadLine()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging/Peer.cs#L182-L199">Строки 182–199</a> · Объявление или определение<p>Выражения возврата · <code>await clientReader.ReadLineAsync()</code>, <code>null</code></p><p>Вызовы в исходнике · <code>clientReader.ReadLineAsync</code></p><details><summary>Текст исходника</summary><pre>        private async Task&lt;string?&gt; ReadLine()
+        {
+            try
+            {
+                return await clientReader.ReadLineAsync();
+            }
+            catch (Exception e)
+            {
+                if (IsDisposed)
+                {
+                    var se = e as SocketException ?? e.InnerException as SocketException;
+                    if (se != null &amp;&amp; se.SocketErrorCode == SocketError.Interrupted)
+                        return null;
+                }
+
+                throw;
+            }
+        }</pre></details></section><section><h2 id="f5"><code>GodotTools.IdeMessaging.Peer::WriteMessage(Message message)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging/Peer.cs#L201-L217">Строки 201–217</a> · Объявление или определение<p>Выражения возврата · <code>WriteLine(builder.ToString())</code></p><p>Вызовы в исходнике · <code>Logger.LogDebug</code>, <code>Body.Count</code>, <code>builder.AppendLine</code>, <code>Kind.ToString</code>, <code>Status.ToString</code>, <code>bodyLineCount.ToString</code>, <code>builder.ToString</code></p><details><summary>Текст исходника</summary><pre>        private Task&lt;bool&gt; WriteMessage(Message message)
+        {
+            Logger.LogDebug($&quot;Sending message: {message}&quot;);
+            int bodyLineCount = message.Content.Body.Count(c =&gt; c == &#x27;\n&#x27;);
+
+            bodyLineCount += 1; // Extra line break at the end
+
+            var builder = new StringBuilder();
+
+            builder.AppendLine(message.Kind.ToString());
+            builder.AppendLine(message.Id);
+            builder.AppendLine(message.Content.Status.ToString());
+            builder.AppendLine(bodyLineCount.ToString());
+            builder.AppendLine(message.Content.Body);
+
+            return WriteLine(builder.ToString());
+        }</pre></details></section><section><h2 id="f6"><code>GodotTools.IdeMessaging.Peer::WriteLine(string text)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging/Peer.cs#L244-L272">Строки 244–272</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>writeSem.UseAsync</code>, <code>clientWriter.WriteLineAsync</code>, <code>clientWriter.FlushAsync</code>, <code>Logger.LogInfo</code>, <code>Logger.LogError</code></p><details><summary>Текст исходника</summary><pre>        private async Task&lt;bool&gt; WriteLine(string text)
+        {
+            if (IsDisposed || !IsTcpClientConnected)
+                return false;
+
+            using (await writeSem.UseAsync())
+            {
+                try
+                {
+                    await clientWriter.WriteLineAsync(text);
+                    await clientWriter.FlushAsync();
+                }
+                catch (Exception e)
+                {
+                    if (!IsDisposed)
+                    {
+                        var se = e as SocketException ?? e.InnerException as SocketException;
+                        if (se != null &amp;&amp; se.SocketErrorCode == SocketError.Shutdown)
+                            Logger.LogInfo(&quot;Client disconnected ungracefully&quot;);
+                        else
+                            Logger.LogError(&quot;Exception thrown when trying to write to client&quot;, e);
+
+                        Dispose();
+                    }
+                }
+            }
+
+            return true;
+        }</pre></details></section><section><h2 id="f7"><code>GodotTools.IdeMessaging.Peer::ShutdownSocketSend()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging/Peer.cs#L275-L278">Строки 275–278</a> · Объявление или определение<p>Вызовы в исходнике · <code>Client.Shutdown</code></p><details><summary>Текст исходника</summary><pre>        public void ShutdownSocketSend()
+        {
+            tcpClient.Client.Shutdown(SocketShutdown.Send);
+        }</pre></details></section><section><h2 id="f8"><code>GodotTools.IdeMessaging.Peer::Dispose()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging/Peer.cs#L280-L296">Строки 280–296</a> · Объявление или определение<p>Вызовы в исходнике · <code>clientReader.Dispose</code>, <code>clientWriter.Dispose</code></p><details><summary>Текст исходника</summary><pre>        public void Dispose()
+        {
+            if (IsDisposed)
+                return;
+
+            IsDisposed = true;
+
+            if (IsTcpClientConnected)
+            {
+                if (IsConnected)
+                    Disconnected?.Invoke();
+            }
+
+            clientReader.Dispose();
+            clientWriter.Dispose();
+            ((IDisposable)tcpClient).Dispose();
+        }</pre></details></section></main></html>

@@ -1,0 +1,113 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/betsy/bc4.glsl</title><link rel="stylesheet" href="../../reader/docs.css"><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30rem;overflow:auto}article{border-top:1px solid #888}</style><main><nav><a href="../../index.html">Общий поиск</a> · <a href="../index.html">Нативные функции</a> · <a href="index.html">Шейдеры</a></nav><h1>modules/betsy/bc4.glsl</h1><p>Требуется выбор соответствующего шейдера или включение этого файла в компилируемую стадию. Ветви внутри тела остаются видны в исходном коде.</p><article id="L39"><h2><code>main</code></h2><pre>void main()</pre><p>Точка входа стадии compute. Среди записываемых величин: outputBytes.x, outputBytes.y. Обращения к ресурсам или синхронизации: memoryBarrierShared, barrier, atomicOr, imageStore.</p><p>Стадия · compute. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/bc4.glsl#L39">modules/betsy/bc4.glsl · 39</a><details><summary>Тело функции</summary><pre>{
+	float minVal, maxVal;
+	vec4 srcPixel;
+
+	const uint blockThreadId = gl_LocalInvocationID.x;
+
+	const uvec2 pixelsToLoadBase = gl_GlobalInvocationID.yz &lt;&lt; 2u;
+
+	for (uint i = 0u; i &lt; 4u; ++i) {
+		const uvec2 pixelsToLoad = pixelsToLoadBase + uvec2(i, blockThreadId);
+
+		const vec4 value = texelFetch(srcTex, ivec2(pixelsToLoad), 0).xyzw;
+		srcPixel[i] = params.p_channelIdx == 0 ? value.x : (params.p_channelIdx == 1 ? value.y : value.w);
+		srcPixel[i] *= 255.0f;
+	}
+
+	minVal = min(srcPixel.x, min(srcPixel.y, srcPixel.z));
+	maxVal = max(srcPixel.x, max(srcPixel.y, srcPixel.z));
+	minVal = min(minVal, srcPixel.w);
+	maxVal = max(maxVal, srcPixel.w);
+
+	const uint minMaxIdxBase = (gl_LocalInvocationID.z &lt;&lt; 4u) + (gl_LocalInvocationID.y &lt;&lt; 2u);
+	const uint maskIdxBase = (gl_LocalInvocationID.z &lt;&lt; 2u) + gl_LocalInvocationID.y;
+
+	g_minMaxValues[minMaxIdxBase + blockThreadId] = vec2(minVal, maxVal);
+	g_mask[maskIdxBase] = uvec2(0u, 0u);
+
+	memoryBarrierShared();
+	barrier();
+
+	// Have all 4 threads in the block grab the min/max value by comparing what all 4 threads uploaded
+	for (uint i = 0u; i &lt; 4u; ++i) {
+		minVal = min(g_minMaxValues[minMaxIdxBase + i].x, minVal);
+		maxVal = max(g_minMaxValues[minMaxIdxBase + i].y, maxVal);
+	}
+
+	// determine bias and emit color indices
+	// given the choice of maxVal/minVal, these indices are optimal:
+	// http://fgiesen.wordpress.com/2009/12/15/dxt5-alpha-block-index-determination/
+	float dist = maxVal - minVal;
+	float dist4 = dist * 4.0f;
+	float dist2 = dist * 2.0f;
+	float bias = (dist &lt; 8) ? (dist - 1) : (trunc(dist * 0.5f) + 2);
+	bias -= minVal * 7;
+
+	uint mask0 = 0u, mask1 = 0u;
+
+	for (uint i = 0u; i &lt; 4u; ++i) {
+		float a = srcPixel[i] * 7.0f + bias;
+
+		int ind = 0;
+
+		// select index. this is a &quot;linear scale&quot; lerp factor between 0 (val=min) and 7 (val=max).
+		if (a &gt;= dist4) {
+			ind = 4;
+			a -= dist4;
+		}
+
+		if (a &gt;= dist2) {
+			ind += 2;
+			a -= dist2;
+		}
+
+		if (a &gt;= dist) {
+			ind += 1;
+		}
+
+		// turn linear scale into DXT index (0/1 are extremal pts)
+		ind = -ind &amp; 7;
+		ind ^= (2 &gt; ind) ? 1 : 0;
+
+		// write index
+		const uint bits = 16u + ((blockThreadId &lt;&lt; 2u) + i) * 3u;
+		if (bits &lt; 32u) {
+			mask0 |= uint(ind) &lt;&lt; bits;
+			if (bits + 3u &gt; 32u) {
+				mask1 |= uint(ind) &gt;&gt; (32u - bits);
+			}
+		} else {
+			mask1 |= uint(ind) &lt;&lt; (bits - 32u);
+		}
+	}
+
+	if (mask0 != 0u) {
+		atomicOr(g_mask[maskIdxBase].x, mask0);
+	}
+	if (mask1 != 0u) {
+		atomicOr(g_mask[maskIdxBase].y, mask1);
+	}
+
+	memoryBarrierShared();
+	barrier();
+
+	if (blockThreadId == 0u) {
+		// Save data
+		uvec2 outputBytes;
+
+#ifdef SNORM
+		outputBytes.x =
+				packSnorm4x8(vec4(maxVal * (1.0f / 255.0f) * 2.0f - 1.0f,
+						minVal * (1.0f / 255.0f) * 2.0f - 1.0f, 0.0f, 0.0f));
+#else
+		outputBytes.x = packUnorm4x8(
+				vec4(maxVal * (1.0f / 255.0f), minVal * (1.0f / 255.0f), 0.0f, 0.0f));
+#endif
+
+		outputBytes.x |= g_mask[maskIdxBase].x;
+		outputBytes.y = g_mask[maskIdxBase].y;
+
+		uvec2 dstUV = gl_GlobalInvocationID.yz;
+		imageStore(dstTexture, ivec2(dstUV), uvec4(outputBytes.xy, 0u, 0u));
+	}
+}</pre></details></article></main></html>

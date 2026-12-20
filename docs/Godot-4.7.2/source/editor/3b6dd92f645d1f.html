@@ -1,0 +1,753 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/settings/input_event_configuration_dialog.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/settings/input_event_configuration_dialog.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp">Файл в релизе</a><section><h2 id="f0"><code>void InputEventConfigurationDialog::_set_event(const Ref&lt;InputEvent&gt; &amp; p_event,const Ref&lt;InputEvent&gt; &amp; p_original_event,bool p_update_input_list_selection)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L45-L235">Строки 45–235</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_set_event</code>, <code>p_event.is_valid</code>, <code>event.is_valid</code>, <code>current_key.is_valid</code>, <code>event_listener-&gt;has_focus</code>, <code>modifiers-&gt;get_modifiers_mask</code>, <code>current_key-&gt;get_physical_keycode</code>, <code>event_listener-&gt;get_event</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::_set_event(const Ref&lt;InputEvent&gt; &amp;p_event, const Ref&lt;InputEvent&gt; &amp;p_original_event, bool p_update_input_list_selection) {
+	if (p_event.is_valid()) {
+		// If there is already a binding set, let enter or escape confirm/cancel the popup.
+		if (event.is_valid()) {
+			Ref&lt;InputEventKey&gt; current_key = p_event;
+			Ref&lt;InputEventWithModifiers&gt; modifiers = p_event;
+			// Without this is_visible() check, the gui would not open if the already bound
+			// keybind was escape.
+			if (current_key.is_valid() &amp;&amp; is_visible() &amp;&amp; event_listener-&gt;has_focus() &amp;&amp; !modifiers-&gt;get_modifiers_mask()) {
+				if (current_key-&gt;get_physical_keycode() == Key::ENTER) {
+					_ok_pressed();
+					return;
+				}
+				if (current_key-&gt;get_physical_keycode() == Key::ESCAPE) {
+					_cancel_pressed();
+					return;
+				}
+			}
+		}
+
+		// If the event is changed to something which is not the same as the listener,
+		// clear out the event from the listener text box to avoid confusion.
+		const Ref&lt;InputEvent&gt; listener_event = event_listener-&gt;get_event();
+		if (listener_event.is_valid() &amp;&amp; !listener_event-&gt;is_match(p_event)) {
+			event_listener-&gt;clear_event();
+		}
+		event = p_event;
+		original_event = p_original_event;
+		// Update Label
+		event_as_text-&gt;set_text(EventListenerLineEdit::get_event_text(event, true));
+
+		bool exists = false;
+		for (const Variant &amp;v : action_events) {
+			Ref&lt;InputEvent&gt; ie = v;
+			if (ie.is_null()) {
+				continue;
+			} else if (ie-&gt;is_match(p_event)) {
+				exists = true;
+				break;
+			}
+		}
+		event_exists-&gt;set_visible(exists);
+		get_ok_button()-&gt;set_disabled(exists);
+
+		Ref&lt;InputEventKey&gt; k = p_event;
+		Ref&lt;InputEventMouseButton&gt; mb = p_event;
+		Ref&lt;InputEventJoypadButton&gt; joyb = p_event;
+		Ref&lt;InputEventJoypadMotion&gt; joym = p_event;
+		Ref&lt;InputEventWithModifiers&gt; mod = p_event;
+
+		// Update option values and visibility
+		bool show_mods = false;
+		bool show_device = false;
+		bool show_key = false;
+		bool show_location = false;
+
+		if (mod.is_valid()) {
+			show_mods = true;
+			mod_checkboxes[MOD_ALT]-&gt;set_pressed(mod-&gt;is_alt_pressed());
+			mod_checkboxes[MOD_SHIFT]-&gt;set_pressed(mod-&gt;is_shift_pressed());
+			mod_checkboxes[MOD_CTRL]-&gt;set_pressed(mod-&gt;is_ctrl_pressed());
+			mod_checkboxes[MOD_META]-&gt;set_pressed(mod-&gt;is_meta_pressed());
+
+			autoremap_command_or_control_checkbox-&gt;set_pressed(mod-&gt;is_command_or_control_autoremap());
+		}
+
+		if (k.is_valid()) {
+			show_key = true;
+			Key phys_key = k-&gt;get_physical_keycode();
+			if (k-&gt;get_keycode() == Key::NONE &amp;&amp; phys_key == Key::NONE &amp;&amp; k-&gt;get_key_label() != Key::NONE) {
+				key_mode-&gt;select(KEYMODE_UNICODE);
+			} else if (k-&gt;get_keycode() != Key::NONE) {
+				key_mode-&gt;select(KEYMODE_KEYCODE);
+			} else if (phys_key != Key::NONE) {
+				key_mode-&gt;select(KEYMODE_PHY_KEYCODE);
+				if (phys_key == Key::SHIFT || phys_key == Key::CTRL || phys_key == Key::ALT || phys_key == Key::META) {
+					key_location-&gt;select((int)k-&gt;get_location());
+					show_location = true;
+				}
+			} else {
+				// Invalid key.
+				event = Ref&lt;InputEvent&gt;();
+				original_event = Ref&lt;InputEvent&gt;();
+				event_listener-&gt;clear_event();
+				event_as_text-&gt;set_text(TTRC(&quot;No Event Configured&quot;));
+
+				additional_options_container-&gt;hide();
+				input_list_tree-&gt;deselect_all();
+				_update_input_list();
+				return;
+			}
+		} else if (joyb.is_valid() || joym.is_valid() || mb.is_valid()) {
+			show_device = true;
+			_set_current_device(event-&gt;get_device());
+		}
+
+		mod_container-&gt;set_visible(show_mods);
+		device_container-&gt;set_visible(show_device);
+		key_mode-&gt;set_visible(show_key);
+		location_container-&gt;set_visible(show_location);
+		additional_options_container-&gt;show();
+
+		// Update mode selector based on original key event.
+		Ref&lt;InputEventKey&gt; ko = p_original_event;
+		if (ko.is_valid()) {
+			if (ko-&gt;get_keycode() == Key::NONE) {
+				if (ko-&gt;get_physical_keycode() != Key::NONE) {
+					ko-&gt;set_keycode(ko-&gt;get_physical_keycode());
+				}
+				if (ko-&gt;get_key_label() != Key::NONE) {
+					ko-&gt;set_keycode(fix_keycode((char32_t)ko-&gt;get_key_label(), Key::NONE));
+				}
+			}
+
+			if (ko-&gt;get_physical_keycode() == Key::NONE) {
+				if (ko-&gt;get_keycode() != Key::NONE) {
+					ko-&gt;set_physical_keycode(ko-&gt;get_keycode());
+				}
+				if (ko-&gt;get_key_label() != Key::NONE) {
+					ko-&gt;set_physical_keycode(fix_keycode((char32_t)ko-&gt;get_key_label(), Key::NONE));
+				}
+			}
+
+			if (ko-&gt;get_key_label() == Key::NONE) {
+				if (ko-&gt;get_keycode() != Key::NONE) {
+					ko-&gt;set_key_label(fix_key_label((char32_t)ko-&gt;get_keycode(), Key::NONE));
+				}
+				if (ko-&gt;get_physical_keycode() != Key::NONE) {
+					ko-&gt;set_key_label(fix_key_label((char32_t)ko-&gt;get_physical_keycode(), Key::NONE));
+				}
+			}
+
+			key_mode-&gt;set_item_disabled(KEYMODE_KEYCODE, ko-&gt;get_keycode() == Key::NONE);
+			key_mode-&gt;set_item_disabled(KEYMODE_PHY_KEYCODE, ko-&gt;get_physical_keycode() == Key::NONE);
+			key_mode-&gt;set_item_disabled(KEYMODE_UNICODE, ko-&gt;get_key_label() == Key::NONE);
+		}
+
+		// Update selected item in input list.
+		if (p_update_input_list_selection &amp;&amp; (k.is_valid() || joyb.is_valid() || joym.is_valid() || mb.is_valid())) {
+			in_tree_update = true;
+			TreeItem *category = input_list_tree-&gt;get_root()-&gt;get_first_child();
+			while (category) {
+				TreeItem *input_item = category-&gt;get_first_child();
+
+				if (input_item != nullptr) {
+					// input_type should always be &gt; 0, unless the tree structure has been misconfigured.
+					int input_type = input_item-&gt;get_parent()-&gt;get_meta(&quot;__type&quot;, 0);
+					if (input_type == 0) {
+						in_tree_update = false;
+						return;
+					}
+
+					// If event type matches input types of this category.
+					if ((k.is_valid() &amp;&amp; input_type == INPUT_KEY) || (joyb.is_valid() &amp;&amp; input_type == INPUT_JOY_BUTTON) || (joym.is_valid() &amp;&amp; input_type == INPUT_JOY_MOTION) || (mb.is_valid() &amp;&amp; input_type == INPUT_MOUSE_BUTTON)) {
+						// Loop through all items of this category until one matches.
+						while (input_item) {
+							bool key_match = k.is_valid() &amp;&amp; (Variant(k-&gt;get_keycode()) == input_item-&gt;get_meta(&quot;__keycode&quot;) || Variant(k-&gt;get_physical_keycode()) == input_item-&gt;get_meta(&quot;__keycode&quot;));
+							bool joyb_match = joyb.is_valid() &amp;&amp; Variant(joyb-&gt;get_button_index()) == input_item-&gt;get_meta(&quot;__index&quot;);
+							bool joym_match = joym.is_valid() &amp;&amp; Variant(joym-&gt;get_axis()) == input_item-&gt;get_meta(&quot;__axis&quot;) &amp;&amp; joym-&gt;get_axis_value() == (float)input_item-&gt;get_meta(&quot;__value&quot;);
+							bool mb_match = mb.is_valid() &amp;&amp; Variant(mb-&gt;get_button_index()) == input_item-&gt;get_meta(&quot;__index&quot;);
+							if (key_match || joyb_match || joym_match || mb_match) {
+								category-&gt;set_collapsed(false);
+								input_item-&gt;select(0);
+								input_list_tree-&gt;ensure_cursor_is_visible();
+								in_tree_update = false;
+								return;
+							}
+							input_item = input_item-&gt;get_next();
+						}
+					}
+				}
+
+				category-&gt;set_collapsed(true); // Event not in this category, so collapse;
+				category = category-&gt;get_next();
+			}
+			in_tree_update = false;
+		}
+	} else {
+		// Event is not valid, reset dialog
+		event = Ref&lt;InputEvent&gt;();
+		original_event = Ref&lt;InputEvent&gt;();
+		event_listener-&gt;clear_event();
+		event_as_text-&gt;set_text(TTRC(&quot;No Event Configured&quot;));
+		event_exists-&gt;set_visible(false);
+		get_ok_button()-&gt;set_disabled(false);
+
+		additional_options_container-&gt;hide();
+		input_list_tree-&gt;deselect_all();
+		_update_input_list();
+	}
+}</pre></details></section><section><h2 id="f1"><code>void InputEventConfigurationDialog::_on_listen_input_changed(const Ref&lt;InputEvent&gt; &amp; p_event)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L237-L298">Строки 237–298</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_on_listen_input_changed</code>, <code>p_event.is_null</code>, <code>p_event-&gt;is_echo</code>, <code>p_event-&gt;is_pressed</code>, <code>received_event-&gt;duplicate</code>, <code>k.is_valid</code>, <code>joyb.is_valid</code>, <code>joym.is_valid</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::_on_listen_input_changed(const Ref&lt;InputEvent&gt; &amp;p_event) {
+	// Ignore if invalid, echo or not pressed
+	if (p_event.is_null() || p_event-&gt;is_echo() || !p_event-&gt;is_pressed()) {
+		return;
+	}
+
+	// Create an editable reference and a copy of full event.
+	Ref&lt;InputEvent&gt; received_event = p_event;
+	Ref&lt;InputEvent&gt; received_original_event = received_event-&gt;duplicate();
+
+	// Check what the type is and if it is allowed.
+	Ref&lt;InputEventKey&gt; k = received_event;
+	Ref&lt;InputEventJoypadButton&gt; joyb = received_event;
+	Ref&lt;InputEventJoypadMotion&gt; joym = received_event;
+	Ref&lt;InputEventMouseButton&gt; mb = received_event;
+
+	int type = 0;
+	if (k.is_valid()) {
+		type = INPUT_KEY;
+	} else if (joyb.is_valid()) {
+		type = INPUT_JOY_BUTTON;
+	} else if (joym.is_valid()) {
+		type = INPUT_JOY_MOTION;
+	} else if (mb.is_valid()) {
+		type = INPUT_MOUSE_BUTTON;
+	}
+
+	if (!(allowed_input_types &amp; type)) {
+		return;
+	}
+
+	if (joym.is_valid()) {
+		joym-&gt;set_axis_value(SIGN(joym-&gt;get_axis_value()));
+	}
+
+	if (k.is_valid()) {
+		k-&gt;set_pressed(false); // To avoid serialization of &#x27;pressed&#x27; property - doesn&#x27;t matter for actions anyway.
+		if (key_mode-&gt;get_selected_id() == KEYMODE_KEYCODE) {
+			k-&gt;set_physical_keycode(Key::NONE);
+			k-&gt;set_key_label(Key::NONE);
+		} else if (key_mode-&gt;get_selected_id() == KEYMODE_PHY_KEYCODE) {
+			k-&gt;set_keycode(Key::NONE);
+			k-&gt;set_key_label(Key::NONE);
+		} else if (key_mode-&gt;get_selected_id() == KEYMODE_UNICODE) {
+			k-&gt;set_physical_keycode(Key::NONE);
+			k-&gt;set_keycode(Key::NONE);
+		}
+		if (key_location-&gt;get_selected_id() == (int)KeyLocation::UNSPECIFIED) {
+			k-&gt;set_location(KeyLocation::UNSPECIFIED);
+		}
+	}
+
+	Ref&lt;InputEventWithModifiers&gt; mod = received_event;
+	if (mod.is_valid()) {
+		mod-&gt;set_window_id(0);
+	}
+
+	// Maintain device selection.
+	received_event-&gt;set_device(_get_current_device());
+
+	_set_event(received_event, received_original_event);
+}</pre></details></section><section><h2 id="f2"><code>void InputEventConfigurationDialog::_search_term_updated(const String &amp;)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L300-L302">Строки 300–302</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_search_term_updated</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::_search_term_updated(const String &amp;) {
+	_update_input_list();
+}</pre></details></section><section><h2 id="f3"><code>void InputEventConfigurationDialog::_update_input_list()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L304-L405">Строки 304–405</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_update_input_list</code>, <code>input_list_tree-&gt;clear</code>, <code>input_list_tree-&gt;create_item</code>, <code>input_list_search-&gt;get_text</code>, <code>kb_root-&gt;set_text</code>, <code>kb_root-&gt;set_icon</code>, <code>kb_root-&gt;set_collapsed</code>, <code>kb_root-&gt;set_meta</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::_update_input_list() {
+	input_list_tree-&gt;clear();
+
+	TreeItem *root = input_list_tree-&gt;create_item();
+	String search_term = input_list_search-&gt;get_text();
+
+	bool collapse = input_list_search-&gt;get_text().is_empty();
+
+	if (allowed_input_types &amp; INPUT_KEY) {
+		TreeItem *kb_root = input_list_tree-&gt;create_item(root);
+		kb_root-&gt;set_text(0, TTR(&quot;Keyboard Keys&quot;));
+		kb_root-&gt;set_icon(0, icon_cache.keyboard);
+		kb_root-&gt;set_collapsed(collapse);
+		kb_root-&gt;set_meta(&quot;__type&quot;, INPUT_KEY);
+
+		for (int i = 0; i &lt; keycode_get_count(); i++) {
+			String name = keycode_get_name_by_index(i);
+
+			if (!search_term.is_empty() &amp;&amp; !name.containsn(search_term)) {
+				continue;
+			}
+
+			TreeItem *item = input_list_tree-&gt;create_item(kb_root);
+			item-&gt;set_text(0, name);
+			item-&gt;set_meta(&quot;__keycode&quot;, keycode_get_value_by_index(i));
+		}
+	}
+
+	if (allowed_input_types &amp; INPUT_MOUSE_BUTTON) {
+		TreeItem *mouse_root = input_list_tree-&gt;create_item(root);
+		mouse_root-&gt;set_text(0, TTR(&quot;Mouse Buttons&quot;));
+		mouse_root-&gt;set_icon(0, icon_cache.mouse);
+		mouse_root-&gt;set_collapsed(collapse);
+		mouse_root-&gt;set_meta(&quot;__type&quot;, INPUT_MOUSE_BUTTON);
+
+		MouseButton mouse_buttons[9] = { MouseButton::LEFT, MouseButton::RIGHT, MouseButton::MIDDLE, MouseButton::WHEEL_UP, MouseButton::WHEEL_DOWN, MouseButton::WHEEL_LEFT, MouseButton::WHEEL_RIGHT, MouseButton::MB_XBUTTON1, MouseButton::MB_XBUTTON2 };
+		for (int i = 0; i &lt; 9; i++) {
+			Ref&lt;InputEventMouseButton&gt; mb;
+			mb.instantiate();
+			mb-&gt;set_button_index(mouse_buttons[i]);
+			String desc = EventListenerLineEdit::get_event_text(mb, false);
+
+			if (!search_term.is_empty() &amp;&amp; !desc.containsn(search_term)) {
+				continue;
+			}
+
+			TreeItem *item = input_list_tree-&gt;create_item(mouse_root);
+			item-&gt;set_text(0, desc);
+			item-&gt;set_meta(&quot;__index&quot;, mouse_buttons[i]);
+		}
+	}
+
+	if (allowed_input_types &amp; INPUT_JOY_BUTTON) {
+		TreeItem *joyb_root = input_list_tree-&gt;create_item(root);
+		joyb_root-&gt;set_text(0, TTR(&quot;Joypad Buttons&quot;));
+		joyb_root-&gt;set_icon(0, icon_cache.joypad_button);
+		joyb_root-&gt;set_collapsed(collapse);
+		joyb_root-&gt;set_meta(&quot;__type&quot;, INPUT_JOY_BUTTON);
+
+		for (int i = 0; i &lt; (int)JoyButton::MAX; i++) {
+			Ref&lt;InputEventJoypadButton&gt; joyb;
+			joyb.instantiate();
+			joyb-&gt;set_button_index((JoyButton)i);
+			String desc = EventListenerLineEdit::get_event_text(joyb, false);
+
+			if (!search_term.is_empty() &amp;&amp; !desc.containsn(search_term)) {
+				continue;
+			}
+
+			TreeItem *item = input_list_tree-&gt;create_item(joyb_root);
+			item-&gt;set_text(0, desc);
+			item-&gt;set_meta(&quot;__index&quot;, i);
+		}
+	}
+
+	if (allowed_input_types &amp; INPUT_JOY_MOTION) {
+		TreeItem *joya_root = input_list_tree-&gt;create_item(root);
+		joya_root-&gt;set_text(0, TTR(&quot;Joypad Axes&quot;));
+		joya_root-&gt;set_icon(0, icon_cache.joypad_axis);
+		joya_root-&gt;set_collapsed(collapse);
+		joya_root-&gt;set_meta(&quot;__type&quot;, INPUT_JOY_MOTION);
+
+		for (int i = 0; i &lt; (int)JoyAxis::MAX * 2; i++) {
+			int axis = i / 2;
+			int direction = (i &amp; 1) ? 1 : -1;
+			Ref&lt;InputEventJoypadMotion&gt; joym;
+			joym.instantiate();
+			joym-&gt;set_axis((JoyAxis)axis);
+			joym-&gt;set_axis_value(direction);
+			String desc = EventListenerLineEdit::get_event_text(joym, false);
+
+			if (!search_term.is_empty() &amp;&amp; !desc.containsn(search_term)) {
+				continue;
+			}
+
+			TreeItem *item = input_list_tree-&gt;create_item(joya_root);
+			item-&gt;set_text(0, desc);
+			item-&gt;set_meta(&quot;__axis&quot;, i &gt;&gt; 1);
+			item-&gt;set_meta(&quot;__value&quot;, (i &amp; 1) ? 1 : -1);
+		}
+	}
+}</pre></details></section><section><h2 id="f4"><code>void InputEventConfigurationDialog::_mod_toggled(bool p_checked,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L407-L430">Строки 407–430</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_mod_toggled</code>, <code>ie.is_null</code>, <code>ie-&gt;set_alt_pressed</code>, <code>ie-&gt;set_shift_pressed</code>, <code>autoremap_command_or_control_checkbox-&gt;is_pressed</code>, <code>ie-&gt;set_ctrl_pressed</code>, <code>ie-&gt;set_meta_pressed</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::_mod_toggled(bool p_checked, int p_index) {
+	Ref&lt;InputEventWithModifiers&gt; ie = event;
+
+	// Not event with modifiers
+	if (ie.is_null()) {
+		return;
+	}
+
+	if (p_index == 0) {
+		ie-&gt;set_alt_pressed(p_checked);
+	} else if (p_index == 1) {
+		ie-&gt;set_shift_pressed(p_checked);
+	} else if (p_index == 2) {
+		if (!autoremap_command_or_control_checkbox-&gt;is_pressed()) {
+			ie-&gt;set_ctrl_pressed(p_checked);
+		}
+	} else if (p_index == 3) {
+		if (!autoremap_command_or_control_checkbox-&gt;is_pressed()) {
+			ie-&gt;set_meta_pressed(p_checked);
+		}
+	}
+
+	_set_event(ie, original_event);
+}</pre></details></section><section><h2 id="f5"><code>void InputEventConfigurationDialog::_autoremap_command_or_control_toggled(bool p_checked)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L432-L446">Строки 432–446</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_autoremap_command_or_control_toggled</code>, <code>ie.is_valid</code>, <code>ie-&gt;set_command_or_control_autoremap</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::_autoremap_command_or_control_toggled(bool p_checked) {
+	Ref&lt;InputEventWithModifiers&gt; ie = event;
+	if (ie.is_valid()) {
+		ie-&gt;set_command_or_control_autoremap(p_checked);
+		_set_event(ie, original_event);
+	}
+
+	if (p_checked) {
+		mod_checkboxes[MOD_META]-&gt;hide();
+		mod_checkboxes[MOD_CTRL]-&gt;hide();
+	} else {
+		mod_checkboxes[MOD_META]-&gt;show();
+		mod_checkboxes[MOD_CTRL]-&gt;show();
+	}
+}</pre></details></section><section><h2 id="f6"><code>void InputEventConfigurationDialog::_key_mode_selected(int p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L448-L470">Строки 448–470</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_key_mode_selected</code>, <code>k.is_null</code>, <code>ko.is_null</code>, <code>key_mode-&gt;get_selected_id</code>, <code>k-&gt;set_keycode</code>, <code>ko-&gt;get_keycode</code>, <code>k-&gt;set_physical_keycode</code>, <code>k-&gt;set_key_label</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::_key_mode_selected(int p_mode) {
+	Ref&lt;InputEventKey&gt; k = event;
+	Ref&lt;InputEventKey&gt; ko = original_event;
+	if (k.is_null() || ko.is_null()) {
+		return;
+	}
+
+	if (key_mode-&gt;get_selected_id() == KEYMODE_KEYCODE) {
+		k-&gt;set_keycode(ko-&gt;get_keycode());
+		k-&gt;set_physical_keycode(Key::NONE);
+		k-&gt;set_key_label(Key::NONE);
+	} else if (key_mode-&gt;get_selected_id() == KEYMODE_PHY_KEYCODE) {
+		k-&gt;set_keycode(Key::NONE);
+		k-&gt;set_physical_keycode(ko-&gt;get_physical_keycode());
+		k-&gt;set_key_label(Key::NONE);
+	} else if (key_mode-&gt;get_selected_id() == KEYMODE_UNICODE) {
+		k-&gt;set_physical_keycode(Key::NONE);
+		k-&gt;set_keycode(Key::NONE);
+		k-&gt;set_key_label(ko-&gt;get_key_label());
+	}
+
+	_set_event(k, original_event);
+}</pre></details></section><section><h2 id="f7"><code>void InputEventConfigurationDialog::_key_location_selected(int p_location)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L472-L481">Строки 472–481</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_key_location_selected</code>, <code>k.is_null</code>, <code>k-&gt;set_location</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::_key_location_selected(int p_location) {
+	Ref&lt;InputEventKey&gt; k = event;
+	if (k.is_null()) {
+		return;
+	}
+
+	k-&gt;set_location((KeyLocation)p_location);
+
+	_set_event(k, original_event);
+}</pre></details></section><section><h2 id="f8"><code>void InputEventConfigurationDialog::_input_list_item_activated()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L483-L486">Строки 483–486</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_input_list_item_activated</code>, <code>input_list_tree-&gt;get_selected</code>, <code>selected-&gt;set_collapsed</code>, <code>selected-&gt;is_collapsed</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::_input_list_item_activated() {
+	TreeItem *selected = input_list_tree-&gt;get_selected();
+	selected-&gt;set_collapsed(!selected-&gt;is_collapsed());
+}</pre></details></section><section><h2 id="f9"><code>void InputEventConfigurationDialog::_input_list_item_selected()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L488-L583">Строки 488–583</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_input_list_item_selected</code>, <code>input_list_tree-&gt;get_selected</code>, <code>selected-&gt;has_meta</code>, <code>selected-&gt;get_parent</code>, <code>selected-&gt;get_meta</code>, <code>k.instantiate</code>, <code>k-&gt;set_physical_keycode</code>, <code>k-&gt;set_keycode</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::_input_list_item_selected() {
+	TreeItem *selected = input_list_tree-&gt;get_selected();
+
+	// Called form _set_event, do not update for a second time.
+	if (in_tree_update) {
+		return;
+	}
+
+	// Invalid tree selection - type only exists on the &quot;category&quot; items, which are not a valid selection.
+	if (selected-&gt;has_meta(&quot;__type&quot;)) {
+		return;
+	}
+
+	InputType input_type = (InputType)(int)selected-&gt;get_parent()-&gt;get_meta(&quot;__type&quot;);
+
+	switch (input_type) {
+		case INPUT_KEY: {
+			Key keycode = (Key)(int)selected-&gt;get_meta(&quot;__keycode&quot;);
+			Ref&lt;InputEventKey&gt; k;
+			k.instantiate();
+
+			k-&gt;set_physical_keycode(keycode);
+			k-&gt;set_keycode(keycode);
+			k-&gt;set_key_label(keycode);
+
+			// Maintain modifier state from checkboxes.
+			k-&gt;set_alt_pressed(mod_checkboxes[MOD_ALT]-&gt;is_pressed());
+			k-&gt;set_shift_pressed(mod_checkboxes[MOD_SHIFT]-&gt;is_pressed());
+			if (autoremap_command_or_control_checkbox-&gt;is_pressed()) {
+				k-&gt;set_command_or_control_autoremap(true);
+			} else {
+				k-&gt;set_ctrl_pressed(mod_checkboxes[MOD_CTRL]-&gt;is_pressed());
+				k-&gt;set_meta_pressed(mod_checkboxes[MOD_META]-&gt;is_pressed());
+			}
+
+			Ref&lt;InputEventKey&gt; ko = k-&gt;duplicate();
+
+			if (key_mode-&gt;get_selected_id() == KEYMODE_UNICODE) {
+				key_mode-&gt;select(KEYMODE_PHY_KEYCODE);
+			}
+
+			if (key_mode-&gt;get_selected_id() == KEYMODE_KEYCODE) {
+				k-&gt;set_physical_keycode(Key::NONE);
+				k-&gt;set_keycode(keycode);
+				k-&gt;set_key_label(Key::NONE);
+			} else if (key_mode-&gt;get_selected_id() == KEYMODE_PHY_KEYCODE) {
+				k-&gt;set_physical_keycode(keycode);
+				k-&gt;set_keycode(Key::NONE);
+				k-&gt;set_key_label(Key::NONE);
+			}
+
+			_set_event(k, ko, false);
+		} break;
+		case INPUT_MOUSE_BUTTON: {
+			MouseButton idx = (MouseButton)(int)selected-&gt;get_meta(&quot;__index&quot;);
+			Ref&lt;InputEventMouseButton&gt; mb;
+			mb.instantiate();
+			mb-&gt;set_button_index(idx);
+			// Maintain modifier state from checkboxes
+			mb-&gt;set_alt_pressed(mod_checkboxes[MOD_ALT]-&gt;is_pressed());
+			mb-&gt;set_shift_pressed(mod_checkboxes[MOD_SHIFT]-&gt;is_pressed());
+			if (autoremap_command_or_control_checkbox-&gt;is_pressed()) {
+				mb-&gt;set_command_or_control_autoremap(true);
+			} else {
+				mb-&gt;set_ctrl_pressed(mod_checkboxes[MOD_CTRL]-&gt;is_pressed());
+				mb-&gt;set_meta_pressed(mod_checkboxes[MOD_META]-&gt;is_pressed());
+			}
+
+			// Maintain selected device
+			mb-&gt;set_device(_get_current_device());
+
+			_set_event(mb, mb, false);
+		} break;
+		case INPUT_JOY_BUTTON: {
+			JoyButton idx = (JoyButton)(int)selected-&gt;get_meta(&quot;__index&quot;);
+			// Maintain selected device
+			Ref&lt;InputEventJoypadButton&gt; jb = InputEventJoypadButton::create_reference(idx, _get_current_device());
+
+			_set_event(jb, jb, false);
+		} break;
+		case INPUT_JOY_MOTION: {
+			JoyAxis axis = (JoyAxis)(int)selected-&gt;get_meta(&quot;__axis&quot;);
+			int value = selected-&gt;get_meta(&quot;__value&quot;);
+
+			Ref&lt;InputEventJoypadMotion&gt; jm;
+			jm.instantiate();
+			jm-&gt;set_axis(axis);
+			jm-&gt;set_axis_value(value);
+
+			// Maintain selected device
+			jm-&gt;set_device(_get_current_device());
+
+			_set_event(jm, jm, false);
+		} break;
+	}
+}</pre></details></section><section><h2 id="f10"><code>void InputEventConfigurationDialog::_device_selection_changed(int p_option_button_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L585-L590">Строки 585–590</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_device_selection_changed</code>, <code>event-&gt;set_device</code>, <code>event_as_text-&gt;set_text</code>, <code>EventListenerLineEdit::get_event_text</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::_device_selection_changed(int p_option_button_index) {
+	// Subtract 1 as option index 0 corresponds to &quot;All Devices&quot; (value of -1)
+	// and option index 1 corresponds to device 0, etc...
+	event-&gt;set_device(p_option_button_index - 1);
+	event_as_text-&gt;set_text(EventListenerLineEdit::get_event_text(event, true));
+}</pre></details></section><section><h2 id="f11"><code>void InputEventConfigurationDialog::_set_current_device(int p_device)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L592-L594">Строки 592–594</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_set_current_device</code>, <code>device_id_option-&gt;select</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::_set_current_device(int p_device) {
+	device_id_option-&gt;select(p_device + 1);
+}</pre></details></section><section><h2 id="f12"><code>int InputEventConfigurationDialog::_get_current_device() const</code></h2><p>Возвращает <code>device_id_option-&gt;get_selected() - 1</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L596-L598">Строки 596–598</a> · Объявление или определение<p>Выражения возврата · <code>device_id_option-&gt;get_selected() - 1</code></p><p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_get_current_device</code>, <code>device_id_option-&gt;get_selected</code></p><details><summary>Текст исходника</summary><pre>int InputEventConfigurationDialog::_get_current_device() const {
+	return device_id_option-&gt;get_selected() - 1;
+}</pre></details></section><section><h2 id="f13"><code>void InputEventConfigurationDialog::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L600-L630">Строки 600–630</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::_notification</code>, <code>event_listener-&gt;grab_focus</code>, <code>input_list_search-&gt;set_right_icon</code>, <code>key_mode-&gt;set_item_icon</code>, <code>event_as_text-&gt;add_theme_font_override</code>, <code>event_exists-&gt;add_theme_color_override</code>, <code>key_location-&gt;set_item_text</code>, <code>key_location-&gt;get_item_index</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_VISIBILITY_CHANGED: {
+			event_listener-&gt;grab_focus();
+		} break;
+
+		case NOTIFICATION_THEME_CHANGED: {
+			input_list_search-&gt;set_right_icon(get_editor_theme_icon(SNAME(&quot;Search&quot;)));
+
+			key_mode-&gt;set_item_icon(KEYMODE_KEYCODE, get_editor_theme_icon(SNAME(&quot;Keyboard&quot;)));
+			key_mode-&gt;set_item_icon(KEYMODE_PHY_KEYCODE, get_editor_theme_icon(SNAME(&quot;KeyboardPhysical&quot;)));
+			key_mode-&gt;set_item_icon(KEYMODE_UNICODE, get_editor_theme_icon(SNAME(&quot;KeyboardLabel&quot;)));
+
+			icon_cache.keyboard = get_editor_theme_icon(SNAME(&quot;Keyboard&quot;));
+			icon_cache.mouse = get_editor_theme_icon(SNAME(&quot;Mouse&quot;));
+			icon_cache.joypad_button = get_editor_theme_icon(SNAME(&quot;JoyButton&quot;));
+			icon_cache.joypad_axis = get_editor_theme_icon(SNAME(&quot;JoyAxis&quot;));
+
+			event_as_text-&gt;add_theme_font_override(SceneStringName(font), get_theme_font(SNAME(&quot;bold&quot;), EditorStringName(EditorFonts)));
+			event_exists-&gt;add_theme_color_override(SceneStringName(font_color), get_theme_color(SNAME(&quot;error_color&quot;), EditorStringName(Editor)));
+
+			_update_input_list();
+		} break;
+
+		case NOTIFICATION_TRANSLATION_CHANGED: {
+			key_location-&gt;set_item_text(key_location-&gt;get_item_index((int)KeyLocation::UNSPECIFIED), TTR(&quot;Unspecified&quot;, &quot;Key Location&quot;));
+			key_location-&gt;set_item_text(key_location-&gt;get_item_index((int)KeyLocation::LEFT), TTR(&quot;Left&quot;, &quot;Key Location&quot;));
+			key_location-&gt;set_item_text(key_location-&gt;get_item_index((int)KeyLocation::RIGHT), TTR(&quot;Right&quot;, &quot;Key Location&quot;));
+		} break;
+	}
+}</pre></details></section><section><h2 id="f14"><code>void InputEventConfigurationDialog::popup_and_configure(const Ref&lt;InputEvent&gt; &amp; p_event,const String &amp; p_current_action_name,const Dictionary &amp; p_current_action)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L632-L677">Строки 632–677</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::popup_and_configure</code>, <code>p_current_action.get</code>, <code>p_event.is_valid</code>, <code>action_events.size</code>, <code>ie.is_null</code>, <code>ie-&gt;is_match</code>, <code>action_events.remove_at</code>, <code>p_event-&gt;duplicate</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::popup_and_configure(const Ref&lt;InputEvent&gt; &amp;p_event, const String &amp;p_current_action_name, const Dictionary &amp;p_current_action) {
+	action_events = p_current_action.get(&quot;events&quot;, Array()).duplicate();
+
+	if (p_event.is_valid()) {
+		// Here we remove one instance of the InputEvent being edited so it doesn&#x27;t immediately get flagged as duplicated in the dialog.
+		for (int i = 0; i &lt; action_events.size(); i++) {
+			Ref&lt;InputEvent&gt; ie = action_events[i];
+			if (ie.is_null()) {
+				continue;
+			} else if (ie-&gt;is_match(p_event)) {
+				action_events.remove_at(i);
+				break;
+			}
+		}
+		_set_event(p_event-&gt;duplicate(), p_event-&gt;duplicate());
+	} else {
+		// Clear Event
+		_set_event(Ref&lt;InputEvent&gt;(), Ref&lt;InputEvent&gt;());
+
+		// Clear Checkbox Values
+		for (int i = 0; i &lt; MOD_MAX; i++) {
+			mod_checkboxes[i]-&gt;set_pressed(false);
+		}
+
+		// Enable the Physical Key by default to encourage its use.
+		// Physical Key should be used for most game inputs as it allows keys to work
+		// on non-QWERTY layouts out of the box.
+		// This is especially important for WASD movement layouts.
+
+		key_mode-&gt;select(KEYMODE_PHY_KEYCODE);
+		autoremap_command_or_control_checkbox-&gt;set_pressed(false);
+
+		// Select &quot;All Devices&quot; by default.
+		device_id_option-&gt;select(0);
+		// Also &quot;all locations&quot;.
+		key_location-&gt;select(0);
+	}
+
+	if (!p_current_action_name.is_empty()) {
+		set_title(vformat(TTR(&quot;Event Configuration for \&quot;%s\&quot;&quot;), p_current_action_name));
+	} else {
+		set_title(TTR(&quot;Event Configuration&quot;));
+	}
+
+	popup_centered(Size2(0, 400) * EDSCALE);
+}</pre></details></section><section><h2 id="f15"><code>Ref&lt;InputEvent&gt; InputEventConfigurationDialog::get_event() const</code></h2><p>Возвращает <code>event</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L679-L681">Строки 679–681</a> · Объявление или определение<p>Выражения возврата · <code>event</code></p><p>Вызовы в исходнике · <code>InputEventConfigurationDialog::get_event</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;InputEvent&gt; InputEventConfigurationDialog::get_event() const {
+	return event;
+}</pre></details></section><section><h2 id="f16"><code>void InputEventConfigurationDialog::set_allowed_input_types(int p_type_masks)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L683-L686">Строки 683–686</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::set_allowed_input_types</code>, <code>event_listener-&gt;set_allowed_input_types</code></p><details><summary>Текст исходника</summary><pre>void InputEventConfigurationDialog::set_allowed_input_types(int p_type_masks) {
+	allowed_input_types = p_type_masks;
+	event_listener-&gt;set_allowed_input_types(p_type_masks);
+}</pre></details></section><section><h2 id="f17"><code>InputEventConfigurationDialog::InputEventConfigurationDialog()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/input_event_configuration_dialog.cpp#L688-L831">Строки 688–831</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputEventConfigurationDialog::InputEventConfigurationDialog</code>, <code>event_as_text-&gt;set_focus_mode</code>, <code>event_as_text-&gt;set_custom_minimum_size</code>, <code>event_as_text-&gt;set_autowrap_mode</code>, <code>event_as_text-&gt;set_horizontal_alignment</code>, <code>event_as_text-&gt;add_theme_font_size_override</code>, <code>main_vbox-&gt;add_child</code>, <code>event_listener-&gt;set_h_size_flags</code></p><details><summary>Текст исходника</summary><pre>InputEventConfigurationDialog::InputEventConfigurationDialog() {
+	allowed_input_types = INPUT_KEY | INPUT_MOUSE_BUTTON | INPUT_JOY_BUTTON | INPUT_JOY_MOTION;
+
+	set_min_size(Size2i(800, 0) * EDSCALE);
+
+	VBoxContainer *main_vbox = memnew(VBoxContainer);
+	add_child(main_vbox);
+
+	event_as_text = memnew(Label);
+	event_as_text-&gt;set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	event_as_text-&gt;set_custom_minimum_size(Size2(500, 0) * EDSCALE);
+	event_as_text-&gt;set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
+	event_as_text-&gt;set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	event_as_text-&gt;add_theme_font_size_override(SceneStringName(font_size), 18 * EDSCALE);
+	main_vbox-&gt;add_child(event_as_text);
+
+	event_listener = memnew(EventListenerLineEdit);
+	event_listener-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	event_listener-&gt;set_stretch_ratio(0.75);
+	event_listener-&gt;connect(&quot;event_changed&quot;, callable_mp(this, &amp;InputEventConfigurationDialog::_on_listen_input_changed));
+	main_vbox-&gt;add_child(event_listener);
+
+	main_vbox-&gt;add_child(memnew(HSeparator));
+
+	// List of all input options to manually select from.
+	VBoxContainer *manual_vbox = memnew(VBoxContainer);
+	manual_vbox-&gt;set_name(&quot;Manual Selection&quot;);
+	manual_vbox-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	main_vbox-&gt;add_child(manual_vbox);
+
+	input_list_search = memnew(LineEdit);
+	input_list_search-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	input_list_search-&gt;set_placeholder(TTRC(&quot;Filter Inputs&quot;));
+	input_list_search-&gt;set_accessibility_name(TTRC(&quot;Filter Inputs&quot;));
+	input_list_search-&gt;set_clear_button_enabled(true);
+	input_list_search-&gt;connect(SceneStringName(text_changed), callable_mp(this, &amp;InputEventConfigurationDialog::_search_term_updated));
+	manual_vbox-&gt;add_child(input_list_search);
+
+	MarginContainer *mc = memnew(MarginContainer);
+	mc-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	mc-&gt;set_theme_type_variation(&quot;NoBorderHorizontalWindow&quot;);
+	manual_vbox-&gt;add_child(mc);
+
+	input_list_tree = memnew(Tree);
+	input_list_tree-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	input_list_tree-&gt;set_scroll_hint_mode(Tree::SCROLL_HINT_MODE_BOTH);
+	input_list_tree-&gt;connect(&quot;item_activated&quot;, callable_mp(this, &amp;InputEventConfigurationDialog::_input_list_item_activated));
+	input_list_tree-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;InputEventConfigurationDialog::_input_list_item_selected));
+	mc-&gt;add_child(input_list_tree);
+
+	input_list_tree-&gt;set_hide_root(true);
+	input_list_tree-&gt;set_columns(1);
+
+	_update_input_list();
+
+	// Additional Options
+	additional_options_container = memnew(VBoxContainer);
+	additional_options_container-&gt;hide();
+
+	Label *opts_label = memnew(Label(TTRC(&quot;Additional Options&quot;)));
+	opts_label-&gt;set_theme_type_variation(&quot;HeaderSmall&quot;);
+	additional_options_container-&gt;add_child(opts_label);
+
+	// Device Selection
+	device_container = memnew(HBoxContainer);
+	device_container-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+
+	Label *device_label = memnew(Label(TTRC(&quot;Device:&quot;)));
+	device_label-&gt;set_theme_type_variation(&quot;HeaderSmall&quot;);
+	device_container-&gt;add_child(device_label);
+
+	device_id_option = memnew(OptionButton);
+	device_id_option-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	for (int i = -1; i &lt; 8; i++) {
+		device_id_option-&gt;add_item(EventListenerLineEdit::get_device_string(i));
+	}
+	device_id_option-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;InputEventConfigurationDialog::_device_selection_changed));
+	device_id_option-&gt;set_accessibility_name(TTRC(&quot;Device:&quot;));
+	_set_current_device(InputMap::ALL_DEVICES);
+	device_container-&gt;add_child(device_id_option);
+
+	device_container-&gt;hide();
+	additional_options_container-&gt;add_child(device_container);
+
+	// Modifier Selection
+	mod_container = memnew(HBoxContainer);
+	for (int i = 0; i &lt; MOD_MAX; i++) {
+		String name = mods[i];
+		mod_checkboxes[i] = memnew(CheckBox(name));
+		mod_checkboxes[i]-&gt;connect(SceneStringName(toggled), callable_mp(this, &amp;InputEventConfigurationDialog::_mod_toggled).bind(i));
+		mod_checkboxes[i]-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+		mod_checkboxes[i]-&gt;set_tooltip_auto_translate_mode(AUTO_TRANSLATE_MODE_ALWAYS);
+		mod_checkboxes[i]-&gt;set_tooltip_text(mods_tip[i]);
+		mod_container-&gt;add_child(mod_checkboxes[i]);
+	}
+
+	mod_container-&gt;add_child(memnew(VSeparator));
+
+	autoremap_command_or_control_checkbox = memnew(CheckBox(TTRC(&quot;Command / Control (auto)&quot;)));
+	autoremap_command_or_control_checkbox-&gt;connect(SceneStringName(toggled), callable_mp(this, &amp;InputEventConfigurationDialog::_autoremap_command_or_control_toggled));
+	autoremap_command_or_control_checkbox-&gt;set_pressed(false);
+	autoremap_command_or_control_checkbox-&gt;set_tooltip_text(TTRC(&quot;Automatically remaps between &#x27;Meta&#x27; (&#x27;Command&#x27;) and &#x27;Control&#x27; depending on current platform.&quot;));
+	mod_container-&gt;add_child(autoremap_command_or_control_checkbox);
+
+	mod_container-&gt;hide();
+	additional_options_container-&gt;add_child(mod_container);
+
+	// Key Mode Selection
+
+	key_mode = memnew(OptionButton);
+	key_mode-&gt;add_item(TTRC(&quot;Keycode (Latin Equivalent)&quot;), KEYMODE_KEYCODE);
+	key_mode-&gt;add_item(TTRC(&quot;Physical Keycode (Position on US QWERTY Keyboard)&quot;), KEYMODE_PHY_KEYCODE);
+	key_mode-&gt;add_item(TTRC(&quot;Key Label (Unicode, Case-Insensitive)&quot;), KEYMODE_UNICODE);
+	key_mode-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;InputEventConfigurationDialog::_key_mode_selected));
+	key_mode-&gt;hide();
+	additional_options_container-&gt;add_child(key_mode);
+
+	// Key Location Selection
+
+	location_container = memnew(HBoxContainer);
+	location_container-&gt;hide();
+
+	location_container-&gt;add_child(memnew(Label(TTRC(&quot;Physical Location&quot;))));
+
+	key_location = memnew(OptionButton);
+	key_location-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	key_location-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	// Item texts will be set in `NOTIFICATION_TRANSLATION_CHANGED`.
+	key_location-&gt;add_item(String(), (int)KeyLocation::UNSPECIFIED);
+	key_location-&gt;add_item(String(), (int)KeyLocation::LEFT);
+	key_location-&gt;add_item(String(), (int)KeyLocation::RIGHT);
+	key_location-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;InputEventConfigurationDialog::_key_location_selected));
+	key_location-&gt;set_accessibility_name(TTRC(&quot;Physical Location&quot;));
+
+	location_container-&gt;add_child(key_location);
+	additional_options_container-&gt;add_child(location_container);
+
+	main_vbox-&gt;add_child(additional_options_container);
+
+	event_exists = memnew(Label(TTRC(&quot;Error: This action already contains this input event.&quot;)));
+	event_exists-&gt;set_theme_type_variation(&quot;HeaderSmall&quot;);
+	event_exists-&gt;set_visible(false);
+	main_vbox-&gt;add_child(event_exists);
+}</pre></details></section></main></html>

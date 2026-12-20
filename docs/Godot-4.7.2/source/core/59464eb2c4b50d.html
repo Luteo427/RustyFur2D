@@ -1,0 +1,274 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/io/remote_filesystem_client.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/io/remote_filesystem_client.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/remote_filesystem_client.cpp">Файл в релизе</a><section><h2 id="f0"><code>Vector&lt;RemoteFilesystemClient::FileCache&gt; RemoteFilesystemClient::_load_cache_file()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/remote_filesystem_client.cpp#L46-L86">Строки 46–86</a> · Объявление или определение<p>Выражения возврата · <code>Vector&lt;FileCache&gt;()</code>, <code>file_cache</code></p><p>Вызовы в исходнике · <code>RemoteFilesystemClient::_load_cache_file</code>, <code>FileAccess::open</code>, <code>cache_path.path_join</code>, <code>fa.is_null</code>, <code>fa-&gt;get_line</code>, <code>fa-&gt;eof_reached</code>, <code>l.split</code>, <code>fields.size</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;RemoteFilesystemClient::FileCache&gt; RemoteFilesystemClient::_load_cache_file() {
+	Ref&lt;FileAccess&gt; fa = FileAccess::open(cache_path.path_join(FILES_CACHE_FILE), FileAccess::READ);
+	if (fa.is_null()) {
+		return Vector&lt;FileCache&gt;(); // No cache, return empty
+	}
+
+	int version = fa-&gt;get_line().to_int();
+	if (version != FILESYSTEM_CACHE_VERSION) {
+		return Vector&lt;FileCache&gt;(); // Version mismatch, ignore everything.
+	}
+
+	String file_path = cache_path.path_join(FILES_SUBFOLDER);
+
+	Vector&lt;FileCache&gt; file_cache;
+
+	while (!fa-&gt;eof_reached()) {
+		String l = fa-&gt;get_line();
+		Vector&lt;String&gt; fields = l.split(&quot;::&quot;);
+		if (fields.size() != 3) {
+			break;
+		}
+		FileCache fc;
+		fc.path = fields[0];
+		fc.server_modified_time = fields[1].to_int();
+		fc.modified_time = fields[2].to_int();
+
+		String full_path = file_path.path_join(fc.path);
+		if (!FileAccess::exists(full_path)) {
+			continue; // File is gone.
+		}
+
+		if (FileAccess::get_modified_time(full_path) != fc.modified_time) {
+			DirAccess::remove_absolute(full_path); // Take the chance to remove this file and assume we no longer have it.
+			continue;
+		}
+
+		file_cache.push_back(fc);
+	}
+
+	return file_cache;
+}</pre></details></section><section><h2 id="f1"><code>Error RemoteFilesystemClient::_store_file(const String &amp; p_path,const LocalVector&lt;uint8_t&gt; &amp; p_file,uint64_t &amp; modified_time)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/remote_filesystem_client.cpp#L88-L110">Строки 88–110</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(f.is_null(), ERR_FILE_CANT_OPEN, vformat(&quot;Unable to open file for writing to remote filesystem cache: &#x27;%s&#x27;.&quot;, p_path));</code></p><p>Выражения возврата · <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>RemoteFilesystemClient::_store_file</code>, <code>cache_path.path_join</code>, <code>full_path.get_base_dir</code>, <code>validated_directories.has</code>, <code>DirAccess::make_dir_recursive_absolute</code>, <code>validated_directories.insert</code>, <code>FileAccess::open</code>, <code>f.is_null</code></p><details><summary>Текст исходника</summary><pre>Error RemoteFilesystemClient::_store_file(const String &amp;p_path, const LocalVector&lt;uint8_t&gt; &amp;p_file, uint64_t &amp;modified_time) {
+	modified_time = 0;
+	String full_path = cache_path.path_join(FILES_SUBFOLDER).path_join(p_path);
+	String base_file_dir = full_path.get_base_dir();
+
+	if (!validated_directories.has(base_file_dir)) {
+		// Verify that path exists before writing file, but only verify once for performance.
+		DirAccess::make_dir_recursive_absolute(base_file_dir);
+		validated_directories.insert(base_file_dir);
+	}
+
+	Ref&lt;FileAccess&gt; f = FileAccess::open(full_path, FileAccess::WRITE);
+	ERR_FAIL_COND_V_MSG(f.is_null(), ERR_FILE_CANT_OPEN, vformat(&quot;Unable to open file for writing to remote filesystem cache: &#x27;%s&#x27;.&quot;, p_path));
+	f-&gt;store_buffer(p_file.ptr(), p_file.size());
+	Error err = f-&gt;get_error();
+	if (err) {
+		return err;
+	}
+	f.unref(); // Unref to ensure file is not locked and modified time can be obtained.
+
+	modified_time = FileAccess::get_modified_time(full_path);
+	return OK;
+}</pre></details></section><section><h2 id="f2"><code>Error RemoteFilesystemClient::_remove_file(const String &amp; p_path)</code></h2><p>Возвращает <code>DirAccess::remove_absolute(cache_path.path_join(FILES_SUBFOLDER).path_join(p_path))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/remote_filesystem_client.cpp#L112-L114">Строки 112–114</a> · Объявление или определение<p>Выражения возврата · <code>DirAccess::remove_absolute(cache_path.path_join(FILES_SUBFOLDER).path_join(p_path))</code></p><p>Вызовы в исходнике · <code>RemoteFilesystemClient::_remove_file</code>, <code>DirAccess::remove_absolute</code>, <code>cache_path.path_join</code></p><details><summary>Текст исходника</summary><pre>Error RemoteFilesystemClient::_remove_file(const String &amp;p_path) {
+	return DirAccess::remove_absolute(cache_path.path_join(FILES_SUBFOLDER).path_join(p_path));
+}</pre></details></section><section><h2 id="f3"><code>Error RemoteFilesystemClient::_store_cache_file(const Vector&lt;FileCache&gt; &amp; p_cache)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/remote_filesystem_client.cpp#L115-L129">Строки 115–129</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(err != OK &amp;&amp; err != ERR_ALREADY_EXISTS, err, vformat(&quot;Unable to create base directory to store cache file: &#x27;%s&#x27;.&quot;, base_file_dir));</code>, <code>ERR_FAIL_COND_V_MSG(f.is_null(), ERR_FILE_CANT_OPEN, vformat(&quot;Unable to open the remote cache file for writing: &#x27;%s&#x27;.&quot;, full_path));</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>RemoteFilesystemClient::_store_cache_file</code>, <code>cache_path.path_join</code>, <code>full_path.get_base_dir</code>, <code>DirAccess::make_dir_recursive_absolute</code>, <code>FileAccess::open</code>, <code>f.is_null</code>, <code>f-&gt;store_line</code>, <code>p_cache.size</code></p><details><summary>Текст исходника</summary><pre>Error RemoteFilesystemClient::_store_cache_file(const Vector&lt;FileCache&gt; &amp;p_cache) {
+	String full_path = cache_path.path_join(FILES_CACHE_FILE);
+	String base_file_dir = full_path.get_base_dir();
+	Error err = DirAccess::make_dir_recursive_absolute(base_file_dir);
+	ERR_FAIL_COND_V_MSG(err != OK &amp;&amp; err != ERR_ALREADY_EXISTS, err, vformat(&quot;Unable to create base directory to store cache file: &#x27;%s&#x27;.&quot;, base_file_dir));
+
+	Ref&lt;FileAccess&gt; f = FileAccess::open(full_path, FileAccess::WRITE);
+	ERR_FAIL_COND_V_MSG(f.is_null(), ERR_FILE_CANT_OPEN, vformat(&quot;Unable to open the remote cache file for writing: &#x27;%s&#x27;.&quot;, full_path));
+	f-&gt;store_line(itos(FILESYSTEM_CACHE_VERSION));
+	for (int i = 0; i &lt; p_cache.size(); i++) {
+		String l = p_cache[i].path + &quot;::&quot; + itos(p_cache[i].server_modified_time) + &quot;::&quot; + itos(p_cache[i].modified_time);
+		f-&gt;store_line(l);
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f4"><code>Error RemoteFilesystemClient::synchronize_with_server(const String &amp; p_host,int p_port,const String &amp; p_password,String &amp; r_cache_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/remote_filesystem_client.cpp#L131-L137">Строки 131–137</a> · Объявление или определение<p>Выражения возврата · <code>err</code></p><p>Вызовы в исходнике · <code>RemoteFilesystemClient::synchronize_with_server</code>, <code>validated_directories.reset</code></p><details><summary>Текст исходника</summary><pre>Error RemoteFilesystemClient::synchronize_with_server(const String &amp;p_host, int p_port, const String &amp;p_password, String &amp;r_cache_path) {
+	Error err = _synchronize_with_server(p_host, p_port, p_password, r_cache_path);
+	// Ensure no memory is kept
+	validated_directories.reset();
+	cache_path = String();
+	return err;
+}</pre></details></section><section><h2 id="f5"><code>void RemoteFilesystemClient::_update_cache_path(String &amp; r_cache_path)</code></h2><p>Записывает <code>cache_path.path_join(FILES_SUBFOLDER)</code> в <code>r_cache_path</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/remote_filesystem_client.cpp#L139-L141">Строки 139–141</a> · Объявление или определение<p>Вызовы в исходнике · <code>RemoteFilesystemClient::_update_cache_path</code>, <code>cache_path.path_join</code></p><details><summary>Текст исходника</summary><pre>void RemoteFilesystemClient::_update_cache_path(String &amp;r_cache_path) {
+	r_cache_path = cache_path.path_join(FILES_SUBFOLDER);
+}</pre></details></section><section><h2 id="f6"><code>Error RemoteFilesystemClient::_synchronize_with_server(const String &amp; p_host,int p_port,const String &amp; p_password,String &amp; r_cache_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/remote_filesystem_client.cpp#L143-L330">Строки 143–330</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(!ip.is_valid(), ERR_INVALID_PARAMETER, vformat(&quot;Unable to resolve remote filesystem server hostname: &#x27;%s&#x27;.&quot;, p_host));</code>, <code>ERR_FAIL_COND_V_MSG(err != OK, err, vformat(&quot;Unable to open connection to remote file server (%s, port %d) failed.&quot;, String(p_host), p_port));</code>, <code>ERR_FAIL_V_MSG(ERR_CANT_CONNECT, vformat(&quot;Connection to remote file server (%s, port %d) failed.&quot;, String(p_host), p_port));</code>, <code>ERR_FAIL_COND_V_MSG(tcp_client-&gt;get_status() != StreamPeerTCP::STATUS_CONNECTED, ERR_CONNECTION_ERROR, &quot;Remote filesystem server disconnected after sending header.&quot;);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>RemoteFilesystemClient::_synchronize_with_server</code>, <code>DirAccess::create</code>, <code>dir-&gt;change_dir</code>, <code>dir-&gt;get_current_dir</code>, <code>tcp_client.instantiate</code>, <code>p_host.is_valid_ip_address</code>, <code>IP::get_singleton</code>, <code>ip.is_valid</code></p><details><summary>Текст исходника</summary><pre>Error RemoteFilesystemClient::_synchronize_with_server(const String &amp;p_host, int p_port, const String &amp;p_password, String &amp;r_cache_path) {
+	cache_path = r_cache_path;
+	{
+		Ref&lt;DirAccess&gt; dir = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
+		dir-&gt;change_dir(cache_path);
+		cache_path = dir-&gt;get_current_dir();
+	}
+
+	Ref&lt;StreamPeerTCP&gt; tcp_client;
+	tcp_client.instantiate();
+
+	IPAddress ip = p_host.is_valid_ip_address() ? IPAddress(p_host) : IP::get_singleton()-&gt;resolve_hostname(p_host);
+	ERR_FAIL_COND_V_MSG(!ip.is_valid(), ERR_INVALID_PARAMETER, vformat(&quot;Unable to resolve remote filesystem server hostname: &#x27;%s&#x27;.&quot;, p_host));
+	print_verbose(vformat(&quot;Remote Filesystem: Connecting to host %s, port %d.&quot;, ip, p_port));
+	Error err = tcp_client-&gt;connect_to_host(ip, p_port);
+	ERR_FAIL_COND_V_MSG(err != OK, err, vformat(&quot;Unable to open connection to remote file server (%s, port %d) failed.&quot;, String(p_host), p_port));
+
+	while (tcp_client-&gt;get_status() == StreamPeerTCP::STATUS_CONNECTING) {
+		tcp_client-&gt;poll();
+		OS::get_singleton()-&gt;delay_usec(100);
+	}
+
+	if (tcp_client-&gt;get_status() != StreamPeerTCP::STATUS_CONNECTED) {
+		ERR_FAIL_V_MSG(ERR_CANT_CONNECT, vformat(&quot;Connection to remote file server (%s, port %d) failed.&quot;, String(p_host), p_port));
+	}
+
+	// Connection OK, now send the current file state.
+	print_verbose(&quot;Remote Filesystem: Connection OK.&quot;);
+
+	// Header (GRFS) - Godot Remote File System
+	print_verbose(&quot;Remote Filesystem: Sending header&quot;);
+	tcp_client-&gt;put_u8(&#x27;G&#x27;);
+	tcp_client-&gt;put_u8(&#x27;R&#x27;);
+	tcp_client-&gt;put_u8(&#x27;F&#x27;);
+	tcp_client-&gt;put_u8(&#x27;S&#x27;);
+	// Protocol version
+	tcp_client-&gt;put_32(FILESYSTEM_PROTOCOL_VERSION);
+	print_verbose(&quot;Remote Filesystem: Sending password&quot;);
+	uint8_t password[PASSWORD_LENGTH]; // Send fixed size password, since it&#x27;s easier and safe to validate.
+	for (int i = 0; i &lt; PASSWORD_LENGTH; i++) {
+		if (i &lt; p_password.length()) {
+			password[i] = p_password[i];
+		} else {
+			password[i] = 0;
+		}
+	}
+	tcp_client-&gt;put_data(password, PASSWORD_LENGTH);
+	print_verbose(&quot;Remote Filesystem: Tags.&quot;);
+	Vector&lt;String&gt; tags;
+	{
+		tags.push_back(OS::get_singleton()-&gt;get_identifier());
+		switch (OS::get_singleton()-&gt;get_preferred_texture_format()) {
+			case OS::PREFERRED_TEXTURE_FORMAT_S3TC_BPTC: {
+				tags.push_back(&quot;bptc&quot;);
+				tags.push_back(&quot;s3tc&quot;);
+			} break;
+			case OS::PREFERRED_TEXTURE_FORMAT_ETC2_ASTC: {
+				tags.push_back(&quot;etc2&quot;);
+				tags.push_back(&quot;astc&quot;);
+			} break;
+		}
+	}
+
+	tcp_client-&gt;put_32(tags.size());
+	for (int i = 0; i &lt; tags.size(); i++) {
+		tcp_client-&gt;put_utf8_string(tags[i]);
+	}
+	// Size of compressed list of files
+	print_verbose(&quot;Remote Filesystem: Sending file list&quot;);
+
+	Vector&lt;FileCache&gt; file_cache = _load_cache_file();
+
+	// Encode file cache to send it via network.
+	Vector&lt;uint8_t&gt; file_cache_buffer;
+	if (file_cache.size()) {
+		StringBuilder sbuild;
+		for (int64_t i = 0; i &lt; file_cache.size(); i++) {
+			sbuild.append(file_cache[i].path);
+			sbuild.append(&quot;::&quot;);
+			sbuild.append(itos(file_cache[i].server_modified_time));
+			sbuild.append(&quot;\n&quot;);
+		}
+		String s = sbuild.as_string();
+		CharString cs = s.utf8();
+		file_cache_buffer.resize(Compression::get_max_compressed_buffer_size(cs.length(), Compression::MODE_ZSTD));
+		const int64_t res_len = Compression::compress(file_cache_buffer.ptrw(), (const uint8_t *)cs.ptr(), cs.length(), Compression::MODE_ZSTD);
+		file_cache_buffer.resize(res_len);
+
+		tcp_client-&gt;put_32(cs.length()); // Size of buffer uncompressed
+		tcp_client-&gt;put_32(file_cache_buffer.size()); // Size of buffer compressed
+		tcp_client-&gt;put_data(file_cache_buffer.ptr(), file_cache_buffer.size()); // Buffer
+	} else {
+		tcp_client-&gt;put_32(0); // No file cache buffer
+	}
+
+	tcp_client-&gt;poll();
+	ERR_FAIL_COND_V_MSG(tcp_client-&gt;get_status() != StreamPeerTCP::STATUS_CONNECTED, ERR_CONNECTION_ERROR, &quot;Remote filesystem server disconnected after sending header.&quot;);
+
+	uint32_t file_count = tcp_client-&gt;get_u32();
+
+	ERR_FAIL_COND_V_MSG(tcp_client-&gt;get_status() != StreamPeerTCP::STATUS_CONNECTED, ERR_CONNECTION_ERROR, &quot;Remote filesystem server disconnected while waiting for file list&quot;);
+
+	LocalVector&lt;uint8_t&gt; file_buffer;
+
+	Vector&lt;FileCache&gt; temp_file_cache;
+
+	HashSet&lt;String&gt; files_processed;
+	for (uint32_t i = 0; i &lt; file_count; i++) {
+		String file = tcp_client-&gt;get_utf8_string();
+		ERR_FAIL_COND_V_MSG(file == String(), ERR_CONNECTION_ERROR, &quot;Invalid file name received from remote filesystem.&quot;);
+		uint64_t server_modified_time = tcp_client-&gt;get_u64();
+		ERR_FAIL_COND_V_MSG(tcp_client-&gt;get_status() != StreamPeerTCP::STATUS_CONNECTED, ERR_CONNECTION_ERROR, &quot;Remote filesystem server disconnected while waiting for file info.&quot;);
+
+		FileCache fc;
+		fc.path = file;
+		fc.server_modified_time = server_modified_time;
+		temp_file_cache.push_back(fc);
+
+		files_processed.insert(file);
+	}
+
+	Vector&lt;FileCache&gt; new_file_cache;
+
+	// Get the actual files. As a robustness measure, if the connection is interrupted here, any file not yet received will be considered removed.
+	// Since the file changed anyway, this makes it the easiest way to keep robustness.
+
+	bool server_disconnected = false;
+	for (uint32_t i = 0; i &lt; file_count; i++) {
+		String file = temp_file_cache[i].path;
+
+		if (temp_file_cache[i].server_modified_time == 0 || server_disconnected) {
+			// File was removed, or server disconnected before transferring it. Since it&#x27;s no longer valid, remove anyway.
+			_remove_file(file);
+			continue;
+		}
+
+		uint64_t file_size = tcp_client-&gt;get_u64();
+		file_buffer.resize(file_size);
+
+		err = tcp_client-&gt;get_data(file_buffer.ptr(), file_size);
+		if (err != OK) {
+			ERR_PRINT(vformat(&quot;Error retrieving file from remote filesystem: &#x27;%s&#x27;.&quot;, file));
+			server_disconnected = true;
+		}
+
+		if (tcp_client-&gt;get_status() != StreamPeerTCP::STATUS_CONNECTED) {
+			// Early disconnect, stop accepting files.
+			server_disconnected = true;
+		}
+
+		if (server_disconnected) {
+			// No more server, transfer is invalid, remove this file.
+			_remove_file(file);
+			continue;
+		}
+
+		uint64_t modified_time = 0;
+		err = _store_file(file, file_buffer, modified_time);
+		if (err != OK) {
+			server_disconnected = true;
+			continue;
+		}
+		FileCache fc = temp_file_cache[i];
+		fc.modified_time = modified_time;
+		new_file_cache.push_back(fc);
+	}
+
+	print_verbose(&quot;Remote Filesystem: Updating the cache file.&quot;);
+
+	// Go through the list of local files read initially (file_cache) and see which ones are
+	// unchanged (not sent again from the server).
+	// These need to be re-saved in the new list (new_file_cache).
+
+	for (int i = 0; i &lt; file_cache.size(); i++) {
+		if (files_processed.has(file_cache[i].path)) {
+			continue; // This was either added or removed, so skip.
+		}
+		new_file_cache.push_back(file_cache[i]);
+	}
+
+	err = _store_cache_file(new_file_cache);
+	ERR_FAIL_COND_V_MSG(err != OK, ERR_FILE_CANT_OPEN, &quot;Error writing the remote filesystem file cache.&quot;);
+
+	print_verbose(&quot;Remote Filesystem: Update success.&quot;);
+
+	_update_cache_path(r_cache_path);
+	return OK;
+}</pre></details></section></main></html>

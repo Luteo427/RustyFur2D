@@ -1,0 +1,269 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/audio/effects/audio_effect_pitch_shift.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/audio/effects/audio_effect_pitch_shift.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_pitch_shift.cpp">Файл в релизе</a><section><h2 id="f0"><code>void SMBPitchShift::PitchShift(float pitchShift,long numSampsToProcess,long fftFrameSize,long osamp,float sampleRate,float * indata,float * outdata,int stride)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_pitch_shift.cpp#L78-L230">Строки 78–230</a> · Объявление или определение<p>Вызовы в исходнике · <code>SMBPitchShift::PitchShift</code>, <code>std::cos</code>, <code>std::sqrt</code>, <code>std::atan2</code>, <code>std::sin</code></p><details><summary>Текст исходника</summary><pre>void SMBPitchShift::PitchShift(float pitchShift, long numSampsToProcess, long fftFrameSize, long osamp, float sampleRate, float *indata, float *outdata,int stride) {
+
+
+	/*
+		Routine smbPitchShift(). See top of file for explanation
+		Purpose: doing pitch shifting while maintaining duration using the Short
+		Time Fourier Transform.
+		Author: (c)1999-2015 Stephan M. Bernsee &lt;s.bernsee [AT] zynaptiq [DOT] com&gt;
+	*/
+
+	double magn, phase, tmp, window, real, imag;
+	double freqPerBin, expct;
+	long i,k, qpd, index, inFifoLatency, stepSize, fftFrameSize2;
+
+	/* set up some handy variables */
+	fftFrameSize2 = fftFrameSize/2;
+	stepSize = fftFrameSize/osamp;
+	freqPerBin = sampleRate/(double)fftFrameSize;
+	expct = 2.*Math::PI*(double)stepSize/(double)fftFrameSize;
+	inFifoLatency = fftFrameSize-stepSize;
+	if (gRover == 0) { gRover = inFifoLatency;
+}
+
+	/* initialize our static arrays */
+
+	/* main processing loop */
+	for (i = 0; i &lt; numSampsToProcess; i++){
+		/* As long as we have not yet collected enough data just read in */
+		gInFIFO[gRover] = indata[i*stride];
+		outdata[i*stride] = gOutFIFO[gRover-inFifoLatency];
+		gRover++;
+
+		/* now we have enough data for processing */
+		if (gRover &gt;= fftFrameSize) {
+			gRover = inFifoLatency;
+
+			/* do windowing and re,im interleave */
+			for (k = 0; k &lt; fftFrameSize;k++) {
+				window = -.5*std::cos(2.*Math::PI*(double)k/(double)fftFrameSize)+.5;
+				gFFTworksp[2*k] = gInFIFO[k] * window;
+				gFFTworksp[2*k+1] = 0.;
+			}
+
+
+			/* ***************** ANALYSIS ******************* */
+			/* do transform */
+			smbFft(gFFTworksp, fftFrameSize, -1);
+
+			/* this is the analysis step */
+			for (k = 0; k &lt;= fftFrameSize2; k++) {
+				/* de-interlace FFT buffer */
+				real = gFFTworksp[2*k];
+				imag = gFFTworksp[2*k+1];
+
+				/* compute magnitude and phase */
+				magn = 2.*std::sqrt(real*real + imag*imag);
+				phase = std::atan2(imag,real);
+
+				/* compute phase difference */
+				tmp = phase - gLastPhase[k];
+				gLastPhase[k] = phase;
+
+				/* subtract expected phase difference */
+				tmp -= (double)k*expct;
+
+				/* map delta phase into +/- Pi interval */
+				qpd = tmp/Math::PI;
+				if (qpd &gt;= 0) { qpd += qpd&amp;1;
+				} else { qpd -= qpd&amp;1;
+}
+				tmp -= Math::PI*(double)qpd;
+
+				/* get deviation from bin frequency from the +/- Pi interval */
+				tmp = osamp*tmp/(2.*Math::PI);
+
+				/* compute the k-th partials&#x27; true frequency */
+				tmp = (double)k*freqPerBin + tmp*freqPerBin;
+
+				/* store magnitude and true frequency in analysis arrays */
+				gAnaMagn[k] = magn;
+				gAnaFreq[k] = tmp;
+
+			}
+
+			/* ***************** PROCESSING ******************* */
+			/* this does the actual pitch shifting */
+			size_t fftBufferSize = static_cast&lt;size_t&gt;(fftFrameSize) * sizeof(float);
+			if (unlikely(fftBufferSize &gt; MAX_FRAME_LENGTH)) {
+				ERR_PRINT_ONCE(&quot;Invalid FFT frame size for PitchShift. This is a bug, please report.&quot;);
+				return;
+			}
+			memset(gSynMagn, 0, fftBufferSize);
+			memset(gSynFreq, 0, fftBufferSize);
+			for (k = 0; k &lt;= fftFrameSize2; k++) {
+				index = k*pitchShift;
+				if (index &lt;= fftFrameSize2) {
+					gSynMagn[index] += gAnaMagn[k];
+					gSynFreq[index] = gAnaFreq[k] * pitchShift;
+				}
+			}
+
+			/* ***************** SYNTHESIS ******************* */
+			/* this is the synthesis step */
+			for (k = 0; k &lt;= fftFrameSize2; k++) {
+				/* get magnitude and true frequency from synthesis arrays */
+				magn = gSynMagn[k];
+				tmp = gSynFreq[k];
+
+				/* subtract bin mid frequency */
+				tmp -= (double)k*freqPerBin;
+
+				/* get bin deviation from freq deviation */
+				tmp /= freqPerBin;
+
+				/* take osamp into account */
+				tmp = 2.*Math::PI*tmp/osamp;
+
+				/* add the overlap phase advance back in */
+				tmp += (double)k*expct;
+
+				/* accumulate delta phase to get bin phase */
+				gSumPhase[k] += tmp;
+				phase = gSumPhase[k];
+
+				/* get real and imag part and re-interleave */
+				gFFTworksp[2*k] = magn*std::cos(phase);
+				gFFTworksp[2*k+1] = magn*std::sin(phase);
+			}
+
+			/* zero negative frequencies */
+			for (k = fftFrameSize+2; k &lt; 2*fftFrameSize; k++) { gFFTworksp[k] = 0.;
+}
+
+			/* do inverse transform */
+			smbFft(gFFTworksp, fftFrameSize, 1);
+
+			/* do windowing and add to output accumulator */
+			for(k=0; k &lt; fftFrameSize; k++) {
+				window = -.5*std::cos(2.*Math::PI*(double)k/(double)fftFrameSize)+.5;
+				gOutputAccum[k] += 2.*window*gFFTworksp[2*k]/(fftFrameSize2*osamp);
+			}
+			for (k = 0; k &lt; stepSize; k++) { gOutFIFO[k] = gOutputAccum[k];
+}
+
+			/* shift accumulator */
+			memmove(gOutputAccum, gOutputAccum+stepSize, fftBufferSize);
+
+			/* move input FIFO */
+			for (k = 0; k &lt; inFifoLatency; k++) { gInFIFO[k] = gInFIFO[k+stepSize];
+}
+		}
+	}
+}</pre></details></section><section><h2 id="f1"><code>void SMBPitchShift::smbFft(float * fftBuffer,long fftFrameSize,long sign)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_pitch_shift.cpp#L234-L288">Строки 234–288</a> · Объявление или определение<p>Вызовы в исходнике · <code>SMBPitchShift::smbFft</code>, <code>std::log</code>, <code>std::cos</code>, <code>std::sin</code></p><details><summary>Текст исходника</summary><pre>void SMBPitchShift::smbFft(float *fftBuffer, long fftFrameSize, long sign)
+/*
+	FFT routine, (C)1996 S.M.Bernsee. Sign = -1 is FFT, 1 is iFFT (inverse)
+	Fills fftBuffer[0...2*fftFrameSize-1] with the Fourier transform of the
+	time domain data in fftBuffer[0...2*fftFrameSize-1]. The FFT array takes
+	and returns the cosine and sine parts in an interleaved manner, ie.
+	fftBuffer[0] = cosPart[0], fftBuffer[1] = sinPart[0], asf. fftFrameSize
+	must be a power of 2. It expects a complex input signal (see footnote 2),
+	ie. when working with &#x27;common&#x27; audio signals our input signal has to be
+	passed as {in[0],0.,in[1],0.,in[2],0.,...} asf. In that case, the transform
+	of the frequencies of interest is in fftBuffer[0...fftFrameSize].
+*/
+{
+	float wr, wi, arg, *p1, *p2, temp;
+	float tr, ti, ur, ui, *p1r, *p1i, *p2r, *p2i;
+	long i, bitm, j, le, le2, k;
+
+	for (i = 2; i &lt; 2*fftFrameSize-2; i += 2) {
+		for (bitm = 2, j = 0; bitm &lt; 2*fftFrameSize; bitm &lt;&lt;= 1) {
+			if (i &amp; bitm) { j++;
+}
+			j &lt;&lt;= 1;
+		}
+		if (i &lt; j) {
+			p1 = fftBuffer+i; p2 = fftBuffer+j;
+			temp = *p1; *(p1++) = *p2;
+			*(p2++) = temp; temp = *p1;
+			*p1 = *p2; *p2 = temp;
+		}
+	}
+	for (k = 0, le = 2; k &lt; (long)(std::log((double)fftFrameSize)/std::log(2.)+.5); k++) {
+		le &lt;&lt;= 1;
+		le2 = le&gt;&gt;1;
+		ur = 1.0;
+		ui = 0.0;
+		arg = Math::PI / (le2&gt;&gt;1);
+		wr = std::cos(arg);
+		wi = sign*std::sin(arg);
+		for (j = 0; j &lt; le2; j += 2) {
+			p1r = fftBuffer+j; p1i = p1r+1;
+			p2r = p1r+le2; p2i = p2r+1;
+			for (i = j; i &lt; 2*fftFrameSize; i += le) {
+				tr = *p2r * ur - *p2i * ui;
+				ti = *p2r * ui + *p2i * ur;
+				*p2r = *p1r - tr; *p2i = *p1i - ti;
+				*p1r += tr; *p1i += ti;
+				p1r += le; p1i += le;
+				p2r += le; p2i += le;
+			}
+			tr = ur*wr - ui*wi;
+			ui = ur*wi + ui*wr;
+			ur = tr;
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>void AudioEffectPitchShiftInstance::process(const AudioFrame * p_src_frames,AudioFrame * p_dst_frames,int p_frame_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_pitch_shift.cpp#L294-L313">Строки 294–313</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectPitchShiftInstance::process</code>, <code>Math::is_equal_approx</code>, <code>AudioServer::get_singleton</code>, <code>shift_l.PitchShift</code>, <code>shift_r.PitchShift</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectPitchShiftInstance::process(const AudioFrame *p_src_frames, AudioFrame *p_dst_frames, int p_frame_count) {
+	// Avoid distortion by skipping processing if pitch_scale is 1.0.
+	if (Math::is_equal_approx(base-&gt;pitch_scale, 1.0f)) {
+		for (int i = 0; i &lt; p_frame_count; i++) {
+			p_dst_frames[i] = p_src_frames[i];
+		}
+		return;
+	}
+
+	float sample_rate = AudioServer::get_singleton()-&gt;get_mix_rate();
+
+	float *in_l = (float *)p_src_frames;
+	float *in_r = in_l + 1;
+
+	float *out_l = (float *)p_dst_frames;
+	float *out_r = out_l + 1;
+
+	shift_l.PitchShift(base-&gt;pitch_scale, p_frame_count, fft_size, base-&gt;oversampling, sample_rate, in_l, out_l, 2);
+	shift_r.PitchShift(base-&gt;pitch_scale, p_frame_count, fft_size, base-&gt;oversampling, sample_rate, in_r, out_r, 2);
+}</pre></details></section><section><h2 id="f3"><code>Ref&lt;AudioEffectInstance&gt; AudioEffectPitchShift::instantiate()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_pitch_shift.cpp#L315-L323">Строки 315–323</a> · Объявление или определение<p><a href="../../api/type-AudioEffectPitchShift.html">Справка AudioEffectPitchShift</a></p><p>Выражения возврата · <code>ins</code></p><p>Вызовы в исходнике · <code>AudioEffectPitchShift::instantiate</code>, <code>ins.instantiate</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioEffectInstance&gt; AudioEffectPitchShift::instantiate() {
+	Ref&lt;AudioEffectPitchShiftInstance&gt; ins;
+	ins.instantiate();
+	ins-&gt;base = Ref&lt;AudioEffectPitchShift&gt;(this);
+	static const int fft_sizes[FFT_SIZE_MAX] = { 256, 512, 1024, 2048, 4096 };
+	ins-&gt;fft_size = fft_sizes[fft_size];
+
+	return ins;
+}</pre></details></section><section><h2 id="f4"><code>void AudioEffectPitchShift::set_pitch_scale(float p_pitch_scale)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectPitchShift.html#entry-c39c9008d82902">AudioEffectPitchShift.set_pitch_scale</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_pitch_shift.cpp#L325-L328">Строки 325–328</a> · Объявление или определение<p><a href="../../api/type-AudioEffectPitchShift.html">Справка AudioEffectPitchShift</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!(p_pitch_scale &gt; 0.0));</code></p><p>Вызовы в исходнике · <code>AudioEffectPitchShift::set_pitch_scale</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectPitchShift::set_pitch_scale(float p_pitch_scale) {
+	ERR_FAIL_COND(!(p_pitch_scale &gt; 0.0));
+	pitch_scale = p_pitch_scale;
+}</pre></details></section><section><h2 id="f5"><code>float AudioEffectPitchShift::get_pitch_scale() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectPitchShift.html#entry-445fee1a4294e6">AudioEffectPitchShift.get_pitch_scale</a></p><p>Возвращает <code>pitch_scale</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_pitch_shift.cpp#L330-L332">Строки 330–332</a> · Объявление или определение<p><a href="../../api/type-AudioEffectPitchShift.html">Справка AudioEffectPitchShift</a></p><p>Выражения возврата · <code>pitch_scale</code></p><p>Вызовы в исходнике · <code>AudioEffectPitchShift::get_pitch_scale</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectPitchShift::get_pitch_scale() const {
+	return pitch_scale;
+}</pre></details></section><section><h2 id="f6"><code>void AudioEffectPitchShift::set_oversampling(int p_oversampling)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectPitchShift.html#entry-8d5f2d68508898">AudioEffectPitchShift.set_oversampling</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_pitch_shift.cpp#L334-L337">Строки 334–337</a> · Объявление или определение<p><a href="../../api/type-AudioEffectPitchShift.html">Справка AudioEffectPitchShift</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_oversampling &lt; 4);</code></p><p>Вызовы в исходнике · <code>AudioEffectPitchShift::set_oversampling</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectPitchShift::set_oversampling(int p_oversampling) {
+	ERR_FAIL_COND(p_oversampling &lt; 4);
+	oversampling = p_oversampling;
+}</pre></details></section><section><h2 id="f7"><code>int AudioEffectPitchShift::get_oversampling() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectPitchShift.html#entry-d4e19e5e0ba0e6">AudioEffectPitchShift.get_oversampling</a></p><p>Возвращает <code>oversampling</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_pitch_shift.cpp#L339-L341">Строки 339–341</a> · Объявление или определение<p><a href="../../api/type-AudioEffectPitchShift.html">Справка AudioEffectPitchShift</a></p><p>Выражения возврата · <code>oversampling</code></p><p>Вызовы в исходнике · <code>AudioEffectPitchShift::get_oversampling</code></p><details><summary>Текст исходника</summary><pre>int AudioEffectPitchShift::get_oversampling() const {
+	return oversampling;
+}</pre></details></section><section><h2 id="f8"><code>void AudioEffectPitchShift::set_fft_size(FFTSize p_fft_size)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectPitchShift.html#entry-ed76ddd9ecab3e">AudioEffectPitchShift.set_fft_size</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_pitch_shift.cpp#L343-L346">Строки 343–346</a> · Объявление или определение<p><a href="../../api/type-AudioEffectPitchShift.html">Справка AudioEffectPitchShift</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_fft_size, FFT_SIZE_MAX);</code></p><p>Вызовы в исходнике · <code>AudioEffectPitchShift::set_fft_size</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectPitchShift::set_fft_size(FFTSize p_fft_size) {
+	ERR_FAIL_INDEX(p_fft_size, FFT_SIZE_MAX);
+	fft_size = p_fft_size;
+}</pre></details></section><section><h2 id="f9"><code>AudioEffectPitchShift::FFTSize AudioEffectPitchShift::get_fft_size() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectPitchShift.html#entry-84958ee656e363">AudioEffectPitchShift.get_fft_size</a></p><p>Возвращает <code>fft_size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_pitch_shift.cpp#L348-L350">Строки 348–350</a> · Объявление или определение<p><a href="../../api/type-AudioEffectPitchShift.html">Справка AudioEffectPitchShift</a></p><p>Выражения возврата · <code>fft_size</code></p><p>Вызовы в исходнике · <code>AudioEffectPitchShift::get_fft_size</code></p><details><summary>Текст исходника</summary><pre>AudioEffectPitchShift::FFTSize AudioEffectPitchShift::get_fft_size() const {
+	return fft_size;
+}</pre></details></section><section><h2 id="f10"><code>void AudioEffectPitchShift::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_pitch_shift.cpp#L352-L372">Строки 352–372</a> · Объявление или определение<p><a href="../../api/type-AudioEffectPitchShift.html">Справка AudioEffectPitchShift</a></p><p>Вызовы в исходнике · <code>AudioEffectPitchShift::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectPitchShift::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_pitch_scale&quot;, &quot;rate&quot;), &amp;AudioEffectPitchShift::set_pitch_scale);
+	ClassDB::bind_method(D_METHOD(&quot;get_pitch_scale&quot;), &amp;AudioEffectPitchShift::get_pitch_scale);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_oversampling&quot;, &quot;amount&quot;), &amp;AudioEffectPitchShift::set_oversampling);
+	ClassDB::bind_method(D_METHOD(&quot;get_oversampling&quot;), &amp;AudioEffectPitchShift::get_oversampling);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_fft_size&quot;, &quot;size&quot;), &amp;AudioEffectPitchShift::set_fft_size);
+	ClassDB::bind_method(D_METHOD(&quot;get_fft_size&quot;), &amp;AudioEffectPitchShift::get_fft_size);
+
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;pitch_scale&quot;, PROPERTY_HINT_RANGE, &quot;0.01,16,0.01&quot;), &quot;set_pitch_scale&quot;, &quot;get_pitch_scale&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;oversampling&quot;, PROPERTY_HINT_RANGE, &quot;4,32,1&quot;), &quot;set_oversampling&quot;, &quot;get_oversampling&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;fft_size&quot;, PROPERTY_HINT_ENUM, &quot;256,512,1024,2048,4096&quot;), &quot;set_fft_size&quot;, &quot;get_fft_size&quot;);
+
+	BIND_ENUM_CONSTANT(FFT_SIZE_256);
+	BIND_ENUM_CONSTANT(FFT_SIZE_512);
+	BIND_ENUM_CONSTANT(FFT_SIZE_1024);
+	BIND_ENUM_CONSTANT(FFT_SIZE_2048);
+	BIND_ENUM_CONSTANT(FFT_SIZE_4096);
+	BIND_ENUM_CONSTANT(FFT_SIZE_MAX);
+}</pre></details></section></main></html>

@@ -1,0 +1,81 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/coremidi/midi_driver_coremidi.mm</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/coremidi/midi_driver_coremidi.mm</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coremidi/midi_driver_coremidi.mm">Файл в релизе</a><section><h2 id="f0"><code>InputConnection</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coremidi/midi_driver_coremidi.mm#L42-L43">Строки 42–43</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputConnection::InputConnection</code></p><details><summary>Текст исходника</summary><pre>MIDIDriverCoreMidi::InputConnection::InputConnection(int p_device_index, MIDIEndpointRef p_source) :
+		parser(p_device_index), source(p_source) {}</pre></details></section><section><h2 id="f1"><code>parser</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coremidi/midi_driver_coremidi.mm#L43">Строки 43–43</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		parser(p_device_index), source(p_source) {}</pre></details></section><section><h2 id="f2"><code>source</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coremidi/midi_driver_coremidi.mm#L43">Строки 43–43</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		parser(p_device_index), source(p_source) {}</pre></details></section><section><h2 id="f3"><code>read</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coremidi/midi_driver_coremidi.mm#L45-L57">Строки 45–57</a> · Объявление или определение<p>Вызовы в исходнике · <code>MIDIDriverCoreMidi::read</code>, <code>parser.parse_fragment</code></p><details><summary>Текст исходника</summary><pre>void MIDIDriverCoreMidi::read(const MIDIPacketList *packet_list, void *read_proc_ref_con, void *src_conn_ref_con) {
+	MutexLock lock(mutex);
+	if (!core_midi_closed) {
+		InputConnection *source = static_cast&lt;InputConnection *&gt;(src_conn_ref_con);
+		const MIDIPacket *packet = packet_list-&gt;packet;
+		for (UInt32 packet_index = 0; packet_index &lt; packet_list-&gt;numPackets; packet_index++) {
+			for (UInt16 data_index = 0; data_index &lt; packet-&gt;length; data_index++) {
+				source-&gt;parser.parse_fragment(packet-&gt;data[data_index]);
+			}
+			packet = MIDIPacketNext(packet);
+		}
+	}
+}</pre></details></section><section><h2 id="f4"><code>open</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coremidi/midi_driver_coremidi.mm#L59-L102">Строки 59–102</a> · Объявление или определение<p>Выражения возврата · <code>ERR_CANT_OPEN</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>MIDIDriverCoreMidi::open</code>, <code>connected_sources.push_back</code>, <code>connected_input_names.push_back</code></p><details><summary>Текст исходника</summary><pre>Error MIDIDriverCoreMidi::open() {
+	ERR_FAIL_COND_V_MSG(client || core_midi_closed, FAILED,
+			&quot;MIDIDriverCoreMidi cannot be reopened.&quot;);
+
+	CFStringRef name = CFStringCreateWithCString(nullptr, &quot;Godot&quot;, kCFStringEncodingASCII);
+	OSStatus result = MIDIClientCreate(name, nullptr, nullptr, &amp;client);
+	CFRelease(name);
+	if (result != noErr) {
+		ERR_PRINT(&quot;MIDIClientCreate failed, code: &quot; + itos(result));
+		return ERR_CANT_OPEN;
+	}
+
+	result = MIDIInputPortCreate(client, CFSTR(&quot;Godot Input&quot;), MIDIDriverCoreMidi::read, (void *)this, &amp;port_in);
+	if (result != noErr) {
+		ERR_PRINT(&quot;MIDIInputPortCreate failed, code: &quot; + itos(result));
+		return ERR_CANT_OPEN;
+	}
+
+	int source_count = MIDIGetNumberOfSources();
+	int connection_index = 0;
+	for (int i = 0; i &lt; source_count; i++) {
+		MIDIEndpointRef source = MIDIGetSource(i);
+		if (source) {
+			InputConnection *conn = memnew(InputConnection(connection_index, source));
+			const OSStatus res = MIDIPortConnectSource(port_in, source, static_cast&lt;void *&gt;(conn));
+			if (res != noErr) {
+				memdelete(conn);
+			} else {
+				connected_sources.push_back(conn);
+
+				CFStringRef nameRef = nullptr;
+				char name[256];
+				MIDIObjectGetStringProperty(source, kMIDIPropertyDisplayName, &amp;nameRef);
+				CFStringGetCString(nameRef, name, sizeof(name), kCFStringEncodingUTF8);
+				CFRelease(nameRef);
+				connected_input_names.push_back(name);
+
+				connection_index++; // Contiguous index for successfully connected inputs.
+			}
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f5"><code>close</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coremidi/midi_driver_coremidi.mm#L104-L126">Строки 104–126</a> · Объявление или определение<p>Вызовы в исходнике · <code>MIDIDriverCoreMidi::close</code>, <code>mutex.lock</code>, <code>mutex.unlock</code>, <code>connected_sources.clear</code>, <code>connected_input_names.clear</code></p><details><summary>Текст исходника</summary><pre>void MIDIDriverCoreMidi::close() {
+	mutex.lock();
+	core_midi_closed = true;
+	mutex.unlock();
+
+	for (InputConnection *conn : connected_sources) {
+		MIDIPortDisconnectSource(port_in, conn-&gt;source);
+		memdelete(conn);
+	}
+
+	connected_sources.clear();
+	connected_input_names.clear();
+
+	if (port_in != 0) {
+		MIDIPortDispose(port_in);
+		port_in = 0;
+	}
+
+	if (client != 0) {
+		MIDIClientDispose(client);
+		client = 0;
+	}
+}</pre></details></section><section><h2 id="f6"><code>MIDIDriverCoreMidi</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coremidi/midi_driver_coremidi.mm#L128">Строки 128–128</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>MIDIDriverCoreMidi::~MIDIDriverCoreMidi() {</pre></details></section><section><h2 id="f7"><code>MIDIDriverCoreMidi::~MIDIDriverCoreMidi()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/coremidi/midi_driver_coremidi.mm#L128-L130">Строки 128–130</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>MIDIDriverCoreMidi::~MIDIDriverCoreMidi() {
+	close();
+}</pre></details></section></main></html>

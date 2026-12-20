@@ -1,0 +1,380 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/math/bvh_public.inc</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/math/bvh_public.inc</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc">Файл в релизе</a><section><h2 id="f0"><code>void _debug_print_refs()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L89-L98">Строки 89–98</a> · Объявление или определение<p>Вызовы в исходнике · <code>_refs.size</code></p><details><summary>Текст исходника</summary><pre>void _debug_print_refs() {
+#ifdef BVH_VERBOSE_TREE
+	print_line(&quot;refs.....&quot;);
+	for (int n = 0; n &lt; _refs.size(); n++) {
+		const ItemRef &amp;ref = _refs[n];
+		print_line(&quot;tnode_id &quot; + itos(ref.tnode_id) + &quot;, item_id &quot; + itos(ref.item_id));
+	}
+
+#endif
+}</pre></details></section><section><h2 id="f1"><code>bool item_move(BVHHandle p_handle,const BOUNDS &amp; p_aabb)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L101-L188">Строки 101–188</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>p_handle.id</code>, <code>ref.is_active</code>, <code>abb.from</code>, <code>abb.expand</code>, <code>aabb.is_other_within</code>, <code>leaf.get_aabb</code>, <code>leaf_abb.to</code></p><details><summary>Текст исходника</summary><pre>bool item_move(BVHHandle p_handle, const BOUNDS &amp;p_aabb) {
+	uint32_t ref_id = p_handle.id();
+
+	// get the reference
+	ItemRef &amp;ref = _refs[ref_id];
+	if (!ref.is_active()) {
+		return false;
+	}
+
+	BVHABB_CLASS abb;
+	abb.from(p_aabb);
+
+#ifdef BVH_EXPAND_LEAF_AABBS
+	if (USE_PAIRS) {
+		// scale the pairing expansion by the number of pairs.
+		abb.expand(_pairs[ref_id].scale_expansion_margin(_pairing_expansion));
+	} else {
+		abb.expand(_pairing_expansion);
+	}
+#endif
+
+	BVH_ASSERT(ref.tnode_id != BVHCommon::INVALID);
+	TNode &amp;tnode = _nodes[ref.tnode_id];
+
+	// does it fit within the current leaf aabb?
+	if (tnode.aabb.is_other_within(abb)) {
+		// do nothing .. fast path .. not moved enough to need refit
+
+		// however we WILL update the exact aabb in the leaf, as this will be needed
+		// for accurate collision detection
+		TLeaf &amp;leaf = _node_get_leaf(tnode);
+
+		BVHABB_CLASS &amp;leaf_abb = leaf.get_aabb(ref.item_id);
+
+		// no change?
+#ifdef BVH_EXPAND_LEAF_AABBS
+		BOUNDS leaf_aabb;
+		leaf_abb.to(leaf_aabb);
+
+		// This test should pass in a lot of cases, and by returning false we can avoid
+		// collision pairing checks later, which greatly reduces processing.
+		if (expanded_aabb_encloses_not_shrink(leaf_aabb, p_aabb)) {
+			return false;
+		}
+#else
+		if (leaf_abb == abb) {
+			return false;
+		}
+#endif
+
+#ifdef BVH_VERBOSE_MOVES
+		print_line(&quot;item_move &quot; + itos(p_handle.id()) + &quot;(within tnode aabb) : &quot; + _debug_aabb_to_string(abb));
+#endif
+
+		leaf_abb = abb;
+		_integrity_check_all();
+
+		return true;
+	}
+
+#ifdef BVH_VERBOSE_MOVES
+	print_line(&quot;item_move &quot; + itos(p_handle.id()) + &quot;(outside tnode aabb) : &quot; + _debug_aabb_to_string(abb));
+#endif
+
+	uint32_t tree_id = _handle_get_tree_id(p_handle);
+
+	// remove and reinsert
+	node_remove_item(ref_id, tree_id);
+
+	// we must choose where to add to tree
+	ref.tnode_id = _logic_choose_item_add_node(_root_node_id[tree_id], abb);
+
+	// add to the tree
+	bool needs_refit = _node_add_item(ref.tnode_id, ref_id, abb);
+
+	// only need to refit from the PARENT
+	if (needs_refit) {
+		// only need to refit from the parent
+		const TNode &amp;add_node = _nodes[ref.tnode_id];
+		if (add_node.parent_id != BVHCommon::INVALID) {
+			// not sure we need to rebalance all the time, this can be done less often
+			refit_upward(add_node.parent_id);
+		}
+		//refit_upward_and_balance(add_node.parent_id);
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f2"><code>void item_remove(BVHHandle p_handle)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L190-L229">Строки 190–229</a> · Объявление или определение<p>Вызовы в исходнике · <code>p_handle.id</code>, <code>_active_refs.size</code>, <code>_active_refs.resize_uninitialized</code>, <code>_refs.free</code>, <code>_extra.free</code>, <code>_pairs.free</code></p><details><summary>Текст исходника</summary><pre>void item_remove(BVHHandle p_handle) {
+	uint32_t ref_id = p_handle.id();
+
+	uint32_t tree_id = _handle_get_tree_id(p_handle);
+
+	VERBOSE_PRINT(&quot;item_remove [&quot; + itos(ref_id) + &quot;] &quot;);
+
+	////////////////////////////////////////
+	// remove the active reference from the list for slow incremental optimize
+	// this list must be kept in sync with the references as they are added or removed.
+	uint32_t active_ref_id = _extra[ref_id].active_ref_id;
+	uint32_t ref_id_moved_back = _active_refs[_active_refs.size() - 1];
+
+	// swap back and decrement for fast unordered remove
+	_active_refs[active_ref_id] = ref_id_moved_back;
+	_active_refs.resize_uninitialized(_active_refs.size() - 1);
+
+	// keep the moved active reference up to date
+	_extra[ref_id_moved_back].active_ref_id = active_ref_id;
+	////////////////////////////////////////
+
+	// remove the item from the node (only if active)
+	if (_refs[ref_id].is_active()) {
+		node_remove_item(ref_id, tree_id);
+	}
+
+	// remove the item reference
+	_refs.free(ref_id);
+	_extra.free(ref_id);
+	if (USE_PAIRS) {
+		_pairs.free(ref_id);
+	}
+
+	// don&#x27;t think refit_all is necessary?
+	//refit_all(_tree_id);
+
+#ifdef BVH_VERBOSE_TREE
+	_debug_recursive_print_tree(tree_id);
+#endif
+}</pre></details></section><section><h2 id="f3"><code>bool item_activate(BVHHandle p_handle,const BOUNDS &amp; p_aabb)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L232-L253">Строки 232–253</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>p_handle.id</code>, <code>ref.is_active</code>, <code>abb.from</code></p><details><summary>Текст исходника</summary><pre>bool item_activate(BVHHandle p_handle, const BOUNDS &amp;p_aabb) {
+	uint32_t ref_id = p_handle.id();
+	ItemRef &amp;ref = _refs[ref_id];
+	if (ref.is_active()) {
+		// noop
+		return false;
+	}
+
+	// add to tree
+	BVHABB_CLASS abb;
+	abb.from(p_aabb);
+
+	uint32_t tree_id = _handle_get_tree_id(p_handle);
+
+	// we must choose where to add to tree
+	ref.tnode_id = _logic_choose_item_add_node(_root_node_id[tree_id], abb);
+	_node_add_item(ref.tnode_id, ref_id, abb);
+
+	refit_upward_and_balance(ref.tnode_id, tree_id);
+
+	return true;
+}</pre></details></section><section><h2 id="f4"><code>bool item_deactivate(BVHHandle p_handle)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L256-L273">Строки 256–273</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>p_handle.id</code>, <code>ref.is_active</code>, <code>ref.set_inactive</code></p><details><summary>Текст исходника</summary><pre>bool item_deactivate(BVHHandle p_handle) {
+	uint32_t ref_id = p_handle.id();
+	ItemRef &amp;ref = _refs[ref_id];
+	if (!ref.is_active()) {
+		// noop
+		return false;
+	}
+
+	uint32_t tree_id = _handle_get_tree_id(p_handle);
+
+	// remove from tree
+	BVHABB_CLASS abb;
+	node_remove_item(ref_id, tree_id, &amp;abb);
+
+	// mark as inactive
+	ref.set_inactive();
+	return true;
+}</pre></details></section><section><h2 id="f5"><code>bool item_get_active(BVHHandle p_handle) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L275-L279">Строки 275–279</a> · Объявление или определение<p>Выражения возврата · <code>ref.is_active()</code></p><p>Вызовы в исходнике · <code>p_handle.id</code>, <code>ref.is_active</code></p><details><summary>Текст исходника</summary><pre>bool item_get_active(BVHHandle p_handle) const {
+	uint32_t ref_id = p_handle.id();
+	const ItemRef &amp;ref = _refs[ref_id];
+	return ref.is_active();
+}</pre></details></section><section><h2 id="f6"><code>void item_fill_cullparams(BVHHandle p_handle,CullParams &amp; r_params) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L282-L294">Строки 282–294</a> · Объявление или определение<p>Вызовы в исходнике · <code>p_handle.id</code></p><details><summary>Текст исходника</summary><pre>void item_fill_cullparams(BVHHandle p_handle, CullParams &amp;r_params) const {
+	uint32_t ref_id = p_handle.id();
+	const ItemExtra &amp;extra = _extra[ref_id];
+
+	// which trees does this item want to collide detect against?
+	r_params.tree_collision_mask = extra.tree_collision_mask;
+
+	// The testing user defined object is passed to the user defined cull check function
+	// for masks etc. This is usually a dummy object of type T with masks set.
+	// However, if not using the cull_check callback (i.e. returning true), you can pass
+	// a nullptr instead of dummy object, as it will not be used.
+	r_params.tester = extra.userdata;
+}</pre></details></section><section><h2 id="f7"><code>bool item_is_pairable(const BVHHandle &amp; p_handle)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L296-L300">Строки 296–300</a> · Объявление или определение<p>Выражения возврата · <code>extra.pairable != 0</code></p><p>Вызовы в исходнике · <code>p_handle.id</code></p><details><summary>Текст исходника</summary><pre>bool item_is_pairable(const BVHHandle &amp;p_handle) {
+	uint32_t ref_id = p_handle.id();
+	const ItemExtra &amp;extra = _extra[ref_id];
+	return extra.pairable != 0;
+}</pre></details></section><section><h2 id="f8"><code>void item_get_ABB(const BVHHandle &amp; p_handle,BVHABB_CLASS &amp; r_abb)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L302-L311">Строки 302–311</a> · Объявление или определение<p>Вызовы в исходнике · <code>p_handle.id</code>, <code>leaf.get_aabb</code></p><details><summary>Текст исходника</summary><pre>void item_get_ABB(const BVHHandle &amp;p_handle, BVHABB_CLASS &amp;r_abb) {
+	// change tree?
+	uint32_t ref_id = p_handle.id();
+	const ItemRef &amp;ref = _refs[ref_id];
+
+	TNode &amp;tnode = _nodes[ref.tnode_id];
+	TLeaf &amp;leaf = _node_get_leaf(tnode);
+
+	r_abb = leaf.get_aabb(ref.item_id);
+}</pre></details></section><section><h2 id="f9"><code>bool item_set_tree(const BVHHandle &amp; p_handle,uint32_t p_tree_id,uint32_t p_tree_collision_mask)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L313-L369">Строки 313–369</a> · Объявление или определение<p>Выражения возврата · <code>state_changed</code></p><p>Вызовы в исходнике · <code>p_handle.id</code>, <code>ref.is_active</code>, <code>leaf.get_aabb</code></p><details><summary>Текст исходника</summary><pre>bool item_set_tree(const BVHHandle &amp;p_handle, uint32_t p_tree_id, uint32_t p_tree_collision_mask) {
+	// change tree?
+	uint32_t ref_id = p_handle.id();
+
+	ItemExtra &amp;ex = _extra[ref_id];
+	ItemRef &amp;ref = _refs[ref_id];
+
+	bool active = ref.is_active();
+	bool tree_changed = ex.tree_id != p_tree_id;
+	bool mask_changed = ex.tree_collision_mask != p_tree_collision_mask;
+	bool state_changed = tree_changed | mask_changed;
+
+	// Keep an eye on this for bugs of not noticing changes to objects,
+	// especially when changing client user masks that will not be detected as a change
+	// in the BVH. You may need to force a collision check in this case with recheck_pairs().
+
+	if (active &amp;&amp; (tree_changed | mask_changed)) {
+		// record abb
+		TNode &amp;tnode = _nodes[ref.tnode_id];
+		TLeaf &amp;leaf = _node_get_leaf(tnode);
+		BVHABB_CLASS abb = leaf.get_aabb(ref.item_id);
+
+		// make sure current tree is correct prior to changing
+		uint32_t tree_id = _handle_get_tree_id(p_handle);
+
+		// remove from old tree
+		node_remove_item(ref_id, tree_id);
+
+		// we must set the pairable AFTER getting the current tree
+		// because the pairable status determines which tree
+		ex.tree_id = p_tree_id;
+		ex.tree_collision_mask = p_tree_collision_mask;
+
+		// add to new tree
+		tree_id = _handle_get_tree_id(p_handle);
+		create_root_node(tree_id);
+
+		// we must choose where to add to tree
+		ref.tnode_id = _logic_choose_item_add_node(_root_node_id[tree_id], abb);
+		bool needs_refit = _node_add_item(ref.tnode_id, ref_id, abb);
+
+		// only need to refit from the PARENT
+		if (needs_refit) {
+			// only need to refit from the parent
+			const TNode &amp;add_node = _nodes[ref.tnode_id];
+			if (add_node.parent_id != BVHCommon::INVALID) {
+				refit_upward_and_balance(add_node.parent_id, tree_id);
+			}
+		}
+	} else {
+		// always keep this up to date
+		ex.tree_id = p_tree_id;
+		ex.tree_collision_mask = p_tree_collision_mask;
+	}
+
+	return state_changed;
+}</pre></details></section><section><h2 id="f10"><code>void incremental_optimize()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L371-L411">Строки 371–411</a> · Объявление или определение<p>Вызовы в исходнике · <code>_active_refs.size</code>, <code>_refs.estimate_memory_use</code>, <code>_nodes.estimate_memory_use</code>, <code>_leaves.estimate_memory_use</code>, <code>_nodes.size</code></p><details><summary>Текст исходника</summary><pre>void incremental_optimize() {
+	// first update all aabbs as one off step..
+	// this is cheaper than doing it on each move as each leaf may get touched multiple times
+	// in a frame.
+	for (int n = 0; n &lt; NUM_TREES; n++) {
+		if (_root_node_id[n] != BVHCommon::INVALID) {
+			refit_branch(_root_node_id[n]);
+		}
+	}
+
+	// now do small section reinserting to get things moving
+	// gradually, and keep items in the right leaf
+	if (_current_active_ref &gt;= _active_refs.size()) {
+		_current_active_ref = 0;
+	}
+
+	// special case
+	if (!_active_refs.size()) {
+		return;
+	}
+
+	uint32_t ref_id = _active_refs[_current_active_ref++];
+
+	_logic_item_remove_and_reinsert(ref_id);
+
+#ifdef BVH_VERBOSE
+	/*
+	// memory use
+	int mem_refs = _refs.estimate_memory_use();
+	int mem_nodes = _nodes.estimate_memory_use();
+	int mem_leaves = _leaves.estimate_memory_use();
+
+	String sz;
+	sz += &quot;mem_refs : &quot; + itos(mem_refs) + &quot; &quot;;
+	sz += &quot;mem_nodes : &quot; + itos(mem_nodes) + &quot; &quot;;
+	sz += &quot;mem_leaves : &quot; + itos(mem_leaves) + &quot; &quot;;
+	sz += &quot;, num nodes : &quot; + itos(_nodes.size());
+	print_line(sz);
+	*/
+#endif
+}</pre></details></section><section><h2 id="f11"><code>void update()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L413-L452">Строки 413–452</a> · Объявление или определение<p>Вызовы в исходнике · <code>world_bound.set_to_max_opposite_extents</code>, <code>world_bound.merge</code>, <code>world_bound.to</code>, <code>bb.get_longest_axis_size</code></p><details><summary>Текст исходника</summary><pre>void update() {
+	incremental_optimize();
+
+	// keep the expansion values up to date with the world bound
+//#define BVH_ALLOW_AUTO_EXPANSION
+#ifdef BVH_ALLOW_AUTO_EXPANSION
+	if (_auto_node_expansion || _auto_pairing_expansion) {
+		BVHABB_CLASS world_bound;
+		world_bound.set_to_max_opposite_extents();
+
+		bool bound_valid = false;
+
+		for (int n = 0; n &lt; NUM_TREES; n++) {
+			uint32_t node_id = _root_node_id[n];
+			if (node_id != BVHCommon::INVALID) {
+				world_bound.merge(_nodes[node_id].aabb);
+				bound_valid = true;
+			}
+		}
+
+		// if there are no nodes, do nothing, but if there are...
+		if (bound_valid) {
+			BOUNDS bb;
+			world_bound.to(bb);
+			real_t size = bb.get_longest_axis_size();
+
+			// automatic AI decision for best parameters.
+			// These can be overridden in project settings.
+
+			// these magic numbers are determined by experiment
+			if (_auto_node_expansion) {
+				_node_expansion = size * 0.025;
+			}
+			if (_auto_pairing_expansion) {
+				_pairing_expansion = size * 0.009;
+			}
+		}
+	}
+#endif
+}</pre></details></section><section><h2 id="f12"><code>void params_set_pairing_expansion(real_t p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L454-L470">Строки 454–470</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>void params_set_pairing_expansion(real_t p_value) {
+	if (p_value &lt; 0.0) {
+#ifdef BVH_ALLOW_AUTO_EXPANSION
+		_auto_pairing_expansion = true;
+#endif
+		return;
+	}
+#ifdef BVH_ALLOW_AUTO_EXPANSION
+	_auto_pairing_expansion = false;
+#endif
+
+	_pairing_expansion = p_value;
+
+	// calculate shrinking threshold
+	const real_t fudge_factor = 1.1;
+	_aabb_shrinkage_threshold = _pairing_expansion * POINT::AXIS_COUNT * 2.0 * fudge_factor;
+}</pre></details></section><section><h2 id="f13"><code>bool expanded_aabb_encloses_not_shrink(const BOUNDS &amp; p_expanded_aabb,const BOUNDS &amp; p_aabb) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_public.inc#L473-L499">Строки 473–499</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>p_expanded_aabb.encloses</code></p><details><summary>Текст исходника</summary><pre>bool expanded_aabb_encloses_not_shrink(const BOUNDS &amp;p_expanded_aabb, const BOUNDS &amp;p_aabb) const {
+	if (!p_expanded_aabb.encloses(p_aabb)) {
+		return false;
+	}
+
+	// Check for special case of shrinkage. If the aabb has shrunk
+	// significantly we want to create a new expanded bound, because
+	// the previous expanded bound will have diverged significantly.
+	const POINT &amp;exp_size = p_expanded_aabb.size;
+	const POINT &amp;new_size = p_aabb.size;
+
+	real_t exp_l = 0.0;
+	real_t new_l = 0.0;
+
+	for (int i = 0; i &lt; POINT::AXIS_COUNT; ++i) {
+		exp_l += exp_size[i];
+		new_l += new_size[i];
+	}
+
+	// is difference above some metric
+	real_t diff = exp_l - new_l;
+	if (diff &lt; _aabb_shrinkage_threshold) {
+		return true;
+	}
+
+	return false;
+}</pre></details></section></main></html>

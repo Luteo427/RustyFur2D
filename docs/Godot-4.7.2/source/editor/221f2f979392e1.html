@@ -1,0 +1,221 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/debugger/editor_file_server.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/debugger/editor_file_server.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/editor_file_server.cpp">Файл в релизе</a><section><h2 id="f0"><code>void _add_file(String f,const uint64_t &amp; p_modified_time,HashMap&lt;String,uint64_t&gt; &amp; files_to_send,HashMap&lt;String,uint64_t&gt; &amp; cached_files)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/editor_file_server.cpp#L41-L50">Строки 41–50</a> · Объявление или определение<p>Вызовы в исходнике · <code>f.replace_first</code>, <code>cached_files.getptr</code>, <code>cached_files.erase</code>, <code>files_to_send.insert</code></p><details><summary>Текст исходника</summary><pre>static void _add_file(String f, const uint64_t &amp;p_modified_time, HashMap&lt;String, uint64_t&gt; &amp;files_to_send, HashMap&lt;String, uint64_t&gt; &amp;cached_files) {
+	f = f.replace_first(&quot;res://&quot;, &quot;&quot;); // remove res://
+	const uint64_t *cached_mt = cached_files.getptr(f);
+	if (cached_mt &amp;&amp; *cached_mt == p_modified_time) {
+		// File is good, skip it.
+		cached_files.erase(f); // Erase to mark this file as existing. Remaining files not added to files_to_send will be considered erased here, so they need to be erased in the client too.
+		return;
+	}
+	files_to_send.insert(f, p_modified_time);
+}</pre></details></section><section><h2 id="f1"><code>void EditorFileServer::_scan_files_changed(EditorFileSystemDirectory * efd,const Vector&lt;String&gt; &amp; p_tags,HashMap&lt;String,uint64_t&gt; &amp; files_to_send,HashMap&lt;String,uint64_t&gt; &amp; cached_files)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/editor_file_server.cpp#L52-L97">Строки 52–97</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorFileServer::_scan_files_changed</code>, <code>efd-&gt;get_file_count</code>, <code>efd-&gt;get_file_path</code>, <code>FileAccess::exists</code>, <code>cf.instantiate</code>, <code>cf-&gt;load</code>, <code>FileAccess::get_modified_time</code>, <code>cf-&gt;has_section</code></p><details><summary>Текст исходника</summary><pre>void EditorFileServer::_scan_files_changed(EditorFileSystemDirectory *efd, const Vector&lt;String&gt; &amp;p_tags, HashMap&lt;String, uint64_t&gt; &amp;files_to_send, HashMap&lt;String, uint64_t&gt; &amp;cached_files) {
+	for (int i = 0; i &lt; efd-&gt;get_file_count(); i++) {
+		String f = efd-&gt;get_file_path(i);
+		if (FileAccess::exists(f + &quot;.import&quot;)) {
+			// is imported, determine what to do
+			// Todo the modified times of remapped files should most likely be kept in EditorFileSystem to speed this up in the future.
+			Ref&lt;ConfigFile&gt; cf;
+			cf.instantiate();
+			Error err = cf-&gt;load(f + &quot;.import&quot;);
+
+			ERR_CONTINUE(err != OK);
+			{
+				uint64_t mt = FileAccess::get_modified_time(f + &quot;.import&quot;);
+				_add_file(f + &quot;.import&quot;, mt, files_to_send, cached_files);
+			}
+
+			if (!cf-&gt;has_section(&quot;remap&quot;)) {
+				continue;
+			}
+
+			Vector&lt;String&gt; remaps = cf-&gt;get_section_keys(&quot;remap&quot;);
+
+			for (const String &amp;remap : remaps) {
+				if (remap == &quot;path&quot;) {
+					String remapped_path = cf-&gt;get_value(&quot;remap&quot;, remap);
+					uint64_t mt = FileAccess::get_modified_time(remapped_path);
+					_add_file(remapped_path, mt, files_to_send, cached_files);
+				} else if (remap.begins_with(&quot;path.&quot;)) {
+					String feature = remap.get_slicec(&#x27;.&#x27;, 1);
+					if (p_tags.has(feature)) {
+						String remapped_path = cf-&gt;get_value(&quot;remap&quot;, remap);
+						uint64_t mt = FileAccess::get_modified_time(remapped_path);
+						_add_file(remapped_path, mt, files_to_send, cached_files);
+					}
+				}
+			}
+		} else {
+			uint64_t mt = efd-&gt;get_file_modified_time(i);
+			_add_file(f, mt, files_to_send, cached_files);
+		}
+	}
+
+	for (int i = 0; i &lt; efd-&gt;get_subdir_count(); i++) {
+		_scan_files_changed(efd-&gt;get_subdir(i), p_tags, files_to_send, cached_files);
+	}
+}</pre></details></section><section><h2 id="f2"><code>void _add_custom_file(const String &amp; f,HashMap&lt;String,uint64_t&gt; &amp; files_to_send,HashMap&lt;String,uint64_t&gt; &amp; cached_files)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/editor_file_server.cpp#L99-L104">Строки 99–104</a> · Объявление или определение<p>Вызовы в исходнике · <code>FileAccess::exists</code>, <code>FileAccess::get_modified_time</code></p><details><summary>Текст исходника</summary><pre>static void _add_custom_file(const String &amp;f, HashMap&lt;String, uint64_t&gt; &amp;files_to_send, HashMap&lt;String, uint64_t&gt; &amp;cached_files) {
+	if (!FileAccess::exists(f)) {
+		return;
+	}
+	_add_file(f, FileAccess::get_modified_time(f), files_to_send, cached_files);
+}</pre></details></section><section><h2 id="f3"><code>void EditorFileServer::poll()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/editor_file_server.cpp#L106-L247">Строки 106–247</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(tcp_peer.is_null());</code>, <code>ERR_FAIL_COND(err != OK);</code>, <code>ERR_FAIL_COND(header[0] != &#x27;G&#x27;);</code>, <code>ERR_FAIL_COND(header[1] != &#x27;R&#x27;);</code></p><p>Вызовы в исходнике · <code>EditorFileServer::poll</code>, <code>server-&gt;is_connection_available</code>, <code>server-&gt;take_connection</code>, <code>tcp_peer.is_null</code>, <code>pr.step</code>, <code>tcp_peer-&gt;get_data</code>, <code>tcp_peer-&gt;get_u32</code>, <code>tcp_peer-&gt;get_status</code></p><details><summary>Текст исходника</summary><pre>void EditorFileServer::poll() {
+	if (!active) {
+		return;
+	}
+
+	if (!server-&gt;is_connection_available()) {
+		return;
+	}
+
+	Ref&lt;StreamPeerTCP&gt; tcp_peer = server-&gt;take_connection();
+	ERR_FAIL_COND(tcp_peer.is_null());
+
+	// Got a connection!
+	EditorProgress pr(&quot;updating_remote_file_system&quot;, TTR(&quot;Updating assets on target device:&quot;), 105);
+
+	pr.step(TTR(&quot;Syncing headers&quot;), 0, true);
+	print_verbose(&quot;EFS: Connecting taken!&quot;);
+	char header[4];
+	Error err = tcp_peer-&gt;get_data((uint8_t *)&amp;header, 4);
+	ERR_FAIL_COND(err != OK);
+	ERR_FAIL_COND(header[0] != &#x27;G&#x27;);
+	ERR_FAIL_COND(header[1] != &#x27;R&#x27;);
+	ERR_FAIL_COND(header[2] != &#x27;F&#x27;);
+	ERR_FAIL_COND(header[3] != &#x27;S&#x27;);
+
+	uint32_t protocol_version = tcp_peer-&gt;get_u32();
+	ERR_FAIL_COND(protocol_version != FILESYSTEM_PROTOCOL_VERSION);
+
+	char cpassword[PASSWORD_LENGTH + 1];
+	err = tcp_peer-&gt;get_data((uint8_t *)cpassword, PASSWORD_LENGTH);
+	cpassword[PASSWORD_LENGTH] = 0;
+	ERR_FAIL_COND(err != OK);
+	print_verbose(&quot;EFS: Got password: &quot; + String(cpassword));
+	ERR_FAIL_COND_MSG(password != cpassword, &quot;Client disconnected because password mismatch.&quot;);
+
+	uint32_t tag_count = tcp_peer-&gt;get_u32();
+	print_verbose(&quot;EFS: Getting tags: &quot; + itos(tag_count));
+
+	ERR_FAIL_COND(tcp_peer-&gt;get_status() != StreamPeerTCP::STATUS_CONNECTED);
+	Vector&lt;String&gt; tags;
+	for (uint32_t i = 0; i &lt; tag_count; i++) {
+		String tag = tcp_peer-&gt;get_utf8_string();
+		print_verbose(&quot;EFS: tag #&quot; + itos(i) + &quot;: &quot; + tag);
+		ERR_FAIL_COND(tcp_peer-&gt;get_status() != StreamPeerTCP::STATUS_CONNECTED);
+		tags.push_back(tag);
+	}
+
+	uint32_t file_buffer_decompressed_size = tcp_peer-&gt;get_32();
+	HashMap&lt;String, uint64_t&gt; cached_files;
+
+	if (file_buffer_decompressed_size &gt; 0) {
+		pr.step(TTR(&quot;Getting remote file system&quot;), 1, true);
+
+		// Got files cached by client.
+		uint32_t file_buffer_size = tcp_peer-&gt;get_32();
+		print_verbose(&quot;EFS: Getting file buffer: compressed - &quot; + String::humanize_size(file_buffer_size) + &quot; decompressed: &quot; + String::humanize_size(file_buffer_decompressed_size));
+
+		ERR_FAIL_COND(tcp_peer-&gt;get_status() != StreamPeerTCP::STATUS_CONNECTED);
+		ERR_FAIL_COND(file_buffer_size &gt; MAX_FILE_BUFFER_SIZE);
+		LocalVector&lt;uint8_t&gt; file_buffer;
+		file_buffer.resize(file_buffer_size);
+		LocalVector&lt;uint8_t&gt; file_buffer_decompressed;
+		file_buffer_decompressed.resize(file_buffer_decompressed_size);
+
+		err = tcp_peer-&gt;get_data(file_buffer.ptr(), file_buffer_size);
+
+		pr.step(TTR(&quot;Decompressing remote file system&quot;), 2, true);
+
+		ERR_FAIL_COND(err != OK);
+		// Decompress the text with all the files
+		const int64_t decompressed_size = Compression::decompress(file_buffer_decompressed.ptr(), file_buffer_decompressed.size(), file_buffer.ptr(), file_buffer.size(), Compression::MODE_ZSTD);
+		ERR_FAIL_COND_MSG(decompressed_size != file_buffer_decompressed.size(), &quot;Error decompressing file buffer. Decompressed size did not match the expected size.&quot;);
+		String files_text = String::utf8((const char *)file_buffer_decompressed.ptr(), file_buffer_decompressed.size());
+		Vector&lt;String&gt; files = files_text.split(&quot;\n&quot;);
+
+		print_verbose(&quot;EFS: Total cached files received: &quot; + itos(files.size()));
+		for (int i = 0; i &lt; files.size(); i++) {
+			if (files[i].get_slice_count(&quot;::&quot;) != 2) {
+				continue;
+			}
+			String file = files[i].get_slice(&quot;::&quot;, 0);
+			uint64_t modified_time = files[i].get_slice(&quot;::&quot;, 1).to_int();
+
+			cached_files.insert(file, modified_time);
+		}
+	} else {
+		// Client does not have any files stored.
+	}
+
+	pr.step(TTR(&quot;Scanning for local changes&quot;), 3, true);
+
+	print_verbose(&quot;EFS: Scanning changes:&quot;);
+
+	HashMap&lt;String, uint64_t&gt; files_to_send;
+	// Scan files to send.
+	_scan_files_changed(EditorFileSystem::get_singleton()-&gt;get_filesystem(), tags, files_to_send, cached_files);
+	// Add forced export files
+	Vector&lt;String&gt; forced_export = EditorExportPlatform::get_forced_export_files(Ref&lt;EditorExportPreset&gt;());
+	for (int i = 0; i &lt; forced_export.size(); i++) {
+		_add_custom_file(forced_export[i], files_to_send, cached_files);
+	}
+
+	_add_custom_file(&quot;res://project.godot&quot;, files_to_send, cached_files);
+	// Check which files were removed and also add them
+	for (KeyValue&lt;String, uint64_t&gt; K : cached_files) {
+		if (!files_to_send.has(K.key)) {
+			files_to_send.insert(K.key, 0); //0 means removed
+		}
+	}
+
+	tcp_peer-&gt;put_32(files_to_send.size());
+
+	print_verbose(&quot;EFS: Sending list of changed files.&quot;);
+	pr.step(TTR(&quot;Sending list of changed files:&quot;), 4, true);
+
+	// Send list of changed files first, to ensure that if connecting breaks, the client is not found in a broken state.
+	for (KeyValue&lt;String, uint64_t&gt; K : files_to_send) {
+		tcp_peer-&gt;put_utf8_string(K.key);
+		tcp_peer-&gt;put_64(K.value);
+	}
+
+	print_verbose(&quot;EFS: Sending &quot; + itos(files_to_send.size()) + &quot; files.&quot;);
+
+	int idx = 0;
+	for (KeyValue&lt;String, uint64_t&gt; K : files_to_send) {
+		pr.step(TTR(&quot;Sending file:&quot;) + &quot; &quot; + K.key.get_file(), 5 + idx * 100 / files_to_send.size(), false);
+		idx++;
+
+		if (K.value == 0 || !FileAccess::exists(&quot;res://&quot; + K.key)) { // File was removed
+			continue;
+		}
+
+		Vector&lt;uint8_t&gt; array = FileAccess::_get_file_as_bytes(&quot;res://&quot; + K.key);
+		tcp_peer-&gt;put_64(array.size());
+		tcp_peer-&gt;put_data(array.ptr(), array.size());
+		ERR_FAIL_COND(tcp_peer-&gt;get_status() != StreamPeerTCP::STATUS_CONNECTED);
+	}
+
+	tcp_peer-&gt;put_data((const uint8_t *)&quot;GEND&quot;, 4); // End marker.
+
+	print_verbose(&quot;EFS: Done.&quot;);
+}</pre></details></section><section><h2 id="f4"><code>void EditorFileServer::start()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/editor_file_server.cpp#L249-L258">Строки 249–258</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(err != OK, &quot;EditorFileServer: Unable to listen on port &quot; + itos(port));</code></p><p>Вызовы в исходнике · <code>EditorFileServer::start</code>, <code>server-&gt;listen</code></p><details><summary>Текст исходника</summary><pre>void EditorFileServer::start() {
+	if (active) {
+		stop();
+	}
+	port = EDITOR_GET(&quot;filesystem/file_server/port&quot;);
+	password = EDITOR_GET(&quot;filesystem/file_server/password&quot;);
+	Error err = server-&gt;listen(port);
+	ERR_FAIL_COND_MSG(err != OK, &quot;EditorFileServer: Unable to listen on port &quot; + itos(port));
+	active = true;
+}</pre></details></section><section><h2 id="f5"><code>bool EditorFileServer::is_active() const</code></h2><p>Возвращает <code>active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/editor_file_server.cpp#L260-L262">Строки 260–262</a> · Объявление или определение<p>Выражения возврата · <code>active</code></p><p>Вызовы в исходнике · <code>EditorFileServer::is_active</code></p><details><summary>Текст исходника</summary><pre>bool EditorFileServer::is_active() const {
+	return active;
+}</pre></details></section><section><h2 id="f6"><code>void EditorFileServer::stop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/editor_file_server.cpp#L264-L269">Строки 264–269</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorFileServer::stop</code>, <code>server-&gt;stop</code></p><details><summary>Текст исходника</summary><pre>void EditorFileServer::stop() {
+	if (active) {
+		server-&gt;stop();
+		active = false;
+	}
+}</pre></details></section><section><h2 id="f7"><code>EditorFileServer::EditorFileServer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/editor_file_server.cpp#L271-L273">Строки 271–273</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorFileServer::EditorFileServer</code>, <code>server.instantiate</code></p><details><summary>Текст исходника</summary><pre>EditorFileServer::EditorFileServer() {
+	server.instantiate();
+}</pre></details></section><section><h2 id="f8"><code>EditorFileServer::~EditorFileServer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/editor_file_server.cpp#L275-L277">Строки 275–277</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>EditorFileServer::~EditorFileServer() {
+	stop();
+}</pre></details></section></main></html>

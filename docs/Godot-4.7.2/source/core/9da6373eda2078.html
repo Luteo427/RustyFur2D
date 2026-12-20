@@ -1,0 +1,489 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/templates/a_hash_map.h</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/templates/a_hash_map.h</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h">Файл в релизе</a><section><h2 id="f0"><code>uint32_t AHashMap::_hash(const TKey &amp; p_key) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L106-L114">Строки 106–114</a> · Объявление или определение<p>Выражения возврата · <code>hash</code></p><p>Вызовы в исходнике · <code>Hasher::hash</code></p><details><summary>Текст исходника</summary><pre>	uint32_t _hash(const TKey &amp;p_key) const {
+		uint32_t hash = Hasher::hash(p_key);
+
+		if (unlikely(hash == EMPTY_HASH)) {
+			hash = EMPTY_HASH + 1;
+		}
+
+		return hash;
+	}</pre></details></section><section><h2 id="f1"><code>_FORCE_INLINE_ uint32_t AHashMap::_get_resize_count(uint32_t p_capacity_mask)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L116-L118">Строки 116–118</a> · Объявление или определение<p>Выражения возврата · <code>p_capacity_mask ^ (p_capacity_mask + 1) &gt;&gt; 2</code></p><details><summary>Текст исходника</summary><pre>	static _FORCE_INLINE_ uint32_t _get_resize_count(uint32_t p_capacity_mask) {
+		return p_capacity_mask ^ (p_capacity_mask + 1) &gt;&gt; 2; // = get_capacity() * 0.75 - 1; Works only if p_capacity_mask = 2^n - 1.
+	}</pre></details></section><section><h2 id="f2"><code>_FORCE_INLINE_ uint32_t AHashMap::_get_probe_length(uint32_t p_meta_idx,uint32_t p_hash,uint32_t p_capacity)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L120-L123">Строки 120–123</a> · Объявление или определение<p>Выражения возврата · <code>(p_meta_idx - original_idx + p_capacity + 1) &amp; p_capacity</code></p><details><summary>Текст исходника</summary><pre>	static _FORCE_INLINE_ uint32_t _get_probe_length(uint32_t p_meta_idx, uint32_t p_hash, uint32_t p_capacity) {
+		const uint32_t original_idx = p_hash &amp; p_capacity;
+		return (p_meta_idx - original_idx + p_capacity + 1) &amp; p_capacity;
+	}</pre></details></section><section><h2 id="f3"><code>bool AHashMap::_lookup_idx(const TKey &amp; p_key,uint32_t &amp; r_element_idx,uint32_t &amp; r_meta_idx) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L125-L130">Строки 125–130</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>_lookup_idx_with_hash(p_key, r_element_idx, r_meta_idx, _hash(p_key))</code></p><details><summary>Текст исходника</summary><pre>	bool _lookup_idx(const TKey &amp;p_key, uint32_t &amp;r_element_idx, uint32_t &amp;r_meta_idx) const {
+		if (unlikely(_elements == nullptr)) {
+			return false; // Failed lookups, no _elements.
+		}
+		return _lookup_idx_with_hash(p_key, r_element_idx, r_meta_idx, _hash(p_key));
+	}</pre></details></section><section><h2 id="f4"><code>bool AHashMap::_lookup_idx_with_hash(const TKey &amp; p_key,uint32_t &amp; r_element_idx,uint32_t &amp; r_meta_idx,uint32_t p_hash) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L132-L171">Строки 132–171</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>Comparator::compare</code></p><details><summary>Текст исходника</summary><pre>	bool _lookup_idx_with_hash(const TKey &amp;p_key, uint32_t &amp;r_element_idx, uint32_t &amp;r_meta_idx, uint32_t p_hash) const {
+		if (unlikely(_elements == nullptr)) {
+			return false; // Failed lookups, no _elements.
+		}
+
+		uint32_t meta_idx = p_hash &amp; _capacity_mask;
+		Metadata metadata = _metadata[meta_idx];
+		if (metadata.hash == p_hash &amp;&amp; Comparator::compare(_elements[metadata.element_idx].key, p_key)) {
+			r_element_idx = metadata.element_idx;
+			r_meta_idx = meta_idx;
+			return true;
+		}
+
+		if (metadata.hash == EMPTY_HASH) {
+			return false;
+		}
+
+		// A collision occurred.
+		meta_idx = (meta_idx + 1) &amp; _capacity_mask;
+		uint32_t distance = 1;
+		while (true) {
+			metadata = _metadata[meta_idx];
+			if (metadata.hash == p_hash &amp;&amp; Comparator::compare(_elements[metadata.element_idx].key, p_key)) {
+				r_element_idx = metadata.element_idx;
+				r_meta_idx = meta_idx;
+				return true;
+			}
+
+			if (metadata.hash == EMPTY_HASH) {
+				return false;
+			}
+
+			if (distance &gt; _get_probe_length(meta_idx, metadata.hash, _capacity_mask)) {
+				return false;
+			}
+
+			meta_idx = (meta_idx + 1) &amp; _capacity_mask;
+			distance++;
+		}
+	}</pre></details></section><section><h2 id="f5"><code>uint32_t AHashMap::_insert_metadata(uint32_t p_hash,uint32_t p_element_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L173-L208">Строки 173–208</a> · Объявление или определение<p>Выражения возврата · <code>meta_idx</code></p><details><summary>Текст исходника</summary><pre>	uint32_t _insert_metadata(uint32_t p_hash, uint32_t p_element_idx) {
+		uint32_t meta_idx = p_hash &amp; _capacity_mask;
+
+		if (_metadata[meta_idx].hash == EMPTY_HASH) {
+			_metadata[meta_idx] = Metadata{ p_hash, p_element_idx };
+			return meta_idx;
+		}
+
+		uint32_t distance = 1;
+		meta_idx = (meta_idx + 1) &amp; _capacity_mask;
+		Metadata metadata;
+		metadata.hash = p_hash;
+		metadata.element_idx = p_element_idx;
+
+		while (true) {
+			if (_metadata[meta_idx].hash == EMPTY_HASH) {
+#ifdef DEV_ENABLED
+				if (unlikely(distance &gt; 12)) {
+					WARN_PRINT(&quot;Excessive collision count, is the right hash function being used?&quot;);
+				}
+#endif
+				_metadata[meta_idx] = metadata;
+				return meta_idx;
+			}
+
+			// Not an empty slot, let&#x27;s check the probing length of the existing one.
+			uint32_t existing_probe_len = _get_probe_length(meta_idx, _metadata[meta_idx].hash, _capacity_mask);
+			if (existing_probe_len &lt; distance) {
+				SWAP(metadata, _metadata[meta_idx]);
+				distance = existing_probe_len;
+			}
+
+			meta_idx = (meta_idx + 1) &amp; _capacity_mask;
+			distance++;
+		}
+	}</pre></details></section><section><h2 id="f6"><code>void AHashMap::_resize_and_rehash(uint32_t p_new_capacity)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L210-L232">Строки 210–232</a> · Объявление или определение<p>Вызовы в исходнике · <code>Math::next_power_of_2</code>, <code>Memory::alloc_static_zeroed</code>, <code>Memory::realloc_static</code>, <code>Memory::free_static</code></p><details><summary>Текст исходника</summary><pre>	void _resize_and_rehash(uint32_t p_new_capacity) {
+		uint32_t real_old_capacity = _capacity_mask + 1;
+		// Capacity can&#x27;t be 0 and must be 2^n - 1.
+		_capacity_mask = MAX(4u, p_new_capacity);
+		uint32_t real_capacity = Math::next_power_of_2(_capacity_mask);
+		_capacity_mask = real_capacity - 1;
+
+		Metadata *old_map_data = _metadata;
+
+		_metadata = reinterpret_cast&lt;Metadata *&gt;(Memory::alloc_static_zeroed(sizeof(Metadata) * real_capacity));
+		_elements = reinterpret_cast&lt;MapKeyValue *&gt;(Memory::realloc_static(_elements, sizeof(MapKeyValue) * (_get_resize_count(_capacity_mask) + 1)));
+
+		if (_size != 0) {
+			for (uint32_t i = 0; i &lt; real_old_capacity; i++) {
+				Metadata metadata = old_map_data[i];
+				if (metadata.hash != EMPTY_HASH) {
+					_insert_metadata(metadata.hash, metadata.element_idx);
+				}
+			}
+		}
+
+		Memory::free_static(old_map_data);
+	}</pre></details></section><section><h2 id="f7"><code>int32_t AHashMap::_insert_element(const TKey &amp; p_key,const TValue &amp; p_value,uint32_t p_hash)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L234-L252">Строки 234–252</a> · Объявление или определение<p>Выражения возврата · <code>_size - 1</code></p><p>Вызовы в исходнике · <code>Memory::alloc_static_zeroed</code>, <code>Memory::alloc_static</code></p><details><summary>Текст исходника</summary><pre>	int32_t _insert_element(const TKey &amp;p_key, const TValue &amp;p_value, uint32_t p_hash) {
+		if (unlikely(_elements == nullptr)) {
+			// Allocate on demand to save memory.
+
+			uint32_t real_capacity = _capacity_mask + 1;
+			_metadata = reinterpret_cast&lt;Metadata *&gt;(Memory::alloc_static_zeroed(sizeof(Metadata) * real_capacity));
+			_elements = reinterpret_cast&lt;MapKeyValue *&gt;(Memory::alloc_static(sizeof(MapKeyValue) * (_get_resize_count(_capacity_mask) + 1)));
+		}
+
+		if (unlikely(_size &gt; _get_resize_count(_capacity_mask))) {
+			_resize_and_rehash(_capacity_mask * 2);
+		}
+
+		memnew_placement(&amp;_elements[_size], MapKeyValue(p_key, p_value));
+
+		_insert_metadata(p_hash, _size);
+		_size++;
+		return _size - 1;
+	}</pre></details></section><section><h2 id="f8"><code>void AHashMap::_init_from(const AHashMap &amp; p_other)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L254-L277">Строки 254–277</a> · Объявление или определение<p>Вызовы в исходнике · <code>Memory::alloc_static</code></p><details><summary>Текст исходника</summary><pre>	void _init_from(const AHashMap &amp;p_other) {
+		_capacity_mask = p_other._capacity_mask;
+		uint32_t real_capacity = _capacity_mask + 1;
+		_size = p_other._size;
+
+		if (p_other._size == 0) {
+			return;
+		}
+
+		_metadata = reinterpret_cast&lt;Metadata *&gt;(Memory::alloc_static(sizeof(Metadata) * real_capacity));
+		_elements = reinterpret_cast&lt;MapKeyValue *&gt;(Memory::alloc_static(sizeof(MapKeyValue) * (_get_resize_count(_capacity_mask) + 1)));
+
+		if constexpr (std::is_trivially_copyable_v&lt;TKey&gt; &amp;&amp; std::is_trivially_copyable_v&lt;TValue&gt;) {
+			void *destination = _elements;
+			const void *source = p_other._elements;
+			memcpy(destination, source, sizeof(MapKeyValue) * _size);
+		} else {
+			for (uint32_t i = 0; i &lt; _size; i++) {
+				memnew_placement(&amp;_elements[i], MapKeyValue(p_other._elements[i]));
+			}
+		}
+
+		memcpy(_metadata, p_other._metadata, sizeof(Metadata) * real_capacity);
+	}</pre></details></section><section><h2 id="f9"><code>_FORCE_INLINE_ uint32_t AHashMap::get_capacity() const</code></h2><p>Возвращает <code>_capacity_mask + 1</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L282">Строки 282–282</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t get_capacity() const { return _capacity_mask + 1; }</pre></details></section><section><h2 id="f10"><code>_FORCE_INLINE_ uint32_t AHashMap::size() const</code></h2><p>Возвращает <code>_size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L283">Строки 283–283</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t size() const { return _size; }</pre></details></section><section><h2 id="f11"><code>_FORCE_INLINE_ bool AHashMap::is_empty() const</code></h2><p>Возвращает <code>_size == 0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L285-L287">Строки 285–287</a> · Объявление или определение<p>Выражения возврата · <code>_size == 0</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool is_empty() const {
+		return _size == 0;
+	}</pre></details></section><section><h2 id="f12"><code>void AHashMap::clear()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L289-L303">Строки 289–303</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	void clear() {
+		if (_elements == nullptr || _size == 0) {
+			return;
+		}
+
+		memset(_metadata, EMPTY_HASH, (_capacity_mask + 1) * sizeof(Metadata));
+		if constexpr (!(std::is_trivially_destructible_v&lt;TKey&gt; &amp;&amp; std::is_trivially_destructible_v&lt;TValue&gt;)) {
+			for (uint32_t i = 0; i &lt; _size; i++) {
+				_elements[i].key.~TKey();
+				_elements[i].value.~TValue();
+			}
+		}
+
+		_size = 0;
+	}</pre></details></section><section><h2 id="f13"><code>TValue &amp; AHashMap::get(const TKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L305-L311">Строки 305–311</a> · Объявление или определение<p>Проверки в теле · <code>CRASH_COND_MSG(!exists, &quot;AHashMap key not found.&quot;);</code></p><p>Выражения возврата · <code>_elements[element_idx].value</code></p><details><summary>Текст исходника</summary><pre>	TValue &amp;get(const TKey &amp;p_key) {
+		uint32_t element_idx = 0;
+		uint32_t meta_idx = 0;
+		bool exists = _lookup_idx(p_key, element_idx, meta_idx);
+		CRASH_COND_MSG(!exists, &quot;AHashMap key not found.&quot;);
+		return _elements[element_idx].value;
+	}</pre></details></section><section><h2 id="f14"><code>const TValue &amp; AHashMap::get(const TKey &amp; p_key) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L313-L319">Строки 313–319</a> · Объявление или определение<p>Проверки в теле · <code>CRASH_COND_MSG(!exists, &quot;AHashMap key not found.&quot;);</code></p><p>Выражения возврата · <code>_elements[element_idx].value</code></p><details><summary>Текст исходника</summary><pre>	const TValue &amp;get(const TKey &amp;p_key) const {
+		uint32_t element_idx = 0;
+		uint32_t meta_idx = 0;
+		bool exists = _lookup_idx(p_key, element_idx, meta_idx);
+		CRASH_COND_MSG(!exists, &quot;AHashMap key not found.&quot;);
+		return _elements[element_idx].value;
+	}</pre></details></section><section><h2 id="f15"><code>const TValue * AHashMap::getptr(const TKey &amp; p_key) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L321-L330">Строки 321–330</a> · Объявление или определение<p>Выражения возврата · <code>&amp;_elements[element_idx].value</code>, <code>nullptr</code></p><details><summary>Текст исходника</summary><pre>	const TValue *getptr(const TKey &amp;p_key) const {
+		uint32_t element_idx = 0;
+		uint32_t meta_idx = 0;
+		bool exists = _lookup_idx(p_key, element_idx, meta_idx);
+
+		if (exists) {
+			return &amp;_elements[element_idx].value;
+		}
+		return nullptr;
+	}</pre></details></section><section><h2 id="f16"><code>TValue * AHashMap::getptr(const TKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L332-L341">Строки 332–341</a> · Объявление или определение<p>Выражения возврата · <code>&amp;_elements[element_idx].value</code>, <code>nullptr</code></p><details><summary>Текст исходника</summary><pre>	TValue *getptr(const TKey &amp;p_key) {
+		uint32_t element_idx = 0;
+		uint32_t meta_idx = 0;
+		bool exists = _lookup_idx(p_key, element_idx, meta_idx);
+
+		if (exists) {
+			return &amp;_elements[element_idx].value;
+		}
+		return nullptr;
+	}</pre></details></section><section><h2 id="f17"><code>bool AHashMap::has(const TKey &amp; p_key) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L343-L347">Строки 343–347</a> · Объявление или определение<p>Выражения возврата · <code>_lookup_idx(p_key, _idx, meta_idx)</code></p><details><summary>Текст исходника</summary><pre>	bool has(const TKey &amp;p_key) const {
+		uint32_t _idx = 0;
+		uint32_t meta_idx = 0;
+		return _lookup_idx(p_key, _idx, meta_idx);
+	}</pre></details></section><section><h2 id="f18"><code>bool AHashMap::erase(const TKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L349-L380">Строки 349–380</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><details><summary>Текст исходника</summary><pre>	bool erase(const TKey &amp;p_key) {
+		uint32_t meta_idx = 0;
+		uint32_t element_idx = 0;
+		bool exists = _lookup_idx(p_key, element_idx, meta_idx);
+
+		if (!exists) {
+			return false;
+		}
+
+		uint32_t next_meta_idx = (meta_idx + 1) &amp; _capacity_mask;
+		while (_metadata[next_meta_idx].hash != EMPTY_HASH &amp;&amp; _get_probe_length(next_meta_idx, _metadata[next_meta_idx].hash, _capacity_mask) != 0) {
+			SWAP(_metadata[next_meta_idx], _metadata[meta_idx]);
+
+			meta_idx = next_meta_idx;
+			next_meta_idx = (next_meta_idx + 1) &amp; _capacity_mask;
+		}
+
+		_metadata[meta_idx].hash = EMPTY_HASH;
+		_elements[element_idx].key.~TKey();
+		_elements[element_idx].value.~TValue();
+		_size--;
+
+		if (element_idx &lt; _size) {
+			memcpy((void *)&amp;_elements[element_idx], (const void *)&amp;_elements[_size], sizeof(MapKeyValue));
+			uint32_t moved_element_idx = 0;
+			uint32_t moved_meta_idx = 0;
+			_lookup_idx(_elements[_size].key, moved_element_idx, moved_meta_idx);
+			_metadata[moved_meta_idx].element_idx = element_idx;
+		}
+
+		return true;
+	}</pre></details></section><section><h2 id="f19"><code>bool AHashMap::replace_key(const TKey &amp; p_old_key,const TKey &amp; p_new_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L384-L409">Строки 384–409</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(_lookup_idx(p_new_key, element_idx, meta_idx), false);</code>, <code>ERR_FAIL_COND_V(!_lookup_idx(p_old_key, element_idx, meta_idx), false);</code></p><p>Выражения возврата · <code>true</code></p><details><summary>Текст исходника</summary><pre>	bool replace_key(const TKey &amp;p_old_key, const TKey &amp;p_new_key) {
+		if (p_old_key == p_new_key) {
+			return true;
+		}
+		uint32_t meta_idx = 0;
+		uint32_t element_idx = 0;
+		ERR_FAIL_COND_V(_lookup_idx(p_new_key, element_idx, meta_idx), false);
+		ERR_FAIL_COND_V(!_lookup_idx(p_old_key, element_idx, meta_idx), false);
+		MapKeyValue &amp;element = _elements[element_idx];
+		const_cast&lt;TKey &amp;&gt;(element.key) = p_new_key;
+
+		uint32_t next_meta_idx = (meta_idx + 1) &amp; _capacity_mask;
+		while (_metadata[next_meta_idx].hash != EMPTY_HASH &amp;&amp; _get_probe_length(next_meta_idx, _metadata[next_meta_idx].hash, _capacity_mask) != 0) {
+			SWAP(_metadata[next_meta_idx], _metadata[meta_idx]);
+
+			meta_idx = next_meta_idx;
+			next_meta_idx = (next_meta_idx + 1) &amp; _capacity_mask;
+		}
+
+		_metadata[meta_idx].hash = EMPTY_HASH;
+
+		uint32_t hash = _hash(p_new_key);
+		_insert_metadata(hash, element_idx);
+
+		return true;
+	}</pre></details></section><section><h2 id="f20"><code>void AHashMap::reserve(uint32_t p_new_capacity)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L413-L426">Строки 413–426</a> · Объявление или определение<p>Вызовы в исходнике · <code>Math::next_power_of_2</code></p><details><summary>Текст исходника</summary><pre>	void reserve(uint32_t p_new_capacity) {
+		if (_elements == nullptr) {
+			_capacity_mask = MAX(4u, p_new_capacity);
+			_capacity_mask = Math::next_power_of_2(_capacity_mask) - 1;
+			return; // Unallocated yet.
+		}
+		if (p_new_capacity &lt;= get_capacity()) {
+			if (p_new_capacity &lt; size()) {
+				WARN_VERBOSE(&quot;reserve() called with a capacity smaller than the current size. This is likely a mistake.&quot;);
+			}
+			return;
+		}
+		_resize_and_rehash(p_new_capacity);
+	}</pre></details></section><section><h2 id="f21"><code>_FORCE_INLINE_ const MapKeyValue &amp; AHashMap::ConstIterator::operator *() const</code></h2><p>Возвращает <code>*pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L431-L433">Строки 431–433</a> · Объявление или определение<p>Выражения возврата · <code>*pair</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ const MapKeyValue &amp;operator*() const {
+			return *pair;
+		}</pre></details></section><section><h2 id="f22"><code>_FORCE_INLINE_ const MapKeyValue * AHashMap::ConstIterator::operator -&gt;() const</code></h2><p>Возвращает <code>pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L434-L436">Строки 434–436</a> · Объявление или определение<p>Выражения возврата · <code>pair</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ const MapKeyValue *operator-&gt;() const {
+			return pair;
+		}</pre></details></section><section><h2 id="f23"><code>operator-&gt;()</code></h2><p>Возвращает <code>pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L434-L436">Строки 434–436</a> · Объявление или определение<p>Выражения возврата · <code>pair</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ const MapKeyValue *operator-&gt;() const {
+			return pair;
+		}</pre></details></section><section><h2 id="f24"><code>_FORCE_INLINE_ ConstIterator &amp; AHashMap::ConstIterator::operator ++()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L437-L440">Строки 437–440</a> · Объявление или определение<p>Выражения возврата · <code>*this</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ ConstIterator &amp;operator++() {
+			pair++;
+			return *this;
+		}</pre></details></section><section><h2 id="f25"><code>_FORCE_INLINE_ ConstIterator &amp; AHashMap::ConstIterator::operator --()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L442-L448">Строки 442–448</a> · Объявление или определение<p>Выражения возврата · <code>*this</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ ConstIterator &amp;operator--() {
+			pair--;
+			if (pair &lt; begin) {
+				pair = end;
+			}
+			return *this;
+		}</pre></details></section><section><h2 id="f26"><code>_FORCE_INLINE_ bool AHashMap::ConstIterator::operator ==(const ConstIterator &amp; b) const</code></h2><p>Возвращает <code>pair == b.pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L450">Строки 450–450</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator==(const ConstIterator &amp;b) const { return pair == b.pair; }</pre></details></section><section><h2 id="f27"><code>operator==(const ConstIterator &amp;b)</code></h2><p>Возвращает <code>pair == b.pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L450">Строки 450–450</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator==(const ConstIterator &amp;b) const { return pair == b.pair; }</pre></details></section><section><h2 id="f28"><code>_FORCE_INLINE_ bool AHashMap::ConstIterator::operator !=(const ConstIterator &amp; b) const</code></h2><p>Возвращает <code>pair != b.pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L451">Строки 451–451</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator!=(const ConstIterator &amp;b) const { return pair != b.pair; }</pre></details></section><section><h2 id="f29"><code>operator!=(const ConstIterator &amp;b)</code></h2><p>Возвращает <code>pair != b.pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L451">Строки 451–451</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator!=(const ConstIterator &amp;b) const { return pair != b.pair; }</pre></details></section><section><h2 id="f30"><code>_FORCE_INLINE_ AHashMap::ConstIterator::operator bool() const</code></h2><p>Возвращает <code>pair != end</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L453-L455">Строки 453–455</a> · Объявление или определение<p>Выражения возврата · <code>pair != end</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ explicit operator bool() const {
+			return pair != end;
+		}</pre></details></section><section><h2 id="f31"><code>_FORCE_INLINE_ AHashMap::ConstIterator::ConstIterator(MapKeyValue * p_key,MapKeyValue * p_begin,MapKeyValue * p_end)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L457-L461">Строки 457–461</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ ConstIterator(MapKeyValue *p_key, MapKeyValue *p_begin, MapKeyValue *p_end) {
+			pair = p_key;
+			begin = p_begin;
+			end = p_end;
+		}</pre></details></section><section><h2 id="f32"><code>_FORCE_INLINE_ AHashMap::ConstIterator::ConstIterator()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L462">Строки 462–462</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ ConstIterator() {}</pre></details></section><section><h2 id="f33"><code>_FORCE_INLINE_ AHashMap::ConstIterator::ConstIterator(const ConstIterator &amp; p_it)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L463-L467">Строки 463–467</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ ConstIterator(const ConstIterator &amp;p_it) {
+			pair = p_it.pair;
+			begin = p_it.begin;
+			end = p_it.end;
+		}</pre></details></section><section><h2 id="f34"><code>_FORCE_INLINE_ void AHashMap::ConstIterator::operator =(const ConstIterator &amp; p_it)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L468-L472">Строки 468–472</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ void operator=(const ConstIterator &amp;p_it) {
+			pair = p_it.pair;
+			begin = p_it.begin;
+			end = p_it.end;
+		}</pre></details></section><section><h2 id="f35"><code>operator=(const ConstIterator &amp;p_it)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L468-L472">Строки 468–472</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ void operator=(const ConstIterator &amp;p_it) {
+			pair = p_it.pair;
+			begin = p_it.begin;
+			end = p_it.end;
+		}</pre></details></section><section><h2 id="f36"><code>_FORCE_INLINE_ MapKeyValue &amp; AHashMap::Iterator::operator *() const</code></h2><p>Возвращает <code>*pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L481-L483">Строки 481–483</a> · Объявление или определение<p>Выражения возврата · <code>*pair</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ MapKeyValue &amp;operator*() const {
+			return *pair;
+		}</pre></details></section><section><h2 id="f37"><code>_FORCE_INLINE_ MapKeyValue * AHashMap::Iterator::operator -&gt;() const</code></h2><p>Возвращает <code>pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L484-L486">Строки 484–486</a> · Объявление или определение<p>Выражения возврата · <code>pair</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ MapKeyValue *operator-&gt;() const {
+			return pair;
+		}</pre></details></section><section><h2 id="f38"><code>operator-&gt;()</code></h2><p>Возвращает <code>pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L484-L486">Строки 484–486</a> · Объявление или определение<p>Выражения возврата · <code>pair</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ MapKeyValue *operator-&gt;() const {
+			return pair;
+		}</pre></details></section><section><h2 id="f39"><code>_FORCE_INLINE_ Iterator &amp; AHashMap::Iterator::operator ++()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L487-L490">Строки 487–490</a> · Объявление или определение<p>Выражения возврата · <code>*this</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ Iterator &amp;operator++() {
+			pair++;
+			return *this;
+		}</pre></details></section><section><h2 id="f40"><code>_FORCE_INLINE_ Iterator &amp; AHashMap::Iterator::operator --()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L491-L497">Строки 491–497</a> · Объявление или определение<p>Выражения возврата · <code>*this</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ Iterator &amp;operator--() {
+			pair--;
+			if (pair &lt; begin) {
+				pair = end;
+			}
+			return *this;
+		}</pre></details></section><section><h2 id="f41"><code>_FORCE_INLINE_ bool AHashMap::Iterator::operator ==(const Iterator &amp; b) const</code></h2><p>Возвращает <code>pair == b.pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L499">Строки 499–499</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator==(const Iterator &amp;b) const { return pair == b.pair; }</pre></details></section><section><h2 id="f42"><code>operator==(const Iterator &amp;b)</code></h2><p>Возвращает <code>pair == b.pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L499">Строки 499–499</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator==(const Iterator &amp;b) const { return pair == b.pair; }</pre></details></section><section><h2 id="f43"><code>_FORCE_INLINE_ bool AHashMap::Iterator::operator !=(const Iterator &amp; b) const</code></h2><p>Возвращает <code>pair != b.pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L500">Строки 500–500</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator!=(const Iterator &amp;b) const { return pair != b.pair; }</pre></details></section><section><h2 id="f44"><code>operator!=(const Iterator &amp;b)</code></h2><p>Возвращает <code>pair != b.pair</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L500">Строки 500–500</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator!=(const Iterator &amp;b) const { return pair != b.pair; }</pre></details></section><section><h2 id="f45"><code>_FORCE_INLINE_ AHashMap::Iterator::operator bool() const</code></h2><p>Возвращает <code>pair != end</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L502-L504">Строки 502–504</a> · Объявление или определение<p>Выражения возврата · <code>pair != end</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ explicit operator bool() const {
+			return pair != end;
+		}</pre></details></section><section><h2 id="f46"><code>_FORCE_INLINE_ AHashMap::Iterator::Iterator(MapKeyValue * p_key,MapKeyValue * p_begin,MapKeyValue * p_end)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L506-L510">Строки 506–510</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ Iterator(MapKeyValue *p_key, MapKeyValue *p_begin, MapKeyValue *p_end) {
+			pair = p_key;
+			begin = p_begin;
+			end = p_end;
+		}</pre></details></section><section><h2 id="f47"><code>_FORCE_INLINE_ AHashMap::Iterator::Iterator()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L511">Строки 511–511</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ Iterator() {}</pre></details></section><section><h2 id="f48"><code>_FORCE_INLINE_ AHashMap::Iterator::Iterator(const Iterator &amp; p_it)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L512-L516">Строки 512–516</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ Iterator(const Iterator &amp;p_it) {
+			pair = p_it.pair;
+			begin = p_it.begin;
+			end = p_it.end;
+		}</pre></details></section><section><h2 id="f49"><code>_FORCE_INLINE_ void AHashMap::Iterator::operator =(const Iterator &amp; p_it)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L517-L521">Строки 517–521</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ void operator=(const Iterator &amp;p_it) {
+			pair = p_it.pair;
+			begin = p_it.begin;
+			end = p_it.end;
+		}</pre></details></section><section><h2 id="f50"><code>operator=(const Iterator &amp;p_it)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L517-L521">Строки 517–521</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ void operator=(const Iterator &amp;p_it) {
+			pair = p_it.pair;
+			begin = p_it.begin;
+			end = p_it.end;
+		}</pre></details></section><section><h2 id="f51"><code>AHashMap::Iterator::operator ConstIterator() const</code></h2><p>Возвращает <code>ConstIterator(pair, begin, end)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L523-L525">Строки 523–525</a> · Объявление или определение<p>Выражения возврата · <code>ConstIterator(pair, begin, end)</code></p><details><summary>Текст исходника</summary><pre>		operator ConstIterator() const {
+			return ConstIterator(pair, begin, end);
+		}</pre></details></section><section><h2 id="f52"><code>_FORCE_INLINE_ Iterator AHashMap::begin()</code></h2><p>Возвращает <code>Iterator(_elements, _elements, _elements + _size)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L533-L535">Строки 533–535</a> · Объявление или определение<p>Выражения возврата · <code>Iterator(_elements, _elements, _elements + _size)</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Iterator begin() {
+		return Iterator(_elements, _elements, _elements + _size);
+	}</pre></details></section><section><h2 id="f53"><code>_FORCE_INLINE_ Iterator AHashMap::end()</code></h2><p>Возвращает <code>Iterator(_elements + _size, _elements, _elements + _size)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L536-L538">Строки 536–538</a> · Объявление или определение<p>Выражения возврата · <code>Iterator(_elements + _size, _elements, _elements + _size)</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Iterator end() {
+		return Iterator(_elements + _size, _elements, _elements + _size);
+	}</pre></details></section><section><h2 id="f54"><code>_FORCE_INLINE_ Iterator AHashMap::last()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L539-L544">Строки 539–544</a> · Объявление или определение<p>Выражения возврата · <code>Iterator(nullptr, nullptr, nullptr)</code>, <code>Iterator(_elements + _size - 1, _elements, _elements + _size)</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Iterator last() {
+		if (unlikely(_size == 0)) {
+			return Iterator(nullptr, nullptr, nullptr);
+		}
+		return Iterator(_elements + _size - 1, _elements, _elements + _size);
+	}</pre></details></section><section><h2 id="f55"><code>Iterator AHashMap::find(const TKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L546-L554">Строки 546–554</a> · Объявление или определение<p>Выражения возврата · <code>end()</code>, <code>Iterator(_elements + element_idx, _elements, _elements + _size)</code></p><details><summary>Текст исходника</summary><pre>	Iterator find(const TKey &amp;p_key) {
+		uint32_t meta_idx = 0;
+		uint32_t element_idx = 0;
+		bool exists = _lookup_idx(p_key, element_idx, meta_idx);
+		if (!exists) {
+			return end();
+		}
+		return Iterator(_elements + element_idx, _elements, _elements + _size);
+	}</pre></details></section><section><h2 id="f56"><code>void AHashMap::remove(const Iterator &amp; p_iter)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L556-L560">Строки 556–560</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	void remove(const Iterator &amp;p_iter) {
+		if (p_iter) {
+			erase(p_iter-&gt;key);
+		}
+	}</pre></details></section><section><h2 id="f57"><code>_FORCE_INLINE_ ConstIterator AHashMap::begin() const</code></h2><p>Возвращает <code>ConstIterator(_elements, _elements, _elements + _size)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L562-L564">Строки 562–564</a> · Объявление или определение<p>Выражения возврата · <code>ConstIterator(_elements, _elements, _elements + _size)</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ ConstIterator begin() const {
+		return ConstIterator(_elements, _elements, _elements + _size);
+	}</pre></details></section><section><h2 id="f58"><code>_FORCE_INLINE_ ConstIterator AHashMap::end() const</code></h2><p>Возвращает <code>ConstIterator(_elements + _size, _elements, _elements + _size)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L565-L567">Строки 565–567</a> · Объявление или определение<p>Выражения возврата · <code>ConstIterator(_elements + _size, _elements, _elements + _size)</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ ConstIterator end() const {
+		return ConstIterator(_elements + _size, _elements, _elements + _size);
+	}</pre></details></section><section><h2 id="f59"><code>_FORCE_INLINE_ ConstIterator AHashMap::last() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L568-L573">Строки 568–573</a> · Объявление или определение<p>Выражения возврата · <code>ConstIterator(nullptr, nullptr, nullptr)</code>, <code>ConstIterator(_elements + _size - 1, _elements, _elements + _size)</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ ConstIterator last() const {
+		if (unlikely(_size == 0)) {
+			return ConstIterator(nullptr, nullptr, nullptr);
+		}
+		return ConstIterator(_elements + _size - 1, _elements, _elements + _size);
+	}</pre></details></section><section><h2 id="f60"><code>ConstIterator AHashMap::find(const TKey &amp; p_key) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L575-L583">Строки 575–583</a> · Объявление или определение<p>Выражения возврата · <code>end()</code>, <code>ConstIterator(_elements + element_idx, _elements, _elements + _size)</code></p><details><summary>Текст исходника</summary><pre>	ConstIterator find(const TKey &amp;p_key) const {
+		uint32_t element_idx = 0;
+		uint32_t meta_idx = 0;
+		bool exists = _lookup_idx(p_key, element_idx, meta_idx);
+		if (!exists) {
+			return end();
+		}
+		return ConstIterator(_elements + element_idx, _elements, _elements + _size);
+	}</pre></details></section><section><h2 id="f61"><code>const TValue &amp; AHashMap::operator [](const TKey &amp; p_key) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L587-L593">Строки 587–593</a> · Объявление или определение<p>Проверки в теле · <code>CRASH_COND(!exists);</code></p><p>Выражения возврата · <code>_elements[element_idx].value</code></p><details><summary>Текст исходника</summary><pre>	const TValue &amp;operator[](const TKey &amp;p_key) const {
+		uint32_t element_idx = 0;
+		uint32_t meta_idx = 0;
+		bool exists = _lookup_idx(p_key, element_idx, meta_idx);
+		CRASH_COND(!exists);
+		return _elements[element_idx].value;
+	}</pre></details></section><section><h2 id="f62"><code>TValue &amp; AHashMap::operator [](const TKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L595-L607">Строки 595–607</a> · Объявление или определение<p>Выражения возврата · <code>_elements[element_idx].value</code></p><details><summary>Текст исходника</summary><pre>	TValue &amp;operator[](const TKey &amp;p_key) {
+		uint32_t element_idx = 0;
+		uint32_t meta_idx = 0;
+		uint32_t hash = _hash(p_key);
+		bool exists = _lookup_idx_with_hash(p_key, element_idx, meta_idx, hash);
+
+		if (exists) {
+			return _elements[element_idx].value;
+		} else {
+			element_idx = _insert_element(p_key, TValue(), hash);
+			return _elements[element_idx].value;
+		}
+	}</pre></details></section><section><h2 id="f63"><code>Iterator AHashMap::insert(const TKey &amp; p_key,const TValue &amp; p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L611-L623">Строки 611–623</a> · Объявление или определение<p>Выражения возврата · <code>Iterator(_elements + element_idx, _elements, _elements + _size)</code></p><details><summary>Текст исходника</summary><pre>	Iterator insert(const TKey &amp;p_key, const TValue &amp;p_value) {
+		uint32_t element_idx = 0;
+		uint32_t meta_idx = 0;
+		uint32_t hash = _hash(p_key);
+		bool exists = _lookup_idx_with_hash(p_key, element_idx, meta_idx, hash);
+
+		if (!exists) {
+			element_idx = _insert_element(p_key, p_value, hash);
+		} else {
+			_elements[element_idx].value = p_value;
+		}
+		return Iterator(_elements + element_idx, _elements, _elements + _size);
+	}</pre></details></section><section><h2 id="f64"><code>Iterator AHashMap::insert_new(const TKey &amp; p_key,const TValue &amp; p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L626-L631">Строки 626–631</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(!has(p_key));</code></p><p>Выражения возврата · <code>Iterator(_elements + element_idx, _elements, _elements + _size)</code></p><details><summary>Текст исходника</summary><pre>	Iterator insert_new(const TKey &amp;p_key, const TValue &amp;p_value) {
+		DEV_ASSERT(!has(p_key));
+		uint32_t hash = _hash(p_key);
+		uint32_t element_idx = _insert_element(p_key, p_value, hash);
+		return Iterator(_elements + element_idx, _elements, _elements + _size);
+	}</pre></details></section><section><h2 id="f65"><code>KeyValue&lt;TKey,TValue&gt; * AHashMap::get_elements_ptr()</code></h2><p>Возвращает <code>_elements</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L636-L638">Строки 636–638</a> · Объявление или определение<p>Выражения возврата · <code>_elements</code></p><details><summary>Текст исходника</summary><pre>	KeyValue&lt;TKey, TValue&gt; *get_elements_ptr() {
+		return _elements;
+	}</pre></details></section><section><h2 id="f66"><code>int AHashMap::get_index(const TKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L641-L649">Строки 641–649</a> · Объявление или определение<p>Выражения возврата · <code>-1</code>, <code>element_idx</code></p><details><summary>Текст исходника</summary><pre>	int get_index(const TKey &amp;p_key) {
+		uint32_t element_idx = 0;
+		uint32_t meta_idx = 0;
+		bool exists = _lookup_idx(p_key, element_idx, meta_idx);
+		if (!exists) {
+			return -1;
+		}
+		return element_idx;
+	}</pre></details></section><section><h2 id="f67"><code>KeyValue&lt;TKey,TValue&gt; &amp; AHashMap::get_by_index(uint32_t p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L651-L654">Строки 651–654</a> · Объявление или определение<p>Проверки в теле · <code>CRASH_BAD_UNSIGNED_INDEX(p_index, _size);</code></p><p>Выражения возврата · <code>_elements[p_index]</code></p><details><summary>Текст исходника</summary><pre>	KeyValue&lt;TKey, TValue&gt; &amp;get_by_index(uint32_t p_index) {
+		CRASH_BAD_UNSIGNED_INDEX(p_index, _size);
+		return _elements[p_index];
+	}</pre></details></section><section><h2 id="f68"><code>bool AHashMap::erase_by_index(uint32_t p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L656-L661">Строки 656–661</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>erase(_elements[p_index].key)</code></p><details><summary>Текст исходника</summary><pre>	bool erase_by_index(uint32_t p_index) {
+		if (p_index &gt;= size()) {
+			return false;
+		}
+		return erase(_elements[p_index].key);
+	}</pre></details></section><section><h2 id="f69"><code>AHashMap::AHashMap(AHashMap &amp;&amp; p_other)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L665-L675">Строки 665–675</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	AHashMap(AHashMap &amp;&amp;p_other) {
+		_elements = p_other._elements;
+		_metadata = p_other._metadata;
+		_capacity_mask = p_other._capacity_mask;
+		_size = p_other._size;
+
+		p_other._elements = nullptr;
+		p_other._metadata = nullptr;
+		p_other._capacity_mask = 0;
+		p_other._size = 0;
+	}</pre></details></section><section><h2 id="f70"><code>AHashMap::AHashMap(const AHashMap &amp; p_other)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L677-L679">Строки 677–679</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	explicit AHashMap(const AHashMap &amp;p_other) {
+		_init_from(p_other);
+	}</pre></details></section><section><h2 id="f71"><code>void AHashMap::operator =(const AHashMap &amp; p_other)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L681-L689">Строки 681–689</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	void operator=(const AHashMap &amp;p_other) {
+		if (this == &amp;p_other) {
+			return; // Ignore self assignment.
+		}
+
+		reset();
+
+		_init_from(p_other);
+	}</pre></details></section><section><h2 id="f72"><code>operator=(const AHashMap &amp;p_other)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L681-L689">Строки 681–689</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	void operator=(const AHashMap &amp;p_other) {
+		if (this == &amp;p_other) {
+			return; // Ignore self assignment.
+		}
+
+		reset();
+
+		_init_from(p_other);
+	}</pre></details></section><section><h2 id="f73"><code>AHashMap::AHashMap(uint32_t p_initial_capacity)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L691-L695">Строки 691–695</a> · Объявление или определение<p>Вызовы в исходнике · <code>Math::next_power_of_2</code></p><details><summary>Текст исходника</summary><pre>	AHashMap(uint32_t p_initial_capacity) {
+		// Capacity can&#x27;t be 0 and must be 2^n - 1.
+		_capacity_mask = MAX(4u, p_initial_capacity);
+		_capacity_mask = Math::next_power_of_2(_capacity_mask) - 1;
+	}</pre></details></section><section><h2 id="f74"><code>AHashMap::AHashMap()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L696-L698">Строки 696–698</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	AHashMap() :
+			_capacity_mask(INITIAL_CAPACITY - 1) {
+	}</pre></details></section><section><h2 id="f75"><code>AHashMap::AHashMap(std::initializer_list&lt;KeyValue&lt;TKey,TValue&gt;&gt; p_init)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L700-L705">Строки 700–705</a> · Объявление или определение<p>Вызовы в исходнике · <code>p_init.size</code></p><details><summary>Текст исходника</summary><pre>	AHashMap(std::initializer_list&lt;KeyValue&lt;TKey, TValue&gt;&gt; p_init) {
+		reserve(p_init.size());
+		for (const KeyValue&lt;TKey, TValue&gt; &amp;E : p_init) {
+			insert(E.key, E.value);
+		}
+	}</pre></details></section><section><h2 id="f76"><code>void AHashMap::reset()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L707-L721">Строки 707–721</a> · Объявление или определение<p>Вызовы в исходнике · <code>Memory::free_static</code></p><details><summary>Текст исходника</summary><pre>	void reset() {
+		if (_elements != nullptr) {
+			if constexpr (!(std::is_trivially_destructible_v&lt;TKey&gt; &amp;&amp; std::is_trivially_destructible_v&lt;TValue&gt;)) {
+				for (uint32_t i = 0; i &lt; _size; i++) {
+					_elements[i].key.~TKey();
+					_elements[i].value.~TValue();
+				}
+			}
+			Memory::free_static(_elements);
+			Memory::free_static(_metadata);
+			_elements = nullptr;
+		}
+		_capacity_mask = INITIAL_CAPACITY - 1;
+		_size = 0;
+	}</pre></details></section><section><h2 id="f77"><code>AHashMap::~AHashMap()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/a_hash_map.h#L723-L725">Строки 723–725</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	~AHashMap() {
+		reset();
+	}</pre></details></section></main></html>

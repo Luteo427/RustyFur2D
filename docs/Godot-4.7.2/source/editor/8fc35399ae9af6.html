@@ -1,0 +1,393 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/scene/3d/particles_3d_editor_plugin.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/scene/3d/particles_3d_editor_plugin.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp">Файл в релизе</a><section><h2 id="f0"><code>void Particles3DEditorPlugin::_generate_aabb()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp#L47-L87">Строки 47–87</a> · Объявление или определение<p>Вызовы в исходнике · <code>Particles3DEditorPlugin::_generate_aabb</code>, <code>generate_seconds-&gt;get_value</code>, <code>edited_node-&gt;get</code>, <code>edited_node-&gt;set</code>, <code>OS::get_singleton</code>, <code>ep.step</code>, <code>capture_aabb.call</code>, <code>rect.merge_with</code></p><details><summary>Текст исходника</summary><pre>void Particles3DEditorPlugin::_generate_aabb() {
+	double time = generate_seconds-&gt;get_value();
+
+	double running = 0.0;
+
+	EditorProgress ep(&quot;gen_aabb&quot;, TTR(&quot;Generating Visibility AABB (Waiting for Particle Simulation)&quot;), int(time));
+
+	bool was_emitting = edited_node-&gt;get(&quot;emitting&quot;);
+	if (!was_emitting) {
+		edited_node-&gt;set(&quot;emitting&quot;, true);
+		OS::get_singleton()-&gt;delay_usec(1000);
+	}
+
+	AABB rect;
+	Callable capture_aabb = Callable(edited_node, &quot;capture_aabb&quot;);
+
+	while (running &lt; time) {
+		uint64_t ticks = OS::get_singleton()-&gt;get_ticks_usec();
+		ep.step(TTR(&quot;Generating...&quot;), int(running), true);
+		OS::get_singleton()-&gt;delay_usec(1000);
+
+		AABB capture = capture_aabb.call();
+		if (rect == AABB()) {
+			rect = capture;
+		} else {
+			rect.merge_with(capture);
+		}
+
+		running += (OS::get_singleton()-&gt;get_ticks_usec() - ticks) / 1000000.0;
+	}
+
+	if (!was_emitting) {
+		edited_node-&gt;set(&quot;emitting&quot;, false);
+	}
+
+	EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
+	ur-&gt;create_action(TTR(&quot;Generate Visibility AABB&quot;));
+	ur-&gt;add_do_property(edited_node, &quot;visibility_aabb&quot;, rect);
+	ur-&gt;add_undo_property(edited_node, &quot;visibility_aabb&quot;, edited_node-&gt;get(&quot;visibility_aabb&quot;));
+	ur-&gt;commit_action();
+}</pre></details></section><section><h2 id="f1"><code>void Particles3DEditorPlugin::_node_selected(const NodePath &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp#L89-L123">Строки 89–123</a> · Объявление или определение<p>Вызовы в исходнике · <code>Particles3DEditorPlugin::_node_selected</code>, <code>sel-&gt;is_class</code>, <code>EditorNode::get_singleton</code>, <code>sel-&gt;get_name</code>, <code>mi-&gt;get_mesh</code>, <code>geometry.is_empty</code>, <code>edited_node-&gt;get</code>, <code>geom_xform.affine_inverse</code></p><details><summary>Текст исходника</summary><pre>void Particles3DEditorPlugin::_node_selected(const NodePath &amp;p_path) {
+	Node *sel = get_node(p_path);
+	if (!sel) {
+		return;
+	}
+
+	if (!sel-&gt;is_class(&quot;Node3D&quot;)) {
+		EditorNode::get_singleton()-&gt;show_warning(vformat(TTR(&quot;\&quot;%s\&quot; doesn&#x27;t inherit from Node3D.&quot;), sel-&gt;get_name()));
+		return;
+	}
+
+	MeshInstance3D *mi = Object::cast_to&lt;MeshInstance3D&gt;(sel);
+	if (!mi || mi-&gt;get_mesh().is_null()) {
+		EditorNode::get_singleton()-&gt;show_warning(vformat(TTR(&quot;\&quot;%s\&quot; doesn&#x27;t contain geometry.&quot;), sel-&gt;get_name()));
+		return;
+	}
+
+	geometry = mi-&gt;get_mesh()-&gt;get_faces();
+	if (geometry.is_empty()) {
+		EditorNode::get_singleton()-&gt;show_warning(vformat(TTR(&quot;\&quot;%s\&quot; doesn&#x27;t contain face geometry.&quot;), sel-&gt;get_name()));
+		return;
+	}
+
+	Transform3D geom_xform = edited_node-&gt;get(&quot;global_transform&quot;);
+	geom_xform = geom_xform.affine_inverse() * mi-&gt;get_global_transform();
+	int gc = geometry.size();
+	Face3 *w = geometry.ptrw();
+
+	for (int i = 0; i &lt; gc; i++) {
+		for (int j = 0; j &lt; 3; j++) {
+			w[i].vertex[j] = geom_xform.xform(w[i].vertex[j]);
+		}
+	}
+	emission_dialog-&gt;popup_centered(Size2(300, 130));
+}</pre></details></section><section><h2 id="f2"><code>void Particles3DEditorPlugin::_menu_callback(int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp#L125-L145">Строки 125–145</a> · Объявление или определение<p>Вызовы в исходнике · <code>Particles3DEditorPlugin::_menu_callback</code>, <code>generate_aabb-&gt;popup_centered</code>, <code>emission_tree_dialog-&gt;popup_scenetree_dialog</code>, <code>ParticlesEditorPlugin::_menu_callback</code></p><details><summary>Текст исходника</summary><pre>void Particles3DEditorPlugin::_menu_callback(int p_idx) {
+	switch (p_idx) {
+		case MENU_OPTION_GENERATE_AABB: {
+			if (need_show_lifetime_dialog(generate_seconds)) {
+				generate_aabb-&gt;popup_centered();
+			} else {
+				_generate_aabb();
+			}
+		} break;
+
+		case MENU_OPTION_CREATE_EMISSION_VOLUME_FROM_NODE: {
+			if (_can_generate_points()) {
+				emission_tree_dialog-&gt;popup_scenetree_dialog();
+			}
+		} break;
+
+		default: {
+			ParticlesEditorPlugin::_menu_callback(p_idx);
+		}
+	}
+}</pre></details></section><section><h2 id="f3"><code>void Particles3DEditorPlugin::_add_menu_options(PopupMenu * p_menu)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp#L147-L150">Строки 147–150</a> · Объявление или определение<p>Вызовы в исходнике · <code>Particles3DEditorPlugin::_add_menu_options</code>, <code>p_menu-&gt;add_item</code></p><details><summary>Текст исходника</summary><pre>void Particles3DEditorPlugin::_add_menu_options(PopupMenu *p_menu) {
+	p_menu-&gt;add_item(TTR(&quot;Generate AABB&quot;), MENU_OPTION_GENERATE_AABB);
+	p_menu-&gt;add_item(TTR(&quot;Create Emission Points From Node&quot;), MENU_OPTION_CREATE_EMISSION_VOLUME_FROM_NODE);
+}</pre></details></section><section><h2 id="f4"><code>bool Particles3DEditorPlugin::_generate(Vector&lt;Vector3&gt; &amp; r_points,Vector&lt;Vector3&gt; &amp; r_normals)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp#L152-L267">Строки 152–267</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!E, false);</code>, <code>ERR_FAIL_INDEX_V(index, geometry.size(), false);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>Particles3DEditorPlugin::_generate</code>, <code>emission_fill-&gt;get_selected</code>, <code>geometry.size</code>, <code>triangle_area_map.size</code>, <code>EditorNode::get_singleton</code>, <code>emission_amount-&gt;get_value</code>, <code>Math::random</code>, <code>triangle_area_map.find_closest</code></p><details><summary>Текст исходника</summary><pre>bool Particles3DEditorPlugin::_generate(Vector&lt;Vector3&gt; &amp;r_points, Vector&lt;Vector3&gt; &amp;r_normals) {
+	bool use_normals = emission_fill-&gt;get_selected() == 1;
+
+	if (emission_fill-&gt;get_selected() &lt; 2) {
+		float area_accum = 0;
+		RBMap&lt;float, int&gt; triangle_area_map;
+
+		for (int i = 0; i &lt; geometry.size(); i++) {
+			float area = geometry[i].get_area();
+			if (area &lt; CMP_EPSILON) {
+				continue;
+			}
+			triangle_area_map[area_accum] = i;
+			area_accum += area;
+		}
+
+		if (!triangle_area_map.size() || area_accum == 0) {
+			EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;The geometry&#x27;s faces don&#x27;t contain any area.&quot;));
+			return false;
+		}
+
+		int emissor_count = emission_amount-&gt;get_value();
+
+		for (int i = 0; i &lt; emissor_count; i++) {
+			float areapos = Math::random(0.0f, area_accum);
+
+			RBMap&lt;float, int&gt;::Iterator E = triangle_area_map.find_closest(areapos);
+			ERR_FAIL_COND_V(!E, false);
+			int index = E-&gt;value;
+			ERR_FAIL_INDEX_V(index, geometry.size(), false);
+
+			// ok FINALLY get face
+			Face3 face = geometry[index];
+			//now compute some position inside the face...
+
+			Vector3 pos = face.get_random_point_inside();
+
+			r_points.push_back(pos);
+
+			if (use_normals) {
+				Vector3 normal = face.get_plane().normal;
+				r_normals.push_back(normal);
+			}
+		}
+	} else {
+		int gcount = geometry.size();
+
+		if (gcount == 0) {
+			EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;The geometry doesn&#x27;t contain any faces.&quot;));
+			return false;
+		}
+
+		const Face3 *r = geometry.ptr();
+
+		AABB aabb;
+
+		for (int i = 0; i &lt; gcount; i++) {
+			for (int j = 0; j &lt; 3; j++) {
+				if (i == 0 &amp;&amp; j == 0) {
+					aabb.position = r[i].vertex[j];
+				} else {
+					aabb.expand_to(r[i].vertex[j]);
+				}
+			}
+		}
+
+		int emissor_count = emission_amount-&gt;get_value();
+
+		for (int i = 0; i &lt; emissor_count; i++) {
+			int attempts = 5;
+
+			for (int j = 0; j &lt; attempts; j++) {
+				Vector3 dir;
+				dir[Math::rand() % 3] = 1.0;
+				Vector3 ofs = (Vector3(1, 1, 1) - dir) * Vector3(Math::randf(), Math::randf(), Math::randf()) * aabb.size + aabb.position;
+
+				Vector3 ofsv = ofs + aabb.size * dir;
+
+				//space it a little
+				ofs -= dir;
+				ofsv += dir;
+
+				float max = -1e7, min = 1e7;
+
+				for (int k = 0; k &lt; gcount; k++) {
+					const Face3 &amp;f3 = r[k];
+
+					Vector3 res;
+					if (f3.intersects_segment(ofs, ofsv, &amp;res)) {
+						res -= ofs;
+						float d = dir.dot(res);
+
+						if (d &lt; min) {
+							min = d;
+						}
+						if (d &gt; max) {
+							max = d;
+						}
+					}
+				}
+
+				if (max &lt; min) {
+					continue; //lost attempt
+				}
+
+				float val = min + (max - min) * Math::randf();
+
+				Vector3 point = ofs + dir * val;
+
+				r_points.push_back(point);
+				break;
+			}
+		}
+	}
+	return true;
+}</pre></details></section><section><h2 id="f5"><code>Particles3DEditorPlugin::Particles3DEditorPlugin()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp#L269-L317">Строки 269–317</a> · Объявление или определение<p>Вызовы в исходнике · <code>Particles3DEditorPlugin::Particles3DEditorPlugin</code>, <code>generate_aabb-&gt;set_title</code>, <code>generate_aabb-&gt;add_child</code>, <code>generate_seconds-&gt;set_accessibility_name</code>, <code>generate_seconds-&gt;set_min</code>, <code>generate_seconds-&gt;set_max</code>, <code>generate_seconds-&gt;set_value</code>, <code>genvb-&gt;add_margin_child</code></p><details><summary>Текст исходника</summary><pre>Particles3DEditorPlugin::Particles3DEditorPlugin() {
+	generate_aabb = memnew(ConfirmationDialog);
+	generate_aabb-&gt;set_title(TTR(&quot;Generate Visibility AABB&quot;));
+
+	VBoxContainer *genvb = memnew(VBoxContainer);
+	generate_aabb-&gt;add_child(genvb);
+
+	generate_seconds = memnew(SpinBox);
+	generate_seconds-&gt;set_accessibility_name(TTRC(&quot;Generation Time (sec)&quot;));
+	generate_seconds-&gt;set_min(0.1);
+	generate_seconds-&gt;set_max(25);
+	generate_seconds-&gt;set_value(2);
+	genvb-&gt;add_margin_child(TTR(&quot;Generation Time (sec):&quot;), generate_seconds);
+
+	EditorNode::get_singleton()-&gt;get_gui_base()-&gt;add_child(generate_aabb);
+
+	generate_aabb-&gt;connect(SceneStringName(confirmed), callable_mp(this, &amp;Particles3DEditorPlugin::_generate_aabb));
+
+	emission_tree_dialog = memnew(SceneTreeDialog);
+	Vector&lt;StringName&gt; valid_types;
+	valid_types.push_back(&quot;MeshInstance3D&quot;);
+	emission_tree_dialog-&gt;set_valid_types(valid_types);
+	EditorNode::get_singleton()-&gt;get_gui_base()-&gt;add_child(emission_tree_dialog);
+	emission_tree_dialog-&gt;connect(&quot;selected&quot;, callable_mp(this, &amp;Particles3DEditorPlugin::_node_selected));
+
+	emission_dialog = memnew(ConfirmationDialog);
+	emission_dialog-&gt;set_title(TTR(&quot;Create Emitter&quot;));
+	EditorNode::get_singleton()-&gt;get_gui_base()-&gt;add_child(emission_dialog);
+
+	VBoxContainer *emd_vb = memnew(VBoxContainer);
+	emission_dialog-&gt;add_child(emd_vb);
+
+	emission_amount = memnew(SpinBox);
+	emission_amount-&gt;set_accessibility_name(TTRC(&quot;Emission Points:&quot;));
+	emission_amount-&gt;set_min(1);
+	emission_amount-&gt;set_max(100000);
+	emission_amount-&gt;set_value(512);
+	emd_vb-&gt;add_margin_child(TTR(&quot;Emission Points:&quot;), emission_amount);
+
+	emission_fill = memnew(OptionButton);
+	emission_fill-&gt;set_accessibility_name(TTRC(&quot;Emission Source:&quot;));
+	emission_fill-&gt;add_item(TTR(&quot;Surface Points&quot;));
+	emission_fill-&gt;add_item(TTR(&quot;Surface Points+Normal (Directed)&quot;));
+	emission_fill-&gt;add_item(TTR(&quot;Volume&quot;));
+	emd_vb-&gt;add_margin_child(TTR(&quot;Emission Source:&quot;), emission_fill);
+
+	emission_dialog-&gt;set_ok_button_text(TTR(&quot;Create&quot;));
+	emission_dialog-&gt;connect(SceneStringName(confirmed), callable_mp(this, &amp;Particles3DEditorPlugin::_generate_emission_points));
+}</pre></details></section><section><h2 id="f6"><code>Node * GPUParticles3DEditorPlugin::_convert_particles()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp#L319-L329">Строки 319–329</a> · Объявление или определение<p>Выражения возврата · <code>cpu_particles</code></p><p>Вызовы в исходнике · <code>GPUParticles3DEditorPlugin::_convert_particles</code>, <code>cpu_particles-&gt;convert_from_particles</code>, <code>cpu_particles-&gt;set_name</code>, <code>particles-&gt;get_name</code>, <code>cpu_particles-&gt;set_transform</code>, <code>particles-&gt;get_transform</code>, <code>cpu_particles-&gt;set_visible</code>, <code>particles-&gt;is_visible</code></p><details><summary>Текст исходника</summary><pre>Node *GPUParticles3DEditorPlugin::_convert_particles() {
+	GPUParticles3D *particles = Object::cast_to&lt;GPUParticles3D&gt;(edited_node);
+
+	CPUParticles3D *cpu_particles = memnew(CPUParticles3D);
+	cpu_particles-&gt;convert_from_particles(particles);
+	cpu_particles-&gt;set_name(particles-&gt;get_name());
+	cpu_particles-&gt;set_transform(particles-&gt;get_transform());
+	cpu_particles-&gt;set_visible(particles-&gt;is_visible());
+	cpu_particles-&gt;set_process_mode(particles-&gt;get_process_mode());
+	return cpu_particles;
+}</pre></details></section><section><h2 id="f7"><code>bool GPUParticles3DEditorPlugin::_can_generate_points() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp#L331-L339">Строки 331–339</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>GPUParticles3DEditorPlugin::_can_generate_points</code>, <code>particles-&gt;get_process_material</code>, <code>mat.is_null</code>, <code>EditorNode::get_singleton</code></p><details><summary>Текст исходника</summary><pre>bool GPUParticles3DEditorPlugin::_can_generate_points() const {
+	GPUParticles3D *particles = Object::cast_to&lt;GPUParticles3D&gt;(edited_node);
+	Ref&lt;ParticleProcessMaterial&gt; mat = particles-&gt;get_process_material();
+	if (mat.is_null()) {
+		EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;A processor material of type &#x27;ParticleProcessMaterial&#x27; is required.&quot;));
+		return false;
+	}
+	return true;
+}</pre></details></section><section><h2 id="f8"><code>void GPUParticles3DEditorPlugin::_generate_emission_points()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp#L341-L413">Строки 341–413</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(mat.is_null());</code></p><p>Вызовы в исходнике · <code>GPUParticles3DEditorPlugin::_generate_emission_points</code>, <code>points.size</code>, <code>point_img.resize</code>, <code>point_img.ptrw</code>, <code>points.ptr</code>, <code>ImageTexture::create_from_image</code>, <code>particles-&gt;get_process_material</code>, <code>mat.is_null</code></p><details><summary>Текст исходника</summary><pre>void GPUParticles3DEditorPlugin::_generate_emission_points() {
+	GPUParticles3D *particles = Object::cast_to&lt;GPUParticles3D&gt;(edited_node);
+
+	/// hacer codigo aca
+	Vector&lt;Vector3&gt; points;
+	Vector&lt;Vector3&gt; normals;
+
+	if (!_generate(points, normals)) {
+		return;
+	}
+
+	int point_count = points.size();
+
+	int w = 2048;
+	int h = (point_count / 2048) + 1;
+
+	Vector&lt;uint8_t&gt; point_img;
+	point_img.resize(w * h * 3 * sizeof(float));
+
+	{
+		uint8_t *iw = point_img.ptrw();
+		memset(iw, 0, w * h * 3 * sizeof(float));
+		const Vector3 *r = points.ptr();
+		float *wf = reinterpret_cast&lt;float *&gt;(iw);
+		for (int i = 0; i &lt; point_count; i++) {
+			wf[i * 3 + 0] = r[i].x;
+			wf[i * 3 + 1] = r[i].y;
+			wf[i * 3 + 2] = r[i].z;
+		}
+	}
+
+	Ref&lt;Image&gt; image = memnew(Image(w, h, false, Image::FORMAT_RGBF, point_img));
+	Ref&lt;ImageTexture&gt; tex = ImageTexture::create_from_image(image);
+
+	Ref&lt;ParticleProcessMaterial&gt; mat = particles-&gt;get_process_material();
+	ERR_FAIL_COND(mat.is_null());
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;Create Emission Points&quot;));
+	ParticleProcessMaterial *matptr = mat.ptr();
+
+	if (!normals.is_empty()) {
+		undo_redo-&gt;add_do_property(matptr, &quot;emission_shape&quot;, ParticleProcessMaterial::EMISSION_SHAPE_DIRECTED_POINTS);
+		undo_redo-&gt;add_undo_property(matptr, &quot;emission_shape&quot;, matptr-&gt;get_emission_shape());
+
+		Vector&lt;uint8_t&gt; point_img2;
+		point_img2.resize(w * h * 3 * sizeof(float));
+
+		{
+			uint8_t *iw = point_img2.ptrw();
+			memset(iw, 0, w * h * 3 * sizeof(float));
+			const Vector3 *r = normals.ptr();
+			float *wf = reinterpret_cast&lt;float *&gt;(iw);
+			for (int i = 0; i &lt; point_count; i++) {
+				wf[i * 3 + 0] = r[i].x;
+				wf[i * 3 + 1] = r[i].y;
+				wf[i * 3 + 2] = r[i].z;
+			}
+		}
+
+		Ref&lt;Image&gt; image2 = memnew(Image(w, h, false, Image::FORMAT_RGBF, point_img2));
+		undo_redo-&gt;add_do_property(matptr, &quot;emission_normal_texture&quot;, ImageTexture::create_from_image(image2));
+		undo_redo-&gt;add_undo_property(matptr, &quot;emission_normal_texture&quot;, matptr-&gt;get_emission_normal_texture());
+	} else {
+		undo_redo-&gt;add_do_property(matptr, &quot;emission_shape&quot;, ParticleProcessMaterial::EMISSION_SHAPE_POINTS);
+		undo_redo-&gt;add_undo_property(matptr, &quot;emission_shape&quot;, matptr-&gt;get_emission_shape());
+	}
+	undo_redo-&gt;add_do_property(matptr, &quot;emission_point_count&quot;, point_count);
+	undo_redo-&gt;add_undo_property(matptr, &quot;emission_point_count&quot;, matptr-&gt;get_emission_point_count());
+	undo_redo-&gt;add_do_property(matptr, &quot;emission_point_texture&quot;, tex);
+	undo_redo-&gt;add_undo_property(matptr, &quot;emission_point_texture&quot;, matptr-&gt;get_emission_point_texture());
+	undo_redo-&gt;commit_action();
+}</pre></details></section><section><h2 id="f9"><code>GPUParticles3DEditorPlugin::GPUParticles3DEditorPlugin()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp#L415-L418">Строки 415–418</a> · Объявление или определение<p>Вызовы в исходнике · <code>GPUParticles3DEditorPlugin::GPUParticles3DEditorPlugin</code></p><details><summary>Текст исходника</summary><pre>GPUParticles3DEditorPlugin::GPUParticles3DEditorPlugin() {
+	handled_type = TTRC(&quot;GPUParticles3D&quot;);
+	conversion_option_name = TTR(&quot;Convert to CPUParticles3D&quot;);
+}</pre></details></section><section><h2 id="f10"><code>Node * CPUParticles3DEditorPlugin::_convert_particles()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp#L420-L430">Строки 420–430</a> · Объявление или определение<p>Выражения возврата · <code>gpu_particles</code></p><p>Вызовы в исходнике · <code>CPUParticles3DEditorPlugin::_convert_particles</code>, <code>gpu_particles-&gt;convert_from_particles</code>, <code>gpu_particles-&gt;set_name</code>, <code>particles-&gt;get_name</code>, <code>gpu_particles-&gt;set_transform</code>, <code>particles-&gt;get_transform</code>, <code>gpu_particles-&gt;set_visible</code>, <code>particles-&gt;is_visible</code></p><details><summary>Текст исходника</summary><pre>Node *CPUParticles3DEditorPlugin::_convert_particles() {
+	CPUParticles3D *particles = Object::cast_to&lt;CPUParticles3D&gt;(edited_node);
+
+	GPUParticles3D *gpu_particles = memnew(GPUParticles3D);
+	gpu_particles-&gt;convert_from_particles(particles);
+	gpu_particles-&gt;set_name(particles-&gt;get_name());
+	gpu_particles-&gt;set_transform(particles-&gt;get_transform());
+	gpu_particles-&gt;set_visible(particles-&gt;is_visible());
+	gpu_particles-&gt;set_process_mode(particles-&gt;get_process_mode());
+	return gpu_particles;
+}</pre></details></section><section><h2 id="f11"><code>void CPUParticles3DEditorPlugin::_generate_emission_points()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp#L432-L458">Строки 432–458</a> · Объявление или определение<p>Вызовы в исходнике · <code>CPUParticles3DEditorPlugin::_generate_emission_points</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;create_action</code>, <code>normals.is_empty</code>, <code>undo_redo-&gt;add_do_property</code>, <code>undo_redo-&gt;add_undo_property</code>, <code>particles-&gt;get_emission_shape</code>, <code>particles-&gt;get_emission_normals</code></p><details><summary>Текст исходника</summary><pre>void CPUParticles3DEditorPlugin::_generate_emission_points() {
+	CPUParticles3D *particles = Object::cast_to&lt;CPUParticles3D&gt;(edited_node);
+
+	/// hacer codigo aca
+	Vector&lt;Vector3&gt; points;
+	Vector&lt;Vector3&gt; normals;
+
+	if (!_generate(points, normals)) {
+		return;
+	}
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;Create Emission Points&quot;));
+
+	if (normals.is_empty()) {
+		undo_redo-&gt;add_do_property(particles, &quot;emission_shape&quot;, ParticleProcessMaterial::EMISSION_SHAPE_POINTS);
+		undo_redo-&gt;add_undo_property(particles, &quot;emission_shape&quot;, particles-&gt;get_emission_shape());
+	} else {
+		undo_redo-&gt;add_do_property(particles, &quot;emission_shape&quot;, ParticleProcessMaterial::EMISSION_SHAPE_DIRECTED_POINTS);
+		undo_redo-&gt;add_undo_property(particles, &quot;emission_shape&quot;, particles-&gt;get_emission_shape());
+		undo_redo-&gt;add_do_property(particles, &quot;emission_normals&quot;, normals);
+		undo_redo-&gt;add_undo_property(particles, &quot;emission_normals&quot;, particles-&gt;get_emission_normals());
+	}
+	undo_redo-&gt;add_do_property(particles, &quot;emission_points&quot;, points);
+	undo_redo-&gt;add_undo_property(particles, &quot;emission_points&quot;, particles-&gt;get_emission_points());
+	undo_redo-&gt;commit_action();
+}</pre></details></section><section><h2 id="f12"><code>CPUParticles3DEditorPlugin::CPUParticles3DEditorPlugin()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/particles_3d_editor_plugin.cpp#L460-L463">Строки 460–463</a> · Объявление или определение<p>Вызовы в исходнике · <code>CPUParticles3DEditorPlugin::CPUParticles3DEditorPlugin</code></p><details><summary>Текст исходника</summary><pre>CPUParticles3DEditorPlugin::CPUParticles3DEditorPlugin() {
+	handled_type = TTRC(&quot;CPUParticles3D&quot;);
+	conversion_option_name = TTR(&quot;Convert to GPUParticles3D&quot;);
+}</pre></details></section></main></html>

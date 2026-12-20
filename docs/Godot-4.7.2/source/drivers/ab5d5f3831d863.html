@@ -1,0 +1,107 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/windows/ip_windows.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/windows/ip_windows.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/windows/ip_windows.cpp">Файл в релизе</a><section><h2 id="f0"><code>IPAddress _sockaddr2ip(struct sockaddr * p_addr)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/windows/ip_windows.cpp#L40-L52">Строки 40–52</a> · Объявление или определение<p>Выражения возврата · <code>ip</code></p><p>Вызовы в исходнике · <code>ip.set_ipv4</code>, <code>ip.set_ipv6</code></p><details><summary>Текст исходника</summary><pre>static IPAddress _sockaddr2ip(struct sockaddr *p_addr) {
+	IPAddress ip;
+
+	if (p_addr-&gt;sa_family == AF_INET) {
+		struct sockaddr_in *addr = (struct sockaddr_in *)p_addr;
+		ip.set_ipv4((uint8_t *)&amp;(addr-&gt;sin_addr));
+	} else if (p_addr-&gt;sa_family == AF_INET6) {
+		struct sockaddr_in6 *addr6 = (struct sockaddr_in6 *)p_addr;
+		ip.set_ipv6(addr6-&gt;sin6_addr.s6_addr);
+	}
+
+	return ip;
+}</pre></details></section><section><h2 id="f1"><code>void IPWindows::_resolve_hostname(List&lt;IPAddress&gt; &amp; r_addresses,const String &amp; p_hostname,Type p_type) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/windows/ip_windows.cpp#L54-L99">Строки 54–99</a> · Объявление или определение<p>Вызовы в исходнике · <code>IPWindows::_resolve_hostname</code>, <code>p_hostname.utf8</code>, <code>ip.is_valid</code>, <code>r_addresses.find</code>, <code>r_addresses.push_back</code></p><details><summary>Текст исходника</summary><pre>void IPWindows::_resolve_hostname(List&lt;IPAddress&gt; &amp;r_addresses, const String &amp;p_hostname, Type p_type) const {
+	struct addrinfo hints;
+	struct addrinfo *result = nullptr;
+
+	memset(&amp;hints, 0, sizeof(struct addrinfo));
+	if (p_type == TYPE_IPV4) {
+		hints.ai_family = AF_INET;
+	} else if (p_type == TYPE_IPV6) {
+		hints.ai_family = AF_INET6;
+		hints.ai_flags = 0;
+	} else {
+		hints.ai_family = AF_UNSPEC;
+		hints.ai_flags = AI_ADDRCONFIG;
+	}
+	hints.ai_flags &amp;= ~AI_NUMERICHOST;
+
+	int s = getaddrinfo(p_hostname.utf8().get_data(), nullptr, &amp;hints, &amp;result);
+	if (s != 0) {
+		print_verbose(&quot;getaddrinfo failed! Cannot resolve hostname.&quot;);
+		return;
+	}
+
+	if (result == nullptr || result-&gt;ai_addr == nullptr) {
+		print_verbose(&quot;Invalid response from getaddrinfo.&quot;);
+		if (result) {
+			freeaddrinfo(result);
+		}
+		return;
+	}
+
+	struct addrinfo *next = result;
+
+	do {
+		if (next-&gt;ai_addr == nullptr) {
+			next = next-&gt;ai_next;
+			continue;
+		}
+		IPAddress ip = _sockaddr2ip(next-&gt;ai_addr);
+		if (ip.is_valid() &amp;&amp; !r_addresses.find(ip)) {
+			r_addresses.push_back(ip);
+		}
+		next = next-&gt;ai_next;
+	} while (next);
+
+	freeaddrinfo(result);
+}</pre></details></section><section><h2 id="f2"><code>void IPWindows::get_local_interfaces(HashMap&lt;String,Interface_Info&gt; * r_interfaces) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/windows/ip_windows.cpp#L101-L145">Строки 101–145</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_MSG(&quot;Call to GetAdaptersAddresses failed with error &quot; + itos(err) + &quot;.&quot;);</code></p><p>Вызовы в исходнике · <code>IPWindows::get_local_interfaces</code>, <code>String::num_uint64</code>, <code>ip_addresses.push_front</code>, <code>ip_addresses.size</code>, <code>r_interfaces-&gt;insert</code></p><details><summary>Текст исходника</summary><pre>void IPWindows::get_local_interfaces(HashMap&lt;String, Interface_Info&gt; *r_interfaces) const {
+	ULONG buf_size = 1024;
+	IP_ADAPTER_ADDRESSES *addrs;
+
+	while (true) {
+		addrs = (IP_ADAPTER_ADDRESSES *)memalloc(buf_size);
+		int err = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_SKIP_FRIENDLY_NAME,
+				nullptr, addrs, &amp;buf_size);
+		if (err == NO_ERROR) {
+			break;
+		}
+		memfree(addrs);
+		if (err == ERROR_BUFFER_OVERFLOW) {
+			continue; // Will go back and alloc the right size.
+		}
+
+		ERR_FAIL_MSG(&quot;Call to GetAdaptersAddresses failed with error &quot; + itos(err) + &quot;.&quot;);
+	}
+
+	IP_ADAPTER_ADDRESSES *adapter = addrs;
+
+	while (adapter != nullptr) {
+		Interface_Info info;
+		info.name = adapter-&gt;AdapterName;
+		info.name_friendly = adapter-&gt;FriendlyName;
+		info.index = String::num_uint64(adapter-&gt;IfIndex);
+
+		IP_ADAPTER_UNICAST_ADDRESS *address = adapter-&gt;FirstUnicastAddress;
+		while (address != nullptr) {
+			int family = address-&gt;Address.lpSockaddr-&gt;sa_family;
+			if (family != AF_INET &amp;&amp; family != AF_INET6) {
+				continue;
+			}
+			info.ip_addresses.push_front(_sockaddr2ip(address-&gt;Address.lpSockaddr));
+			address = address-&gt;Next;
+		}
+		adapter = adapter-&gt;Next;
+		// Only add interface if it has at least one IP.
+		if (info.ip_addresses.size() &gt; 0) {
+			r_interfaces-&gt;insert(info.name, info);
+		}
+	}
+
+	memfree(addrs);
+}</pre></details></section><section><h2 id="f3"><code>void IPWindows::make_default()</code></h2><p>Записывает <code>_create_unix</code> в <code>_create</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/windows/ip_windows.cpp#L147-L149">Строки 147–149</a> · Объявление или определение<p>Вызовы в исходнике · <code>IPWindows::make_default</code></p><details><summary>Текст исходника</summary><pre>void IPWindows::make_default() {
+	_create = _create_unix;
+}</pre></details></section><section><h2 id="f4"><code>IP * IPWindows::_create_unix()</code></h2><p>Возвращает <code>memnew(IPWindows)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/windows/ip_windows.cpp#L151-L153">Строки 151–153</a> · Объявление или определение<p>Выражения возврата · <code>memnew(IPWindows)</code></p><p>Вызовы в исходнике · <code>IPWindows::_create_unix</code></p><details><summary>Текст исходника</summary><pre>IP *IPWindows::_create_unix() {
+	return memnew(IPWindows);
+}</pre></details></section><section><h2 id="f5"><code>IPWindows::IPWindows()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/windows/ip_windows.cpp#L155-L156">Строки 155–156</a> · Объявление или определение<p>Вызовы в исходнике · <code>IPWindows::IPWindows</code></p><details><summary>Текст исходника</summary><pre>IPWindows::IPWindows() {
+}</pre></details></section></main></html>

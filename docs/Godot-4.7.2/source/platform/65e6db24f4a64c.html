@@ -1,0 +1,112 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/web/web_main.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/web/web_main.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/web_main.cpp">Файл в релизе</a><section><h2 id="f0"><code>void exit_callback()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/web_main.cpp#L61-L74">Строки 61–74</a> · Объявление или определение<p>Вызовы в исходнике · <code>Main::cleanup</code>, <code>OS_Web::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void exit_callback() {
+	if (!shutdown_complete) {
+		return; // Still waiting.
+	}
+	if (main_started) {
+		Main::cleanup();
+		main_started = false;
+	}
+	int exit_code = OS_Web::get_singleton()-&gt;get_exit_code();
+	delete os; // We used a normal new, so it needs a normal delete.
+	os = nullptr;
+	godot_cleanup_profiler();
+	emscripten_force_exit(exit_code); // Exit runtime.
+}</pre></details></section><section><h2 id="f1"><code>void cleanup_after_sync()</code></h2><p>Записывает <code>true</code> в <code>shutdown_complete</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/web_main.cpp#L76-L78">Строки 76–78</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>void cleanup_after_sync() {
+	shutdown_complete = true;
+}</pre></details></section><section><h2 id="f2"><code>void main_loop_callback()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/web_main.cpp#L80-L111">Строки 80–111</a> · Объявление или определение<p>Вызовы в исходнике · <code>os-&gt;get_ticks_usec</code>, <code>DisplayServerWeb::get_singleton</code>, <code>Main::force_redraw</code>, <code>Engine::get_singleton</code>, <code>os-&gt;main_loop_iterate</code></p><details><summary>Текст исходника</summary><pre>void main_loop_callback() {
+#ifndef PROXY_TO_PTHREAD_ENABLED
+	uint64_t current_ticks = os-&gt;get_ticks_usec();
+#endif
+
+	bool force_draw = DisplayServerWeb::get_singleton()-&gt;check_size_force_redraw();
+	if (force_draw) {
+		Main::force_redraw();
+#ifndef PROXY_TO_PTHREAD_ENABLED
+	} else if (current_ticks &lt; target_ticks) {
+		return; // Skip frame.
+#endif
+	}
+
+#ifndef PROXY_TO_PTHREAD_ENABLED
+	int max_fps = Engine::get_singleton()-&gt;get_max_fps();
+	if (max_fps &gt; 0) {
+		if (current_ticks - target_ticks &gt; 1000000) {
+			// When the window loses focus, we stop getting updates and accumulate delay.
+			// For this reason, if the difference is too big, we reset target ticks to the current ticks.
+			target_ticks = current_ticks;
+		}
+		target_ticks += (uint64_t)(1000000 / max_fps);
+	}
+#endif
+
+	if (os-&gt;main_loop_iterate()) {
+		emscripten_cancel_main_loop(); // Cancel current loop and set the cleanup one.
+		emscripten_set_main_loop(exit_callback, -1, false);
+		godot_js_os_finish_async(cleanup_after_sync);
+	}
+}</pre></details></section><section><h2 id="f3"><code>void print_web_header()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/web_main.cpp#L113-L130">Строки 113–130</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void print_web_header() {
+	// Emscripten.
+	char *emscripten_version_char = godot_js_emscripten_get_version();
+	String emscripten_version = vformat(&quot;Emscripten %s&quot;, emscripten_version_char);
+	// `free()` is used here because it&#x27;s not memory that was allocated by Godot.
+	free(emscripten_version_char);
+
+	// Build features.
+	String thread_support = OS::get_singleton()-&gt;has_feature(&quot;threads&quot;)
+			? &quot;multi-threaded&quot;
+			: &quot;single-threaded&quot;;
+	String extensions_support = OS::get_singleton()-&gt;has_feature(&quot;web_extensions&quot;)
+			? &quot;GDExtension support&quot;
+			: &quot;no GDExtension support&quot;;
+
+	Vector&lt;String&gt; build_configuration = { emscripten_version, thread_support, extensions_support };
+	print_line(vformat(&quot;Build configuration: %s.&quot;, String(&quot;, &quot;).join(build_configuration)));
+}</pre></details></section><section><h2 id="f4"><code>EMSCRIPTEN_KEEPALIVE int godot_web_main(int argc,char * argv[])</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/web_main.cpp#L133-L181">Строки 133–181</a> · Объявление или определение<p>Выражения возврата · <code>EXIT_SUCCESS</code>, <code>EXIT_FAILURE</code>, <code>os-&gt;get_exit_code()</code></p><p>Вызовы в исходнике · <code>WebToolsEditorPlugin::initialize</code>, <code>Main::setup</code>, <code>ResourceLoader::set_abort_on_missing_resources</code>, <code>Main::start</code>, <code>os-&gt;set_exit_code</code>, <code>os-&gt;get_main_loop</code>, <code>Engine::get_singleton</code>, <code>FileAccess::exists</code></p><details><summary>Текст исходника</summary><pre>extern EMSCRIPTEN_KEEPALIVE int godot_web_main(int argc, char *argv[]) {
+	godot_init_profiler();
+
+	os = new OS_Web();
+
+#ifdef TOOLS_ENABLED
+	WebToolsEditorPlugin::initialize();
+#endif
+
+	// We must override main when testing is enabled
+	TEST_MAIN_OVERRIDE
+
+	Error err = Main::setup(argv[0], argc - 1, &amp;argv[1]);
+
+	// Proper shutdown in case of setup failure.
+	if (err != OK) {
+		// Will only exit after sync.
+		emscripten_set_main_loop(exit_callback, -1, false);
+		godot_js_os_finish_async(cleanup_after_sync);
+		if (err == ERR_HELP) { // Returned by --help and --version, so success.
+			return EXIT_SUCCESS;
+		}
+		return EXIT_FAILURE;
+	}
+
+	print_web_header();
+
+	main_started = true;
+
+	// Ease up compatibility.
+	ResourceLoader::set_abort_on_missing_resources(false);
+
+	int ret = Main::start();
+	os-&gt;set_exit_code(ret);
+	os-&gt;get_main_loop()-&gt;initialize();
+#ifdef TOOLS_ENABLED
+	if (Engine::get_singleton()-&gt;is_project_manager_hint() &amp;&amp; FileAccess::exists(&quot;/tmp/preload.zip&quot;)) {
+		PackedStringArray ps;
+		ps.push_back(&quot;/tmp/preload.zip&quot;);
+		SceneTree::get_singleton()-&gt;get_root()-&gt;emit_signal(SNAME(&quot;files_dropped&quot;), ps);
+	}
+#endif
+	emscripten_set_main_loop(main_loop_callback, -1, false);
+	// Immediately run the first iteration.
+	// We are inside an animation frame, we want to immediately draw on the newly setup canvas.
+	main_loop_callback();
+
+	return os-&gt;get_exit_code();
+}</pre></details></section></main></html>

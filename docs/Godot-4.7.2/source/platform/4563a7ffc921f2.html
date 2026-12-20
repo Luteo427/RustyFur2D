@@ -1,0 +1,1415 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java">Файл в релизе</a><section><h2 id="f0"><code>ApkVerifier::loadSupportedApkSigSchemeNames()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L103-L110">Строки 103–110</a> · Объявление или определение<p>Выражения возврата · <code>supportedMap</code></p><p>Вызовы в исходнике · <code>supportedMap.put</code></p><details><summary>Текст исходника</summary><pre>    private static Map&lt;Integer, String&gt; loadSupportedApkSigSchemeNames() {
+        Map&lt;Integer, String&gt; supportedMap = new HashMap&lt;&gt;(2);
+        supportedMap.put(
+                ApkSigningBlockUtils.VERSION_APK_SIGNATURE_SCHEME_V2, &quot;APK Signature Scheme v2&quot;);
+        supportedMap.put(
+                ApkSigningBlockUtils.VERSION_APK_SIGNATURE_SCHEME_V3, &quot;APK Signature Scheme v3&quot;);
+        return supportedMap;
+    }</pre></details></section><section><h2 id="f1"><code>ApkVerifier::ApkVerifier( File apkFile, DataSource apkDataSource, File v4SignatureFile, Integer minSdkVersion, int maxSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L119-L130">Строки 119–130</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>    private ApkVerifier(
+            File apkFile,
+            DataSource apkDataSource,
+            File v4SignatureFile,
+            Integer minSdkVersion,
+            int maxSdkVersion) {
+        mApkFile = apkFile;
+        mApkDataSource = apkDataSource;
+        mV4SignatureFile = v4SignatureFile;
+        mMinSdkVersion = minSdkVersion;
+        mMaxSdkVersion = maxSdkVersion;
+    }</pre></details></section><section><h2 id="f2"><code>ApkVerifier::verify()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L151-L171">Строки 151–171</a> · Объявление или определение<p>Выражения возврата · <code>verify(apk)</code></p><p>Вызовы в исходнике · <code>DataSources.asDataSource</code>, <code>f.length</code>, <code>in.close</code></p><details><summary>Текст исходника</summary><pre>    public Result verify() throws IOException, ApkFormatException, NoSuchAlgorithmException,
+            IllegalStateException {
+        Closeable in = null;
+        try {
+            DataSource apk;
+            if (mApkDataSource != null) {
+                apk = mApkDataSource;
+            } else if (mApkFile != null) {
+                RandomAccessFile f = new RandomAccessFile(mApkFile, &quot;r&quot;);
+                in = f;
+                apk = DataSources.asDataSource(f, 0, f.length());
+            } else {
+                throw new IllegalStateException(&quot;APK not provided&quot;);
+            }
+            return verify(apk);
+        } finally {
+            if (in != null) {
+                in.close();
+            }
+        }
+    }</pre></details></section><section><h2 id="f3"><code>ApkVerifier::verify(DataSource apk)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L184-L633">Строки 184–633</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>ApkUtils.findZipSections</code>, <code>V3SchemeVerifier.Builder</code>, <code>Math.max</code>, <code>foundApkSigSchemeIds.add</code>, <code>signers.stream</code>, <code>result.mergeFrom</code>, <code>signatureSchemeApkContentDigests.put</code>, <code>result.containsErrors</code></p><details><summary>Текст исходника</summary><pre>    private Result verify(DataSource apk)
+            throws IOException, ApkFormatException, NoSuchAlgorithmException {
+        int maxSdkVersion = mMaxSdkVersion;
+
+        ApkUtils.ZipSections zipSections;
+        try {
+            zipSections = ApkUtils.findZipSections(apk);
+        } catch (ZipFormatException e) {
+            throw new ApkFormatException(&quot;Malformed APK: not a ZIP archive&quot;, e);
+        }
+
+        ByteBuffer androidManifest = null;
+
+        int minSdkVersion = verifyAndGetMinSdkVersion(apk, zipSections);
+
+        Result result = new Result();
+        Map&lt;Integer, Map&lt;ContentDigestAlgorithm, byte[]&gt;&gt; signatureSchemeApkContentDigests =
+                new HashMap&lt;&gt;();
+
+        // The SUPPORTED_APK_SIG_SCHEME_NAMES contains the mapping from version number to scheme
+        // name, but the verifiers use this parameter as the schemes supported by the target SDK
+        // range. Since the code below skips signature verification based on max SDK the mapping of
+        // supported schemes needs to be modified to ensure the verifiers do not report a stripped
+        // signature for an SDK range that does not support that signature version. For instance an
+        // APK with V1, V2, and V3 signatures and a max SDK of O would skip the V3 signature
+        // verification, but the SUPPORTED_APK_SIG_SCHEME_NAMES contains version 3, so when the V2
+        // verification is performed it would see the stripping protection attribute, see that V3
+        // is in the list of supported signatures, and report a stripped signature.
+        Map&lt;Integer, String&gt; supportedSchemeNames = getSupportedSchemeNames(maxSdkVersion);
+
+        // Android N and newer attempts to verify APKs using the APK Signing Block, which can
+        // include v2 and/or v3 signatures.  If none is found, it falls back to JAR signature
+        // verification. If the signature is found but does not verify, the APK is rejected.
+        Set&lt;Integer&gt; foundApkSigSchemeIds = new HashSet&lt;&gt;(2);
+        if (maxSdkVersion &gt;= AndroidSdkVersion.N) {
+            RunnablesExecutor executor = RunnablesExecutor.SINGLE_THREADED;
+            // Android T and newer attempts to verify APKs using APK Signature Scheme V3.1. v3.0
+            // also includes stripping protection for the minimum SDK version on which the rotated
+            // signing key should be used.
+            int rotationMinSdkVersion = 0;
+            if (maxSdkVersion &gt;= MIN_SDK_WITH_V31_SUPPORT) {
+                try {
+                    ApkSigningBlockUtils.Result v31Result = new V3SchemeVerifier.Builder(apk,
+                            zipSections, Math.max(minSdkVersion, MIN_SDK_WITH_V31_SUPPORT),
+                            maxSdkVersion)
+                            .setRunnablesExecutor(executor)
+                            .setBlockId(V3SchemeConstants.APK_SIGNATURE_SCHEME_V31_BLOCK_ID)
+                            .build()
+                            .verify();
+                    foundApkSigSchemeIds.add(VERSION_APK_SIGNATURE_SCHEME_V31);
+                    rotationMinSdkVersion = v31Result.signers.stream().mapToInt(
+                            signer -&gt; signer.minSdkVersion).min().orElse(0);
+                    result.mergeFrom(v31Result);
+                    signatureSchemeApkContentDigests.put(
+                            VERSION_APK_SIGNATURE_SCHEME_V31,
+                            getApkContentDigestsFromSigningSchemeResult(v31Result));
+                } catch (ApkSigningBlockUtils.SignatureNotFoundException ignored) {
+                    // v3.1 signature not required
+                }
+                if (result.containsErrors()) {
+                    return result;
+                }
+            }
+            // Android P and newer attempts to verify APKs using APK Signature Scheme v3; since a
+            // V3.1 block should only be written with a V3.0 block, always perform the V3.0 check
+            // if the minSdkVersion supports V3.0.
+            if (maxSdkVersion &gt;= AndroidSdkVersion.P) {
+                try {
+                    V3SchemeVerifier.Builder builder = new V3SchemeVerifier.Builder(apk,
+                            zipSections, Math.max(minSdkVersion, AndroidSdkVersion.P),
+                            maxSdkVersion)
+                            .setRunnablesExecutor(executor)
+                            .setBlockId(V3SchemeConstants.APK_SIGNATURE_SCHEME_V3_BLOCK_ID);
+                    if (rotationMinSdkVersion &gt; 0) {
+                        builder.setRotationMinSdkVersion(rotationMinSdkVersion);
+                    }
+                    ApkSigningBlockUtils.Result v3Result = builder.build().verify();
+                    foundApkSigSchemeIds.add(ApkSigningBlockUtils.VERSION_APK_SIGNATURE_SCHEME_V3);
+                    result.mergeFrom(v3Result);
+                    signatureSchemeApkContentDigests.put(
+                            ApkSigningBlockUtils.VERSION_APK_SIGNATURE_SCHEME_V3,
+                            getApkContentDigestsFromSigningSchemeResult(v3Result));
+                } catch (ApkSigningBlockUtils.SignatureNotFoundException ignored) {
+                    // v3 signature not required unless a v3.1 signature was found as a v3.1
+                    // signature is intended to support key rotation on T+ with the v3 signature
+                    // containing the original signing key.
+                    if (foundApkSigSchemeIds.contains(
+                            VERSION_APK_SIGNATURE_SCHEME_V31)) {
+                        result.addError(Issue.V31_BLOCK_FOUND_WITHOUT_V3_BLOCK);
+                    }
+                }
+                if (result.containsErrors()) {
+                    return result;
+                }
+            }
+
+            // Attempt to verify the APK using v2 signing if necessary. Platforms prior to Android P
+            // ignore APK Signature Scheme v3 signatures and always attempt to verify either JAR or
+            // APK Signature Scheme v2 signatures.  Android P onwards verifies v2 signatures only if
+            // no APK Signature Scheme v3 (or newer scheme) signatures were found.
+            if (minSdkVersion &lt; AndroidSdkVersion.P || foundApkSigSchemeIds.isEmpty()) {
+                try {
+                    ApkSigningBlockUtils.Result v2Result =
+                            V2SchemeVerifier.verify(
+                                    executor,
+                                    apk,
+                                    zipSections,
+                                    supportedSchemeNames,
+                                    foundApkSigSchemeIds,
+                                    Math.max(minSdkVersion, AndroidSdkVersion.N),
+                                    maxSdkVersion);
+                    foundApkSigSchemeIds.add(ApkSigningBlockUtils.VERSION_APK_SIGNATURE_SCHEME_V2);
+                    result.mergeFrom(v2Result);
+                    signatureSchemeApkContentDigests.put(
+                            ApkSigningBlockUtils.VERSION_APK_SIGNATURE_SCHEME_V2,
+                            getApkContentDigestsFromSigningSchemeResult(v2Result));
+                } catch (ApkSigningBlockUtils.SignatureNotFoundException ignored) {
+                    // v2 signature not required
+                }
+                if (result.containsErrors()) {
+                    return result;
+                }
+            }
+
+            // If v4 file is specified, use additional verification on it
+            if (mV4SignatureFile != null) {
+                final ApkSigningBlockUtils.Result v4Result =
+                        V4SchemeVerifier.verify(apk, mV4SignatureFile);
+                foundApkSigSchemeIds.add(
+                        ApkSigningBlockUtils.VERSION_APK_SIGNATURE_SCHEME_V4);
+                result.mergeFrom(v4Result);
+                if (result.containsErrors()) {
+                    return result;
+                }
+            }
+        }
+
+        // Android O and newer requires that APKs targeting security sandbox version 2 and higher
+        // are signed using APK Signature Scheme v2 or newer.
+        if (maxSdkVersion &gt;= AndroidSdkVersion.O) {
+            if (androidManifest == null) {
+                androidManifest = getAndroidManifestFromApk(apk, zipSections);
+            }
+            int targetSandboxVersion =
+                    getTargetSandboxVersionFromBinaryAndroidManifest(androidManifest.slice());
+            if (targetSandboxVersion &gt; 1) {
+                if (foundApkSigSchemeIds.isEmpty()) {
+                    result.addError(
+                            Issue.NO_SIG_FOR_TARGET_SANDBOX_VERSION,
+                            targetSandboxVersion);
+                }
+            }
+        }
+
+        List&lt;CentralDirectoryRecord&gt; cdRecords =
+                V1SchemeVerifier.parseZipCentralDirectory(apk, zipSections);
+
+        // Attempt to verify the APK using JAR signing if necessary. Platforms prior to Android N
+        // ignore APK Signature Scheme v2 signatures and always attempt to verify JAR signatures.
+        // Android N onwards verifies JAR signatures only if no APK Signature Scheme v2 (or newer
+        // scheme) signatures were found.
+        if ((minSdkVersion &lt; AndroidSdkVersion.N) || (foundApkSigSchemeIds.isEmpty())) {
+            V1SchemeVerifier.Result v1Result =
+                    V1SchemeVerifier.verify(
+                            apk,
+                            zipSections,
+                            supportedSchemeNames,
+                            foundApkSigSchemeIds,
+                            minSdkVersion,
+                            maxSdkVersion);
+            result.mergeFrom(v1Result);
+            signatureSchemeApkContentDigests.put(
+                    ApkSigningBlockUtils.VERSION_JAR_SIGNATURE_SCHEME,
+                    getApkContentDigestFromV1SigningScheme(cdRecords, apk, zipSections));
+        }
+        if (result.containsErrors()) {
+            return result;
+        }
+
+        // Verify the SourceStamp, if found in the APK.
+        try {
+            CentralDirectoryRecord sourceStampCdRecord = null;
+            for (CentralDirectoryRecord cdRecord : cdRecords) {
+                if (SOURCE_STAMP_CERTIFICATE_HASH_ZIP_ENTRY_NAME.equals(
+                        cdRecord.getName())) {
+                    sourceStampCdRecord = cdRecord;
+                    break;
+                }
+            }
+            // If SourceStamp file is found inside the APK, there must be a SourceStamp
+            // block in the APK signing block as well.
+            if (sourceStampCdRecord != null) {
+                byte[] sourceStampCertificateDigest =
+                        LocalFileRecord.getUncompressedData(
+                                apk,
+                                sourceStampCdRecord,
+                                zipSections.getZipCentralDirectoryOffset());
+                ApkSigResult sourceStampResult =
+                        V2SourceStampVerifier.verify(
+                                apk,
+                                zipSections,
+                                sourceStampCertificateDigest,
+                                signatureSchemeApkContentDigests,
+                                Math.max(minSdkVersion, AndroidSdkVersion.R),
+                                maxSdkVersion);
+                result.mergeFrom(sourceStampResult);
+            }
+        } catch (SignatureNotFoundException ignored) {
+            result.addWarning(Issue.SOURCE_STAMP_SIG_MISSING);
+        } catch (ZipFormatException e) {
+            throw new ApkFormatException(&quot;Failed to read APK&quot;, e);
+        }
+        if (result.containsErrors()) {
+            return result;
+        }
+
+        // Check whether v1 and v2 scheme signer identifies match, provided both v1 and v2
+        // signatures verified.
+        if ((result.isVerifiedUsingV1Scheme()) &amp;&amp; (result.isVerifiedUsingV2Scheme())) {
+            ArrayList&lt;Result.V1SchemeSignerInfo&gt; v1Signers =
+                    new ArrayList&lt;&gt;(result.getV1SchemeSigners());
+            ArrayList&lt;Result.V2SchemeSignerInfo&gt; v2Signers =
+                    new ArrayList&lt;&gt;(result.getV2SchemeSigners());
+            ArrayList&lt;ByteArray&gt; v1SignerCerts = new ArrayList&lt;&gt;();
+            ArrayList&lt;ByteArray&gt; v2SignerCerts = new ArrayList&lt;&gt;();
+            for (Result.V1SchemeSignerInfo signer : v1Signers) {
+                try {
+                    v1SignerCerts.add(new ByteArray(signer.getCertificate().getEncoded()));
+                } catch (CertificateEncodingException e) {
+                    throw new IllegalStateException(
+                            &quot;Failed to encode JAR signer &quot; + signer.getName() + &quot; certs&quot;, e);
+                }
+            }
+            for (Result.V2SchemeSignerInfo signer : v2Signers) {
+                try {
+                    v2SignerCerts.add(new ByteArray(signer.getCertificate().getEncoded()));
+                } catch (CertificateEncodingException e) {
+                    throw new IllegalStateException(
+                            &quot;Failed to encode APK Signature Scheme v2 signer (index: &quot;
+                                    + signer.getIndex() + &quot;) certs&quot;,
+                            e);
+                }
+            }
+
+            for (int i = 0; i &lt; v1SignerCerts.size(); i++) {
+                ByteArray v1Cert = v1SignerCerts.get(i);
+                if (!v2SignerCerts.contains(v1Cert)) {
+                    Result.V1SchemeSignerInfo v1Signer = v1Signers.get(i);
+                    v1Signer.addError(Issue.V2_SIG_MISSING);
+                    break;
+                }
+            }
+            for (int i = 0; i &lt; v2SignerCerts.size(); i++) {
+                ByteArray v2Cert = v2SignerCerts.get(i);
+                if (!v1SignerCerts.contains(v2Cert)) {
+                    Result.V2SchemeSignerInfo v2Signer = v2Signers.get(i);
+                    v2Signer.addError(Issue.JAR_SIG_MISSING);
+                    break;
+                }
+            }
+        }
+
+        // If there is a v3 scheme signer and an earlier scheme signer, make sure that there is a
+        // match, or in the event of signing certificate rotation, that the v1/v2 scheme signer
+        // matches the oldest signing certificate in the provided SigningCertificateLineage
+        if (result.isVerifiedUsingV3Scheme()
+                &amp;&amp; (result.isVerifiedUsingV1Scheme() || result.isVerifiedUsingV2Scheme())) {
+            SigningCertificateLineage lineage = result.getSigningCertificateLineage();
+            X509Certificate oldSignerCert;
+            if (result.isVerifiedUsingV1Scheme()) {
+                List&lt;Result.V1SchemeSignerInfo&gt; v1Signers = result.getV1SchemeSigners();
+                if (v1Signers.size() != 1) {
+                    // APK Signature Scheme v3 only supports single-signers, error to sign with
+                    // multiple and then only one
+                    result.addError(Issue.V3_SIG_MULTIPLE_PAST_SIGNERS);
+                }
+                oldSignerCert = v1Signers.get(0).mCertChain.get(0);
+            } else {
+                List&lt;Result.V2SchemeSignerInfo&gt; v2Signers = result.getV2SchemeSigners();
+                if (v2Signers.size() != 1) {
+                    // APK Signature Scheme v3 only supports single-signers, error to sign with
+                    // multiple and then only one
+                    result.addError(Issue.V3_SIG_MULTIPLE_PAST_SIGNERS);
+                }
+                oldSignerCert = v2Signers.get(0).mCerts.get(0);
+            }
+            if (lineage == null) {
+                // no signing certificate history with which to contend, just make sure that v3
+                // matches previous versions
+                List&lt;Result.V3SchemeSignerInfo&gt; v3Signers = result.getV3SchemeSigners();
+                if (v3Signers.size() != 1) {
+                    // multiple v3 signers should never exist without rotation history, since
+                    // multiple signers implies a different signer for different platform versions
+                    result.addError(Issue.V3_SIG_MULTIPLE_SIGNERS);
+                }
+                try {
+                    if (!Arrays.equals(oldSignerCert.getEncoded(),
+                            v3Signers.get(0).mCerts.get(0).getEncoded())) {
+                        result.addError(Issue.V3_SIG_PAST_SIGNERS_MISMATCH);
+                    }
+                } catch (CertificateEncodingException e) {
+                    // we just go the encoding for the v1/v2 certs above, so must be v3
+                    throw new RuntimeException(
+                            &quot;Failed to encode APK Signature Scheme v3 signer cert&quot;, e);
+                }
+            } else {
+                // we have some signing history, make sure that the root of the history is the same
+                // as our v1/v2 signer
+                try {
+                    lineage = lineage.getSubLineage(oldSignerCert);
+                    if (lineage.size() != 1) {
+                        // the v1/v2 signer was found, but not at the root of the lineage
+                        result.addError(Issue.V3_SIG_PAST_SIGNERS_MISMATCH);
+                    }
+                } catch (IllegalArgumentException e) {
+                    // the v1/v2 signer was not found in the lineage
+                    result.addError(Issue.V3_SIG_PAST_SIGNERS_MISMATCH);
+                }
+            }
+        }
+
+
+        // If there is a v4 scheme signer, make sure that their certificates match.
+        // The apkDigest field in the v4 signature should match the selected v2/v3.
+        if (result.isVerifiedUsingV4Scheme()) {
+            List&lt;Result.V4SchemeSignerInfo&gt; v4Signers = result.getV4SchemeSigners();
+
+            List&lt;ApkSigningBlockUtils.Result.SignerInfo.ContentDigest&gt; digestsFromV4 =
+                    v4Signers.get(0).getContentDigests();
+            if (digestsFromV4.size() != 1) {
+                result.addError(Issue.V4_SIG_UNEXPECTED_DIGESTS, digestsFromV4.size());
+                if (digestsFromV4.isEmpty()) {
+                    return result;
+                }
+            }
+            final byte[] digestFromV4 = digestsFromV4.get(0).getValue();
+
+            if (result.isVerifiedUsingV3Scheme()) {
+                final boolean isV31 = result.isVerifiedUsingV31Scheme();
+                final int expectedSize = isV31 ? 2 : 1;
+                if (v4Signers.size() != expectedSize) {
+                    result.addError(isV31 ? Issue.V41_SIG_NEEDS_TWO_SIGNERS
+                            : Issue.V4_SIG_MULTIPLE_SIGNERS);
+                    return result;
+                }
+
+                checkV4Signer(result.getV3SchemeSigners(), v4Signers.get(0).mCerts, digestFromV4,
+                        result);
+                if (isV31) {
+                    List&lt;ApkSigningBlockUtils.Result.SignerInfo.ContentDigest&gt; digestsFromV41 =
+                            v4Signers.get(1).getContentDigests();
+                    if (digestsFromV41.size() != 1) {
+                        result.addError(Issue.V4_SIG_UNEXPECTED_DIGESTS, digestsFromV41.size());
+                        if (digestsFromV41.isEmpty()) {
+                            return result;
+                        }
+                    }
+                    final byte[] digestFromV41 = digestsFromV41.get(0).getValue();
+                    checkV4Signer(result.getV31SchemeSigners(), v4Signers.get(1).mCerts,
+                            digestFromV41, result);
+                }
+            } else if (result.isVerifiedUsingV2Scheme()) {
+                if (v4Signers.size() != 1) {
+                    result.addError(Issue.V4_SIG_MULTIPLE_SIGNERS);
+                }
+
+                List&lt;Result.V2SchemeSignerInfo&gt; v2Signers = result.getV2SchemeSigners();
+                if (v2Signers.size() != 1) {
+                    result.addError(Issue.V4_SIG_MULTIPLE_SIGNERS);
+                }
+
+                // Compare certificates.
+                checkV4Certificate(v4Signers.get(0).mCerts, v2Signers.get(0).mCerts, result);
+
+                // Compare digests.
+                final byte[] digestFromV2 = pickBestDigestForV4(
+                        v2Signers.get(0).getContentDigests());
+                if (!Arrays.equals(digestFromV4, digestFromV2)) {
+                    result.addError(Issue.V4_SIG_V2_V3_DIGESTS_MISMATCH, 2, toHex(digestFromV2),
+                            toHex(digestFromV4));
+                }
+            } else {
+                throw new RuntimeException(&quot;V4 signature must be also verified with V2/V3&quot;);
+            }
+        }
+
+        // If the targetSdkVersion has a minimum required signature scheme version then verify
+        // that the APK was signed with at least that version.
+        try {
+            if (androidManifest == null) {
+                androidManifest = getAndroidManifestFromApk(apk, zipSections);
+            }
+        } catch (ApkFormatException e) {
+            // If the manifest is not available then skip the minimum signature scheme requirement
+            // to support bundle verification.
+        }
+        if (androidManifest != null) {
+            int targetSdkVersion = getTargetSdkVersionFromBinaryAndroidManifest(
+                    androidManifest.slice());
+            int minSchemeVersion = getMinimumSignatureSchemeVersionForTargetSdk(targetSdkVersion);
+            // The platform currently only enforces a single minimum signature scheme version, but
+            // when later platform versions support another minimum version this will need to be
+            // expanded to verify the minimum based on the target and maximum SDK version.
+            if (minSchemeVersion &gt; VERSION_JAR_SIGNATURE_SCHEME
+                    &amp;&amp; maxSdkVersion &gt;= targetSdkVersion) {
+                switch (minSchemeVersion) {
+                    case VERSION_APK_SIGNATURE_SCHEME_V2:
+                        if (result.isVerifiedUsingV2Scheme()) {
+                            break;
+                        }
+                        // Allow this case to fall through to the next as a signature satisfying a
+                        // later scheme version will also satisfy this requirement.
+                    case VERSION_APK_SIGNATURE_SCHEME_V3:
+                        if (result.isVerifiedUsingV3Scheme() || result.isVerifiedUsingV31Scheme()) {
+                            break;
+                        }
+                        result.addError(Issue.MIN_SIG_SCHEME_FOR_TARGET_SDK_NOT_MET,
+                                targetSdkVersion,
+                                minSchemeVersion);
+                }
+            }
+        }
+
+        if (result.containsErrors()) {
+            return result;
+        }
+
+        // Verified
+        result.setVerified();
+        if (result.isVerifiedUsingV31Scheme()) {
+            List&lt;Result.V3SchemeSignerInfo&gt; v31Signers = result.getV31SchemeSigners();
+            result.addSignerCertificate(v31Signers.get(v31Signers.size() - 1).getCertificate());
+        } else if (result.isVerifiedUsingV3Scheme()) {
+            List&lt;Result.V3SchemeSignerInfo&gt; v3Signers = result.getV3SchemeSigners();
+            result.addSignerCertificate(v3Signers.get(v3Signers.size() - 1).getCertificate());
+        } else if (result.isVerifiedUsingV2Scheme()) {
+            for (Result.V2SchemeSignerInfo signerInfo : result.getV2SchemeSigners()) {
+                result.addSignerCertificate(signerInfo.getCertificate());
+            }
+        } else if (result.isVerifiedUsingV1Scheme()) {
+            for (Result.V1SchemeSignerInfo signerInfo : result.getV1SchemeSigners()) {
+                result.addSignerCertificate(signerInfo.getCertificate());
+            }
+        } else {
+            throw new RuntimeException(
+                    &quot;APK verified, but has not verified using any of v1, v2 or v3 schemes&quot;);
+        }
+
+        return result;
+    }</pre></details></section><section><h2 id="f4"><code>ApkVerifier::verifyAndGetMinSdkVersion(DataSource apk, ApkUtils.ZipSections zipSections)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L639-L667">Строки 639–667</a> · Объявление или определение<p>Выражения возврата · <code>mMinSdkVersion</code>, <code>minSdkVersion</code></p><p>Вызовы в исходнике · <code>ApkUtils.getMinSdkVersionFromBinaryAndroidManifest</code>, <code>androidManifest.slice</code></p><details><summary>Текст исходника</summary><pre>    private int verifyAndGetMinSdkVersion(DataSource apk, ApkUtils.ZipSections zipSections)
+            throws ApkFormatException, IOException {
+        if (mMinSdkVersion != null) {
+            if (mMinSdkVersion &lt; 0) {
+                throw new IllegalArgumentException(
+                        &quot;minSdkVersion must not be negative: &quot; + mMinSdkVersion);
+            }
+            if ((mMinSdkVersion != null) &amp;&amp; (mMinSdkVersion &gt; mMaxSdkVersion)) {
+                throw new IllegalArgumentException(
+                        &quot;minSdkVersion (&quot; + mMinSdkVersion + &quot;) &gt; maxSdkVersion (&quot; + mMaxSdkVersion
+                                + &quot;)&quot;);
+            }
+            return mMinSdkVersion;
+        }
+
+        ByteBuffer androidManifest = null;
+        // Need to obtain minSdkVersion from the APK&#x27;s AndroidManifest.xml
+        if (androidManifest == null) {
+            androidManifest = getAndroidManifestFromApk(apk, zipSections);
+        }
+        int minSdkVersion =
+                ApkUtils.getMinSdkVersionFromBinaryAndroidManifest(androidManifest.slice());
+        if (minSdkVersion &gt; mMaxSdkVersion) {
+            throw new IllegalArgumentException(
+                    &quot;minSdkVersion from APK (&quot; + minSdkVersion + &quot;) &gt; maxSdkVersion (&quot;
+                            + mMaxSdkVersion + &quot;)&quot;);
+        }
+        return minSdkVersion;
+    }</pre></details></section><section><h2 id="f5"><code>ApkVerifier::getSupportedSchemeNames(int maxSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L673-L686">Строки 673–686</a> · Объявление или определение<p>Выражения возврата · <code>supportedSchemeNames</code></p><p>Вызовы в исходнике · <code>supportedSchemeNames.put</code>, <code>SUPPORTED_APK_SIG_SCHEME_NAMES.get</code>, <code>Collections.emptyMap</code></p><details><summary>Текст исходника</summary><pre>    private static Map&lt;Integer, String&gt; getSupportedSchemeNames(int maxSdkVersion) {
+        Map&lt;Integer, String&gt; supportedSchemeNames;
+        if (maxSdkVersion &gt;= AndroidSdkVersion.P) {
+            supportedSchemeNames = SUPPORTED_APK_SIG_SCHEME_NAMES;
+        } else if (maxSdkVersion &gt;= AndroidSdkVersion.N) {
+            supportedSchemeNames = new HashMap&lt;&gt;(1);
+            supportedSchemeNames.put(ApkSigningBlockUtils.VERSION_APK_SIGNATURE_SCHEME_V2,
+                    SUPPORTED_APK_SIG_SCHEME_NAMES.get(
+                            ApkSigningBlockUtils.VERSION_APK_SIGNATURE_SCHEME_V2));
+        } else {
+            supportedSchemeNames = Collections.emptyMap();
+        }
+        return supportedSchemeNames;
+    }</pre></details></section><section><h2 id="f6"><code>ApkVerifier::verifySourceStamp()</code></h2><p>Возвращает <code>verifySourceStamp(null)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L698-L700">Строки 698–700</a> · Объявление или определение<p>Выражения возврата · <code>verifySourceStamp(null)</code></p><details><summary>Текст исходника</summary><pre>    public Result verifySourceStamp() {
+        return verifySourceStamp(null);
+    }</pre></details></section><section><h2 id="f7"><code>ApkVerifier::verifySourceStamp(String expectedCertDigest)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L714-L740">Строки 714–740</a> · Объявление или определение<p>Выражения возврата · <code>verifySourceStamp(apk, expectedCertDigest)</code></p><p>Вызовы в исходнике · <code>DataSources.asDataSource</code>, <code>f.length</code>, <code>in.close</code></p><details><summary>Текст исходника</summary><pre>    public Result verifySourceStamp(String expectedCertDigest) {
+        Closeable in = null;
+        try {
+            DataSource apk;
+            if (mApkDataSource != null) {
+                apk = mApkDataSource;
+            } else if (mApkFile != null) {
+                RandomAccessFile f = new RandomAccessFile(mApkFile, &quot;r&quot;);
+                in = f;
+                apk = DataSources.asDataSource(f, 0, f.length());
+            } else {
+                throw new IllegalStateException(&quot;APK not provided&quot;);
+            }
+            return verifySourceStamp(apk, expectedCertDigest);
+        } catch (IOException e) {
+            return createSourceStampResultWithError(
+                    Result.SourceStampInfo.SourceStampVerificationStatus.VERIFICATION_ERROR,
+                    Issue.UNEXPECTED_EXCEPTION, e);
+        } finally {
+            if (in != null) {
+                try {
+                    in.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
+    }</pre></details></section><section><h2 id="f8"><code>ApkVerifier::compareDigests( Map&lt;ContentDigestAlgorithm, byte[]&gt; firstDigests, Map&lt;ContentDigestAlgorithm, byte[]&gt; secondDigests)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L747-L764">Строки 747–764</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>firstDigests.keySet</code>, <code>intersectKeys.retainAll</code>, <code>secondDigests.keySet</code>, <code>intersectKeys.isEmpty</code>, <code>Arrays.equals</code>, <code>firstDigests.get</code>, <code>secondDigests.get</code></p><details><summary>Текст исходника</summary><pre>    public static boolean compareDigests(
+            Map&lt;ContentDigestAlgorithm, byte[]&gt; firstDigests,
+            Map&lt;ContentDigestAlgorithm, byte[]&gt; secondDigests) throws NoSuchAlgorithmException {
+
+        Set&lt;ContentDigestAlgorithm&gt; intersectKeys = new HashSet&lt;&gt;(firstDigests.keySet());
+        intersectKeys.retainAll(secondDigests.keySet());
+        if (intersectKeys.isEmpty()) {
+            return false;
+        }
+
+        for (ContentDigestAlgorithm algorithm : intersectKeys) {
+            if (!Arrays.equals(firstDigests.get(algorithm),
+                    secondDigests.get(algorithm))) {
+                return false;
+            }
+        }
+        return true;
+    }</pre></details></section><section><h2 id="f9"><code>ApkVerifier::verifySourceStamp(DataSource apk, String expectedCertDigest)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L774-L906">Строки 774–906</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>ApkUtils.findZipSections</code>, <code>V1SchemeVerifier.parseZipCentralDirectory</code>, <code>SOURCE_STAMP_CERTIFICATE_HASH_ZIP_ENTRY_NAME.equals</code>, <code>cdRecord.getName</code>, <code>ApkSigningBlockUtils.Result</code>, <code>ApkSigningBlockUtils.findSignature</code>, <code>LocalFileRecord.getUncompressedData</code>, <code>zipSections.getZipCentralDirectoryOffset</code></p><details><summary>Текст исходника</summary><pre>    private Result verifySourceStamp(DataSource apk, String expectedCertDigest) {
+        try {
+            ApkUtils.ZipSections zipSections = ApkUtils.findZipSections(apk);
+            int minSdkVersion = verifyAndGetMinSdkVersion(apk, zipSections);
+
+            // Attempt to obtain the source stamp&#x27;s certificate digest from the APK.
+            List&lt;CentralDirectoryRecord&gt; cdRecords =
+                    V1SchemeVerifier.parseZipCentralDirectory(apk, zipSections);
+            CentralDirectoryRecord sourceStampCdRecord = null;
+            for (CentralDirectoryRecord cdRecord : cdRecords) {
+                if (SOURCE_STAMP_CERTIFICATE_HASH_ZIP_ENTRY_NAME.equals(cdRecord.getName())) {
+                    sourceStampCdRecord = cdRecord;
+                    break;
+                }
+            }
+
+            // If the source stamp&#x27;s certificate digest is not available within the APK then the
+            // source stamp cannot be verified; check if a source stamp signing block is in the
+            // APK&#x27;s signature block to determine the appropriate status to return.
+            if (sourceStampCdRecord == null) {
+                boolean stampSigningBlockFound;
+                try {
+                    ApkSigningBlockUtils.Result result = new ApkSigningBlockUtils.Result(
+                            VERSION_SOURCE_STAMP);
+                    ApkSigningBlockUtils.findSignature(apk, zipSections,
+                            SourceStampConstants.V2_SOURCE_STAMP_BLOCK_ID, result);
+                    stampSigningBlockFound = true;
+                } catch (ApkSigningBlockUtils.SignatureNotFoundException e) {
+                    stampSigningBlockFound = false;
+                }
+                if (stampSigningBlockFound) {
+                    return createSourceStampResultWithError(
+                            Result.SourceStampInfo.SourceStampVerificationStatus.STAMP_NOT_VERIFIED,
+                            Issue.SOURCE_STAMP_SIGNATURE_BLOCK_WITHOUT_CERT_DIGEST);
+                } else {
+                    return createSourceStampResultWithError(
+                            Result.SourceStampInfo.SourceStampVerificationStatus.STAMP_MISSING,
+                            Issue.SOURCE_STAMP_CERT_DIGEST_AND_SIG_BLOCK_MISSING);
+                }
+            }
+
+            // Verify that the contents of the source stamp certificate digest match the expected
+            // value, if provided.
+            byte[] sourceStampCertificateDigest =
+                    LocalFileRecord.getUncompressedData(
+                            apk,
+                            sourceStampCdRecord,
+                            zipSections.getZipCentralDirectoryOffset());
+            if (expectedCertDigest != null) {
+                String actualCertDigest = ApkSigningBlockUtils.toHex(sourceStampCertificateDigest);
+                if (!expectedCertDigest.equalsIgnoreCase(actualCertDigest)) {
+                    return createSourceStampResultWithError(
+                            Result.SourceStampInfo.SourceStampVerificationStatus
+                                    .CERT_DIGEST_MISMATCH,
+                            Issue.SOURCE_STAMP_EXPECTED_DIGEST_MISMATCH, actualCertDigest,
+                            expectedCertDigest);
+                }
+            }
+
+            Map&lt;Integer, Map&lt;ContentDigestAlgorithm, byte[]&gt;&gt; signatureSchemeApkContentDigests =
+                    new HashMap&lt;&gt;();
+            Map&lt;Integer, String&gt; supportedSchemeNames = getSupportedSchemeNames(mMaxSdkVersion);
+            Set&lt;Integer&gt; foundApkSigSchemeIds = new HashSet&lt;&gt;(2);
+
+            Result result = new Result();
+            ApkSigningBlockUtils.Result v3Result = null;
+            if (mMaxSdkVersion &gt;= AndroidSdkVersion.P) {
+                v3Result = getApkContentDigests(apk, zipSections, foundApkSigSchemeIds,
+                        supportedSchemeNames, signatureSchemeApkContentDigests,
+                        VERSION_APK_SIGNATURE_SCHEME_V3,
+                        Math.max(minSdkVersion, AndroidSdkVersion.P));
+                if (v3Result != null &amp;&amp; v3Result.containsErrors()) {
+                    result.mergeFrom(v3Result);
+                    return mergeSourceStampResult(
+                            Result.SourceStampInfo.SourceStampVerificationStatus.VERIFICATION_ERROR,
+                            result);
+                }
+            }
+
+            ApkSigningBlockUtils.Result v2Result = null;
+            if (mMaxSdkVersion &gt;= AndroidSdkVersion.N &amp;&amp; (minSdkVersion &lt; AndroidSdkVersion.P
+                    || foundApkSigSchemeIds.isEmpty())) {
+                v2Result = getApkContentDigests(apk, zipSections, foundApkSigSchemeIds,
+                        supportedSchemeNames, signatureSchemeApkContentDigests,
+                        VERSION_APK_SIGNATURE_SCHEME_V2,
+                        Math.max(minSdkVersion, AndroidSdkVersion.N));
+                if (v2Result != null &amp;&amp; v2Result.containsErrors()) {
+                    result.mergeFrom(v2Result);
+                    return mergeSourceStampResult(
+                            Result.SourceStampInfo.SourceStampVerificationStatus.VERIFICATION_ERROR,
+                            result);
+                }
+            }
+
+            if (minSdkVersion &lt; AndroidSdkVersion.N || foundApkSigSchemeIds.isEmpty()) {
+                signatureSchemeApkContentDigests.put(VERSION_JAR_SIGNATURE_SCHEME,
+                        getApkContentDigestFromV1SigningScheme(cdRecords, apk, zipSections));
+            }
+
+            ApkSigResult sourceStampResult =
+                    V2SourceStampVerifier.verify(
+                            apk,
+                            zipSections,
+                            sourceStampCertificateDigest,
+                            signatureSchemeApkContentDigests,
+                            minSdkVersion,
+                            mMaxSdkVersion);
+            result.mergeFrom(sourceStampResult);
+            // Since the caller is only seeking to verify the source stamp the Result can be marked
+            // as verified if the source stamp verification was successful.
+            if (sourceStampResult.verified) {
+                result.setVerified();
+            } else {
+                // To prevent APK signature verification with a failed / missing source stamp the
+                // source stamp verification will only log warnings; to allow the caller to capture
+                // the failure reason treat all warnings as errors.
+                result.setWarningsAsErrors(true);
+            }
+            return result;
+        } catch (ApkFormatException | IOException | ZipFormatException e) {
+            return createSourceStampResultWithError(
+                    Result.SourceStampInfo.SourceStampVerificationStatus.VERIFICATION_ERROR,
+                    Issue.MALFORMED_APK, e);
+        } catch (NoSuchAlgorithmException e) {
+            return createSourceStampResultWithError(
+                    Result.SourceStampInfo.SourceStampVerificationStatus.VERIFICATION_ERROR,
+                    Issue.UNEXPECTED_EXCEPTION, e);
+        } catch (SignatureNotFoundException e) {
+            return createSourceStampResultWithError(
+                    Result.SourceStampInfo.SourceStampVerificationStatus.STAMP_NOT_VERIFIED,
+                    Issue.SOURCE_STAMP_SIG_MISSING);
+        }
+    }</pre></details></section><section><h2 id="f10"><code>ApkVerifier::createSourceStampResultWithError( Result.SourceStampInfo.SourceStampVerificationStatus verificationStatus, Issue issue, Object... params)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L913-L919">Строки 913–919</a> · Объявление или определение<p>Выражения возврата · <code>mergeSourceStampResult(verificationStatus, result)</code></p><p>Вызовы в исходнике · <code>result.addError</code></p><details><summary>Текст исходника</summary><pre>    private static Result createSourceStampResultWithError(
+            Result.SourceStampInfo.SourceStampVerificationStatus verificationStatus, Issue issue,
+            Object... params) {
+        Result result = new Result();
+        result.addError(issue, params);
+        return mergeSourceStampResult(verificationStatus, result);
+    }</pre></details></section><section><h2 id="f11"><code>ApkVerifier::mergeSourceStampResult( Result.SourceStampInfo.SourceStampVerificationStatus verificationStatus, Result result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L925-L930">Строки 925–930</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>Result.SourceStampInfo</code></p><details><summary>Текст исходника</summary><pre>    private static Result mergeSourceStampResult(
+            Result.SourceStampInfo.SourceStampVerificationStatus verificationStatus,
+            Result result) {
+        result.mSourceStampInfo = new Result.SourceStampInfo(verificationStatus);
+        return result;
+    }</pre></details></section><section><h2 id="f12"><code>ApkVerifier::getSigningBlockResult( DataSource apk, ApkUtils.ZipSections zipSections, int sdkVersion, int schemeId)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L937-L950">Строки 937–950</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>result.mergeFrom</code></p><details><summary>Текст исходника</summary><pre>    public static Result getSigningBlockResult(
+        DataSource apk, ApkUtils.ZipSections zipSections, int sdkVersion, int schemeId)
+        throws IOException, NoSuchAlgorithmException{
+        Map&lt;Integer, Map&lt;ContentDigestAlgorithm, byte[]&gt;&gt; sigSchemeApkContentDigests =
+                new HashMap&lt;&gt;();
+        Map&lt;Integer, String&gt; supportedSchemeNames = getSupportedSchemeNames(sdkVersion);
+        Set&lt;Integer&gt; foundApkSigSchemeIds = new HashSet&lt;&gt;(2);
+
+        Result result = new Result();
+        result.mergeFrom(getApkContentDigests(apk, zipSections,
+                foundApkSigSchemeIds, supportedSchemeNames, sigSchemeApkContentDigests,
+                schemeId, sdkVersion, sdkVersion));
+        return result;
+    }</pre></details></section><section><h2 id="f13"><code>ApkVerifier::getContentDigestsFromResult( Result result, int schemeId)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L956-L982">Строки 956–982</a> · Объявление или определение<p>Выражения возврата · <code>apkContentDigests</code></p><p>Вызовы в исходнике · <code>result.getV2SchemeSigners</code>, <code>signerInfo.getContentDigests</code>, <code>result.getV3SchemeSigners</code>, <code>result.getV31SchemeSigners</code></p><details><summary>Текст исходника</summary><pre>    public static Map&lt;ContentDigestAlgorithm, byte[]&gt; getContentDigestsFromResult(
+        Result result, int schemeId) {
+        Map&lt;ContentDigestAlgorithm, byte[]&gt;  apkContentDigests = new HashMap&lt;&gt;();
+        if (!(schemeId == VERSION_APK_SIGNATURE_SCHEME_V2
+                || schemeId == VERSION_APK_SIGNATURE_SCHEME_V3
+                || schemeId == VERSION_APK_SIGNATURE_SCHEME_V31)) {
+            return apkContentDigests;
+        }
+        switch (schemeId) {
+            case VERSION_APK_SIGNATURE_SCHEME_V2:
+                for (V2SchemeSignerInfo signerInfo : result.getV2SchemeSigners()) {
+                    getContentDigests(signerInfo.getContentDigests(), apkContentDigests);
+                }
+                break;
+            case VERSION_APK_SIGNATURE_SCHEME_V3:
+                for (Result.V3SchemeSignerInfo signerInfo : result.getV3SchemeSigners()) {
+                    getContentDigests(signerInfo.getContentDigests(), apkContentDigests);
+                }
+                break;
+            case  VERSION_APK_SIGNATURE_SCHEME_V31:
+                for (Result.V3SchemeSignerInfo signerInfo : result.getV31SchemeSigners()) {
+                    getContentDigests(signerInfo.getContentDigests(), apkContentDigests);
+                }
+                break;
+        }
+        return apkContentDigests;
+    }</pre></details></section><section><h2 id="f14"><code>ApkVerifier::getContentDigests( List&lt;ContentDigest&gt; digests, Map&lt;ContentDigestAlgorithm, byte[]&gt; contentDigestsMap)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L984-L996">Строки 984–996</a> · Объявление или определение<p>Вызовы в исходнике · <code>SignatureAlgorithm.findById</code>, <code>contentDigest.getSignatureAlgorithmId</code>, <code>contentDigestsMap.put</code>, <code>signatureAlgorithm.getContentDigestAlgorithm</code>, <code>contentDigest.getValue</code></p><details><summary>Текст исходника</summary><pre>    private static void getContentDigests(
+            List&lt;ContentDigest&gt; digests, Map&lt;ContentDigestAlgorithm, byte[]&gt; contentDigestsMap) {
+        for (ApkSigningBlockUtils.Result.SignerInfo.ContentDigest contentDigest :
+            digests) {
+            SignatureAlgorithm signatureAlgorithm = SignatureAlgorithm.findById(
+                    contentDigest.getSignatureAlgorithmId());
+            if (signatureAlgorithm == null) {
+                continue;
+            }
+            contentDigestsMap.put(signatureAlgorithm.getContentDigestAlgorithm(),
+                    contentDigest.getValue());
+        }
+    }</pre></details></section><section><h2 id="f15"><code>ApkVerifier::containsLineageErrors( Result result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1002-L1010">Строки 1002–1010</a> · Объявление или определение<p>Выражения возврата · <code>false</code></p><p>Вызовы в исходнике · <code>result.containsErrors</code>, <code>result.getAllErrors</code>, <code>i.getIssue</code>, <code>LINEAGE_RELATED_ISSUES.contains</code></p><details><summary>Текст исходника</summary><pre>    public static boolean containsLineageErrors(
+        Result result) {
+        if (!result.containsErrors()) {
+            return false;
+        }
+
+        return (result.getAllErrors().stream().map(i -&gt; i.getIssue())
+                .anyMatch(error -&gt; LINEAGE_RELATED_ISSUES.contains(error)));
+    }</pre></details></section><section><h2 id="f16"><code>ApkVerifier::getLineageFromResult( Result result, int sdkVersion, int schemeId)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1020-L1048">Строки 1020–1048</a> · Объявление или определение<p>Выражения возврата · <code>null</code>, <code>lineage</code></p><p>Вызовы в исходнике · <code>result.getV3SchemeSigners</code>, <code>result.getV31SchemeSigners</code>, <code>signersInfo.isEmpty</code>, <code>signersInfo.get</code>, <code>firstSignerInfo.getCertificate</code>, <code>SigningCertificateLineage.Builder</code>, <code>SignerConfig.Builder</code></p><details><summary>Текст исходника</summary><pre>    public static SigningCertificateLineage getLineageFromResult(
+        Result result, int sdkVersion, int schemeId)
+        throws CertificateEncodingException, InvalidKeyException, NoSuchAlgorithmException,
+        SignatureException {
+        if (!(schemeId == VERSION_APK_SIGNATURE_SCHEME_V3
+                        || schemeId == VERSION_APK_SIGNATURE_SCHEME_V31)
+                || containsLineageErrors(result)) {
+            return null;
+        }
+        List&lt;V3SchemeSignerInfo&gt; signersInfo =
+                schemeId == VERSION_APK_SIGNATURE_SCHEME_V3 ?
+                        result.getV3SchemeSigners() : result.getV31SchemeSigners();
+        if (signersInfo.isEmpty()) {
+            return null;
+        }
+        V3SchemeSignerInfo firstSignerInfo = signersInfo.get(0);
+        SigningCertificateLineage lineage = firstSignerInfo.mSigningCertificateLineage;
+        if (lineage == null &amp;&amp; firstSignerInfo.getCertificate() != null) {
+            try {
+                lineage = new SigningCertificateLineage.Builder(
+                        new SignerConfig.Builder(
+                                /* privateKey= */ null, firstSignerInfo.getCertificate())
+                                .build()).build();
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        return lineage;
+    }</pre></details></section><section><h2 id="f17"><code>ApkVerifier::getApkContentDigests(DataSource apk, ApkUtils.ZipSections zipSections, Set&lt;Integer&gt; foundApkSigSchemeIds, Map&lt;Integer, String&gt; supportedSchemeNames, Map&lt;Integer, Map&lt;ContentDigestAlgorithm, byte[]&gt;&gt; sigSchemeApkContentDigests, int apkSigSchemeVersion, int minSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1061-L1069">Строки 1061–1069</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>    private ApkSigningBlockUtils.Result getApkContentDigests(DataSource apk,
+            ApkUtils.ZipSections zipSections, Set&lt;Integer&gt; foundApkSigSchemeIds,
+            Map&lt;Integer, String&gt; supportedSchemeNames,
+            Map&lt;Integer, Map&lt;ContentDigestAlgorithm, byte[]&gt;&gt; sigSchemeApkContentDigests,
+            int apkSigSchemeVersion, int minSdkVersion)
+            throws IOException, NoSuchAlgorithmException {
+        return getApkContentDigests(apk, zipSections, foundApkSigSchemeIds, supportedSchemeNames,
+                sigSchemeApkContentDigests, apkSigSchemeVersion, minSdkVersion, mMaxSdkVersion);
+    }</pre></details></section><section><h2 id="f18"><code>ApkVerifier::getApkContentDigests(DataSource apk, ApkUtils.ZipSections zipSections, Set&lt;Integer&gt; foundApkSigSchemeIds, Map&lt;Integer, String&gt; supportedSchemeNames, Map&lt;Integer, Map&lt;ContentDigestAlgorithm, byte[]&gt;&gt; sigSchemeApkContentDigests, int apkSigSchemeVersion, int minSdkVersion, int maxSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1083-L1141">Строки 1083–1141</a> · Объявление или определение<p>Выражения возврата · <code>null</code>, <code>result</code></p><p>Вызовы в исходнике · <code>ApkSigningBlockUtils.Result</code>, <code>ApkSigningBlockUtils.findSignature</code>, <code>foundApkSigSchemeIds.add</code>, <code>V2SchemeVerifier.parseSigners</code>, <code>V3SchemeVerifier.parseSigners</code>, <code>SignatureAlgorithm.findById</code>, <code>contentDigest.getSignatureAlgorithmId</code>, <code>apkContentDigests.put</code></p><details><summary>Текст исходника</summary><pre>    private static ApkSigningBlockUtils.Result getApkContentDigests(DataSource apk,
+            ApkUtils.ZipSections zipSections, Set&lt;Integer&gt; foundApkSigSchemeIds,
+            Map&lt;Integer, String&gt; supportedSchemeNames,
+            Map&lt;Integer, Map&lt;ContentDigestAlgorithm, byte[]&gt;&gt; sigSchemeApkContentDigests,
+            int apkSigSchemeVersion, int minSdkVersion, int maxSdkVersion)
+            throws IOException, NoSuchAlgorithmException {
+        if (!(apkSigSchemeVersion == VERSION_APK_SIGNATURE_SCHEME_V2
+                || apkSigSchemeVersion == VERSION_APK_SIGNATURE_SCHEME_V3
+                || apkSigSchemeVersion == VERSION_APK_SIGNATURE_SCHEME_V31)) {
+            return null;
+        }
+        ApkSigningBlockUtils.Result result = new ApkSigningBlockUtils.Result(apkSigSchemeVersion);
+        SignatureInfo signatureInfo;
+        try {
+            int sigSchemeBlockId;
+            switch (apkSigSchemeVersion) {
+                case VERSION_APK_SIGNATURE_SCHEME_V31:
+                    sigSchemeBlockId = V3SchemeConstants.APK_SIGNATURE_SCHEME_V31_BLOCK_ID;
+                    break;
+                case VERSION_APK_SIGNATURE_SCHEME_V3:
+                    sigSchemeBlockId = V3SchemeConstants.APK_SIGNATURE_SCHEME_V3_BLOCK_ID;
+                    break;
+                default:
+                    sigSchemeBlockId =
+                        V2SchemeConstants.APK_SIGNATURE_SCHEME_V2_BLOCK_ID;
+            }
+            signatureInfo = ApkSigningBlockUtils.findSignature(apk, zipSections,
+                    sigSchemeBlockId, result);
+        } catch (ApkSigningBlockUtils.SignatureNotFoundException e) {
+            return null;
+        }
+        foundApkSigSchemeIds.add(apkSigSchemeVersion);
+
+        Set&lt;ContentDigestAlgorithm&gt; contentDigestsToVerify = new HashSet&lt;&gt;(1);
+        if (apkSigSchemeVersion == VERSION_APK_SIGNATURE_SCHEME_V2) {
+            V2SchemeVerifier.parseSigners(signatureInfo.signatureBlock,
+                    contentDigestsToVerify, supportedSchemeNames,
+                    foundApkSigSchemeIds, minSdkVersion, maxSdkVersion, result);
+        } else {
+            V3SchemeVerifier.parseSigners(signatureInfo.signatureBlock,
+                    contentDigestsToVerify, result);
+        }
+        Map&lt;ContentDigestAlgorithm, byte[]&gt; apkContentDigests = new EnumMap&lt;&gt;(
+                ContentDigestAlgorithm.class);
+        for (ApkSigningBlockUtils.Result.SignerInfo signerInfo : result.signers) {
+            for (ApkSigningBlockUtils.Result.SignerInfo.ContentDigest contentDigest :
+                    signerInfo.contentDigests) {
+                SignatureAlgorithm signatureAlgorithm = SignatureAlgorithm.findById(
+                        contentDigest.getSignatureAlgorithmId());
+                if (signatureAlgorithm == null) {
+                    continue;
+                }
+                apkContentDigests.put(signatureAlgorithm.getContentDigestAlgorithm(),
+                        contentDigest.getValue());
+            }
+        }
+        sigSchemeApkContentDigests.put(apkSigSchemeVersion, apkContentDigests);
+        return result;
+    }</pre></details></section><section><h2 id="f19"><code>ApkVerifier::checkV4Signer(List&lt;Result.V3SchemeSignerInfo&gt; v3Signers, List&lt;X509Certificate&gt; v4Certs, byte[] digestFromV4, Result result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1143-L1158">Строки 1143–1158</a> · Объявление или определение<p>Вызовы в исходнике · <code>v3Signers.size</code>, <code>result.addError</code>, <code>v3Signers.get</code>, <code>Arrays.equals</code></p><details><summary>Текст исходника</summary><pre>    private static void checkV4Signer(List&lt;Result.V3SchemeSignerInfo&gt; v3Signers,
+            List&lt;X509Certificate&gt; v4Certs, byte[] digestFromV4, Result result) {
+        if (v3Signers.size() != 1) {
+            result.addError(Issue.V4_SIG_MULTIPLE_SIGNERS);
+        }
+
+        // Compare certificates.
+        checkV4Certificate(v4Certs, v3Signers.get(0).mCerts, result);
+
+        // Compare digests.
+        final byte[] digestFromV3 = pickBestDigestForV4(v3Signers.get(0).getContentDigests());
+        if (!Arrays.equals(digestFromV4, digestFromV3)) {
+            result.addError(Issue.V4_SIG_V2_V3_DIGESTS_MISMATCH, 3, toHex(digestFromV3),
+                    toHex(digestFromV4));
+        }
+    }</pre></details></section><section><h2 id="f20"><code>ApkVerifier::checkV4Certificate(List&lt;X509Certificate&gt; v4Certs, List&lt;X509Certificate&gt; v2v3Certs, Result result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1160-L1171">Строки 1160–1171</a> · Объявление или определение<p>Вызовы в исходнике · <code>v4Certs.get</code>, <code>v2v3Certs.get</code>, <code>Arrays.equals</code>, <code>result.addError</code></p><details><summary>Текст исходника</summary><pre>    private static void checkV4Certificate(List&lt;X509Certificate&gt; v4Certs,
+            List&lt;X509Certificate&gt; v2v3Certs, Result result) {
+        try {
+            byte[] v4Cert = v4Certs.get(0).getEncoded();
+            byte[] cert = v2v3Certs.get(0).getEncoded();
+            if (!Arrays.equals(cert, v4Cert)) {
+                result.addError(Issue.V4_SIG_V2_V3_SIGNERS_MISMATCH);
+            }
+        } catch (CertificateEncodingException e) {
+            throw new RuntimeException(&quot;Failed to encode APK signer cert&quot;, e);
+        }
+    }</pre></details></section><section><h2 id="f21"><code>ApkVerifier::pickBestDigestForV4( List&lt;ApkSigningBlockUtils.Result.SignerInfo.ContentDigest&gt; contentDigests)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1173-L1178">Строки 1173–1178</a> · Объявление или определение<p>Выражения возврата · <code>ApkSigningBlockUtils.pickBestDigestForV4(apkContentDigests)</code></p><p>Вызовы в исходнике · <code>ApkSigningBlockUtils.pickBestDigestForV4</code></p><details><summary>Текст исходника</summary><pre>    private static byte[] pickBestDigestForV4(
+            List&lt;ApkSigningBlockUtils.Result.SignerInfo.ContentDigest&gt; contentDigests) {
+        Map&lt;ContentDigestAlgorithm, byte[]&gt; apkContentDigests = new HashMap&lt;&gt;();
+        collectApkContentDigests(contentDigests, apkContentDigests);
+        return ApkSigningBlockUtils.pickBestDigestForV4(apkContentDigests);
+    }</pre></details></section><section><h2 id="f22"><code>ApkVerifier::getApkContentDigestsFromSigningSchemeResult( ApkSigningBlockUtils.Result apkSigningSchemeResult)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1180-L1187">Строки 1180–1187</a> · Объявление или определение<p>Выражения возврата · <code>apkContentDigests</code></p><details><summary>Текст исходника</summary><pre>    private static Map&lt;ContentDigestAlgorithm, byte[]&gt; getApkContentDigestsFromSigningSchemeResult(
+            ApkSigningBlockUtils.Result apkSigningSchemeResult) {
+        Map&lt;ContentDigestAlgorithm, byte[]&gt; apkContentDigests = new HashMap&lt;&gt;();
+        for (ApkSigningBlockUtils.Result.SignerInfo signerInfo : apkSigningSchemeResult.signers) {
+            collectApkContentDigests(signerInfo.contentDigests, apkContentDigests);
+        }
+        return apkContentDigests;
+    }</pre></details></section><section><h2 id="f23"><code>ApkVerifier::getApkContentDigestFromV1SigningScheme( List&lt;CentralDirectoryRecord&gt; cdRecords, DataSource apk, ApkUtils.ZipSections zipSections)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1189-L1219">Строки 1189–1219</a> · Объявление или определение<p>Выражения возврата · <code>v1ContentDigest</code></p><p>Вызовы в исходнике · <code>MANIFEST_ENTRY_NAME.equals</code>, <code>cdRecord.getName</code>, <code>LocalFileRecord.getUncompressedData</code>, <code>zipSections.getZipCentralDirectoryOffset</code>, <code>v1ContentDigest.put</code></p><details><summary>Текст исходника</summary><pre>    private static Map&lt;ContentDigestAlgorithm, byte[]&gt; getApkContentDigestFromV1SigningScheme(
+            List&lt;CentralDirectoryRecord&gt; cdRecords,
+            DataSource apk,
+            ApkUtils.ZipSections zipSections)
+            throws IOException, ApkFormatException {
+        CentralDirectoryRecord manifestCdRecord = null;
+        Map&lt;ContentDigestAlgorithm, byte[]&gt; v1ContentDigest = new EnumMap&lt;&gt;(
+                ContentDigestAlgorithm.class);
+        for (CentralDirectoryRecord cdRecord : cdRecords) {
+            if (MANIFEST_ENTRY_NAME.equals(cdRecord.getName())) {
+                manifestCdRecord = cdRecord;
+                break;
+            }
+        }
+        if (manifestCdRecord == null) {
+            // No JAR signing manifest file found. For SourceStamp verification, returning an empty
+            // digest is enough since this would affect the final digest signed by the stamp, and
+            // thus an empty digest will invalidate that signature.
+            return v1ContentDigest;
+        }
+        try {
+            byte[] manifestBytes =
+                    LocalFileRecord.getUncompressedData(
+                            apk, manifestCdRecord, zipSections.getZipCentralDirectoryOffset());
+            v1ContentDigest.put(
+                    ContentDigestAlgorithm.SHA256, computeSha256DigestBytes(manifestBytes));
+            return v1ContentDigest;
+        } catch (ZipFormatException e) {
+            throw new ApkFormatException(&quot;Failed to read APK&quot;, e);
+        }
+    }</pre></details></section><section><h2 id="f24"><code>ApkVerifier::collectApkContentDigests( List&lt;ApkSigningBlockUtils.Result.SignerInfo.ContentDigest&gt; contentDigests, Map&lt;ContentDigestAlgorithm, byte[]&gt; apkContentDigests)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1221-L1235">Строки 1221–1235</a> · Объявление или определение<p>Вызовы в исходнике · <code>SignatureAlgorithm.findById</code>, <code>contentDigest.getSignatureAlgorithmId</code>, <code>signatureAlgorithm.getContentDigestAlgorithm</code>, <code>apkContentDigests.put</code>, <code>contentDigest.getValue</code></p><details><summary>Текст исходника</summary><pre>    private static void collectApkContentDigests(
+            List&lt;ApkSigningBlockUtils.Result.SignerInfo.ContentDigest&gt; contentDigests,
+            Map&lt;ContentDigestAlgorithm, byte[]&gt; apkContentDigests) {
+        for (ApkSigningBlockUtils.Result.SignerInfo.ContentDigest contentDigest : contentDigests) {
+            SignatureAlgorithm signatureAlgorithm =
+                    SignatureAlgorithm.findById(contentDigest.getSignatureAlgorithmId());
+            if (signatureAlgorithm == null) {
+                continue;
+            }
+            ContentDigestAlgorithm contentDigestAlgorithm =
+                    signatureAlgorithm.getContentDigestAlgorithm();
+            apkContentDigests.put(contentDigestAlgorithm, contentDigest.getValue());
+        }
+
+    }</pre></details></section><section><h2 id="f25"><code>ApkVerifier::getAndroidManifestFromApk( DataSource apk, ApkUtils.ZipSections zipSections)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1237-L1249">Строки 1237–1249</a> · Объявление или определение<p>Вызовы в исходнике · <code>V1SchemeVerifier.parseZipCentralDirectory</code>, <code>ApkSigner.getAndroidManifestFromApk</code>, <code>apk.slice</code>, <code>zipSections.getZipCentralDirectoryOffset</code></p><details><summary>Текст исходника</summary><pre>    private static ByteBuffer getAndroidManifestFromApk(
+            DataSource apk, ApkUtils.ZipSections zipSections)
+            throws IOException, ApkFormatException {
+        List&lt;CentralDirectoryRecord&gt; cdRecords =
+                V1SchemeVerifier.parseZipCentralDirectory(apk, zipSections);
+        try {
+            return ApkSigner.getAndroidManifestFromApk(
+                    cdRecords,
+                    apk.slice(0, zipSections.getZipCentralDirectoryOffset()));
+        } catch (ZipFormatException e) {
+            throw new ApkFormatException(&quot;Failed to read AndroidManifest.xml&quot;, e);
+        }
+    }</pre></details></section><section><h2 id="f26"><code>ApkVerifier::getMinimumSignatureSchemeVersionForTargetSdk(int targetSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1251-L1256">Строки 1251–1256</a> · Объявление или определение<p>Выражения возврата · <code>VERSION_APK_SIGNATURE_SCHEME_V2</code>, <code>VERSION_JAR_SIGNATURE_SCHEME</code></p><details><summary>Текст исходника</summary><pre>    private static int getMinimumSignatureSchemeVersionForTargetSdk(int targetSdkVersion) {
+        if (targetSdkVersion &gt;= AndroidSdkVersion.R) {
+            return VERSION_APK_SIGNATURE_SCHEME_V2;
+        }
+        return VERSION_JAR_SIGNATURE_SCHEME;
+    }</pre></details></section><section><h2 id="f27"><code>ApkVerifier.Result::isVerified()</code></h2><p>Возвращает <code>mVerified</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1287-L1289">Строки 1287–1289</a> · Объявление или определение<p>Выражения возврата · <code>mVerified</code></p><details><summary>Текст исходника</summary><pre>        public boolean isVerified() {
+            return mVerified;
+        }</pre></details></section><section><h2 id="f28"><code>ApkVerifier.Result::setVerified()</code></h2><p>Записывает <code>true</code> в <code>mVerified</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1291-L1293">Строки 1291–1293</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        private void setVerified() {
+            mVerified = true;
+        }</pre></details></section><section><h2 id="f29"><code>ApkVerifier.Result::isVerifiedUsingV1Scheme()</code></h2><p>Возвращает <code>mVerifiedUsingV1Scheme</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1298-L1300">Строки 1298–1300</a> · Объявление или определение<p>Выражения возврата · <code>mVerifiedUsingV1Scheme</code></p><details><summary>Текст исходника</summary><pre>        public boolean isVerifiedUsingV1Scheme() {
+            return mVerifiedUsingV1Scheme;
+        }</pre></details></section><section><h2 id="f30"><code>ApkVerifier.Result::isVerifiedUsingV2Scheme()</code></h2><p>Возвращает <code>mVerifiedUsingV2Scheme</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1305-L1307">Строки 1305–1307</a> · Объявление или определение<p>Выражения возврата · <code>mVerifiedUsingV2Scheme</code></p><details><summary>Текст исходника</summary><pre>        public boolean isVerifiedUsingV2Scheme() {
+            return mVerifiedUsingV2Scheme;
+        }</pre></details></section><section><h2 id="f31"><code>ApkVerifier.Result::isVerifiedUsingV3Scheme()</code></h2><p>Возвращает <code>mVerifiedUsingV3Scheme</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1312-L1314">Строки 1312–1314</a> · Объявление или определение<p>Выражения возврата · <code>mVerifiedUsingV3Scheme</code></p><details><summary>Текст исходника</summary><pre>        public boolean isVerifiedUsingV3Scheme() {
+            return mVerifiedUsingV3Scheme;
+        }</pre></details></section><section><h2 id="f32"><code>ApkVerifier.Result::isVerifiedUsingV31Scheme()</code></h2><p>Возвращает <code>mVerifiedUsingV31Scheme</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1319-L1321">Строки 1319–1321</a> · Объявление или определение<p>Выражения возврата · <code>mVerifiedUsingV31Scheme</code></p><details><summary>Текст исходника</summary><pre>        public boolean isVerifiedUsingV31Scheme() {
+            return mVerifiedUsingV31Scheme;
+        }</pre></details></section><section><h2 id="f33"><code>ApkVerifier.Result::isVerifiedUsingV4Scheme()</code></h2><p>Возвращает <code>mVerifiedUsingV4Scheme</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1326-L1328">Строки 1326–1328</a> · Объявление или определение<p>Выражения возврата · <code>mVerifiedUsingV4Scheme</code></p><details><summary>Текст исходника</summary><pre>        public boolean isVerifiedUsingV4Scheme() {
+            return mVerifiedUsingV4Scheme;
+        }</pre></details></section><section><h2 id="f34"><code>ApkVerifier.Result::isSourceStampVerified()</code></h2><p>Возвращает <code>mSourceStampVerified</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1333-L1335">Строки 1333–1335</a> · Объявление или определение<p>Выражения возврата · <code>mSourceStampVerified</code></p><details><summary>Текст исходника</summary><pre>        public boolean isSourceStampVerified() {
+            return mSourceStampVerified;
+        }</pre></details></section><section><h2 id="f35"><code>ApkVerifier.Result::getSignerCertificates()</code></h2><p>Возвращает <code>mSignerCerts</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1340-L1342">Строки 1340–1342</a> · Объявление или определение<p>Выражения возврата · <code>mSignerCerts</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;X509Certificate&gt; getSignerCertificates() {
+            return mSignerCerts;
+        }</pre></details></section><section><h2 id="f36"><code>ApkVerifier.Result::addSignerCertificate(X509Certificate cert)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1344-L1346">Строки 1344–1346</a> · Объявление или определение<p>Вызовы в исходнике · <code>mSignerCerts.add</code></p><details><summary>Текст исходника</summary><pre>        private void addSignerCertificate(X509Certificate cert) {
+            mSignerCerts.add(cert);
+        }</pre></details></section><section><h2 id="f37"><code>ApkVerifier.Result::getV1SchemeSigners()</code></h2><p>Возвращает <code>mV1SchemeSigners</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1354-L1356">Строки 1354–1356</a> · Объявление или определение<p>Выражения возврата · <code>mV1SchemeSigners</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;V1SchemeSignerInfo&gt; getV1SchemeSigners() {
+            return mV1SchemeSigners;
+        }</pre></details></section><section><h2 id="f38"><code>ApkVerifier.Result::getV1SchemeIgnoredSigners()</code></h2><p>Возвращает <code>mV1SchemeIgnoredSigners</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1365-L1367">Строки 1365–1367</a> · Объявление или определение<p>Выражения возврата · <code>mV1SchemeIgnoredSigners</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;V1SchemeSignerInfo&gt; getV1SchemeIgnoredSigners() {
+            return mV1SchemeIgnoredSigners;
+        }</pre></details></section><section><h2 id="f39"><code>ApkVerifier.Result::getV2SchemeSigners()</code></h2><p>Возвращает <code>mV2SchemeSigners</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1373-L1375">Строки 1373–1375</a> · Объявление или определение<p>Выражения возврата · <code>mV2SchemeSigners</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;V2SchemeSignerInfo&gt; getV2SchemeSigners() {
+            return mV2SchemeSigners;
+        }</pre></details></section><section><h2 id="f40"><code>ApkVerifier.Result::getV3SchemeSigners()</code></h2><p>Возвращает <code>mV3SchemeSigners</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1385-L1387">Строки 1385–1387</a> · Объявление или определение<p>Выражения возврата · <code>mV3SchemeSigners</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;V3SchemeSignerInfo&gt; getV3SchemeSigners() {
+            return mV3SchemeSigners;
+        }</pre></details></section><section><h2 id="f41"><code>ApkVerifier.Result::getV31SchemeSigners()</code></h2><p>Возвращает <code>mV31SchemeSigners</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1397-L1399">Строки 1397–1399</a> · Объявление или определение<p>Выражения возврата · <code>mV31SchemeSigners</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;V3SchemeSignerInfo&gt; getV31SchemeSigners() {
+            return mV31SchemeSigners;
+        }</pre></details></section><section><h2 id="f42"><code>ApkVerifier.Result::getV4SchemeSigners()</code></h2><p>Возвращает <code>mV4SchemeSigners</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1405-L1407">Строки 1405–1407</a> · Объявление или определение<p>Выражения возврата · <code>mV4SchemeSigners</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;V4SchemeSignerInfo&gt; getV4SchemeSigners() {
+            return mV4SchemeSigners;
+        }</pre></details></section><section><h2 id="f43"><code>ApkVerifier.Result::getSourceStampInfo()</code></h2><p>Возвращает <code>mSourceStampInfo</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1412-L1414">Строки 1412–1414</a> · Объявление или определение<p>Выражения возврата · <code>mSourceStampInfo</code></p><details><summary>Текст исходника</summary><pre>        public SourceStampInfo getSourceStampInfo() {
+            return mSourceStampInfo;
+        }</pre></details></section><section><h2 id="f44"><code>ApkVerifier.Result::getSigningCertificateLineage()</code></h2><p>Возвращает <code>mSigningCertificateLineage</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1420-L1422">Строки 1420–1422</a> · Объявление или определение<p>Выражения возврата · <code>mSigningCertificateLineage</code></p><details><summary>Текст исходника</summary><pre>        public SigningCertificateLineage getSigningCertificateLineage() {
+            return mSigningCertificateLineage;
+        }</pre></details></section><section><h2 id="f45"><code>ApkVerifier.Result::addError(Issue msg, Object... parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1424-L1426">Строки 1424–1426</a> · Объявление или определение<p>Вызовы в исходнике · <code>mErrors.add</code></p><details><summary>Текст исходника</summary><pre>        void addError(Issue msg, Object... parameters) {
+            mErrors.add(new IssueWithParams(msg, parameters));
+        }</pre></details></section><section><h2 id="f46"><code>ApkVerifier.Result::addWarning(Issue msg, Object... parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1428-L1430">Строки 1428–1430</a> · Объявление или определение<p>Вызовы в исходнике · <code>mWarnings.add</code></p><details><summary>Текст исходника</summary><pre>        void addWarning(Issue msg, Object... parameters) {
+            mWarnings.add(new IssueWithParams(msg, parameters));
+        }</pre></details></section><section><h2 id="f47"><code>ApkVerifier.Result::setWarningsAsErrors(boolean value)</code></h2><p>Записывает <code>value</code> в <code>mWarningsAsErrors</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1435-L1437">Строки 1435–1437</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        void setWarningsAsErrors(boolean value) {
+            mWarningsAsErrors = value;
+        }</pre></details></section><section><h2 id="f48"><code>ApkVerifier.Result::getErrors()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1442-L1451">Строки 1442–1451</a> · Объявление или определение<p>Выражения возврата · <code>mErrors</code>, <code>allErrors</code></p><p>Вызовы в исходнике · <code>allErrors.addAll</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;IssueWithParams&gt; getErrors() {
+            if (!mWarningsAsErrors) {
+                return mErrors;
+            } else {
+                List&lt;IssueWithParams&gt; allErrors = new ArrayList&lt;&gt;();
+                allErrors.addAll(mErrors);
+                allErrors.addAll(mWarnings);
+                return allErrors;
+            }
+        }</pre></details></section><section><h2 id="f49"><code>ApkVerifier.Result::getWarnings()</code></h2><p>Возвращает <code>mWarnings</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1456-L1458">Строки 1456–1458</a> · Объявление или определение<p>Выражения возврата · <code>mWarnings</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;IssueWithParams&gt; getWarnings() {
+            return mWarnings;
+        }</pre></details></section><section><h2 id="f50"><code>ApkVerifier.Result::mergeFrom(V1SchemeVerifier.Result source)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1460-L1470">Строки 1460–1470</a> · Объявление или определение<p>Вызовы в исходнике · <code>mErrors.addAll</code>, <code>source.getErrors</code>, <code>mWarnings.addAll</code>, <code>source.getWarnings</code>, <code>mV1SchemeSigners.add</code>, <code>mV1SchemeIgnoredSigners.add</code></p><details><summary>Текст исходника</summary><pre>        private void mergeFrom(V1SchemeVerifier.Result source) {
+            mVerifiedUsingV1Scheme = source.verified;
+            mErrors.addAll(source.getErrors());
+            mWarnings.addAll(source.getWarnings());
+            for (V1SchemeVerifier.Result.SignerInfo signer : source.signers) {
+                mV1SchemeSigners.add(new V1SchemeSignerInfo(signer));
+            }
+            for (V1SchemeVerifier.Result.SignerInfo signer : source.ignoredSigners) {
+                mV1SchemeIgnoredSigners.add(new V1SchemeSignerInfo(signer));
+            }
+        }</pre></details></section><section><h2 id="f51"><code>ApkVerifier.Result::mergeFrom(ApkSigResult source)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1472-L1485">Строки 1472–1485</a> · Объявление или определение<p>Вызовы в исходнике · <code>mSigners.isEmpty</code>, <code>mSigners.get</code></p><details><summary>Текст исходника</summary><pre>        private void mergeFrom(ApkSigResult source) {
+            switch (source.signatureSchemeVersion) {
+                case VERSION_SOURCE_STAMP:
+                    mSourceStampVerified = source.verified;
+                    if (!source.mSigners.isEmpty()) {
+                        mSourceStampInfo = new SourceStampInfo(source.mSigners.get(0));
+                    }
+                    break;
+                default:
+                    throw new IllegalArgumentException(
+                            &quot;Unknown ApkSigResult Signing Block Scheme Id &quot;
+                                    + source.signatureSchemeVersion);
+            }
+        }</pre></details></section><section><h2 id="f52"><code>ApkVerifier.Result::mergeFrom(ApkSigningBlockUtils.Result source)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1487-L1536">Строки 1487–1536</a> · Объявление или определение<p>Вызовы в исходнике · <code>source.containsErrors</code>, <code>mErrors.addAll</code>, <code>source.getErrors</code>, <code>source.containsWarnings</code>, <code>mWarnings.addAll</code>, <code>source.getWarnings</code>, <code>mV2SchemeSigners.add</code>, <code>mV3SchemeSigners.add</code></p><details><summary>Текст исходника</summary><pre>        private void mergeFrom(ApkSigningBlockUtils.Result source) {
+            if (source == null) {
+                return;
+            }
+            if (source.containsErrors()) {
+                mErrors.addAll(source.getErrors());
+            }
+            if (source.containsWarnings()) {
+                mWarnings.addAll(source.getWarnings());
+            }
+            switch (source.signatureSchemeVersion) {
+                case VERSION_APK_SIGNATURE_SCHEME_V2:
+                    mVerifiedUsingV2Scheme = source.verified;
+                    for (ApkSigningBlockUtils.Result.SignerInfo signer : source.signers) {
+                        mV2SchemeSigners.add(new V2SchemeSignerInfo(signer));
+                    }
+                    break;
+                case VERSION_APK_SIGNATURE_SCHEME_V3:
+                    mVerifiedUsingV3Scheme = source.verified;
+                    for (ApkSigningBlockUtils.Result.SignerInfo signer : source.signers) {
+                        mV3SchemeSigners.add(new V3SchemeSignerInfo(signer));
+                    }
+                    // Do not overwrite a previously set lineage from a v3.1 signing block.
+                    if (mSigningCertificateLineage == null) {
+                        mSigningCertificateLineage = source.signingCertificateLineage;
+                    }
+                    break;
+                case VERSION_APK_SIGNATURE_SCHEME_V31:
+                    mVerifiedUsingV31Scheme = source.verified;
+                    for (ApkSigningBlockUtils.Result.SignerInfo signer : source.signers) {
+                        mV31SchemeSigners.add(new V3SchemeSignerInfo(signer));
+                    }
+                    mSigningCertificateLineage = source.signingCertificateLineage;
+                    break;
+                case VERSION_APK_SIGNATURE_SCHEME_V4:
+                    mVerifiedUsingV4Scheme = source.verified;
+                    for (ApkSigningBlockUtils.Result.SignerInfo signer : source.signers) {
+                        mV4SchemeSigners.add(new V4SchemeSignerInfo(signer));
+                    }
+                    break;
+                case VERSION_SOURCE_STAMP:
+                    mSourceStampVerified = source.verified;
+                    if (!source.signers.isEmpty()) {
+                        mSourceStampInfo = new SourceStampInfo(source.signers.get(0));
+                    }
+                    break;
+                default:
+                    throw new IllegalArgumentException(&quot;Unknown Signing Block Scheme Id&quot;);
+            }
+        }</pre></details></section><section><h2 id="f53"><code>ApkVerifier.Result::containsErrors()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1542-L1599">Строки 1542–1599</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>mErrors.isEmpty</code>, <code>mWarnings.isEmpty</code>, <code>mV1SchemeSigners.isEmpty</code>, <code>signer.containsErrors</code>, <code>signer.getWarnings</code>, <code>mV2SchemeSigners.isEmpty</code>, <code>mV3SchemeSigners.isEmpty</code>, <code>mV31SchemeSigners.isEmpty</code></p><details><summary>Текст исходника</summary><pre>        public boolean containsErrors() {
+            if (!mErrors.isEmpty()) {
+                return true;
+            }
+            if (mWarningsAsErrors &amp;&amp; !mWarnings.isEmpty()) {
+                return true;
+            }
+            if (!mV1SchemeSigners.isEmpty()) {
+                for (V1SchemeSignerInfo signer : mV1SchemeSigners) {
+                    if (signer.containsErrors()) {
+                        return true;
+                    }
+                    if (mWarningsAsErrors &amp;&amp; !signer.getWarnings().isEmpty()) {
+                        return true;
+                    }
+                }
+            }
+            if (!mV2SchemeSigners.isEmpty()) {
+                for (V2SchemeSignerInfo signer : mV2SchemeSigners) {
+                    if (signer.containsErrors()) {
+                        return true;
+                    }
+                    if (mWarningsAsErrors &amp;&amp; !signer.getWarnings().isEmpty()) {
+                        return true;
+                    }
+                }
+            }
+            if (!mV3SchemeSigners.isEmpty()) {
+                for (V3SchemeSignerInfo signer : mV3SchemeSigners) {
+                    if (signer.containsErrors()) {
+                        return true;
+                    }
+                    if (mWarningsAsErrors &amp;&amp; !signer.getWarnings().isEmpty()) {
+                        return true;
+                    }
+                }
+            }
+            if (!mV31SchemeSigners.isEmpty()) {
+                for (V3SchemeSignerInfo signer : mV31SchemeSigners) {
+                    if (signer.containsErrors()) {
+                        return true;
+                    }
+                    if (mWarningsAsErrors &amp;&amp; !signer.getWarnings().isEmpty()) {
+                        return true;
+                    }
+                }
+            }
+            if (mSourceStampInfo != null) {
+                if (mSourceStampInfo.containsErrors()) {
+                    return true;
+                }
+                if (mWarningsAsErrors &amp;&amp; !mSourceStampInfo.getWarnings().isEmpty()) {
+                    return true;
+                }
+            }
+
+            return false;
+        }</pre></details></section><section><h2 id="f54"><code>ApkVerifier.Result::getAllErrors()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1605-L1650">Строки 1605–1650</a> · Объявление или определение<p>Выражения возврата · <code>errors</code></p><p>Вызовы в исходнике · <code>errors.addAll</code>, <code>mV1SchemeSigners.isEmpty</code>, <code>signer.getWarnings</code>, <code>mV2SchemeSigners.isEmpty</code>, <code>mV3SchemeSigners.isEmpty</code>, <code>mV31SchemeSigners.isEmpty</code>, <code>mSourceStampInfo.getErrors</code>, <code>mSourceStampInfo.getWarnings</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;IssueWithParams&gt; getAllErrors() {
+            List&lt;IssueWithParams&gt; errors = new ArrayList&lt;&gt;();
+            errors.addAll(mErrors);
+            if (mWarningsAsErrors) {
+                errors.addAll(mWarnings);
+            }
+            if (!mV1SchemeSigners.isEmpty()) {
+                for (V1SchemeSignerInfo signer : mV1SchemeSigners) {
+                    errors.addAll(signer.mErrors);
+                    if (mWarningsAsErrors) {
+                        errors.addAll(signer.getWarnings());
+                    }
+                }
+            }
+            if (!mV2SchemeSigners.isEmpty()) {
+                for (V2SchemeSignerInfo signer : mV2SchemeSigners) {
+                    errors.addAll(signer.mErrors);
+                    if (mWarningsAsErrors) {
+                        errors.addAll(signer.getWarnings());
+                    }
+                }
+            }
+            if (!mV3SchemeSigners.isEmpty()) {
+                for (V3SchemeSignerInfo signer : mV3SchemeSigners) {
+                    errors.addAll(signer.mErrors);
+                    if (mWarningsAsErrors) {
+                        errors.addAll(signer.getWarnings());
+                    }
+                }
+            }
+            if (!mV31SchemeSigners.isEmpty()) {
+                for (V3SchemeSignerInfo signer : mV31SchemeSigners) {
+                    errors.addAll(signer.mErrors);
+                    if (mWarningsAsErrors) {
+                        errors.addAll(signer.getWarnings());
+                    }
+                }
+            }
+            if (mSourceStampInfo != null) {
+                errors.addAll(mSourceStampInfo.getErrors());
+                if (mWarningsAsErrors) {
+                    errors.addAll(mSourceStampInfo.getWarnings());
+                }
+            }
+            return errors;
+        }</pre></details></section><section><h2 id="f55"><code>ApkVerifier.Result.V1SchemeSignerInfo::V1SchemeSignerInfo(V1SchemeVerifier.Result.SignerInfo result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1664-L1671">Строки 1664–1671</a> · Объявление или определение<p>Вызовы в исходнике · <code>result.getErrors</code>, <code>result.getWarnings</code></p><details><summary>Текст исходника</summary><pre>            private V1SchemeSignerInfo(V1SchemeVerifier.Result.SignerInfo result) {
+                mName = result.name;
+                mCertChain = result.certChain;
+                mSignatureBlockFileName = result.signatureBlockFileName;
+                mSignatureFileName = result.signatureFileName;
+                mErrors = result.getErrors();
+                mWarnings = result.getWarnings();
+            }</pre></details></section><section><h2 id="f56"><code>ApkVerifier.Result.V1SchemeSignerInfo::getName()</code></h2><p>Возвращает <code>mName</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1676-L1678">Строки 1676–1678</a> · Объявление или определение<p>Выражения возврата · <code>mName</code></p><details><summary>Текст исходника</summary><pre>            public String getName() {
+                return mName;
+            }</pre></details></section><section><h2 id="f57"><code>ApkVerifier.Result.V1SchemeSignerInfo::getSignatureBlockFileName()</code></h2><p>Возвращает <code>mSignatureBlockFileName</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1683-L1685">Строки 1683–1685</a> · Объявление или определение<p>Выражения возврата · <code>mSignatureBlockFileName</code></p><details><summary>Текст исходника</summary><pre>            public String getSignatureBlockFileName() {
+                return mSignatureBlockFileName;
+            }</pre></details></section><section><h2 id="f58"><code>ApkVerifier.Result.V1SchemeSignerInfo::getSignatureFileName()</code></h2><p>Возвращает <code>mSignatureFileName</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1690-L1692">Строки 1690–1692</a> · Объявление или определение<p>Выражения возврата · <code>mSignatureFileName</code></p><details><summary>Текст исходника</summary><pre>            public String getSignatureFileName() {
+                return mSignatureFileName;
+            }</pre></details></section><section><h2 id="f59"><code>ApkVerifier.Result.V1SchemeSignerInfo::getCertificate()</code></h2><p>Возвращает <code>mCertChain.isEmpty() ? null : mCertChain.get(0)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1701-L1703">Строки 1701–1703</a> · Объявление или определение<p>Выражения возврата · <code>mCertChain.isEmpty() ? null : mCertChain.get(0)</code></p><p>Вызовы в исходнике · <code>mCertChain.isEmpty</code>, <code>mCertChain.get</code></p><details><summary>Текст исходника</summary><pre>            public X509Certificate getCertificate() {
+                return mCertChain.isEmpty() ? null : mCertChain.get(0);
+            }</pre></details></section><section><h2 id="f60"><code>ApkVerifier.Result.V1SchemeSignerInfo::getCertificateChain()</code></h2><p>Возвращает <code>mCertChain</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1711-L1713">Строки 1711–1713</a> · Объявление или определение<p>Выражения возврата · <code>mCertChain</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;X509Certificate&gt; getCertificateChain() {
+                return mCertChain;
+            }</pre></details></section><section><h2 id="f61"><code>ApkVerifier.Result.V1SchemeSignerInfo::containsErrors()</code></h2><p>Возвращает <code>!mErrors.isEmpty()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1719-L1721">Строки 1719–1721</a> · Объявление или определение<p>Выражения возврата · <code>!mErrors.isEmpty()</code></p><p>Вызовы в исходнике · <code>mErrors.isEmpty</code></p><details><summary>Текст исходника</summary><pre>            public boolean containsErrors() {
+                return !mErrors.isEmpty();
+            }</pre></details></section><section><h2 id="f62"><code>ApkVerifier.Result.V1SchemeSignerInfo::getErrors()</code></h2><p>Возвращает <code>mErrors</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1727-L1729">Строки 1727–1729</a> · Объявление или определение<p>Выражения возврата · <code>mErrors</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;IssueWithParams&gt; getErrors() {
+                return mErrors;
+            }</pre></details></section><section><h2 id="f63"><code>ApkVerifier.Result.V1SchemeSignerInfo::getWarnings()</code></h2><p>Возвращает <code>mWarnings</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1735-L1737">Строки 1735–1737</a> · Объявление или определение<p>Выражения возврата · <code>mWarnings</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;IssueWithParams&gt; getWarnings() {
+                return mWarnings;
+            }</pre></details></section><section><h2 id="f64"><code>ApkVerifier.Result.V1SchemeSignerInfo::addError(Issue msg, Object... parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1739-L1741">Строки 1739–1741</a> · Объявление или определение<p>Вызовы в исходнике · <code>mErrors.add</code></p><details><summary>Текст исходника</summary><pre>            private void addError(Issue msg, Object... parameters) {
+                mErrors.add(new IssueWithParams(msg, parameters));
+            }</pre></details></section><section><h2 id="f65"><code>ApkVerifier.Result.V2SchemeSignerInfo::V2SchemeSignerInfo(ApkSigningBlockUtils.Result.SignerInfo result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1756-L1762">Строки 1756–1762</a> · Объявление или определение<p>Вызовы в исходнике · <code>result.getErrors</code>, <code>result.getWarnings</code></p><details><summary>Текст исходника</summary><pre>            private V2SchemeSignerInfo(ApkSigningBlockUtils.Result.SignerInfo result) {
+                mIndex = result.index;
+                mCerts = result.certs;
+                mErrors = result.getErrors();
+                mWarnings = result.getWarnings();
+                mContentDigests = result.contentDigests;
+            }</pre></details></section><section><h2 id="f66"><code>ApkVerifier.Result.V2SchemeSignerInfo::getIndex()</code></h2><p>Возвращает <code>mIndex</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1768-L1770">Строки 1768–1770</a> · Объявление или определение<p>Выражения возврата · <code>mIndex</code></p><details><summary>Текст исходника</summary><pre>            public int getIndex() {
+                return mIndex;
+            }</pre></details></section><section><h2 id="f67"><code>ApkVerifier.Result.V2SchemeSignerInfo::getCertificate()</code></h2><p>Возвращает <code>mCerts.isEmpty() ? null : mCerts.get(0)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1779-L1781">Строки 1779–1781</a> · Объявление или определение<p>Выражения возврата · <code>mCerts.isEmpty() ? null : mCerts.get(0)</code></p><p>Вызовы в исходнике · <code>mCerts.isEmpty</code>, <code>mCerts.get</code></p><details><summary>Текст исходника</summary><pre>            public X509Certificate getCertificate() {
+                return mCerts.isEmpty() ? null : mCerts.get(0);
+            }</pre></details></section><section><h2 id="f68"><code>ApkVerifier.Result.V2SchemeSignerInfo::getCertificates()</code></h2><p>Возвращает <code>mCerts</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1788-L1790">Строки 1788–1790</a> · Объявление или определение<p>Выражения возврата · <code>mCerts</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;X509Certificate&gt; getCertificates() {
+                return mCerts;
+            }</pre></details></section><section><h2 id="f69"><code>ApkVerifier.Result.V2SchemeSignerInfo::addError(Issue msg, Object... parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1792-L1794">Строки 1792–1794</a> · Объявление или определение<p>Вызовы в исходнике · <code>mErrors.add</code></p><details><summary>Текст исходника</summary><pre>            private void addError(Issue msg, Object... parameters) {
+                mErrors.add(new IssueWithParams(msg, parameters));
+            }</pre></details></section><section><h2 id="f70"><code>ApkVerifier.Result.V2SchemeSignerInfo::containsErrors()</code></h2><p>Возвращает <code>!mErrors.isEmpty()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1796-L1798">Строки 1796–1798</a> · Объявление или определение<p>Выражения возврата · <code>!mErrors.isEmpty()</code></p><p>Вызовы в исходнике · <code>mErrors.isEmpty</code></p><details><summary>Текст исходника</summary><pre>            public boolean containsErrors() {
+                return !mErrors.isEmpty();
+            }</pre></details></section><section><h2 id="f71"><code>ApkVerifier.Result.V2SchemeSignerInfo::getErrors()</code></h2><p>Возвращает <code>mErrors</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1800-L1802">Строки 1800–1802</a> · Объявление или определение<p>Выражения возврата · <code>mErrors</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;IssueWithParams&gt; getErrors() {
+                return mErrors;
+            }</pre></details></section><section><h2 id="f72"><code>ApkVerifier.Result.V2SchemeSignerInfo::getWarnings()</code></h2><p>Возвращает <code>mWarnings</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1804-L1806">Строки 1804–1806</a> · Объявление или определение<p>Выражения возврата · <code>mWarnings</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;IssueWithParams&gt; getWarnings() {
+                return mWarnings;
+            }</pre></details></section><section><h2 id="f73"><code>ApkVerifier.Result.V2SchemeSignerInfo::getContentDigests()</code></h2><p>Возвращает <code>mContentDigests</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1808-L1810">Строки 1808–1810</a> · Объявление или определение<p>Выражения возврата · <code>mContentDigests</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;ApkSigningBlockUtils.Result.SignerInfo.ContentDigest&gt; getContentDigests() {
+                return mContentDigests;
+            }</pre></details></section><section><h2 id="f74"><code>ApkVerifier.Result.V3SchemeSignerInfo::V3SchemeSignerInfo(ApkSigningBlockUtils.Result.SignerInfo result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1829-L1841">Строки 1829–1841</a> · Объявление или определение<p>Вызовы в исходнике · <code>result.getErrors</code>, <code>result.getWarnings</code>, <code>additionalAttributes.stream</code>, <code>attribute.getId</code></p><details><summary>Текст исходника</summary><pre>            private V3SchemeSignerInfo(ApkSigningBlockUtils.Result.SignerInfo result) {
+                mIndex = result.index;
+                mCerts = result.certs;
+                mErrors = result.getErrors();
+                mWarnings = result.getWarnings();
+                mContentDigests = result.contentDigests;
+                mMinSdkVersion = result.minSdkVersion;
+                mMaxSdkVersion = result.maxSdkVersion;
+                mSigningCertificateLineage = result.signingCertificateLineage;
+                mRotationTargetsDevRelease = result.additionalAttributes.stream().mapToInt(
+                        attribute -&gt; attribute.getId()).anyMatch(
+                        attrId -&gt; attrId == V3SchemeConstants.ROTATION_ON_DEV_RELEASE_ATTR_ID);
+            }</pre></details></section><section><h2 id="f75"><code>ApkVerifier.Result.V3SchemeSignerInfo::getIndex()</code></h2><p>Возвращает <code>mIndex</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1847-L1849">Строки 1847–1849</a> · Объявление или определение<p>Выражения возврата · <code>mIndex</code></p><details><summary>Текст исходника</summary><pre>            public int getIndex() {
+                return mIndex;
+            }</pre></details></section><section><h2 id="f76"><code>ApkVerifier.Result.V3SchemeSignerInfo::getCertificate()</code></h2><p>Возвращает <code>mCerts.isEmpty() ? null : mCerts.get(0)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1858-L1860">Строки 1858–1860</a> · Объявление или определение<p>Выражения возврата · <code>mCerts.isEmpty() ? null : mCerts.get(0)</code></p><p>Вызовы в исходнике · <code>mCerts.isEmpty</code>, <code>mCerts.get</code></p><details><summary>Текст исходника</summary><pre>            public X509Certificate getCertificate() {
+                return mCerts.isEmpty() ? null : mCerts.get(0);
+            }</pre></details></section><section><h2 id="f77"><code>ApkVerifier.Result.V3SchemeSignerInfo::getCertificates()</code></h2><p>Возвращает <code>mCerts</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1867-L1869">Строки 1867–1869</a> · Объявление или определение<p>Выражения возврата · <code>mCerts</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;X509Certificate&gt; getCertificates() {
+                return mCerts;
+            }</pre></details></section><section><h2 id="f78"><code>ApkVerifier.Result.V3SchemeSignerInfo::containsErrors()</code></h2><p>Возвращает <code>!mErrors.isEmpty()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1871-L1873">Строки 1871–1873</a> · Объявление или определение<p>Выражения возврата · <code>!mErrors.isEmpty()</code></p><p>Вызовы в исходнике · <code>mErrors.isEmpty</code></p><details><summary>Текст исходника</summary><pre>            public boolean containsErrors() {
+                return !mErrors.isEmpty();
+            }</pre></details></section><section><h2 id="f79"><code>ApkVerifier.Result.V3SchemeSignerInfo::getErrors()</code></h2><p>Возвращает <code>mErrors</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1875-L1877">Строки 1875–1877</a> · Объявление или определение<p>Выражения возврата · <code>mErrors</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;IssueWithParams&gt; getErrors() {
+                return mErrors;
+            }</pre></details></section><section><h2 id="f80"><code>ApkVerifier.Result.V3SchemeSignerInfo::getWarnings()</code></h2><p>Возвращает <code>mWarnings</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1879-L1881">Строки 1879–1881</a> · Объявление или определение<p>Выражения возврата · <code>mWarnings</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;IssueWithParams&gt; getWarnings() {
+                return mWarnings;
+            }</pre></details></section><section><h2 id="f81"><code>ApkVerifier.Result.V3SchemeSignerInfo::getContentDigests()</code></h2><p>Возвращает <code>mContentDigests</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1883-L1885">Строки 1883–1885</a> · Объявление или определение<p>Выражения возврата · <code>mContentDigests</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;ApkSigningBlockUtils.Result.SignerInfo.ContentDigest&gt; getContentDigests() {
+                return mContentDigests;
+            }</pre></details></section><section><h2 id="f82"><code>ApkVerifier.Result.V3SchemeSignerInfo::getMinSdkVersion()</code></h2><p>Возвращает <code>mMinSdkVersion</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1890-L1892">Строки 1890–1892</a> · Объявление или определение<p>Выражения возврата · <code>mMinSdkVersion</code></p><details><summary>Текст исходника</summary><pre>            public int getMinSdkVersion() {
+                return mMinSdkVersion;
+            }</pre></details></section><section><h2 id="f83"><code>ApkVerifier.Result.V3SchemeSignerInfo::getMaxSdkVersion()</code></h2><p>Возвращает <code>mMaxSdkVersion</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1897-L1899">Строки 1897–1899</a> · Объявление или определение<p>Выражения возврата · <code>mMaxSdkVersion</code></p><details><summary>Текст исходника</summary><pre>            public int getMaxSdkVersion() {
+                return mMaxSdkVersion;
+            }</pre></details></section><section><h2 id="f84"><code>ApkVerifier.Result.V3SchemeSignerInfo::getRotationTargetsDevRelease()</code></h2><p>Возвращает <code>mRotationTargetsDevRelease</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1910-L1912">Строки 1910–1912</a> · Объявление или определение<p>Выражения возврата · <code>mRotationTargetsDevRelease</code></p><details><summary>Текст исходника</summary><pre>            public boolean getRotationTargetsDevRelease() {
+                return mRotationTargetsDevRelease;
+            }</pre></details></section><section><h2 id="f85"><code>ApkVerifier.Result.V3SchemeSignerInfo::getSigningCertificateLineage()</code></h2><p>Возвращает <code>mSigningCertificateLineage</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1920-L1922">Строки 1920–1922</a> · Объявление или определение<p>Выражения возврата · <code>mSigningCertificateLineage</code></p><details><summary>Текст исходника</summary><pre>            public SigningCertificateLineage getSigningCertificateLineage() {
+                return mSigningCertificateLineage;
+            }</pre></details></section><section><h2 id="f86"><code>ApkVerifier.Result.V4SchemeSignerInfo::V4SchemeSignerInfo(ApkSigningBlockUtils.Result.SignerInfo result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1938-L1944">Строки 1938–1944</a> · Объявление или определение<p>Вызовы в исходнике · <code>result.getErrors</code>, <code>result.getWarnings</code></p><details><summary>Текст исходника</summary><pre>            private V4SchemeSignerInfo(ApkSigningBlockUtils.Result.SignerInfo result) {
+                mIndex = result.index;
+                mCerts = result.certs;
+                mErrors = result.getErrors();
+                mWarnings = result.getWarnings();
+                mContentDigests = result.contentDigests;
+            }</pre></details></section><section><h2 id="f87"><code>ApkVerifier.Result.V4SchemeSignerInfo::getIndex()</code></h2><p>Возвращает <code>mIndex</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1950-L1952">Строки 1950–1952</a> · Объявление или определение<p>Выражения возврата · <code>mIndex</code></p><details><summary>Текст исходника</summary><pre>            public int getIndex() {
+                return mIndex;
+            }</pre></details></section><section><h2 id="f88"><code>ApkVerifier.Result.V4SchemeSignerInfo::getCertificate()</code></h2><p>Возвращает <code>mCerts.isEmpty() ? null : mCerts.get(0)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1961-L1963">Строки 1961–1963</a> · Объявление или определение<p>Выражения возврата · <code>mCerts.isEmpty() ? null : mCerts.get(0)</code></p><p>Вызовы в исходнике · <code>mCerts.isEmpty</code>, <code>mCerts.get</code></p><details><summary>Текст исходника</summary><pre>            public X509Certificate getCertificate() {
+                return mCerts.isEmpty() ? null : mCerts.get(0);
+            }</pre></details></section><section><h2 id="f89"><code>ApkVerifier.Result.V4SchemeSignerInfo::getCertificates()</code></h2><p>Возвращает <code>mCerts</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1970-L1972">Строки 1970–1972</a> · Объявление или определение<p>Выражения возврата · <code>mCerts</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;X509Certificate&gt; getCertificates() {
+                return mCerts;
+            }</pre></details></section><section><h2 id="f90"><code>ApkVerifier.Result.V4SchemeSignerInfo::containsErrors()</code></h2><p>Возвращает <code>!mErrors.isEmpty()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1974-L1976">Строки 1974–1976</a> · Объявление или определение<p>Выражения возврата · <code>!mErrors.isEmpty()</code></p><p>Вызовы в исходнике · <code>mErrors.isEmpty</code></p><details><summary>Текст исходника</summary><pre>            public boolean containsErrors() {
+                return !mErrors.isEmpty();
+            }</pre></details></section><section><h2 id="f91"><code>ApkVerifier.Result.V4SchemeSignerInfo::getErrors()</code></h2><p>Возвращает <code>mErrors</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1978-L1980">Строки 1978–1980</a> · Объявление или определение<p>Выражения возврата · <code>mErrors</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;IssueWithParams&gt; getErrors() {
+                return mErrors;
+            }</pre></details></section><section><h2 id="f92"><code>ApkVerifier.Result.V4SchemeSignerInfo::getWarnings()</code></h2><p>Возвращает <code>mWarnings</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1982-L1984">Строки 1982–1984</a> · Объявление или определение<p>Выражения возврата · <code>mWarnings</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;IssueWithParams&gt; getWarnings() {
+                return mWarnings;
+            }</pre></details></section><section><h2 id="f93"><code>ApkVerifier.Result.V4SchemeSignerInfo::getContentDigests()</code></h2><p>Возвращает <code>mContentDigests</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L1986-L1988">Строки 1986–1988</a> · Объявление или определение<p>Выражения возврата · <code>mContentDigests</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;ApkSigningBlockUtils.Result.SignerInfo.ContentDigest&gt; getContentDigests() {
+                return mContentDigests;
+            }</pre></details></section><section><h2 id="f94"><code>ApkVerifier.Result.SourceStampInfo::SourceStampInfo(ApkSignerInfo result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L2021-L2037">Строки 2021–2037</a> · Объявление или определение<p>Вызовы в исходнике · <code>ApkVerificationIssueAdapter.getIssuesFromVerificationIssues</code>, <code>result.getErrors</code>, <code>result.getWarnings</code>, <code>result.getInfoMessages</code>, <code>mErrors.isEmpty</code>, <code>mWarnings.isEmpty</code></p><details><summary>Текст исходника</summary><pre>            private SourceStampInfo(ApkSignerInfo result) {
+                mCertificates = result.certs;
+                mCertificateLineage = result.certificateLineage;
+                mErrors = ApkVerificationIssueAdapter.getIssuesFromVerificationIssues(
+                        result.getErrors());
+                mWarnings = ApkVerificationIssueAdapter.getIssuesFromVerificationIssues(
+                        result.getWarnings());
+                mInfoMessages = ApkVerificationIssueAdapter.getIssuesFromVerificationIssues(
+                        result.getInfoMessages());
+                if (mErrors.isEmpty() &amp;&amp; mWarnings.isEmpty()) {
+                    mSourceStampVerificationStatus = SourceStampVerificationStatus.STAMP_VERIFIED;
+                } else {
+                    mSourceStampVerificationStatus =
+                            SourceStampVerificationStatus.STAMP_VERIFICATION_FAILED;
+                }
+                mTimestamp = result.timestamp;
+            }</pre></details></section><section><h2 id="f95"><code>ApkVerifier.Result.SourceStampInfo::SourceStampInfo(SourceStampVerificationStatus sourceStampVerificationStatus)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L2039-L2047">Строки 2039–2047</a> · Объявление или определение<p>Вызовы в исходнике · <code>Collections.emptyList</code></p><details><summary>Текст исходника</summary><pre>            SourceStampInfo(SourceStampVerificationStatus sourceStampVerificationStatus) {
+                mCertificates = Collections.emptyList();
+                mCertificateLineage = Collections.emptyList();
+                mErrors = Collections.emptyList();
+                mWarnings = Collections.emptyList();
+                mInfoMessages = Collections.emptyList();
+                mSourceStampVerificationStatus = sourceStampVerificationStatus;
+                mTimestamp = 0;
+            }</pre></details></section><section><h2 id="f96"><code>ApkVerifier.Result.SourceStampInfo::getCertificate()</code></h2><p>Возвращает <code>mCertificates.isEmpty() ? null : mCertificates.get(0)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L2056-L2058">Строки 2056–2058</a> · Объявление или определение<p>Выражения возврата · <code>mCertificates.isEmpty() ? null : mCertificates.get(0)</code></p><p>Вызовы в исходнике · <code>mCertificates.isEmpty</code>, <code>mCertificates.get</code></p><details><summary>Текст исходника</summary><pre>            public X509Certificate getCertificate() {
+                return mCertificates.isEmpty() ? null : mCertificates.get(0);
+            }</pre></details></section><section><h2 id="f97"><code>ApkVerifier.Result.SourceStampInfo::getCertificatesInLineage()</code></h2><p>Возвращает <code>mCertificateLineage</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L2063-L2065">Строки 2063–2065</a> · Объявление или определение<p>Выражения возврата · <code>mCertificateLineage</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;X509Certificate&gt; getCertificatesInLineage() {
+                return mCertificateLineage;
+            }</pre></details></section><section><h2 id="f98"><code>ApkVerifier.Result.SourceStampInfo::containsErrors()</code></h2><p>Возвращает <code>!mErrors.isEmpty()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L2067-L2069">Строки 2067–2069</a> · Объявление или определение<p>Выражения возврата · <code>!mErrors.isEmpty()</code></p><p>Вызовы в исходнике · <code>mErrors.isEmpty</code></p><details><summary>Текст исходника</summary><pre>            public boolean containsErrors() {
+                return !mErrors.isEmpty();
+            }</pre></details></section><section><h2 id="f99"><code>ApkVerifier.Result.SourceStampInfo::containsInfoMessages()</code></h2><p>Возвращает <code>!mInfoMessages.isEmpty()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L2075-L2077">Строки 2075–2077</a> · Объявление или определение<p>Выражения возврата · <code>!mInfoMessages.isEmpty()</code></p><p>Вызовы в исходнике · <code>mInfoMessages.isEmpty</code></p><details><summary>Текст исходника</summary><pre>            public boolean containsInfoMessages() {
+                return !mInfoMessages.isEmpty();
+            }</pre></details></section><section><h2 id="f100"><code>ApkVerifier.Result.SourceStampInfo::getErrors()</code></h2><p>Возвращает <code>mErrors</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L2079-L2081">Строки 2079–2081</a> · Объявление или определение<p>Выражения возврата · <code>mErrors</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;IssueWithParams&gt; getErrors() {
+                return mErrors;
+            }</pre></details></section><section><h2 id="f101"><code>ApkVerifier.Result.SourceStampInfo::getWarnings()</code></h2><p>Возвращает <code>mWarnings</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L2083-L2085">Строки 2083–2085</a> · Объявление или определение<p>Выражения возврата · <code>mWarnings</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;IssueWithParams&gt; getWarnings() {
+                return mWarnings;
+            }</pre></details></section><section><h2 id="f102"><code>ApkVerifier.Result.SourceStampInfo::getInfoMessages()</code></h2><p>Возвращает <code>mInfoMessages</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L2091-L2093">Строки 2091–2093</a> · Объявление или определение<p>Выражения возврата · <code>mInfoMessages</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;IssueWithParams&gt; getInfoMessages() {
+                return mInfoMessages;
+            }</pre></details></section><section><h2 id="f103"><code>ApkVerifier.Result.SourceStampInfo::getSourceStampVerificationStatus()</code></h2><p>Возвращает <code>mSourceStampVerificationStatus</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L2099-L2101">Строки 2099–2101</a> · Объявление или определение<p>Выражения возврата · <code>mSourceStampVerificationStatus</code></p><details><summary>Текст исходника</summary><pre>            public SourceStampVerificationStatus getSourceStampVerificationStatus() {
+                return mSourceStampVerificationStatus;
+            }</pre></details></section><section><h2 id="f104"><code>ApkVerifier.Result.SourceStampInfo::getTimestampEpochSeconds()</code></h2><p>Возвращает <code>mTimestamp</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L2107-L2109">Строки 2107–2109</a> · Объявление или определение<p>Выражения возврата · <code>mTimestamp</code></p><details><summary>Текст исходника</summary><pre>            public long getTimestampEpochSeconds() {
+                return mTimestamp;
+            }</pre></details></section><section><h2 id="f105"><code>ApkVerifier.Issue::Issue(String format)</code></h2><p>Записывает <code>format</code> в <code>mFormat</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3360-L3362">Строки 3360–3362</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        Issue(String format) {
+            mFormat = format;
+        }</pre></details></section><section><h2 id="f106"><code>ApkVerifier.Issue::getFormat()</code></h2><p>Возвращает <code>mFormat</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3368-L3370">Строки 3368–3370</a> · Объявление или определение<p>Выражения возврата · <code>mFormat</code></p><details><summary>Текст исходника</summary><pre>        private String getFormat() {
+            return mFormat;
+        }</pre></details></section><section><h2 id="f107"><code>ApkVerifier.IssueWithParams::IssueWithParams(Issue issue, Object[] params)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3385-L3389">Строки 3385–3389</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public IssueWithParams(Issue issue, Object[] params) {
+            super(issue.mFormat, params);
+            mIssue = issue;
+            mParams = params;
+        }</pre></details></section><section><h2 id="f108"><code>ApkVerifier.IssueWithParams::getIssue()</code></h2><p>Возвращает <code>mIssue</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3394-L3396">Строки 3394–3396</a> · Объявление или определение<p>Выражения возврата · <code>mIssue</code></p><details><summary>Текст исходника</summary><pre>        public Issue getIssue() {
+            return mIssue;
+        }</pre></details></section><section><h2 id="f109"><code>ApkVerifier.IssueWithParams::getParams()</code></h2><p>Возвращает <code>mParams.clone()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3401-L3403">Строки 3401–3403</a> · Объявление или определение<p>Выражения возврата · <code>mParams.clone()</code></p><p>Вызовы в исходнике · <code>mParams.clone</code></p><details><summary>Текст исходника</summary><pre>        public Object[] getParams() {
+            return mParams.clone();
+        }</pre></details></section><section><h2 id="f110"><code>ApkVerifier.IssueWithParams::toString()</code></h2><p>Возвращает <code>String.format(mIssue.getFormat(), mParams)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3409-L3411">Строки 3409–3411</a> · Объявление или определение<p>Выражения возврата · <code>String.format(mIssue.getFormat(), mParams)</code></p><p>Вызовы в исходнике · <code>String.format</code>, <code>mIssue.getFormat</code></p><details><summary>Текст исходника</summary><pre>        public String toString() {
+            return String.format(mIssue.getFormat(), mParams);
+        }</pre></details></section><section><h2 id="f111"><code>ApkVerifier.ByteArray::ByteArray(byte[] arr)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3422-L3425">Строки 3422–3425</a> · Объявление или определение<p>Вызовы в исходнике · <code>Arrays.hashCode</code></p><details><summary>Текст исходника</summary><pre>        private ByteArray(byte[] arr) {
+            mArray = arr;
+            mHashCode = Arrays.hashCode(mArray);
+        }</pre></details></section><section><h2 id="f112"><code>ApkVerifier.ByteArray::hashCode()</code></h2><p>Возвращает <code>mHashCode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3428-L3430">Строки 3428–3430</a> · Объявление или определение<p>Выражения возврата · <code>mHashCode</code></p><details><summary>Текст исходника</summary><pre>        public int hashCode() {
+            return mHashCode;
+        }</pre></details></section><section><h2 id="f113"><code>ApkVerifier.ByteArray::equals(Object obj)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3433-L3448">Строки 3433–3448</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>other.hashCode</code>, <code>Arrays.equals</code></p><details><summary>Текст исходника</summary><pre>        public boolean equals(Object obj) {
+            if (this == obj) {
+                return true;
+            }
+            if (!(obj instanceof ByteArray)) {
+                return false;
+            }
+            ByteArray other = (ByteArray) obj;
+            if (hashCode() != other.hashCode()) {
+                return false;
+            }
+            if (!Arrays.equals(mArray, other.mArray)) {
+                return false;
+            }
+            return true;
+        }</pre></details></section><section><h2 id="f114"><code>ApkVerifier.Builder::Builder(File apk)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3470-L3476">Строки 3470–3476</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public Builder(File apk) {
+            if (apk == null) {
+                throw new NullPointerException(&quot;apk == null&quot;);
+            }
+            mApkFile = apk;
+            mApkDataSource = null;
+        }</pre></details></section><section><h2 id="f115"><code>ApkVerifier.Builder::Builder(DataSource apk)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3481-L3487">Строки 3481–3487</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public Builder(DataSource apk) {
+            if (apk == null) {
+                throw new NullPointerException(&quot;apk == null&quot;);
+            }
+            mApkDataSource = apk;
+            mApkFile = null;
+        }</pre></details></section><section><h2 id="f116"><code>ApkVerifier.Builder::setMinCheckedPlatformVersion(int minSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3503-L3506">Строки 3503–3506</a> · Объявление или определение<p>Выражения возврата · <code>this</code></p><details><summary>Текст исходника</summary><pre>        public Builder setMinCheckedPlatformVersion(int minSdkVersion) {
+            mMinSdkVersion = minSdkVersion;
+            return this;
+        }</pre></details></section><section><h2 id="f117"><code>ApkVerifier.Builder::setMaxCheckedPlatformVersion(int maxSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3518-L3521">Строки 3518–3521</a> · Объявление или определение<p>Выражения возврата · <code>this</code></p><details><summary>Текст исходника</summary><pre>        public Builder setMaxCheckedPlatformVersion(int maxSdkVersion) {
+            mMaxSdkVersion = maxSdkVersion;
+            return this;
+        }</pre></details></section><section><h2 id="f118"><code>ApkVerifier.Builder::setV4SignatureFile(File v4SignatureFile)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3523-L3526">Строки 3523–3526</a> · Объявление или определение<p>Выражения возврата · <code>this</code></p><details><summary>Текст исходника</summary><pre>        public Builder setV4SignatureFile(File v4SignatureFile) {
+            mV4SignatureFile = v4SignatureFile;
+            return this;
+        }</pre></details></section><section><h2 id="f119"><code>ApkVerifier.Builder::build()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3532-L3539">Строки 3532–3539</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public ApkVerifier build() {
+            return new ApkVerifier(
+                    mApkFile,
+                    mApkDataSource,
+                    mV4SignatureFile,
+                    mMinSdkVersion,
+                    mMaxSdkVersion);
+        }</pre></details></section><section><h2 id="f120"><code>ApkVerifier.ApkVerificationIssueAdapter::ApkVerificationIssueAdapter()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3547-L3548">Строки 3547–3548</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        private ApkVerificationIssueAdapter() {
+        }</pre></details></section><section><h2 id="f121"><code>ApkVerifier.ApkVerificationIssueAdapter::getIssuesFromVerificationIssues( List&lt;? extends ApkVerificationIssue&gt; verificationIssues)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/ApkVerifier.java#L3642-L3655">Строки 3642–3655</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>verificationIssues.size</code>, <code>result.add</code>, <code>sVerificationIssueIdToIssue.get</code>, <code>issue.getIssueId</code>, <code>issue.getParams</code></p><details><summary>Текст исходника</summary><pre>        public static List&lt;IssueWithParams&gt; getIssuesFromVerificationIssues(
+                List&lt;? extends ApkVerificationIssue&gt; verificationIssues) {
+            List&lt;IssueWithParams&gt; result = new ArrayList&lt;&gt;(verificationIssues.size());
+            for (ApkVerificationIssue issue : verificationIssues) {
+                if (issue instanceof IssueWithParams) {
+                    result.add((IssueWithParams) issue);
+                } else {
+                    result.add(
+                            new IssueWithParams(sVerificationIssueIdToIssue.get(issue.getIssueId()),
+                                    issue.getParams()));
+                }
+            }
+            return result;
+        }</pre></details></section></main></html>

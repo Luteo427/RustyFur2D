@@ -1,0 +1,549 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/raycast/raycast_occlusion_cull.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/raycast/raycast_occlusion_cull.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp">Файл в релизе</a><section><h2 id="f0"><code>void RaycastOcclusionCull::RaycastHZBuffer::clear()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L45-L56">Строки 45–56</a> · Объявление или определение<p>Вызовы в исходнике · <code>RaycastHZBuffer::clear</code>, <code>HZBuffer::clear</code>, <code>camera_ray_masks.clear</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::RaycastHZBuffer::clear() {
+	HZBuffer::clear();
+
+	if (camera_rays_unaligned_buffer) {
+		memfree(camera_rays_unaligned_buffer);
+		camera_rays_unaligned_buffer = nullptr;
+		camera_rays = nullptr;
+	}
+	camera_ray_masks.clear();
+	camera_rays_tile_count = 0;
+	tile_grid_size = Size2i();
+}</pre></details></section><section><h2 id="f1"><code>void RaycastOcclusionCull::RaycastHZBuffer::resize(const Size2i &amp; p_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L58-L83">Строки 58–83</a> · Объявление или определение<p>Вызовы в исходнике · <code>RaycastHZBuffer::resize</code>, <code>sizes.is_empty</code>, <code>HZBuffer::resize</code>, <code>Math::ceil</code>, <code>camera_ray_masks.resize</code>, <code>camera_ray_masks.ptr</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::RaycastHZBuffer::resize(const Size2i &amp;p_size) {
+	if (p_size == Size2i()) {
+		clear();
+		return;
+	}
+
+	if (!sizes.is_empty() &amp;&amp; p_size == sizes[0]) {
+		return; // Size didn&#x27;t change
+	}
+
+	HZBuffer::resize(p_size);
+
+	tile_grid_size = Size2i(Math::ceil(p_size.x / (float)TILE_SIZE), Math::ceil(p_size.y / (float)TILE_SIZE));
+	camera_rays_tile_count = tile_grid_size.x * tile_grid_size.y;
+
+	if (camera_rays_unaligned_buffer) {
+		memfree(camera_rays_unaligned_buffer);
+	}
+
+	const int alignment = 64; // Embree requires ray packets to be 64-aligned
+	camera_rays_unaligned_buffer = (uint8_t *)memalloc(camera_rays_tile_count * sizeof(CameraRayTile) + alignment);
+	camera_rays = (CameraRayTile *)(camera_rays_unaligned_buffer + alignment - (((uint64_t)camera_rays_unaligned_buffer) % alignment));
+
+	camera_ray_masks.resize(camera_rays_tile_count * TILE_RAYS);
+	memset(camera_ray_masks.ptr(), ~0, camera_rays_tile_count * TILE_RAYS * sizeof(uint32_t));
+}</pre></details></section><section><h2 id="f2"><code>void RaycastOcclusionCull::RaycastHZBuffer::update_camera_rays(const Transform3D &amp; p_cam_transform,const Vector3 &amp; p_near_bottom_left,const Vector2 &amp; p_near_extents,real_t p_z_far,bool p_cam_orthogonal)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L85-L107">Строки 85–107</a> · Объявление или определение<p>Вызовы в исходнике · <code>RaycastHZBuffer::update_camera_rays</code>, <code>WorkerThreadPool::get_singleton</code>, <code>basis.get_column</code>, <code>p_cam_transform.xform</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::RaycastHZBuffer::update_camera_rays(const Transform3D &amp;p_cam_transform, const Vector3 &amp;p_near_bottom_left, const Vector2 &amp;p_near_extents, real_t p_z_far, bool p_cam_orthogonal) {
+	CameraRayThreadData td;
+	td.thread_count = WorkerThreadPool::get_singleton()-&gt;get_thread_count();
+
+	td.z_near = -p_near_bottom_left.z;
+	td.z_far = p_z_far * 1.05f;
+	td.camera_pos = p_cam_transform.origin;
+	td.camera_dir = -p_cam_transform.basis.get_column(2);
+	td.camera_orthogonal = p_cam_orthogonal;
+
+	// Calculate the world coordinates of the viewport.
+	td.pixel_corner = p_cam_transform.xform(p_near_bottom_left);
+	Vector3 top_corner_world = p_cam_transform.xform(p_near_bottom_left + Vector3(0, p_near_extents.y, 0));
+	Vector3 right_corner_world = p_cam_transform.xform(p_near_bottom_left + Vector3(p_near_extents.x, 0, 0));
+
+	td.pixel_u_interp = right_corner_world - td.pixel_corner;
+	td.pixel_v_interp = top_corner_world - td.pixel_corner;
+
+	debug_tex_range = td.z_far;
+
+	WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()-&gt;add_template_group_task(this, &amp;RaycastHZBuffer::_camera_rays_threaded, &amp;td, td.thread_count, -1, true, SNAME(&quot;RaycastOcclusionCullUpdateCamera&quot;));
+	WorkerThreadPool::get_singleton()-&gt;wait_for_group_task_completion(group_task);
+}</pre></details></section><section><h2 id="f3"><code>void RaycastOcclusionCull::RaycastHZBuffer::_camera_rays_threaded(uint32_t p_thread,const CameraRayThreadData * p_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L109-L115">Строки 109–115</a> · Объявление или определение<p>Вызовы в исходнике · <code>RaycastHZBuffer::_camera_rays_threaded</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::RaycastHZBuffer::_camera_rays_threaded(uint32_t p_thread, const CameraRayThreadData *p_data) {
+	uint32_t total_tiles = camera_rays_tile_count;
+	uint32_t total_threads = p_data-&gt;thread_count;
+	uint32_t from = p_thread * total_tiles / total_threads;
+	uint32_t to = (p_thread + 1 == total_threads) ? total_tiles : ((p_thread + 1) * total_tiles / total_threads);
+	_generate_camera_rays(p_data, from, to);
+}</pre></details></section><section><h2 id="f4"><code>void RaycastOcclusionCull::RaycastHZBuffer::_generate_camera_rays(const CameraRayThreadData * p_data,int p_from,int p_to)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L117-L161">Строки 117–161</a> · Объявление или определение<p>Вызовы в исходнике · <code>RaycastHZBuffer::_generate_camera_rays</code>, <code>dir.dot</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::RaycastHZBuffer::_generate_camera_rays(const CameraRayThreadData *p_data, int p_from, int p_to) {
+	const Size2i &amp;buffer_size = sizes[0];
+
+	for (int i = p_from; i &lt; p_to; i++) {
+		CameraRayTile &amp;tile = camera_rays[i];
+		int tile_x = (i % tile_grid_size.x) * TILE_SIZE;
+		int tile_y = (i / tile_grid_size.x) * TILE_SIZE;
+
+		for (int j = 0; j &lt; TILE_RAYS; j++) {
+			int x = tile_x + j % TILE_SIZE;
+			int y = tile_y + j / TILE_SIZE;
+
+			float u = (float(x) + 0.5f) / buffer_size.x;
+			float v = (float(y) + 0.5f) / buffer_size.y;
+			Vector3 pixel_pos = p_data-&gt;pixel_corner + u * p_data-&gt;pixel_u_interp + v * p_data-&gt;pixel_v_interp;
+
+			tile.ray.tnear[j] = p_data-&gt;z_near;
+
+			Vector3 dir;
+			if (p_data-&gt;camera_orthogonal) {
+				dir = p_data-&gt;camera_dir;
+				tile.ray.org_x[j] = pixel_pos.x - dir.x * p_data-&gt;z_near;
+				tile.ray.org_y[j] = pixel_pos.y - dir.y * p_data-&gt;z_near;
+				tile.ray.org_z[j] = pixel_pos.z - dir.z * p_data-&gt;z_near;
+			} else {
+				dir = (pixel_pos - p_data-&gt;camera_pos).normalized();
+				tile.ray.org_x[j] = p_data-&gt;camera_pos.x;
+				tile.ray.org_y[j] = p_data-&gt;camera_pos.y;
+				tile.ray.org_z[j] = p_data-&gt;camera_pos.z;
+				tile.ray.tnear[j] /= dir.dot(p_data-&gt;camera_dir);
+			}
+
+			tile.ray.dir_x[j] = dir.x;
+			tile.ray.dir_y[j] = dir.y;
+			tile.ray.dir_z[j] = dir.z;
+
+			tile.ray.tfar[j] = p_data-&gt;z_far;
+			tile.ray.time[j] = 0.0f;
+
+			tile.ray.flags[j] = 0;
+			tile.ray.mask[j] = ~0U;
+			tile.hit.geomID[j] = RTC_INVALID_GEOMETRY_ID;
+		}
+	}
+}</pre></details></section><section><h2 id="f5"><code>void RaycastOcclusionCull::RaycastHZBuffer::sort_rays(const Vector3 &amp; p_camera_dir,bool p_orthogonal)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L163-L184">Строки 163–184</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(is_empty());</code></p><p>Вызовы в исходнике · <code>RaycastHZBuffer::sort_rays</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::RaycastHZBuffer::sort_rays(const Vector3 &amp;p_camera_dir, bool p_orthogonal) {
+	ERR_FAIL_COND(is_empty());
+
+	Size2i buffer_size = sizes[0];
+	for (int i = 0; i &lt; tile_grid_size.y; i++) {
+		for (int j = 0; j &lt; tile_grid_size.x; j++) {
+			for (int tile_i = 0; tile_i &lt; TILE_SIZE; tile_i++) {
+				for (int tile_j = 0; tile_j &lt; TILE_SIZE; tile_j++) {
+					int x = j * TILE_SIZE + tile_j;
+					int y = i * TILE_SIZE + tile_i;
+					if (x &gt;= buffer_size.x || y &gt;= buffer_size.y) {
+						continue;
+					}
+					int k = tile_i * TILE_SIZE + tile_j;
+					int tile_index = i * tile_grid_size.x + j;
+
+					mips[0][y * buffer_size.x + x] = camera_rays[tile_index].ray.tfar[k];
+				}
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f6"><code>RaycastOcclusionCull::RaycastHZBuffer::~RaycastHZBuffer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L186-L190">Строки 186–190</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>RaycastOcclusionCull::RaycastHZBuffer::~RaycastHZBuffer() {
+	if (camera_rays_unaligned_buffer) {
+		memfree(camera_rays_unaligned_buffer);
+	}
+}</pre></details></section><section><h2 id="f7"><code>bool RaycastOcclusionCull::is_occluder(RID p_rid)</code></h2><p>Возвращает <code>occluder_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L194-L196">Строки 194–196</a> · Объявление или определение<p>Выражения возврата · <code>occluder_owner.owns(p_rid)</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::is_occluder</code>, <code>occluder_owner.owns</code></p><details><summary>Текст исходника</summary><pre>bool RaycastOcclusionCull::is_occluder(RID p_rid) {
+	return occluder_owner.owns(p_rid);
+}</pre></details></section><section><h2 id="f8"><code>RID RaycastOcclusionCull::occluder_allocate()</code></h2><p>Возвращает <code>occluder_owner.allocate_rid()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L198-L200">Строки 198–200</a> · Объявление или определение<p>Выражения возврата · <code>occluder_owner.allocate_rid()</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::occluder_allocate</code>, <code>occluder_owner.allocate_rid</code></p><details><summary>Текст исходника</summary><pre>RID RaycastOcclusionCull::occluder_allocate() {
+	return occluder_owner.allocate_rid();
+}</pre></details></section><section><h2 id="f9"><code>void RaycastOcclusionCull::occluder_initialize(RID p_occluder)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L202-L205">Строки 202–205</a> · Объявление или определение<p>Вызовы в исходнике · <code>RaycastOcclusionCull::occluder_initialize</code>, <code>occluder_owner.initialize_rid</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::occluder_initialize(RID p_occluder) {
+	Occluder *occluder = memnew(Occluder);
+	occluder_owner.initialize_rid(p_occluder, occluder);
+}</pre></details></section><section><h2 id="f10"><code>void RaycastOcclusionCull::occluder_set_mesh(RID p_occluder,const PackedVector3Array &amp; p_vertices,const PackedInt32Array &amp; p_indices)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L207-L226">Строки 207–226</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(occluder);</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::occluder_set_mesh</code>, <code>occluder_owner.get_or_null</code>, <code>scenarios.has</code>, <code>instances.has</code>, <code>dirty_instances.has</code>, <code>dirty_instances.insert</code>, <code>dirty_instances_array.push_back</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::occluder_set_mesh(RID p_occluder, const PackedVector3Array &amp;p_vertices, const PackedInt32Array &amp;p_indices) {
+	Occluder *occluder = occluder_owner.get_or_null(p_occluder);
+	ERR_FAIL_NULL(occluder);
+
+	occluder-&gt;vertices = p_vertices;
+	occluder-&gt;indices = p_indices;
+
+	for (const InstanceID &amp;E : occluder-&gt;users) {
+		RID scenario_rid = E.scenario;
+		RID instance_rid = E.instance;
+		ERR_CONTINUE(!scenarios.has(scenario_rid));
+		Scenario &amp;scenario = scenarios[scenario_rid];
+		ERR_CONTINUE(!scenario.instances.has(instance_rid));
+
+		if (!scenario.dirty_instances.has(instance_rid)) {
+			scenario.dirty_instances.insert(instance_rid);
+			scenario.dirty_instances_array.push_back(instance_rid);
+		}
+	}
+}</pre></details></section><section><h2 id="f11"><code>void RaycastOcclusionCull::free_occluder(RID p_occluder)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L228-L233">Строки 228–233</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(occluder);</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::free_occluder</code>, <code>occluder_owner.get_or_null</code>, <code>occluder_owner.free</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::free_occluder(RID p_occluder) {
+	Occluder *occluder = occluder_owner.get_or_null(p_occluder);
+	ERR_FAIL_NULL(occluder);
+	memdelete(occluder);
+	occluder_owner.free(p_occluder);
+}</pre></details></section><section><h2 id="f12"><code>void RaycastOcclusionCull::add_scenario(RID p_scenario)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L237-L240">Строки 237–240</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(scenarios.has(p_scenario));</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::add_scenario</code>, <code>scenarios.has</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::add_scenario(RID p_scenario) {
+	ERR_FAIL_COND(scenarios.has(p_scenario));
+	scenarios[p_scenario] = Scenario();
+}</pre></details></section><section><h2 id="f13"><code>void RaycastOcclusionCull::remove_scenario(RID p_scenario)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L242-L247">Строки 242–247</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(scenario);</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::remove_scenario</code>, <code>scenarios.getptr</code>, <code>scenario-&gt;free</code>, <code>scenarios.erase</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::remove_scenario(RID p_scenario) {
+	Scenario *scenario = scenarios.getptr(p_scenario);
+	ERR_FAIL_NULL(scenario);
+	scenario-&gt;free();
+	scenarios.erase(p_scenario);
+}</pre></details></section><section><h2 id="f14"><code>void RaycastOcclusionCull::scenario_set_instance(RID p_scenario,RID p_instance,RID p_occluder,const Transform3D &amp; p_xform,bool p_enabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L249-L298">Строки 249–298</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!scenarios.has(p_scenario));</code>, <code>ERR_FAIL_NULL(occluder);</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::scenario_set_instance</code>, <code>scenarios.has</code>, <code>instances.has</code>, <code>removed_instances.erase</code>, <code>occluder_owner.get_or_null</code>, <code>users.erase</code>, <code>p_occluder.is_valid</code>, <code>users.insert</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::scenario_set_instance(RID p_scenario, RID p_instance, RID p_occluder, const Transform3D &amp;p_xform, bool p_enabled) {
+	ERR_FAIL_COND(!scenarios.has(p_scenario));
+	Scenario &amp;scenario = scenarios[p_scenario];
+
+	if (!scenario.instances.has(p_instance)) {
+		scenario.instances[p_instance] = OccluderInstance();
+	}
+
+	OccluderInstance &amp;instance = scenario.instances[p_instance];
+
+	bool changed = false;
+
+	if (instance.removed) {
+		instance.removed = false;
+		scenario.removed_instances.erase(p_instance);
+		changed = true; // It was removed and re-added, we might have missed some changes
+	}
+
+	if (instance.occluder != p_occluder) {
+		Occluder *old_occluder = occluder_owner.get_or_null(instance.occluder);
+		if (old_occluder) {
+			old_occluder-&gt;users.erase(InstanceID(p_scenario, p_instance));
+		}
+
+		instance.occluder = p_occluder;
+
+		if (p_occluder.is_valid()) {
+			Occluder *occluder = occluder_owner.get_or_null(p_occluder);
+			ERR_FAIL_NULL(occluder);
+			occluder-&gt;users.insert(InstanceID(p_scenario, p_instance));
+		}
+		changed = true;
+	}
+
+	if (instance.xform != p_xform) {
+		scenario.instances[p_instance].xform = p_xform;
+		changed = true;
+	}
+
+	if (instance.enabled != p_enabled) {
+		instance.enabled = p_enabled;
+		scenario.dirty = true; // The scenario needs a scene re-build, but the instance doesn&#x27;t need update
+	}
+
+	if (changed &amp;&amp; !scenario.dirty_instances.has(p_instance)) {
+		scenario.dirty_instances.insert(p_instance);
+		scenario.dirty_instances_array.push_back(p_instance);
+		scenario.dirty = true;
+	}
+}</pre></details></section><section><h2 id="f15"><code>void RaycastOcclusionCull::scenario_remove_instance(RID p_scenario,RID p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L300-L317">Строки 300–317</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!scenarios.has(p_scenario));</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::scenario_remove_instance</code>, <code>scenarios.has</code>, <code>instances.has</code>, <code>occluder_owner.get_or_null</code>, <code>users.erase</code>, <code>removed_instances.push_back</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::scenario_remove_instance(RID p_scenario, RID p_instance) {
+	ERR_FAIL_COND(!scenarios.has(p_scenario));
+	Scenario &amp;scenario = scenarios[p_scenario];
+
+	if (scenario.instances.has(p_instance)) {
+		OccluderInstance &amp;instance = scenario.instances[p_instance];
+
+		if (!instance.removed) {
+			Occluder *occluder = occluder_owner.get_or_null(instance.occluder);
+			if (occluder) {
+				occluder-&gt;users.erase(InstanceID(p_scenario, p_instance));
+			}
+
+			scenario.removed_instances.push_back(p_instance);
+			instance.removed = true;
+		}
+	}
+}</pre></details></section><section><h2 id="f16"><code>void RaycastOcclusionCull::Scenario::_update_dirty_instance_thread(int p_idx,RID * p_instances)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L319-L321">Строки 319–321</a> · Объявление или определение<p>Вызовы в исходнике · <code>Scenario::_update_dirty_instance_thread</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::Scenario::_update_dirty_instance_thread(int p_idx, RID *p_instances) {
+	_update_dirty_instance(p_idx, p_instances);
+}</pre></details></section><section><h2 id="f17"><code>void RaycastOcclusionCull::Scenario::_update_dirty_instance(int p_idx,RID * p_instances)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L323-L360">Строки 323–360</a> · Объявление или определение<p>Вызовы в исходнике · <code>Scenario::_update_dirty_instance</code>, <code>instances.getptr</code>, <code>occluder_owner.get_or_null</code>, <code>vertices.size</code>, <code>xformed_vertices.resize</code>, <code>vertices.ptr</code>, <code>xformed_vertices.ptr</code>, <code>WorkerThreadPool::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::Scenario::_update_dirty_instance(int p_idx, RID *p_instances) {
+	OccluderInstance *occ_inst = instances.getptr(p_instances[p_idx]);
+
+	if (!occ_inst) {
+		return;
+	}
+
+	Occluder *occ = raycast_singleton-&gt;occluder_owner.get_or_null(occ_inst-&gt;occluder);
+
+	if (!occ) {
+		return;
+	}
+
+	int vertices_size = occ-&gt;vertices.size();
+
+	// Embree requires the last element to be readable by a 16-byte SSE load instruction, so we add padding to be safe.
+	occ_inst-&gt;xformed_vertices.resize(3 * vertices_size + 3);
+
+	const Vector3 *read_ptr = occ-&gt;vertices.ptr();
+	float *write_ptr = occ_inst-&gt;xformed_vertices.ptr();
+
+	if (vertices_size &gt; 1024) {
+		TransformThreadData td;
+		td.xform = occ_inst-&gt;xform;
+		td.read = read_ptr;
+		td.write = write_ptr;
+		td.vertex_count = vertices_size;
+		td.thread_count = WorkerThreadPool::get_singleton()-&gt;get_thread_count();
+		WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()-&gt;add_template_group_task(this, &amp;Scenario::_transform_vertices_thread, &amp;td, td.thread_count, -1, true, SNAME(&quot;RaycastOcclusionCull&quot;));
+		WorkerThreadPool::get_singleton()-&gt;wait_for_group_task_completion(group_task);
+
+	} else {
+		_transform_vertices_range(read_ptr, write_ptr, occ_inst-&gt;xform, 0, vertices_size);
+	}
+
+	occ_inst-&gt;indices.resize(occ-&gt;indices.size());
+	memcpy(occ_inst-&gt;indices.ptr(), occ-&gt;indices.ptr(), occ-&gt;indices.size() * sizeof(int32_t));
+}</pre></details></section><section><h2 id="f18"><code>void RaycastOcclusionCull::Scenario::_transform_vertices_thread(uint32_t p_thread,TransformThreadData * p_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L362-L368">Строки 362–368</a> · Объявление или определение<p>Вызовы в исходнике · <code>Scenario::_transform_vertices_thread</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::Scenario::_transform_vertices_thread(uint32_t p_thread, TransformThreadData *p_data) {
+	uint32_t vertex_total = p_data-&gt;vertex_count;
+	uint32_t total_threads = p_data-&gt;thread_count;
+	uint32_t from = p_thread * vertex_total / total_threads;
+	uint32_t to = (p_thread + 1 == total_threads) ? vertex_total : ((p_thread + 1) * vertex_total / total_threads);
+	_transform_vertices_range(p_data-&gt;read, p_data-&gt;write, p_data-&gt;xform, from, to);
+}</pre></details></section><section><h2 id="f19"><code>void RaycastOcclusionCull::Scenario::_transform_vertices_range(const Vector3 * p_read,float * p_write,const Transform3D &amp; p_xform,int p_from,int p_to)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L370-L379">Строки 370–379</a> · Объявление или определение<p>Вызовы в исходнике · <code>Scenario::_transform_vertices_range</code>, <code>p_xform.xform</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::Scenario::_transform_vertices_range(const Vector3 *p_read, float *p_write, const Transform3D &amp;p_xform, int p_from, int p_to) {
+	float *floats_w = p_write + 3 * p_from;
+	for (int i = p_from; i &lt; p_to; i++) {
+		const Vector3 p = p_xform.xform(p_read[i]);
+		floats_w[0] = p.x;
+		floats_w[1] = p.y;
+		floats_w[2] = p.z;
+		floats_w += 3;
+	}
+}</pre></details></section><section><h2 id="f20"><code>void RaycastOcclusionCull::Scenario::free()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L381-L396">Строки 381–396</a> · Объявление или определение<p>Вызовы в исходнике · <code>Scenario::free</code>, <code>commit_thread-&gt;is_started</code>, <code>commit_thread-&gt;wait_to_finish</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::Scenario::free() {
+	if (commit_thread) {
+		if (commit_thread-&gt;is_started()) {
+			commit_thread-&gt;wait_to_finish();
+		}
+		memdelete(commit_thread);
+		commit_thread = nullptr;
+	}
+
+	for (int i = 0; i &lt; 2; i++) {
+		if (ebr_scene[i]) {
+			rtcReleaseScene(ebr_scene[i]);
+			ebr_scene[i] = nullptr;
+		}
+	}
+}</pre></details></section><section><h2 id="f21"><code>void RaycastOcclusionCull::Scenario::_commit_scene(void * p_ud)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L398-L403">Строки 398–403</a> · Объявление или определение<p>Вызовы в исходнике · <code>Scenario::_commit_scene</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::Scenario::_commit_scene(void *p_ud) {
+	Scenario *scenario = (Scenario *)p_ud;
+	int commit_idx = 1 - (scenario-&gt;current_scene_idx);
+	rtcCommitScene(scenario-&gt;ebr_scene[commit_idx]);
+	scenario-&gt;commit_done = true;
+}</pre></details></section><section><h2 id="f22"><code>void RaycastOcclusionCull::Scenario::update()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L405-L478">Строки 405–478</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(singleton);</code></p><p>Вызовы в исходнике · <code>Scenario::update</code>, <code>commit_thread-&gt;is_started</code>, <code>commit_thread-&gt;wait_to_finish</code>, <code>removed_instances.is_empty</code>, <code>dirty_instances_array.is_empty</code>, <code>instances.erase</code>, <code>dirty_instances_array.size</code>, <code>WorkerThreadPool::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::Scenario::update() {
+	ERR_FAIL_NULL(singleton);
+
+	if (commit_thread == nullptr) {
+		commit_thread = memnew(Thread);
+	}
+
+	if (commit_thread-&gt;is_started()) {
+		if (commit_done) {
+			commit_thread-&gt;wait_to_finish();
+			current_scene_idx = 1 - current_scene_idx;
+		} else {
+			return;
+		}
+	}
+
+	if (!dirty &amp;&amp; removed_instances.is_empty() &amp;&amp; dirty_instances_array.is_empty()) {
+		return;
+	}
+
+	for (const RID &amp;scenario : removed_instances) {
+		instances.erase(scenario);
+	}
+
+	if (dirty_instances_array.size() / WorkerThreadPool::get_singleton()-&gt;get_thread_count() &gt; 128) {
+		// Lots of instances, use per-instance threading
+		WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()-&gt;add_template_group_task(this, &amp;Scenario::_update_dirty_instance_thread, dirty_instances_array.ptr(), dirty_instances_array.size(), -1, true, SNAME(&quot;RaycastOcclusionCullUpdate&quot;));
+		WorkerThreadPool::get_singleton()-&gt;wait_for_group_task_completion(group_task);
+
+	} else {
+		// Few instances, use threading on the vertex transforms
+		for (unsigned int i = 0; i &lt; dirty_instances_array.size(); i++) {
+			_update_dirty_instance(i, dirty_instances_array.ptr());
+		}
+	}
+
+	dirty_instances.clear();
+	dirty_instances_array.clear();
+	removed_instances.clear();
+
+	if (raycast_singleton-&gt;ebr_device == nullptr) {
+		raycast_singleton-&gt;_init_embree();
+	}
+
+	int next_scene_idx = 1 - current_scene_idx;
+	RTCScene &amp;next_scene = ebr_scene[next_scene_idx];
+
+	if (next_scene) {
+		rtcReleaseScene(next_scene);
+	}
+
+	next_scene = rtcNewScene(raycast_singleton-&gt;ebr_device);
+	rtcSetSceneBuildQuality(next_scene, RTCBuildQuality(raycast_singleton-&gt;build_quality));
+
+	for (const KeyValue&lt;RID, OccluderInstance&gt; &amp;E : instances) {
+		const OccluderInstance *occ_inst = &amp;E.value;
+		const Occluder *occ = raycast_singleton-&gt;occluder_owner.get_or_null(occ_inst-&gt;occluder);
+
+		if (!occ || !occ_inst-&gt;enabled) {
+			continue;
+		}
+
+		RTCGeometry geom = rtcNewGeometry(raycast_singleton-&gt;ebr_device, RTC_GEOMETRY_TYPE_TRIANGLE);
+		rtcSetSharedGeometryBuffer(geom, RTC_BUFFER_TYPE_VERTEX, 0, RTC_FORMAT_FLOAT3, occ_inst-&gt;xformed_vertices.ptr(), 0, sizeof(float) * 3, occ_inst-&gt;xformed_vertices.size() / 3);
+		rtcSetSharedGeometryBuffer(geom, RTC_BUFFER_TYPE_INDEX, 0, RTC_FORMAT_UINT3, occ_inst-&gt;indices.ptr(), 0, sizeof(uint32_t) * 3, occ_inst-&gt;indices.size() / 3);
+		rtcCommitGeometry(geom);
+		rtcAttachGeometry(next_scene, geom);
+		rtcReleaseGeometry(geom);
+	}
+
+	dirty = false;
+	commit_done = false;
+	commit_thread-&gt;start(&amp;Scenario::_commit_scene, this);
+}</pre></details></section><section><h2 id="f23"><code>void RaycastOcclusionCull::Scenario::_raycast(uint32_t p_idx,const RaycastThreadData * p_raycast_data) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L480-L488">Строки 480–488</a> · Объявление или определение<p>Вызовы в исходнике · <code>Scenario::_raycast</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::Scenario::_raycast(uint32_t p_idx, const RaycastThreadData *p_raycast_data) const {
+	RTCRayQueryContext context;
+	rtcInitRayQueryContext(&amp;context);
+	RTCIntersectArguments args;
+	rtcInitIntersectArguments(&amp;args);
+	args.flags = RTC_RAY_QUERY_FLAG_COHERENT;
+	args.context = &amp;context;
+	rtcIntersect16((const int *)&amp;p_raycast_data-&gt;masks[p_idx * TILE_RAYS], ebr_scene[current_scene_idx], &amp;p_raycast_data-&gt;rays[p_idx], &amp;args);
+}</pre></details></section><section><h2 id="f24"><code>void RaycastOcclusionCull::Scenario::raycast(CameraRayTile * r_rays,const uint32_t * p_valid_masks,uint32_t p_tile_count) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L490-L506">Строки 490–506</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(singleton);</code></p><p>Вызовы в исходнике · <code>Scenario::raycast</code>, <code>WorkerThreadPool::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::Scenario::raycast(CameraRayTile *r_rays, const uint32_t *p_valid_masks, uint32_t p_tile_count) const {
+	ERR_FAIL_NULL(singleton);
+	if (raycast_singleton-&gt;ebr_device == nullptr) {
+		return; // Embree is initialized on demand when there is some scenario with occluders in it.
+	}
+
+	if (ebr_scene[current_scene_idx] == nullptr) {
+		return;
+	}
+
+	RaycastThreadData td;
+	td.rays = r_rays;
+	td.masks = p_valid_masks;
+
+	WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()-&gt;add_template_group_task(this, &amp;Scenario::_raycast, &amp;td, p_tile_count, -1, true, SNAME(&quot;RaycastOcclusionCullRaycast&quot;));
+	WorkerThreadPool::get_singleton()-&gt;wait_for_group_task_completion(group_task);
+}</pre></details></section><section><h2 id="f25"><code>void RaycastOcclusionCull::add_buffer(RID p_buffer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L510-L513">Строки 510–513</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(buffers.has(p_buffer));</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::add_buffer</code>, <code>buffers.has</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::add_buffer(RID p_buffer) {
+	ERR_FAIL_COND(buffers.has(p_buffer));
+	buffers[p_buffer] = RaycastHZBuffer();
+}</pre></details></section><section><h2 id="f26"><code>void RaycastOcclusionCull::remove_buffer(RID p_buffer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L515-L518">Строки 515–518</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!buffers.has(p_buffer));</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::remove_buffer</code>, <code>buffers.has</code>, <code>buffers.erase</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::remove_buffer(RID p_buffer) {
+	ERR_FAIL_COND(!buffers.has(p_buffer));
+	buffers.erase(p_buffer);
+}</pre></details></section><section><h2 id="f27"><code>void RaycastOcclusionCull::buffer_set_scenario(RID p_buffer,RID p_scenario)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L520-L524">Строки 520–524</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!buffers.has(p_buffer));</code>, <code>ERR_FAIL_COND(p_scenario.is_valid() &amp;&amp; !scenarios.has(p_scenario));</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::buffer_set_scenario</code>, <code>buffers.has</code>, <code>p_scenario.is_valid</code>, <code>scenarios.has</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::buffer_set_scenario(RID p_buffer, RID p_scenario) {
+	ERR_FAIL_COND(!buffers.has(p_buffer));
+	ERR_FAIL_COND(p_scenario.is_valid() &amp;&amp; !scenarios.has(p_scenario));
+	buffers[p_buffer].scenario_rid = p_scenario;
+}</pre></details></section><section><h2 id="f28"><code>void RaycastOcclusionCull::buffer_set_size(RID p_buffer,const Vector2i &amp; p_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L526-L529">Строки 526–529</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!buffers.has(p_buffer));</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::buffer_set_size</code>, <code>buffers.has</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::buffer_set_size(RID p_buffer, const Vector2i &amp;p_size) {
+	ERR_FAIL_COND(!buffers.has(p_buffer));
+	buffers[p_buffer].resize(p_size);
+}</pre></details></section><section><h2 id="f29"><code>Vector2 RaycastOcclusionCull::_get_jitter(const Rect2 &amp; p_viewport_rect,const Size2i &amp; p_buffer_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L531-L585">Строки 531–585</a> · Объявление или определение<p>Выражения возврата · <code>Vector2()</code>, <code>jitter</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::_get_jitter</code>, <code>Engine::get_singleton</code>, <code>p_viewport_rect.get_size</code></p><details><summary>Текст исходника</summary><pre>Vector2 RaycastOcclusionCull::_get_jitter(const Rect2 &amp;p_viewport_rect, const Size2i &amp;p_buffer_size) {
+	if (!_jitter_enabled) {
+		return Vector2();
+	}
+
+	// Prevent divide by zero when using NULL viewport.
+	if ((p_buffer_size.x &lt;= 0) || (p_buffer_size.y &lt;= 0)) {
+		return Vector2();
+	}
+
+	int32_t frame = Engine::get_singleton()-&gt;get_frames_drawn();
+	frame %= 9;
+
+	Vector2 jitter;
+
+	switch (frame) {
+		default:
+			break;
+		case 1: {
+			jitter = Vector2(-1, -1);
+		} break;
+		case 2: {
+			jitter = Vector2(1, -1);
+		} break;
+		case 3: {
+			jitter = Vector2(-1, 1);
+		} break;
+		case 4: {
+			jitter = Vector2(1, 1);
+		} break;
+		case 5: {
+			jitter = Vector2(-0.5f, -0.5f);
+		} break;
+		case 6: {
+			jitter = Vector2(0.5f, -0.5f);
+		} break;
+		case 7: {
+			jitter = Vector2(-0.5f, 0.5f);
+		} break;
+		case 8: {
+			jitter = Vector2(0.5f, 0.5f);
+		} break;
+	}
+	Vector2 half_extents = p_viewport_rect.get_size() * 0.5;
+	jitter *= Vector2(half_extents.x / (float)p_buffer_size.x, half_extents.y / (float)p_buffer_size.y);
+
+	// The multiplier here determines the jitter magnitude in pixels.
+	// It seems like a value of 0.66 matches well the above jittering pattern as it generates subpixel samples at 0, 1/3 and 2/3
+	// Higher magnitude gives fewer false hidden, but more false shown.
+	// False hidden is obvious to viewer, false shown is not.
+	// False shown can lower percentage that are occluded, and therefore performance.
+	jitter *= 0.66f;
+
+	return jitter;
+}</pre></details></section><section><h2 id="f30"><code>Rect2 _get_viewport_rect(const Projection &amp; p_cam_projection)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L587-L594">Строки 587–594</a> · Объявление или определение<p>Выражения возврата · <code>Rect2(bottom_left, 2 * half_extents)</code></p><p>Вызовы в исходнике · <code>p_cam_projection.get_viewport_half_extents</code></p><details><summary>Текст исходника</summary><pre>Rect2 _get_viewport_rect(const Projection &amp;p_cam_projection) {
+	// NOTE: This assumes a rectangular projection plane, i.e. that:
+	// - the matrix is a projection across z-axis (i.e. is invertible and columns[0][1], [0][3], [1][0] and [1][3] == 0)
+	// - the projection plane is rectangular (i.e. columns[0][2] and [1][2] == 0 if columns[2][3] != 0)
+	Size2 half_extents = p_cam_projection.get_viewport_half_extents();
+	Point2 bottom_left = -half_extents * Vector2(p_cam_projection.columns[3][0] * p_cam_projection.columns[3][3] + p_cam_projection.columns[2][0] * p_cam_projection.columns[2][3] + 1, p_cam_projection.columns[3][1] * p_cam_projection.columns[3][3] + p_cam_projection.columns[2][1] * p_cam_projection.columns[2][3] + 1);
+	return Rect2(bottom_left, 2 * half_extents);
+}</pre></details></section><section><h2 id="f31"><code>void RaycastOcclusionCull::buffer_update(RID p_buffer,const Transform3D &amp; p_cam_transform,const Projection &amp; p_cam_projection,bool p_cam_orthogonal)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L596-L620">Строки 596–620</a> · Объявление или определение<p>Вызовы в исходнике · <code>RaycastOcclusionCull::buffer_update</code>, <code>buffers.has</code>, <code>buffer.is_empty</code>, <code>scenarios.has</code>, <code>scenario.update</code>, <code>buffer.get_occlusion_buffer_size</code>, <code>p_cam_projection.get_z_near</code>, <code>buffer.update_camera_rays</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::buffer_update(RID p_buffer, const Transform3D &amp;p_cam_transform, const Projection &amp;p_cam_projection, bool p_cam_orthogonal) {
+	if (!buffers.has(p_buffer)) {
+		return;
+	}
+
+	RaycastHZBuffer &amp;buffer = buffers[p_buffer];
+
+	if (buffer.is_empty() || !scenarios.has(buffer.scenario_rid)) {
+		return;
+	}
+
+	Scenario &amp;scenario = scenarios[buffer.scenario_rid];
+	scenario.update();
+
+	Rect2 vp_rect = _get_viewport_rect(p_cam_projection);
+	Vector2 bottom_left = vp_rect.position;
+	bottom_left += _get_jitter(vp_rect, buffer.get_occlusion_buffer_size());
+	Vector3 near_bottom_left = Vector3(bottom_left.x, bottom_left.y, -p_cam_projection.get_z_near());
+
+	buffer.update_camera_rays(p_cam_transform, near_bottom_left, vp_rect.get_size(), p_cam_projection.get_z_far(), p_cam_orthogonal);
+
+	scenario.raycast(buffer.camera_rays, buffer.camera_ray_masks.ptr(), buffer.camera_rays_tile_count);
+	buffer.sort_rays(-p_cam_transform.basis.get_column(2), p_cam_orthogonal);
+	buffer.update_mips();
+}</pre></details></section><section><h2 id="f32"><code>RaycastOcclusionCull::HZBuffer * RaycastOcclusionCull::buffer_get_ptr(RID p_buffer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L622-L627">Строки 622–627</a> · Объявление или определение<p>Выражения возврата · <code>nullptr</code>, <code>&amp;buffers[p_buffer]</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::buffer_get_ptr</code>, <code>buffers.has</code></p><details><summary>Текст исходника</summary><pre>RaycastOcclusionCull::HZBuffer *RaycastOcclusionCull::buffer_get_ptr(RID p_buffer) {
+	if (!buffers.has(p_buffer)) {
+		return nullptr;
+	}
+	return &amp;buffers[p_buffer];
+}</pre></details></section><section><h2 id="f33"><code>RID RaycastOcclusionCull::buffer_get_debug_texture(RID p_buffer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L629-L632">Строки 629–632</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!buffers.has(p_buffer), RID());</code></p><p>Выражения возврата · <code>buffers[p_buffer].get_debug_texture()</code></p><p>Вызовы в исходнике · <code>RaycastOcclusionCull::buffer_get_debug_texture</code>, <code>buffers.has</code></p><details><summary>Текст исходника</summary><pre>RID RaycastOcclusionCull::buffer_get_debug_texture(RID p_buffer) {
+	ERR_FAIL_COND_V(!buffers.has(p_buffer), RID());
+	return buffers[p_buffer].get_debug_texture();
+}</pre></details></section><section><h2 id="f34"><code>void RaycastOcclusionCull::set_build_quality(RSE::ViewportOcclusionCullingBuildQuality p_quality)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L636-L646">Строки 636–646</a> · Объявление или определение<p>Вызовы в исходнике · <code>RaycastOcclusionCull::set_build_quality</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::set_build_quality(RSE::ViewportOcclusionCullingBuildQuality p_quality) {
+	if (build_quality == p_quality) {
+		return;
+	}
+
+	build_quality = p_quality;
+
+	for (KeyValue&lt;RID, Scenario&gt; &amp;K : scenarios) {
+		K.value.dirty = true;
+	}
+}</pre></details></section><section><h2 id="f35"><code>void RaycastOcclusionCull::_init_embree()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L648-L656">Строки 648–656</a> · Объявление или определение<p>Вызовы в исходнике · <code>RaycastOcclusionCull::_init_embree</code>, <code>OS::get_singleton</code>, <code>settings.utf8</code></p><details><summary>Текст исходника</summary><pre>void RaycastOcclusionCull::_init_embree() {
+#ifdef __SSE2__
+	_MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
+	_MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
+#endif
+
+	String settings = vformat(&quot;threads=%d&quot;, MAX(1, OS::get_singleton()-&gt;get_processor_count() - 2));
+	ebr_device = rtcNewDevice(settings.utf8().ptr());
+}</pre></details></section><section><h2 id="f36"><code>RaycastOcclusionCull::RaycastOcclusionCull()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L658-L663">Строки 658–663</a> · Объявление или определение<p>Вызовы в исходнике · <code>RaycastOcclusionCull::RaycastOcclusionCull</code>, <code>RSE::ViewportOcclusionCullingBuildQuality</code></p><details><summary>Текст исходника</summary><pre>RaycastOcclusionCull::RaycastOcclusionCull() {
+	raycast_singleton = this;
+	int default_quality = GLOBAL_GET(&quot;rendering/occlusion_culling/bvh_build_quality&quot;);
+	_jitter_enabled = GLOBAL_GET(&quot;rendering/occlusion_culling/jitter_projection&quot;);
+	build_quality = RSE::ViewportOcclusionCullingBuildQuality(default_quality);
+}</pre></details></section><section><h2 id="f37"><code>RaycastOcclusionCull::~RaycastOcclusionCull()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/raycast/raycast_occlusion_cull.cpp#L665-L675">Строки 665–675</a> · Объявление или определение<p>Вызовы в исходнике · <code>value.free</code></p><details><summary>Текст исходника</summary><pre>RaycastOcclusionCull::~RaycastOcclusionCull() {
+	for (KeyValue&lt;RID, Scenario&gt; &amp;K : scenarios) {
+		K.value.free();
+	}
+
+	if (ebr_device != nullptr) {
+		rtcReleaseDevice(ebr_device);
+	}
+
+	raycast_singleton = nullptr;
+}</pre></details></section></main></html>

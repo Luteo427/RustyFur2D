@@ -1,0 +1,589 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/gdscript/language_server/gdscript_language_protocol.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/gdscript/language_server/gdscript_language_protocol.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp">Файл в релизе</a><section><h2 id="f0"><code>LSP_CLIENT_V(m_ret_val)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L45-L49">Строки 45–49</a> · Функциональный макрос<p>Проверки в теле · <code>ERR_FAIL_COND_V(latest_client_id == LSP_NO_CLIENT, m_ret_val);</code>, <code>ERR_FAIL_COND_V(!clients.has(latest_client_id), m_ret_val);</code>, <code>ERR_FAIL_COND_V(!client.is_valid(), m_ret_val);</code></p><p>Вызовы в исходнике · <code>clients.has</code>, <code>clients.get</code>, <code>client.is_valid</code></p><details><summary>Текст исходника</summary><pre>#define LSP_CLIENT_V(m_ret_val) \
+	ERR_FAIL_COND_V(latest_client_id == LSP_NO_CLIENT, m_ret_val); \
+	ERR_FAIL_COND_V(!clients.has(latest_client_id), m_ret_val); \
+	Ref&lt;LSPeer&gt; client = clients.get(latest_client_id); \
+	ERR_FAIL_COND_V(!client.is_valid(), m_ret_val);</pre></details></section><section><h2 id="f1"><code>Error GDScriptLanguageProtocol::LSPeer::handle_data()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L59-L120">Строки 59–120</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(ERR_OUT_OF_MEMORY, &quot;Response header too big&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(req_pos &gt;= LSP_MAX_BUFFER_SIZE, ERR_OUT_OF_MEMORY, &quot;Response content too big&quot;);</code></p><p>Выражения возврата · <code>FAILED</code>, <code>ERR_BUSY</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>LSPeer::handle_data</code>, <code>connection-&gt;get_partial_data</code>, <code>String::utf8</code>, <code>header.substr</code>, <code>GDScriptLanguageProtocol::get_singleton</code>, <code>output.is_empty</code>, <code>res_queue.push_back</code>, <code>output.utf8</code></p><details><summary>Текст исходника</summary><pre>Error GDScriptLanguageProtocol::LSPeer::handle_data() {
+	int read = 0;
+	// Read headers
+	if (!has_header) {
+		while (true) {
+			if (req_pos &gt;= LSP_MAX_BUFFER_SIZE) {
+				req_pos = 0;
+				ERR_FAIL_V_MSG(ERR_OUT_OF_MEMORY, &quot;Response header too big&quot;);
+			}
+			Error err = connection-&gt;get_partial_data(&amp;req_buf[req_pos], 1, read);
+			if (err != OK) {
+				return FAILED;
+			} else if (read != 1) { // Busy, wait until next poll
+				return ERR_BUSY;
+			}
+			char *r = (char *)req_buf;
+			int l = req_pos;
+
+			// End of headers
+			if (l &gt; 3 &amp;&amp; r[l] == &#x27;\n&#x27; &amp;&amp; r[l - 1] == &#x27;\r&#x27; &amp;&amp; r[l - 2] == &#x27;\n&#x27; &amp;&amp; r[l - 3] == &#x27;\r&#x27;) {
+				r[l - 3] = &#x27;\0&#x27;; // Null terminate to read string
+				String header = String::utf8(r);
+				content_length = header.substr(16).to_int();
+				has_header = true;
+				req_pos = 0;
+				break;
+			}
+			req_pos++;
+		}
+	}
+	if (has_header) {
+		while (req_pos &lt; content_length) {
+			if (req_pos &gt;= LSP_MAX_BUFFER_SIZE) {
+				req_pos = 0;
+				has_header = false;
+				ERR_FAIL_COND_V_MSG(req_pos &gt;= LSP_MAX_BUFFER_SIZE, ERR_OUT_OF_MEMORY, &quot;Response content too big&quot;);
+			}
+			Error err = connection-&gt;get_partial_data(&amp;req_buf[req_pos], 1, read);
+			if (err != OK) {
+				return FAILED;
+			} else if (read != 1) {
+				return ERR_BUSY;
+			}
+			req_pos++;
+		}
+
+		// Parse data
+		String msg = String::utf8((const char *)req_buf, req_pos);
+
+		// Reset to read again
+		req_pos = 0;
+		has_header = false;
+
+		// Response
+		String output = GDScriptLanguageProtocol::get_singleton()-&gt;process_message(msg);
+		clear_stale_parsers();
+		if (!output.is_empty()) {
+			res_queue.push_back(output.utf8());
+		}
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f2"><code>Error GDScriptLanguageProtocol::LSPeer::send_data()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L122-L140">Строки 122–140</a> · Объявление или определение<p>Выражения возврата · <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>LSPeer::send_data</code>, <code>res_queue.is_empty</code>, <code>c_res.size</code>, <code>connection-&gt;put_partial_data</code>, <code>c_res.get_data</code>, <code>res_queue.remove_at</code></p><details><summary>Текст исходника</summary><pre>Error GDScriptLanguageProtocol::LSPeer::send_data() {
+	int sent = 0;
+	while (!res_queue.is_empty()) {
+		CharString c_res = res_queue[0];
+		if (res_sent &lt; c_res.size()) {
+			Error err = connection-&gt;put_partial_data((const uint8_t *)c_res.get_data() + res_sent, c_res.size() - res_sent - 1, sent);
+			if (err != OK) {
+				return err;
+			}
+			res_sent += sent;
+		}
+		// Response sent
+		if (res_sent &gt;= c_res.size() - 1) {
+			res_sent = 0;
+			res_queue.remove_at(0);
+		}
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f3"><code>Error GDScriptLanguageProtocol::on_client_connected()</code></h2><p>Публичный контракт · <a href="../../api/type-GDScriptLanguageProtocol.html#entry-7416958f4a3769">GDScriptLanguageProtocol.on_client_connected</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L142-L151">Строки 142–151</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(clients.size() &gt;= LSP_MAX_CLIENTS, FAILED, &quot;Max client limits reached&quot;);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::on_client_connected</code>, <code>server-&gt;take_connection</code>, <code>clients.size</code>, <code>clients.insert</code>, <code>EditorNode::get_log</code></p><details><summary>Текст исходника</summary><pre>Error GDScriptLanguageProtocol::on_client_connected() {
+	Ref&lt;StreamPeerTCP&gt; tcp_peer = server-&gt;take_connection();
+	ERR_FAIL_COND_V_MSG(clients.size() &gt;= LSP_MAX_CLIENTS, FAILED, &quot;Max client limits reached&quot;);
+	Ref&lt;LSPeer&gt; peer = memnew(LSPeer);
+	peer-&gt;connection = tcp_peer;
+	clients.insert(next_client_id, peer);
+	next_client_id++;
+	EditorNode::get_log()-&gt;add_message(&quot;[LSP] Connection Taken&quot;, EditorLog::MSG_TYPE_EDITOR);
+	return OK;
+}</pre></details></section><section><h2 id="f4"><code>void GDScriptLanguageProtocol::on_client_disconnected(const int &amp; p_client_id)</code></h2><p>Публичный контракт · <a href="../../api/type-GDScriptLanguageProtocol.html#entry-5ee255f935bc6f">GDScriptLanguageProtocol.on_client_disconnected</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L153-L159">Строки 153–159</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::on_client_disconnected</code>, <code>clients.erase</code>, <code>clients.is_empty</code>, <code>scene_cache.clear</code>, <code>EditorNode::get_log</code></p><details><summary>Текст исходника</summary><pre>void GDScriptLanguageProtocol::on_client_disconnected(const int &amp;p_client_id) {
+	clients.erase(p_client_id);
+	if (clients.is_empty()) {
+		scene_cache.clear();
+	}
+	EditorNode::get_log()-&gt;add_message(&quot;[LSP] Disconnected&quot;, EditorLog::MSG_TYPE_EDITOR);
+}</pre></details></section><section><h2 id="f5"><code>String GDScriptLanguageProtocol::process_message(const String &amp; p_text)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L161-L168">Строки 161–168</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Выражения возврата · <code>ret</code>, <code>format_output(ret)</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::process_message</code>, <code>ret.is_empty</code></p><details><summary>Текст исходника</summary><pre>String GDScriptLanguageProtocol::process_message(const String &amp;p_text) {
+	String ret = process_string(p_text);
+	if (ret.is_empty()) {
+		return ret;
+	} else {
+		return format_output(ret);
+	}
+}</pre></details></section><section><h2 id="f6"><code>String GDScriptLanguageProtocol::format_output(const String &amp; p_text)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L170-L178">Строки 170–178</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Выражения возврата · <code>header + p_text</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::format_output</code>, <code>p_text.utf8</code>, <code>charstr.length</code></p><details><summary>Текст исходника</summary><pre>String GDScriptLanguageProtocol::format_output(const String &amp;p_text) {
+	String header = &quot;Content-Length: &quot;;
+	CharString charstr = p_text.utf8();
+	size_t len = charstr.length();
+	header += itos(len);
+	header += &quot;\r\n\r\n&quot;;
+
+	return header + p_text;
+}</pre></details></section><section><h2 id="f7"><code>void GDScriptLanguageProtocol::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L180-L193">Строки 180–193</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void GDScriptLanguageProtocol::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;get_text_document&quot;), &amp;GDScriptLanguageProtocol::get_text_document);
+	ClassDB::bind_method(D_METHOD(&quot;get_workspace&quot;), &amp;GDScriptLanguageProtocol::get_workspace);
+	ClassDB::bind_method(D_METHOD(&quot;is_smart_resolve_enabled&quot;), &amp;GDScriptLanguageProtocol::is_smart_resolve_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;is_initialized&quot;), &amp;GDScriptLanguageProtocol::is_initialized);
+
+#ifndef DISABLE_DEPRECATED
+	ClassDB::bind_method(D_METHOD(&quot;initialize&quot;, &quot;params&quot;), &amp;GDScriptLanguageProtocol::initialize);
+	ClassDB::bind_method(D_METHOD(&quot;initialized&quot;, &quot;params&quot;), &amp;GDScriptLanguageProtocol::initialized);
+	ClassDB::bind_method(D_METHOD(&quot;on_client_connected&quot;), &amp;GDScriptLanguageProtocol::on_client_connected);
+	ClassDB::bind_method(D_METHOD(&quot;on_client_disconnected&quot;, &quot;client_id&quot;), &amp;GDScriptLanguageProtocol::on_client_disconnected);
+	ClassDB::bind_method(D_METHOD(&quot;notify_client&quot;, &quot;method&quot;, &quot;params&quot;, &quot;client_id&quot;), &amp;GDScriptLanguageProtocol::notify_client, DEFVAL(Variant()), DEFVAL(-1));
+#endif // !DISABLE_DEPRECATED
+}</pre></details></section><section><h2 id="f8"><code>Variant get_deep(Variant p_dict,Variant p_default,T p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L196-L201">Строки 196–201</a> · Объявление или определение<p>Выражения возврата · <code>p_default</code>, <code>p_dict.operator Dictionary().get(p_key, p_default)</code></p><p>Вызовы в исходнике · <code>p_dict.get_type</code></p><details><summary>Текст исходника</summary><pre>Variant get_deep(Variant p_dict, Variant p_default, T p_key) {
+	if (p_dict.get_type() != Variant::DICTIONARY) {
+		return p_default;
+	}
+	return p_dict.operator Dictionary().get(p_key, p_default);
+}</pre></details></section><section><h2 id="f9"><code>Variant get_deep(Variant p_dict,Variant p_default,T1 p_key1,T2...p_key2)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L204-L210">Строки 204–210</a> · Объявление или определение<p>Выражения возврата · <code>p_default</code>, <code>get_deep(p_dict.operator Dictionary()[p_key1], p_default, p_key2...)</code></p><p>Вызовы в исходнике · <code>p_dict.get_type</code></p><details><summary>Текст исходника</summary><pre>Variant get_deep(Variant p_dict, Variant p_default, T1 p_key1, T2... p_key2) {
+	if (p_dict.get_type() != Variant::DICTIONARY || !p_dict.operator Dictionary().has(p_key1)) {
+		return p_default;
+	}
+
+	return get_deep(p_dict.operator Dictionary()[p_key1], p_default, p_key2...);
+}</pre></details></section><section><h2 id="f10"><code>Variant GDScriptLanguageProtocol::initialize(const Dictionary &amp; p_params)</code></h2><p>Публичный контракт · <a href="../../api/type-GDScriptLanguageProtocol.html#entry-083a212ebe59ea">GDScriptLanguageProtocol.initialize</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L212-L280">Строки 212–280</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Выражения возврата · <code>ret.to_json()</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::initialize</code>, <code>p_params.get</code>, <code>root_uri_var.is_string</code>, <code>root_var.is_string</code>, <code>ProjectSettings::get_singleton</code>, <code>params.to_json</code>, <code>root.to_lower</code>, <code>root.replace_char</code></p><details><summary>Текст исходника</summary><pre>Variant GDScriptLanguageProtocol::initialize(const Dictionary &amp;p_params) {
+	LSP_CLIENT_V(Variant());
+
+	LSP::InitializeResult ret;
+
+	{
+		// Warn if the workspace root does not match with the project that is currently open in Godot,
+		// since it might lead to unexpected behavior, like wrong warnings about duplicate class names.
+
+		String root;
+		Variant root_uri_var = p_params[&quot;rootUri&quot;];
+		Variant root_var = p_params.get(&quot;rootPath&quot;, Variant());
+		if (root_uri_var.is_string()) {
+			root = get_workspace()-&gt;get_file_path(root_uri_var);
+		} else if (root_var.is_string()) {
+			root = root_var;
+		}
+
+		if (ProjectSettings::get_singleton()-&gt;localize_path(root) != &quot;res://&quot;) {
+			LSP::ShowMessageParams params{
+				LSP::MessageType::Warning,
+				&quot;The GDScript Language Server might not work correctly with other projects than the one opened in Godot.&quot;
+			};
+			notify_client(&quot;window/showMessage&quot;, params.to_json());
+		}
+	}
+
+	String root_uri = p_params[&quot;rootUri&quot;];
+	String root = p_params.get(&quot;rootPath&quot;, &quot;&quot;);
+	bool is_same_workspace;
+#ifndef WINDOWS_ENABLED
+	is_same_workspace = root.to_lower() == workspace-&gt;root.to_lower();
+#else
+	is_same_workspace = root.replace_char(&#x27;\\&#x27;, &#x27;/&#x27;).to_lower() == workspace-&gt;root.to_lower();
+#endif
+
+	if (root_uri.length() &amp;&amp; is_same_workspace) {
+		workspace-&gt;root_uri = root_uri;
+	} else {
+		String r_root = workspace-&gt;root;
+		r_root = r_root.lstrip(&quot;/&quot;);
+		workspace-&gt;root_uri = &quot;file:///&quot; + r_root;
+
+		Dictionary params;
+		params[&quot;path&quot;] = workspace-&gt;root;
+		Dictionary request = make_notification(&quot;gdscript_client/changeWorkspace&quot;, params);
+
+		ERR_FAIL_COND_V_MSG(!clients.has(latest_client_id), ret.to_json(),
+				vformat(&quot;GDScriptLanguageProtocol: Can&#x27;t initialize invalid peer &#x27;%d&#x27;.&quot;, latest_client_id));
+		Ref&lt;LSPeer&gt; peer = clients.get(latest_client_id);
+		if (peer.is_valid()) {
+			String msg = Variant(request).to_json_string();
+			msg = format_output(msg);
+			(*peer)-&gt;res_queue.push_back(msg.utf8());
+		}
+	}
+
+	if (!_initialized) {
+		workspace-&gt;initialize();
+		_initialized = true;
+	}
+
+	// Handle client capabilities.
+	Dictionary capabilities = p_params[&quot;capabilities&quot;];
+	client-&gt;behavior.use_snippets_for_brace_completion = get_deep(capabilities, false,
+			&quot;textDocument&quot;, &quot;completion&quot;, &quot;completionItem&quot;, &quot;snippetSupport&quot;);
+
+	return ret.to_json();
+}</pre></details></section><section><h2 id="f11"><code>void GDScriptLanguageProtocol::initialized(const Variant &amp; p_params)</code></h2><p>Публичный контракт · <a href="../../api/type-GDScriptLanguageProtocol.html#entry-b90e858345933b">GDScriptLanguageProtocol.initialized</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L282-L297">Строки 282–297</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::initialized</code>, <code>EditorHelp::get_doc_data</code>, <code>ClassDB::classes.getptr</code>, <code>native_classes.push_back</code>, <code>capabilities.to_json</code></p><details><summary>Текст исходника</summary><pre>void GDScriptLanguageProtocol::initialized(const Variant &amp;p_params) {
+	LSP::GodotCapabilities capabilities;
+
+	DocTools *doc = EditorHelp::get_doc_data();
+	for (const KeyValue&lt;String, DocData::ClassDoc&gt; &amp;E : doc-&gt;class_list) {
+		LSP::GodotNativeClassInfo gdclass;
+		gdclass.name = E.value.name;
+		gdclass.class_doc = &amp;(E.value);
+		if (ClassDB::ClassInfo *ptr = ClassDB::classes.getptr(StringName(E.value.name))) {
+			gdclass.class_info = ptr;
+		}
+		capabilities.native_classes.push_back(gdclass);
+	}
+
+	notify_client(&quot;gdscript/capabilities&quot;, capabilities.to_json());
+}</pre></details></section><section><h2 id="f12"><code>void GDScriptLanguageProtocol::poll(int p_limit_usec)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L299-L342">Строки 299–342</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::poll</code>, <code>OS::get_singleton</code>, <code>server-&gt;is_connection_available</code>, <code>scene_cache.poll</code>, <code>clients.begin</code>, <code>clients.end</code>, <code>connection-&gt;poll</code>, <code>connection-&gt;get_status</code></p><details><summary>Текст исходника</summary><pre>void GDScriptLanguageProtocol::poll(int p_limit_usec) {
+	uint64_t target_ticks = OS::get_singleton()-&gt;get_ticks_usec() + p_limit_usec;
+
+	if (server-&gt;is_connection_available()) {
+		on_client_connected();
+	}
+
+	scene_cache.poll();
+
+	HashMap&lt;int, Ref&lt;LSPeer&gt;&gt;::Iterator E = clients.begin();
+	while (E != clients.end()) {
+		Ref&lt;LSPeer&gt; peer = E-&gt;value;
+		peer-&gt;connection-&gt;poll();
+		StreamPeerTCP::Status status = peer-&gt;connection-&gt;get_status();
+		if (status == StreamPeerTCP::STATUS_NONE || status == StreamPeerTCP::STATUS_ERROR) {
+			on_client_disconnected(E-&gt;key);
+			E = clients.begin();
+			continue;
+		} else {
+			Error err = OK;
+			while (peer-&gt;connection-&gt;get_available_bytes() &gt; 0) {
+				latest_client_id = E-&gt;key;
+				err = peer-&gt;handle_data();
+				if (err != OK || OS::get_singleton()-&gt;get_ticks_usec() &gt;= target_ticks) {
+					break;
+				}
+			}
+
+			if (err != OK &amp;&amp; err != ERR_BUSY) {
+				on_client_disconnected(E-&gt;key);
+				E = clients.begin();
+				continue;
+			}
+
+			err = peer-&gt;send_data();
+			if (err != OK &amp;&amp; err != ERR_BUSY) {
+				on_client_disconnected(E-&gt;key);
+				E = clients.begin();
+				continue;
+			}
+		}
+		++E;
+	}
+}</pre></details></section><section><h2 id="f13"><code>Error GDScriptLanguageProtocol::start(int p_port,const IPAddress &amp; p_bind_ip)</code></h2><p>Возвращает <code>server-&gt;listen(p_port, p_bind_ip)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L344-L346">Строки 344–346</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Выражения возврата · <code>server-&gt;listen(p_port, p_bind_ip)</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::start</code>, <code>server-&gt;listen</code></p><details><summary>Текст исходника</summary><pre>Error GDScriptLanguageProtocol::start(int p_port, const IPAddress &amp;p_bind_ip) {
+	return server-&gt;listen(p_port, p_bind_ip);
+}</pre></details></section><section><h2 id="f14"><code>void GDScriptLanguageProtocol::stop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L348-L356">Строки 348–356</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::stop</code>, <code>clients.get</code>, <code>connection-&gt;disconnect_from_host</code>, <code>scene_cache.clear</code>, <code>server-&gt;stop</code></p><details><summary>Текст исходника</summary><pre>void GDScriptLanguageProtocol::stop() {
+	for (const KeyValue&lt;int, Ref&lt;LSPeer&gt;&gt; &amp;E : clients) {
+		Ref&lt;LSPeer&gt; peer = clients.get(E.key);
+		peer-&gt;connection-&gt;disconnect_from_host();
+	}
+
+	scene_cache.clear();
+	server-&gt;stop();
+}</pre></details></section><section><h2 id="f15"><code>void GDScriptLanguageProtocol::notify_client(const String &amp; p_method,const Variant &amp; p_params,int p_client_id)</code></h2><p>Публичный контракт · <a href="../../api/type-GDScriptLanguageProtocol.html#entry-d000b233c545f8">GDScriptLanguageProtocol.notify_client</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L358-L376">Строки 358–376</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(latest_client_id == LSP_NO_CLIENT, &quot;GDScript LSP: Can&#x27;t notify client as none was connected.&quot;);</code>, <code>ERR_FAIL_COND(!clients.has(p_client_id));</code>, <code>ERR_FAIL_COND(peer.is_null());</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::notify_client</code>, <code>clients.is_empty</code>, <code>clients.has</code>, <code>clients.get</code>, <code>peer.is_null</code>, <code>res_queue.push_back</code>, <code>msg.utf8</code></p><details><summary>Текст исходника</summary><pre>void GDScriptLanguageProtocol::notify_client(const String &amp;p_method, const Variant &amp;p_params, int p_client_id) {
+#ifdef TESTS_ENABLED
+	if (clients.is_empty()) {
+		return;
+	}
+#endif
+	if (p_client_id == -1) {
+		ERR_FAIL_COND_MSG(latest_client_id == LSP_NO_CLIENT, &quot;GDScript LSP: Can&#x27;t notify client as none was connected.&quot;);
+		p_client_id = latest_client_id;
+	}
+	ERR_FAIL_COND(!clients.has(p_client_id));
+	Ref&lt;LSPeer&gt; peer = clients.get(p_client_id);
+	ERR_FAIL_COND(peer.is_null());
+
+	Dictionary message = make_notification(p_method, p_params);
+	String msg = Variant(message).to_json_string();
+	msg = format_output(msg);
+	peer-&gt;res_queue.push_back(msg.utf8());
+}</pre></details></section><section><h2 id="f16"><code>void GDScriptLanguageProtocol::request_client(const String &amp; p_method,const Variant &amp; p_params,int p_client_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L378-L397">Строки 378–397</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(latest_client_id == LSP_NO_CLIENT, &quot;GDScript LSP: Can&#x27;t notify client as none was connected.&quot;);</code>, <code>ERR_FAIL_COND(!clients.has(p_client_id));</code>, <code>ERR_FAIL_COND(peer.is_null());</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::request_client</code>, <code>clients.is_empty</code>, <code>clients.has</code>, <code>clients.get</code>, <code>peer.is_null</code>, <code>res_queue.push_back</code>, <code>msg.utf8</code></p><details><summary>Текст исходника</summary><pre>void GDScriptLanguageProtocol::request_client(const String &amp;p_method, const Variant &amp;p_params, int p_client_id) {
+#ifdef TESTS_ENABLED
+	if (clients.is_empty()) {
+		return;
+	}
+#endif
+	if (p_client_id == -1) {
+		ERR_FAIL_COND_MSG(latest_client_id == LSP_NO_CLIENT, &quot;GDScript LSP: Can&#x27;t notify client as none was connected.&quot;);
+		p_client_id = latest_client_id;
+	}
+	ERR_FAIL_COND(!clients.has(p_client_id));
+	Ref&lt;LSPeer&gt; peer = clients.get(p_client_id);
+	ERR_FAIL_COND(peer.is_null());
+
+	Dictionary message = make_request(p_method, p_params, next_server_id);
+	next_server_id++;
+	String msg = Variant(message).to_json_string();
+	msg = format_output(msg);
+	peer-&gt;res_queue.push_back(msg.utf8());
+}</pre></details></section><section><h2 id="f17"><code>bool GDScriptLanguageProtocol::is_smart_resolve_enabled() const</code></h2><p>Публичный контракт · <a href="../../api/type-GDScriptLanguageProtocol.html#entry-2db7c07ce22fe8">GDScriptLanguageProtocol.is_smart_resolve_enabled</a></p><p>Возвращает <code>bool(_EDITOR_GET(&quot;network/language_server/enable_smart_resolve&quot;))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L399-L401">Строки 399–401</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Выражения возврата · <code>bool(_EDITOR_GET(&quot;network/language_server/enable_smart_resolve&quot;))</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::is_smart_resolve_enabled</code></p><details><summary>Текст исходника</summary><pre>bool GDScriptLanguageProtocol::is_smart_resolve_enabled() const {
+	return bool(_EDITOR_GET(&quot;network/language_server/enable_smart_resolve&quot;));
+}</pre></details></section><section><h2 id="f18"><code>bool GDScriptLanguageProtocol::is_goto_native_symbols_enabled() const</code></h2><p>Возвращает <code>bool(_EDITOR_GET(&quot;network/language_server/show_native_symbols_in_editor&quot;))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L403-L405">Строки 403–405</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Выражения возврата · <code>bool(_EDITOR_GET(&quot;network/language_server/show_native_symbols_in_editor&quot;))</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::is_goto_native_symbols_enabled</code></p><details><summary>Текст исходника</summary><pre>bool GDScriptLanguageProtocol::is_goto_native_symbols_enabled() const {
+	return bool(_EDITOR_GET(&quot;network/language_server/show_native_symbols_in_editor&quot;));
+}</pre></details></section><section><h2 id="f19"><code>ExtendGDScriptParser * GDScriptLanguageProtocol::LSPeer::parse_script(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L407-L441">Строки 407–441</a> · Объявление или определение<p>Выражения возврата · <code>nullptr</code>, <code>parser</code></p><p>Вызовы в исходнике · <code>LSPeer::parse_script</code>, <code>managed_files.getptr</code>, <code>p_path.has_extension</code>, <code>FileAccess::get_file_as_string</code>, <code>parser-&gt;parse</code>, <code>GDScriptLanguageProtocol::get_singleton</code>, <code>stale_parsers.insert</code></p><details><summary>Текст исходника</summary><pre>ExtendGDScriptParser *GDScriptLanguageProtocol::LSPeer::parse_script(const String &amp;p_path) {
+	remove_cached_parser(p_path);
+
+	String content;
+	const LSP::TextDocumentItem *document = managed_files.getptr(p_path);
+	if (document == nullptr) {
+		if (!p_path.has_extension(&quot;gd&quot;)) {
+			return nullptr;
+		}
+		Error err;
+		content = FileAccess::get_file_as_string(p_path, &amp;err);
+		if (err != OK) {
+			return nullptr;
+		}
+	} else {
+		if (document-&gt;languageId != LSP::LanguageId::GDSCRIPT) {
+			return nullptr;
+		}
+		content = document-&gt;text;
+	}
+
+	ExtendGDScriptParser *parser = memnew(ExtendGDScriptParser);
+	parse_results[p_path] = parser;
+
+	parser-&gt;parse(content, p_path);
+
+	if (document != nullptr) {
+		GDScriptLanguageProtocol::get_singleton()-&gt;get_workspace()-&gt;publish_diagnostics(p_path);
+	} else {
+		// Don&#x27;t keep cached for further requests since we can&#x27;t invalidate the cache properly.
+		stale_parsers.insert(p_path);
+	}
+
+	return parser;
+}</pre></details></section><section><h2 id="f20"><code>void GDScriptLanguageProtocol::LSPeer::clear_stale_parsers()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L443-L447">Строки 443–447</a> · Объявление или определение<p>Вызовы в исходнике · <code>LSPeer::clear_stale_parsers</code>, <code>stale_parsers.is_empty</code>, <code>stale_parsers.begin</code></p><details><summary>Текст исходника</summary><pre>void GDScriptLanguageProtocol::LSPeer::clear_stale_parsers() {
+	while (!stale_parsers.is_empty()) {
+		remove_cached_parser(*stale_parsers.begin());
+	}
+}</pre></details></section><section><h2 id="f21"><code>void GDScriptLanguageProtocol::LSPeer::remove_cached_parser(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L449-L457">Строки 449–457</a> · Объявление или определение<p>Вызовы в исходнике · <code>LSPeer::remove_cached_parser</code>, <code>parse_results.find</code>, <code>parse_results.remove</code>, <code>stale_parsers.erase</code></p><details><summary>Текст исходника</summary><pre>void GDScriptLanguageProtocol::LSPeer::remove_cached_parser(const String &amp;p_path) {
+	HashMap&lt;String, ExtendGDScriptParser *&gt;::Iterator cached = parse_results.find(p_path);
+	if (cached) {
+		memdelete(cached-&gt;value);
+		parse_results.remove(cached);
+	}
+
+	stale_parsers.erase(p_path);
+}</pre></details></section><section><h2 id="f22"><code>ExtendGDScriptParser * GDScriptLanguageProtocol::get_parse_result(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L459-L467">Строки 459–467</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Выражения возврата · <code>client-&gt;parse_script(p_path)</code>, <code>*cached_parser</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::get_parse_result</code>, <code>parse_results.getptr</code>, <code>client-&gt;parse_script</code></p><details><summary>Текст исходника</summary><pre>ExtendGDScriptParser *GDScriptLanguageProtocol::get_parse_result(const String &amp;p_path) {
+	LSP_CLIENT_V(nullptr);
+
+	ExtendGDScriptParser **cached_parser = client-&gt;parse_results.getptr(p_path);
+	if (cached_parser == nullptr) {
+		return client-&gt;parse_script(p_path);
+	}
+	return *cached_parser;
+}</pre></details></section><section><h2 id="f23"><code>void GDScriptLanguageProtocol::lsp_did_open(const Dictionary &amp; p_params)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L469-L489">Строки 469–489</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(client-&gt;managed_files.has(path), &quot;LSP: Client is opening already opened file.&quot;);</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::lsp_did_open</code>, <code>document.load</code>, <code>managed_files.has</code>, <code>client-&gt;parse_script</code>, <code>scene_cache.request_load</code></p><details><summary>Текст исходника</summary><pre>void GDScriptLanguageProtocol::lsp_did_open(const Dictionary &amp;p_params) {
+	LSP_CLIENT;
+
+	LSP::TextDocumentItem document;
+	document.load(p_params[&quot;textDocument&quot;]);
+
+	// We keep track of non GDScript files that the client owns, but we are not interested in the content.
+	if (document.languageId != LSP::LanguageId::GDSCRIPT) {
+		document.text = &quot;&quot;;
+	}
+
+	String path = get_workspace()-&gt;get_file_path(document.uri);
+
+	/// An open notification must not be sent more than once without a corresponding close notification send before.
+	ERR_FAIL_COND_MSG(client-&gt;managed_files.has(path), &quot;LSP: Client is opening already opened file.&quot;);
+
+	client-&gt;managed_files[path] = document;
+	client-&gt;parse_script(path);
+
+	scene_cache.request_load(path);
+}</pre></details></section><section><h2 id="f24"><code>void GDScriptLanguageProtocol::lsp_did_change(const Dictionary &amp; p_params)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L491-L519">Строки 491–519</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(document == nullptr, &quot;LSP: Client is changing file without opening it.&quot;);</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::lsp_did_change</code>, <code>identifier.load</code>, <code>managed_files.getptr</code>, <code>contentChanges.is_empty</code>, <code>event.load</code>, <code>contentChanges.back</code>, <code>client-&gt;parse_script</code></p><details><summary>Текст исходника</summary><pre>void GDScriptLanguageProtocol::lsp_did_change(const Dictionary &amp;p_params) {
+	LSP_CLIENT;
+
+	LSP::TextDocumentIdentifier identifier;
+	identifier.load(p_params[&quot;textDocument&quot;]);
+
+	String path = get_workspace()-&gt;get_file_path(identifier.uri);
+	LSP::TextDocumentItem *document = client-&gt;managed_files.getptr(path);
+
+	/// Before a client can change a text document it must claim ownership of its content using the textDocument/didOpen notification.
+	ERR_FAIL_COND_MSG(document == nullptr, &quot;LSP: Client is changing file without opening it.&quot;);
+
+	if (document-&gt;languageId != LSP::LanguageId::GDSCRIPT) {
+		return;
+	}
+
+	Array contentChanges = p_params[&quot;contentChanges&quot;];
+
+	if (contentChanges.is_empty()) {
+		return;
+	}
+
+	// We only support TextDocumentSyncKind::Full. So only the last full text is relevant.
+	LSP::TextDocumentContentChangeEvent event;
+	event.load(contentChanges.back());
+	document-&gt;text = event.text;
+
+	client-&gt;parse_script(path);
+}</pre></details></section><section><h2 id="f25"><code>void GDScriptLanguageProtocol::lsp_did_close(const Dictionary &amp; p_params)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L521-L536">Строки 521–536</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(!was_opened, &quot;LSP: Client is closing file without opening it.&quot;);</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::lsp_did_close</code>, <code>identifier.load</code>, <code>managed_files.erase</code>, <code>client-&gt;remove_cached_parser</code>, <code>scene_cache.unload</code></p><details><summary>Текст исходника</summary><pre>void GDScriptLanguageProtocol::lsp_did_close(const Dictionary &amp;p_params) {
+	LSP_CLIENT;
+
+	LSP::TextDocumentIdentifier identifier;
+	identifier.load(p_params[&quot;textDocument&quot;]);
+
+	String path = get_workspace()-&gt;get_file_path(identifier.uri);
+	bool was_opened = client-&gt;managed_files.erase(path);
+
+	client-&gt;remove_cached_parser(path);
+
+	/// A close notification requires a previous open notification to be sent.
+	ERR_FAIL_COND_MSG(!was_opened, &quot;LSP: Client is closing file without opening it.&quot;);
+
+	scene_cache.unload(path);
+}</pre></details></section><section><h2 id="f26"><code>Array GDScriptLanguageProtocol::lsp_completion(const Dictionary &amp; p_params)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L538-L620">Строки 538–620</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Выражения возврата · <code>arr</code></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::lsp_completion</code>, <code>params.load</code>, <code>params.to_json</code>, <code>options.is_empty</code>, <code>arr.resize</code>, <code>options.size</code>, <code>insertText.ends_with</code>, <code>insertText.trim_suffix</code></p><details><summary>Текст исходника</summary><pre>Array GDScriptLanguageProtocol::lsp_completion(const Dictionary &amp;p_params) {
+	Array arr;
+	LSP_CLIENT_V(arr);
+
+	LSP::CompletionParams params;
+	params.load(p_params);
+	Dictionary request_data = params.to_json();
+
+	List&lt;ScriptLanguage::CodeCompletionOption&gt; options;
+	get_workspace()-&gt;completion(params, &amp;options);
+
+	if (!options.is_empty()) {
+		int i = 0;
+		arr.resize(options.size());
+
+		for (const ScriptLanguage::CodeCompletionOption &amp;option : options) {
+			LSP::CompletionItem item;
+			item.label = option.display;
+			item.data = request_data;
+			item.insertText = option.insert_text;
+
+			// LSP clients won&#x27;t autoclose brackets.
+			if (client-&gt;behavior.use_snippets_for_brace_completion) {
+				// Use snippet insert mode to insert closing brace as well.
+				if (item.insertText.ends_with(&quot;(&quot;)) {
+					item.insertText += &quot;$1)&quot;;
+					item.insertTextFormat = LSP::InsertTextFormat::Snippet;
+				}
+			} else {
+				// Trim braces.
+				item.insertText = item.insertText.trim_suffix(&quot;(&quot;);
+			}
+
+			if (option.text_edit.is_set()) {
+				GodotRange range(GodotPosition(option.text_edit.start_line, option.text_edit.start_column), GodotPosition(option.text_edit.end_line, option.text_edit.end_column));
+				item.textEdit.newText = option.text_edit.new_text;
+				item.textEdit.range = range.to_lsp();
+			}
+
+			switch (option.kind) {
+				case ScriptLanguage::CODE_COMPLETION_KIND_ENUM:
+					item.kind = LSP::CompletionItemKind::Enum;
+					break;
+				case ScriptLanguage::CODE_COMPLETION_KIND_CLASS:
+					item.kind = LSP::CompletionItemKind::Class;
+					break;
+				case ScriptLanguage::CODE_COMPLETION_KIND_MEMBER:
+					item.kind = LSP::CompletionItemKind::Property;
+					break;
+				case ScriptLanguage::CODE_COMPLETION_KIND_FUNCTION:
+					item.kind = LSP::CompletionItemKind::Method;
+					break;
+				case ScriptLanguage::CODE_COMPLETION_KIND_SIGNAL:
+					item.kind = LSP::CompletionItemKind::Event;
+					break;
+				case ScriptLanguage::CODE_COMPLETION_KIND_CONSTANT:
+					item.kind = LSP::CompletionItemKind::Constant;
+					break;
+				case ScriptLanguage::CODE_COMPLETION_KIND_VARIABLE:
+					item.kind = LSP::CompletionItemKind::Variable;
+					break;
+				case ScriptLanguage::CODE_COMPLETION_KIND_FILE_PATH:
+					item.kind = LSP::CompletionItemKind::File;
+					break;
+				case ScriptLanguage::CODE_COMPLETION_KIND_NODE_PATH:
+					item.kind = LSP::CompletionItemKind::Snippet;
+					break;
+				case ScriptLanguage::CODE_COMPLETION_KIND_PLAIN_TEXT:
+					item.kind = LSP::CompletionItemKind::Text;
+					break;
+				case ScriptLanguage::CODE_COMPLETION_KIND_KEYWORD:
+					item.kind = LSP::CompletionItemKind::Keyword;
+					break;
+				case ScriptLanguage::CODE_COMPLETION_KIND_MAX: {
+				}
+			}
+
+			arr[i] = item.to_json();
+			i++;
+		}
+	}
+	return arr;
+}</pre></details></section><section><h2 id="f27"><code>void GDScriptLanguageProtocol::resolve_related_symbols(const LSP::TextDocumentPositionParams &amp; p_doc_pos,List&lt;const LSP::DocumentSymbol * &gt; &amp; r_list)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L622-L656">Строки 622–656</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::resolve_related_symbols</code>, <code>workspace-&gt;get_file_path</code>, <code>parser-&gt;get_symbol_name_under_position</code>, <code>value.getptr</code>, <code>r_list.push_back</code>, <code>scr-&gt;get_members</code>, <code>members.getptr</code>, <code>scr-&gt;get_inner_classes</code></p><details><summary>Текст исходника</summary><pre>void GDScriptLanguageProtocol::resolve_related_symbols(const LSP::TextDocumentPositionParams &amp;p_doc_pos, List&lt;const LSP::DocumentSymbol *&gt; &amp;r_list) {
+	LSP_CLIENT;
+
+	String path = workspace-&gt;get_file_path(p_doc_pos.textDocument.uri);
+
+	const ExtendGDScriptParser *parser = get_parse_result(path);
+	if (!parser) {
+		return;
+	}
+
+	String symbol_name;
+	LSP::Range range;
+	symbol_name = parser-&gt;get_symbol_name_under_position(p_doc_pos.position, range);
+
+	for (const KeyValue&lt;StringName, ClassMembers&gt; &amp;E : workspace-&gt;native_members) {
+		if (const LSP::DocumentSymbol *const *symbol = E.value.getptr(symbol_name)) {
+			r_list.push_back(*symbol);
+		}
+	}
+
+	for (const KeyValue&lt;String, ExtendGDScriptParser *&gt; &amp;E : client-&gt;parse_results) {
+		const ExtendGDScriptParser *scr = E.value;
+		const ClassMembers &amp;members = scr-&gt;get_members();
+		if (const LSP::DocumentSymbol *const *symbol = members.getptr(symbol_name)) {
+			r_list.push_back(*symbol);
+		}
+
+		for (const KeyValue&lt;String, ClassMembers&gt; &amp;F : scr-&gt;get_inner_classes()) {
+			const ClassMembers *inner_class = &amp;F.value;
+			if (const LSP::DocumentSymbol *const *symbol = inner_class-&gt;getptr(symbol_name)) {
+				r_list.push_back(*symbol);
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f28"><code>GDScriptLanguageProtocol::LSPeer::~LSPeer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L658-L664">Строки 658–664</a> · Объявление или определение<p>Вызовы в исходнике · <code>parse_results.is_empty</code>, <code>parse_results.begin</code>, <code>stale_parsers.clear</code></p><details><summary>Текст исходника</summary><pre>GDScriptLanguageProtocol::LSPeer::~LSPeer() {
+	while (!parse_results.is_empty()) {
+		String path = parse_results.begin()-&gt;key;
+		remove_cached_parser(path);
+	}
+	stale_parsers.clear();
+}</pre></details></section><section><h2 id="f29"><code>SET_DOCUMENT_METHOD(m_method)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L667">Строки 667–667</a> · Функциональный макрос<p>Вызовы в исходнике · <code>text_document.ptr</code></p><details><summary>Текст исходника</summary><pre>#define SET_DOCUMENT_METHOD(m_method) set_method(_STR(textDocument/m_method), callable_mp(text_document.ptr(), &amp;GDScriptTextDocument::m_method))</pre></details></section><section><h2 id="f30"><code>SET_COMPLETION_METHOD(m_method)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L668">Строки 668–668</a> · Функциональный макрос<p>Вызовы в исходнике · <code>text_document.ptr</code></p><details><summary>Текст исходника</summary><pre>#define SET_COMPLETION_METHOD(m_method) set_method(_STR(completionItem/m_method), callable_mp(text_document.ptr(), &amp;GDScriptTextDocument::m_method))</pre></details></section><section><h2 id="f31"><code>SET_WORKSPACE_METHOD(m_method)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L669">Строки 669–669</a> · Функциональный макрос<p>Вызовы в исходнике · <code>workspace.ptr</code></p><details><summary>Текст исходника</summary><pre>#define SET_WORKSPACE_METHOD(m_method) set_method(_STR(workspace/m_method), callable_mp(workspace.ptr(), &amp;GDScriptWorkspace::m_method))</pre></details></section><section><h2 id="f32"><code>GDScriptLanguageProtocol::GDScriptLanguageProtocol()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_language_protocol.cpp#L672-L707">Строки 672–707</a> · Объявление или определение<p><a href="../../api/type-GDScriptLanguageProtocol.html">Справка GDScriptLanguageProtocol</a></p><p>Вызовы в исходнике · <code>GDScriptLanguageProtocol::GDScriptLanguageProtocol</code>, <code>server.instantiate</code>, <code>workspace.instantiate</code>, <code>text_document.instantiate</code>, <code>ProjectSettings::get_singleton</code></p><details><summary>Текст исходника</summary><pre>GDScriptLanguageProtocol::GDScriptLanguageProtocol() {
+	server.instantiate();
+	singleton = this;
+	workspace.instantiate();
+	text_document.instantiate();
+
+	SET_DOCUMENT_METHOD(didOpen);
+	SET_DOCUMENT_METHOD(didClose);
+	SET_DOCUMENT_METHOD(didChange);
+	SET_DOCUMENT_METHOD(willSaveWaitUntil);
+	SET_DOCUMENT_METHOD(didSave);
+
+	SET_DOCUMENT_METHOD(documentSymbol);
+	SET_DOCUMENT_METHOD(documentHighlight);
+	SET_DOCUMENT_METHOD(completion);
+	SET_DOCUMENT_METHOD(rename);
+	SET_DOCUMENT_METHOD(prepareRename);
+	SET_DOCUMENT_METHOD(references);
+	SET_DOCUMENT_METHOD(foldingRange);
+	SET_DOCUMENT_METHOD(codeLens);
+	SET_DOCUMENT_METHOD(documentLink);
+	SET_DOCUMENT_METHOD(colorPresentation);
+	SET_DOCUMENT_METHOD(hover);
+	SET_DOCUMENT_METHOD(definition);
+	SET_DOCUMENT_METHOD(declaration);
+	SET_DOCUMENT_METHOD(signatureHelp);
+
+	SET_DOCUMENT_METHOD(nativeSymbol); // Custom method.
+
+	SET_COMPLETION_METHOD(resolve);
+
+	set_method(&quot;initialize&quot;, callable_mp(this, &amp;GDScriptLanguageProtocol::initialize));
+	set_method(&quot;initialized&quot;, callable_mp(this, &amp;GDScriptLanguageProtocol::initialized));
+
+	workspace-&gt;root = ProjectSettings::get_singleton()-&gt;get_resource_path();
+}</pre></details></section></main></html>

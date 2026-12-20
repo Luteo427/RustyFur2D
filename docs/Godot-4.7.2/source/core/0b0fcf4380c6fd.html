@@ -1,0 +1,66 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/os/semaphore.h</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/os/semaphore.h</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/os/semaphore.h">Файл в релизе</a><section><h2 id="f0"><code>_ALWAYS_INLINE_ void Semaphore::post(uint32_t p_count=1) const</code></h2><p>Публичный контракт · <a href="../../api/type-Semaphore.html#entry-dbed709e243dba">Semaphore.post</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/os/semaphore.h#L62-L68">Строки 62–68</a> · Объявление или определение<p><a href="../../api/type-Semaphore.html">Справка Semaphore</a></p><p>Вызовы в исходнике · <code>condition.notify_one</code></p><details><summary>Текст исходника</summary><pre>	_ALWAYS_INLINE_ void post(uint32_t p_count = 1) const {
+		std::lock_guard lock(mutex);
+		count += p_count;
+		for (uint32_t i = 0; i &lt; p_count; ++i) {
+			condition.notify_one();
+		}
+	}</pre></details></section><section><h2 id="f1"><code>_ALWAYS_INLINE_ void Semaphore::wait() const</code></h2><p>Публичный контракт · <a href="../../api/type-Semaphore.html#entry-f0e99053e7fbb4">Semaphore.wait</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/os/semaphore.h#L70-L82">Строки 70–82</a> · Объявление или определение<p><a href="../../api/type-Semaphore.html">Справка Semaphore</a></p><p>Вызовы в исходнике · <code>condition.wait</code></p><details><summary>Текст исходника</summary><pre>	_ALWAYS_INLINE_ void wait() const {
+		THREADING_NAMESPACE::unique_lock lock(mutex);
+#ifdef DEBUG_ENABLED
+		++awaiters;
+#endif
+		while (!count) { // Handle spurious wake-ups.
+			condition.wait(lock);
+		}
+		--count;
+#ifdef DEBUG_ENABLED
+		--awaiters;
+#endif
+	}</pre></details></section><section><h2 id="f2"><code>_ALWAYS_INLINE_ bool Semaphore::try_wait() const</code></h2><p>Публичный контракт · <a href="../../api/type-Semaphore.html#entry-7e5e1e3519ffef">Semaphore.try_wait</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/os/semaphore.h#L84-L92">Строки 84–92</a> · Объявление или определение<p><a href="../../api/type-Semaphore.html">Справка Semaphore</a></p><p>Выражения возврата · <code>true</code>, <code>false</code></p><details><summary>Текст исходника</summary><pre>	_ALWAYS_INLINE_ bool try_wait() const {
+		std::lock_guard lock(mutex);
+		if (count) {
+			count--;
+			return true;
+		} else {
+			return false;
+		}
+	}</pre></details></section><section><h2 id="f3"><code>Semaphore::~Semaphore()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/os/semaphore.h#L95-L132">Строки 95–132</a> · Объявление или определение<p><a href="../../api/type-Semaphore.html">Справка Semaphore</a></p><p>Вызовы в исходнике · <code>condition_variable::wait</code>, <code>THREADING_NAMESPACE::condition_variable</code></p><details><summary>Текст исходника</summary><pre>	~Semaphore() {
+		// Destroying an std::condition_variable when not all threads waiting on it have been notified
+		// invokes undefined behavior (e.g., it may be nicely destroyed or it may be awaited forever.)
+		// That means other threads could still be running the body of std::condition_variable::wait()
+		// but already past the safety checkpoint. That&#x27;s the case for instance if that function is already
+		// waiting to lock again.
+		//
+		// We will make the rule a bit more restrictive and simpler to understand at the same time: there
+		// should not be any threads at any stage of the waiting by the time the semaphore is destroyed.
+		//
+		// We do so because of the following reasons:
+		// - We have the guideline that threads must be awaited (i.e., completed), so the waiting thread
+		//   must be completely done by the time the thread controlling it finally destroys the semaphore.
+		//   Therefore, only a coding mistake could make the program run into such a attempt at premature
+		//   destruction of the semaphore.
+		// - In scripting, given that Semaphores are wrapped by RefCounted classes, in general it can&#x27;t
+		//   happen that a thread is trying to destroy a Semaphore while another is still doing whatever with
+		//   it, so the simplification is mostly transparent to script writers.
+		// - The redefined rule can be checked for failure to meet it, which is what this implementation does.
+		//   This is useful to detect a few cases of potential misuse; namely:
+		//   a) In scripting:
+		//      * The coder is naughtily dealing with the reference count causing a semaphore to die prematurely.
+		//      * The coder is letting the project reach its termination without having cleanly finished threads
+		//        that await on semaphores (or at least, let the usual semaphore-controlled loop exit).
+		//   b) In the native side, where Semaphore is not a ref-counted beast and certain coding mistakes can
+		//      lead to its premature destruction as well.
+		//
+		// Let&#x27;s let users know they are doing it wrong, but apply a, somewhat hacky, countermeasure against UB
+		// in debug builds.
+		std::lock_guard lock(mutex);
+		if (awaiters) {
+			WARN_PRINT(
+					&quot;A Semaphore object is being destroyed while one or more threads are still waiting on it.\n&quot;
+					&quot;Please call post() on it as necessary to prevent such a situation and so ensure correct cleanup.&quot;);
+			// And now, the hacky countermeasure (i.e., leak the condition variable).
+			new (&amp;condition) THREADING_NAMESPACE::condition_variable();
+		}
+	}</pre></details></section><section><h2 id="f4"><code>void Semaphore::post(uint32_t p_count=1) const</code></h2><p>Публичный контракт · <a href="../../api/type-Semaphore.html#entry-dbed709e243dba">Semaphore.post</a></p><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/os/semaphore.h#L140">Строки 140–140</a> · Объявление или определение<p><a href="../../api/type-Semaphore.html">Справка Semaphore</a></p><details><summary>Текст исходника</summary><pre>	void post(uint32_t p_count = 1) const {}</pre></details></section><section><h2 id="f5"><code>void Semaphore::wait() const</code></h2><p>Публичный контракт · <a href="../../api/type-Semaphore.html#entry-f0e99053e7fbb4">Semaphore.wait</a></p><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/os/semaphore.h#L141">Строки 141–141</a> · Объявление или определение<p><a href="../../api/type-Semaphore.html">Справка Semaphore</a></p><details><summary>Текст исходника</summary><pre>	void wait() const {}</pre></details></section><section><h2 id="f6"><code>bool Semaphore::try_wait() const</code></h2><p>Публичный контракт · <a href="../../api/type-Semaphore.html#entry-7e5e1e3519ffef">Semaphore.try_wait</a></p><p>Возвращает <code>true</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/os/semaphore.h#L142-L144">Строки 142–144</a> · Объявление или определение<p><a href="../../api/type-Semaphore.html">Справка Semaphore</a></p><p>Выражения возврата · <code>true</code></p><details><summary>Текст исходника</summary><pre>	bool try_wait() const {
+		return true;
+	}</pre></details></section></main></html>

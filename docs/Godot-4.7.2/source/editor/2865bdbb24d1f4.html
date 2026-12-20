@@ -1,0 +1,1138 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/debugger/debug_adapter/debug_adapter_protocol.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/debugger/debug_adapter/debug_adapter_protocol.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error DAPeer::handle_data()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L48-L114">Строки 48–114</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(ERR_OUT_OF_MEMORY, &quot;Response header too big&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(req_pos &gt;= DAP_MAX_BUFFER_SIZE, ERR_OUT_OF_MEMORY, &quot;Response content too big&quot;);</code></p><p>Выражения возврата · <code>OK</code>, <code>FAILED</code>, <code>ERR_BUSY</code></p><p>Вызовы в исходнике · <code>DAPeer::handle_data</code>, <code>connection-&gt;get_available_bytes</code>, <code>connection-&gt;get_partial_data</code>, <code>String::utf8</code>, <code>header.substr</code>, <code>OS::get_singleton</code>, <code>DebugAdapterProtocol::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Error DAPeer::handle_data() {
+	int read = 0;
+	// Read headers
+	if (!has_header) {
+		if (!connection-&gt;get_available_bytes()) {
+			return OK;
+		}
+		while (true) {
+			if (req_pos &gt;= DAP_MAX_BUFFER_SIZE) {
+				req_pos = 0;
+				ERR_FAIL_V_MSG(ERR_OUT_OF_MEMORY, &quot;Response header too big&quot;);
+			}
+			Error err = connection-&gt;get_partial_data(&amp;req_buf[req_pos], 1, read);
+			if (err != OK) {
+				return FAILED;
+			} else if (read != 1) { // Busy, wait until next poll
+				return ERR_BUSY;
+			}
+			char *r = (char *)req_buf;
+			int l = req_pos;
+
+			// End of headers
+			if (l &gt; 3 &amp;&amp; r[l] == &#x27;\n&#x27; &amp;&amp; r[l - 1] == &#x27;\r&#x27; &amp;&amp; r[l - 2] == &#x27;\n&#x27; &amp;&amp; r[l - 3] == &#x27;\r&#x27;) {
+				r[l - 3] = &#x27;\0&#x27;; // Null terminate to read string
+				String header = String::utf8(r);
+				content_length = header.substr(16).to_int();
+				has_header = true;
+				req_pos = 0;
+				break;
+			}
+			req_pos++;
+		}
+	}
+	if (has_header) {
+		while (req_pos &lt; content_length) {
+			if (content_length &gt;= DAP_MAX_BUFFER_SIZE) {
+				req_pos = 0;
+				has_header = false;
+				ERR_FAIL_COND_V_MSG(req_pos &gt;= DAP_MAX_BUFFER_SIZE, ERR_OUT_OF_MEMORY, &quot;Response content too big&quot;);
+			}
+			Error err = connection-&gt;get_partial_data(&amp;req_buf[req_pos], content_length - req_pos, read);
+			if (err != OK) {
+				return FAILED;
+			} else if (read &lt; content_length - req_pos) {
+				return ERR_BUSY;
+			}
+			req_pos += read;
+		}
+
+		// Parse data
+		String msg = String::utf8((const char *)req_buf, req_pos);
+
+		// Apply a timestamp if it there&#x27;s none yet
+		if (!timestamp) {
+			timestamp = OS::get_singleton()-&gt;get_ticks_msec();
+		}
+
+		// Response
+		if (DebugAdapterProtocol::get_singleton()-&gt;process_message(msg)) {
+			// Reset to read again
+			req_pos = 0;
+			has_header = false;
+			timestamp = 0;
+		}
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f1"><code>Error DAPeer::send_data()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L116-L136">Строки 116–136</a> · Объявление или определение<p>Выражения возврата · <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>DAPeer::send_data</code>, <code>res_queue.size</code>, <code>res_queue.front</code>, <code>data.has</code>, <code>formatted_data.size</code>, <code>connection-&gt;put_partial_data</code>, <code>formatted_data.ptr</code>, <code>res_queue.pop_front</code></p><details><summary>Текст исходника</summary><pre>Error DAPeer::send_data() {
+	while (res_queue.size()) {
+		Dictionary data = res_queue.front()-&gt;get();
+		if (!data.has(&quot;seq&quot;)) {
+			data[&quot;seq&quot;] = ++seq;
+		}
+		const Vector&lt;uint8_t&gt; &amp;formatted_data = format_output(data);
+
+		int data_sent = 0;
+		while (data_sent &lt; formatted_data.size()) {
+			int curr_sent = 0;
+			Error err = connection-&gt;put_partial_data(formatted_data.ptr() + data_sent, formatted_data.size() - data_sent, curr_sent);
+			if (err != OK) {
+				return err;
+			}
+			data_sent += curr_sent;
+		}
+		res_queue.pop_front();
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f2"><code>Vector&lt;uint8_t&gt; DAPeer::format_output(const Dictionary &amp; p_params) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L138-L144">Строки 138–144</a> · Объявление или определение<p>Выражения возврата · <code>response</code></p><p>Вызовы в исходнике · <code>DAPeer::format_output</code>, <code>content.size</code>, <code>response.append_array</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;uint8_t&gt; DAPeer::format_output(const Dictionary &amp;p_params) const {
+	const Vector&lt;uint8_t&gt; &amp;content = Variant(p_params).to_json_string().to_utf8_buffer();
+	Vector&lt;uint8_t&gt; response = vformat(&quot;Content-Length: %d\r\n\r\n&quot;, content.size()).to_utf8_buffer();
+
+	response.append_array(content);
+	return response;
+}</pre></details></section><section><h2 id="f3"><code>Error DebugAdapterProtocol::on_client_connected()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L146-L159">Строки 146–159</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(clients.size() &gt;= DAP_MAX_CLIENTS, FAILED, &quot;Max client limits reached&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(tcp_peer.is_null(), FAILED, &quot;Failed to take incoming DAP connection.&quot;);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>DebugAdapterProtocol::on_client_connected</code>, <code>clients.size</code>, <code>server-&gt;take_connection</code>, <code>tcp_peer.is_null</code>, <code>tcp_peer-&gt;set_no_delay</code>, <code>clients.push_back</code>, <code>EditorDebuggerNode::get_singleton</code>, <code>EditorNode::get_log</code></p><details><summary>Текст исходника</summary><pre>Error DebugAdapterProtocol::on_client_connected() {
+	ERR_FAIL_COND_V_MSG(clients.size() &gt;= DAP_MAX_CLIENTS, FAILED, &quot;Max client limits reached&quot;);
+
+	Ref&lt;StreamPeerTCP&gt; tcp_peer = server-&gt;take_connection();
+	ERR_FAIL_COND_V_MSG(tcp_peer.is_null(), FAILED, &quot;Failed to take incoming DAP connection.&quot;);
+	tcp_peer-&gt;set_no_delay(true);
+	Ref&lt;DAPeer&gt; peer = memnew(DAPeer);
+	peer-&gt;connection = tcp_peer;
+	clients.push_back(peer);
+
+	EditorDebuggerNode::get_singleton()-&gt;get_default_debugger()-&gt;set_move_to_foreground(false);
+	EditorNode::get_log()-&gt;add_message(&quot;[DAP] Connection Taken&quot;, EditorLog::MSG_TYPE_EDITOR);
+	return OK;
+}</pre></details></section><section><h2 id="f4"><code>void DebugAdapterProtocol::on_client_disconnected(const Ref&lt;DAPeer&gt; &amp; p_peer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L161-L168">Строки 161–168</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::on_client_disconnected</code>, <code>clients.erase</code>, <code>clients.size</code>, <code>EditorDebuggerNode::get_singleton</code>, <code>EditorNode::get_log</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::on_client_disconnected(const Ref&lt;DAPeer&gt; &amp;p_peer) {
+	clients.erase(p_peer);
+	if (!clients.size()) {
+		reset_ids();
+		EditorDebuggerNode::get_singleton()-&gt;get_default_debugger()-&gt;set_move_to_foreground(true);
+	}
+	EditorNode::get_log()-&gt;add_message(&quot;[DAP] Disconnected&quot;, EditorLog::MSG_TYPE_EDITOR);
+}</pre></details></section><section><h2 id="f5"><code>void DebugAdapterProtocol::reset_current_info()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L170-L173">Строки 170–173</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::reset_current_info</code>, <code>_current_peer.unref</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::reset_current_info() {
+	_current_request = &quot;&quot;;
+	_current_peer.unref();
+}</pre></details></section><section><h2 id="f6"><code>void DebugAdapterProtocol::reset_ids()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L175-L181">Строки 175–181</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::reset_ids</code>, <code>breakpoint_list.clear</code>, <code>breakpoint_source_list.clear</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::reset_ids() {
+	breakpoint_id = 0;
+	breakpoint_list.clear();
+	breakpoint_source_list.clear();
+
+	reset_stack_info();
+}</pre></details></section><section><h2 id="f7"><code>void DebugAdapterProtocol::reset_stack_info()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L183-L192">Строки 183–192</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::reset_stack_info</code>, <code>stackframe_list.clear</code>, <code>scope_list.clear</code>, <code>variable_list.clear</code>, <code>object_list.clear</code>, <code>object_pending_set.clear</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::reset_stack_info() {
+	stackframe_id = 0;
+	variable_id = 1;
+
+	stackframe_list.clear();
+	scope_list.clear();
+	variable_list.clear();
+	object_list.clear();
+	object_pending_set.clear();
+}</pre></details></section><section><h2 id="f8"><code>int DebugAdapterProtocol::parse_variant(const Variant &amp; p_var)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L194-L663">Строки 194–663</a> · Объявление или определение<p>Выражения возврата · <code>id</code>, <code>0</code>, <code>object_list[object_id]</code></p><p>Вызовы в исходнике · <code>DebugAdapterProtocol::parse_variant</code>, <code>p_var.get_type</code>, <code>Variant::get_type_name</code>, <code>x.to_json</code>, <code>y.to_json</code>, <code>variable_list.insert</code>, <code>w.to_json</code>, <code>h.to_json</code></p><details><summary>Текст исходника</summary><pre>int DebugAdapterProtocol::parse_variant(const Variant &amp;p_var) {
+	switch (p_var.get_type()) {
+		case Variant::VECTOR2:
+		case Variant::VECTOR2I: {
+			int id = variable_id++;
+			Vector2 vec = p_var;
+			const String type_scalar = Variant::get_type_name(p_var.get_type() == Variant::VECTOR2 ? Variant::FLOAT : Variant::INT);
+			DAP::Variable x, y;
+			x.name = &quot;x&quot;;
+			y.name = &quot;y&quot;;
+			x.type = type_scalar;
+			y.type = type_scalar;
+			x.value = rtos(vec.x);
+			y.value = rtos(vec.y);
+
+			Array arr = { x.to_json(), y.to_json() };
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::RECT2:
+		case Variant::RECT2I: {
+			int id = variable_id++;
+			Rect2 rect = p_var;
+			const String type_scalar = Variant::get_type_name(p_var.get_type() == Variant::RECT2 ? Variant::FLOAT : Variant::INT);
+			DAP::Variable x, y, w, h;
+			x.name = &quot;x&quot;;
+			y.name = &quot;y&quot;;
+			w.name = &quot;w&quot;;
+			h.name = &quot;h&quot;;
+			x.type = type_scalar;
+			y.type = type_scalar;
+			w.type = type_scalar;
+			h.type = type_scalar;
+			x.value = rtos(rect.position.x);
+			y.value = rtos(rect.position.y);
+			w.value = rtos(rect.size.x);
+			h.value = rtos(rect.size.y);
+
+			Array arr = { x.to_json(), y.to_json(), w.to_json(), h.to_json() };
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::VECTOR3:
+		case Variant::VECTOR3I: {
+			int id = variable_id++;
+			Vector3 vec = p_var;
+			const String type_scalar = Variant::get_type_name(p_var.get_type() == Variant::VECTOR3 ? Variant::FLOAT : Variant::INT);
+			DAP::Variable x, y, z;
+			x.name = &quot;x&quot;;
+			y.name = &quot;y&quot;;
+			z.name = &quot;z&quot;;
+			x.type = type_scalar;
+			y.type = type_scalar;
+			z.type = type_scalar;
+			x.value = rtos(vec.x);
+			y.value = rtos(vec.y);
+			z.value = rtos(vec.z);
+
+			Array arr = { x.to_json(), y.to_json(), z.to_json() };
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::TRANSFORM2D: {
+			int id = variable_id++;
+			Transform2D transform = p_var;
+			const String type_vec2 = Variant::get_type_name(Variant::VECTOR2);
+			DAP::Variable x, y, origin;
+			x.name = &quot;x&quot;;
+			y.name = &quot;y&quot;;
+			origin.name = &quot;origin&quot;;
+			x.type = type_vec2;
+			y.type = type_vec2;
+			origin.type = type_vec2;
+			x.value = String(transform.columns[0]);
+			y.value = String(transform.columns[1]);
+			origin.value = String(transform.columns[2]);
+			x.variablesReference = parse_variant(transform.columns[0]);
+			y.variablesReference = parse_variant(transform.columns[1]);
+			origin.variablesReference = parse_variant(transform.columns[2]);
+
+			Array arr = { x.to_json(), y.to_json(), origin.to_json() };
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::PLANE: {
+			int id = variable_id++;
+			Plane plane = p_var;
+			DAP::Variable d, normal;
+			d.name = &quot;d&quot;;
+			normal.name = &quot;normal&quot;;
+			d.type = Variant::get_type_name(Variant::FLOAT);
+			normal.type = Variant::get_type_name(Variant::VECTOR3);
+			d.value = rtos(plane.d);
+			normal.value = String(plane.normal);
+			normal.variablesReference = parse_variant(plane.normal);
+
+			Array arr = { d.to_json(), normal.to_json() };
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::QUATERNION: {
+			int id = variable_id++;
+			Quaternion quat = p_var;
+			const String type_float = Variant::get_type_name(Variant::FLOAT);
+			DAP::Variable x, y, z, w;
+			x.name = &quot;x&quot;;
+			y.name = &quot;y&quot;;
+			z.name = &quot;z&quot;;
+			w.name = &quot;w&quot;;
+			x.type = type_float;
+			y.type = type_float;
+			z.type = type_float;
+			w.type = type_float;
+			x.value = rtos(quat.x);
+			y.value = rtos(quat.y);
+			z.value = rtos(quat.z);
+			w.value = rtos(quat.w);
+
+			Array arr = { x.to_json(), y.to_json(), z.to_json(), w.to_json() };
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::AABB: {
+			int id = variable_id++;
+			AABB aabb = p_var;
+			const String type_vec3 = Variant::get_type_name(Variant::VECTOR3);
+			DAP::Variable position, size;
+			position.name = &quot;position&quot;;
+			size.name = &quot;size&quot;;
+			position.type = type_vec3;
+			size.type = type_vec3;
+			position.value = String(aabb.position);
+			size.value = String(aabb.size);
+			position.variablesReference = parse_variant(aabb.position);
+			size.variablesReference = parse_variant(aabb.size);
+
+			Array arr = { position.to_json(), size.to_json() };
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::BASIS: {
+			int id = variable_id++;
+			Basis basis = p_var;
+			const String type_vec3 = Variant::get_type_name(Variant::VECTOR3);
+			DAP::Variable x, y, z;
+			x.name = &quot;x&quot;;
+			y.name = &quot;y&quot;;
+			z.name = &quot;z&quot;;
+			x.type = type_vec3;
+			y.type = type_vec3;
+			z.type = type_vec3;
+			x.value = String(basis.rows[0]);
+			y.value = String(basis.rows[1]);
+			z.value = String(basis.rows[2]);
+			x.variablesReference = parse_variant(basis.rows[0]);
+			y.variablesReference = parse_variant(basis.rows[1]);
+			z.variablesReference = parse_variant(basis.rows[2]);
+
+			Array arr = { x.to_json(), y.to_json(), z.to_json() };
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::TRANSFORM3D: {
+			int id = variable_id++;
+			Transform3D transform = p_var;
+			DAP::Variable basis, origin;
+			basis.name = &quot;basis&quot;;
+			origin.name = &quot;origin&quot;;
+			basis.type = Variant::get_type_name(Variant::BASIS);
+			origin.type = Variant::get_type_name(Variant::VECTOR3);
+			basis.value = String(transform.basis);
+			origin.value = String(transform.origin);
+			basis.variablesReference = parse_variant(transform.basis);
+			origin.variablesReference = parse_variant(transform.origin);
+
+			Array arr = { basis.to_json(), origin.to_json() };
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::COLOR: {
+			int id = variable_id++;
+			Color color = p_var;
+			const String type_float = Variant::get_type_name(Variant::FLOAT);
+			DAP::Variable r, g, b, a;
+			r.name = &quot;r&quot;;
+			g.name = &quot;g&quot;;
+			b.name = &quot;b&quot;;
+			a.name = &quot;a&quot;;
+			r.type = type_float;
+			g.type = type_float;
+			b.type = type_float;
+			a.type = type_float;
+			r.value = rtos(color.r);
+			g.value = rtos(color.g);
+			b.value = rtos(color.b);
+			a.value = rtos(color.a);
+
+			Array arr = { r.to_json(), g.to_json(), b.to_json(), a.to_json() };
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::ARRAY: {
+			int id = variable_id++;
+			Array array = p_var;
+			DAP::Variable size;
+			size.name = &quot;size&quot;;
+			size.type = Variant::get_type_name(Variant::INT);
+			size.value = itos(array.size());
+
+			Array arr = { size.to_json() };
+
+			for (int i = 0; i &lt; array.size(); i++) {
+				DAP::Variable var;
+				var.name = itos(i);
+				var.type = Variant::get_type_name(array[i].get_type());
+				var.value = array[i];
+				var.variablesReference = parse_variant(array[i]);
+				arr.push_back(var.to_json());
+			}
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::DICTIONARY: {
+			int id = variable_id++;
+			Dictionary dictionary = p_var;
+			Array arr;
+
+			for (const KeyValue&lt;Variant, Variant&gt; &amp;kv : dictionary) {
+				DAP::Variable var;
+				var.name = kv.key;
+				Variant value = kv.value;
+				var.type = Variant::get_type_name(value.get_type());
+				var.value = value;
+				var.variablesReference = parse_variant(value);
+				arr.push_back(var.to_json());
+			}
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::PACKED_BYTE_ARRAY: {
+			int id = variable_id++;
+			PackedByteArray array = p_var;
+			DAP::Variable size;
+			size.name = &quot;size&quot;;
+			size.type = Variant::get_type_name(Variant::INT);
+			size.value = itos(array.size());
+
+			Array arr = { size.to_json() };
+
+			for (int i = 0; i &lt; array.size(); i++) {
+				DAP::Variable var;
+				var.name = itos(i);
+				var.type = &quot;byte&quot;;
+				var.value = itos(array[i]);
+				arr.push_back(var.to_json());
+			}
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::PACKED_INT32_ARRAY: {
+			int id = variable_id++;
+			PackedInt32Array array = p_var;
+			DAP::Variable size;
+			size.name = &quot;size&quot;;
+			size.type = Variant::get_type_name(Variant::INT);
+			size.value = itos(array.size());
+
+			Array arr = { size.to_json() };
+
+			for (int i = 0; i &lt; array.size(); i++) {
+				DAP::Variable var;
+				var.name = itos(i);
+				var.type = &quot;int&quot;;
+				var.value = itos(array[i]);
+				arr.push_back(var.to_json());
+			}
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::PACKED_INT64_ARRAY: {
+			int id = variable_id++;
+			PackedInt64Array array = p_var;
+			DAP::Variable size;
+			size.name = &quot;size&quot;;
+			size.type = Variant::get_type_name(Variant::INT);
+			size.value = itos(array.size());
+
+			Array arr = { size.to_json() };
+
+			for (int i = 0; i &lt; array.size(); i++) {
+				DAP::Variable var;
+				var.name = itos(i);
+				var.type = &quot;long&quot;;
+				var.value = itos(array[i]);
+				arr.push_back(var.to_json());
+			}
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::PACKED_FLOAT32_ARRAY: {
+			int id = variable_id++;
+			PackedFloat32Array array = p_var;
+			DAP::Variable size;
+			size.name = &quot;size&quot;;
+			size.type = Variant::get_type_name(Variant::INT);
+			size.value = itos(array.size());
+
+			Array arr = { size.to_json() };
+
+			for (int i = 0; i &lt; array.size(); i++) {
+				DAP::Variable var;
+				var.name = itos(i);
+				var.type = &quot;float&quot;;
+				var.value = rtos(array[i]);
+				arr.push_back(var.to_json());
+			}
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::PACKED_FLOAT64_ARRAY: {
+			int id = variable_id++;
+			PackedFloat64Array array = p_var;
+			DAP::Variable size;
+			size.name = &quot;size&quot;;
+			size.type = Variant::get_type_name(Variant::INT);
+			size.value = itos(array.size());
+
+			Array arr = { size.to_json() };
+
+			for (int i = 0; i &lt; array.size(); i++) {
+				DAP::Variable var;
+				var.name = itos(i);
+				var.type = &quot;double&quot;;
+				var.value = rtos(array[i]);
+				arr.push_back(var.to_json());
+			}
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::PACKED_STRING_ARRAY: {
+			int id = variable_id++;
+			PackedStringArray array = p_var;
+			DAP::Variable size;
+			size.name = &quot;size&quot;;
+			size.type = Variant::get_type_name(Variant::INT);
+			size.value = itos(array.size());
+
+			Array arr = { size.to_json() };
+
+			for (int i = 0; i &lt; array.size(); i++) {
+				DAP::Variable var;
+				var.name = itos(i);
+				var.type = Variant::get_type_name(Variant::STRING);
+				var.value = array[i];
+				arr.push_back(var.to_json());
+			}
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::PACKED_VECTOR2_ARRAY: {
+			int id = variable_id++;
+			PackedVector2Array array = p_var;
+			DAP::Variable size;
+			size.name = &quot;size&quot;;
+			size.type = Variant::get_type_name(Variant::INT);
+			size.value = itos(array.size());
+
+			Array arr = { size.to_json() };
+
+			for (int i = 0; i &lt; array.size(); i++) {
+				DAP::Variable var;
+				var.name = itos(i);
+				var.type = Variant::get_type_name(Variant::VECTOR2);
+				var.value = String(array[i]);
+				var.variablesReference = parse_variant(array[i]);
+				arr.push_back(var.to_json());
+			}
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::PACKED_VECTOR3_ARRAY: {
+			int id = variable_id++;
+			PackedVector3Array array = p_var;
+			DAP::Variable size;
+			size.name = &quot;size&quot;;
+			size.type = Variant::get_type_name(Variant::INT);
+			size.value = itos(array.size());
+
+			Array arr = { size.to_json() };
+
+			for (int i = 0; i &lt; array.size(); i++) {
+				DAP::Variable var;
+				var.name = itos(i);
+				var.type = Variant::get_type_name(Variant::VECTOR3);
+				var.value = String(array[i]);
+				var.variablesReference = parse_variant(array[i]);
+				arr.push_back(var.to_json());
+			}
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::PACKED_COLOR_ARRAY: {
+			int id = variable_id++;
+			PackedColorArray array = p_var;
+			DAP::Variable size;
+			size.name = &quot;size&quot;;
+			size.type = Variant::get_type_name(Variant::INT);
+			size.value = itos(array.size());
+
+			Array arr = { size.to_json() };
+
+			for (int i = 0; i &lt; array.size(); i++) {
+				DAP::Variable var;
+				var.name = itos(i);
+				var.type = Variant::get_type_name(Variant::COLOR);
+				var.value = String(array[i]);
+				var.variablesReference = parse_variant(array[i]);
+				arr.push_back(var.to_json());
+			}
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::PACKED_VECTOR4_ARRAY: {
+			int id = variable_id++;
+			PackedVector4Array array = p_var;
+			DAP::Variable size;
+			size.name = &quot;size&quot;;
+			size.type = Variant::get_type_name(Variant::INT);
+			size.value = itos(array.size());
+
+			Array arr;
+			arr.push_back(size.to_json());
+
+			for (int i = 0; i &lt; array.size(); i++) {
+				DAP::Variable var;
+				var.name = itos(i);
+				var.type = Variant::get_type_name(Variant::VECTOR4);
+				var.value = String(array[i]);
+				var.variablesReference = parse_variant(array[i]);
+				arr.push_back(var.to_json());
+			}
+			variable_list.insert(id, arr);
+			return id;
+		}
+		case Variant::OBJECT: {
+			// Objects have to be requested from the debuggee. This has do be done
+			// in a lazy way, as retrieving object properties takes time.
+			EncodedObjectAsID *encoded_obj = Object::cast_to&lt;EncodedObjectAsID&gt;(p_var);
+
+			// Object may be null; in that case, return early.
+			if (!encoded_obj) {
+				return 0;
+			}
+
+			// Object may have been already requested.
+			ObjectID object_id = encoded_obj-&gt;get_object_id();
+			if (object_list.has(object_id)) {
+				return object_list[object_id];
+			}
+
+			// Queue requesting the object.
+			int id = variable_id++;
+			object_list.insert(object_id, id);
+			return id;
+		}
+		default:
+			// Simple atomic stuff, or too complex to be manipulated
+			return 0;
+	}
+}</pre></details></section><section><h2 id="f9"><code>void DebugAdapterProtocol::parse_object(SceneDebuggerObject &amp; p_obj)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L665-L762">Строки 665–762</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!object_list.has(object_id));</code></p><p>Вызовы в исходнике · <code>DebugAdapterProtocol::parse_object</code>, <code>object_pending_set.erase</code>, <code>name.begins_with</code>, <code>name.trim_prefix</code>, <code>script_members.push_back</code>, <code>script_constants.push_back</code>, <code>script_node.push_back</code>, <code>node_properties.is_empty</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::parse_object(SceneDebuggerObject &amp;p_obj) {
+	// If the object is not on the pending list, we weren&#x27;t expecting it. Ignore it.
+	ObjectID object_id = p_obj.id;
+	if (!object_pending_set.erase(object_id)) {
+		return;
+	}
+
+	// Populate DAP::Variable&#x27;s with the object&#x27;s properties. These properties will be divided by categories.
+	Array properties;
+	Array script_members;
+	Array script_constants;
+	Array script_node;
+	DAP::Variable node_type;
+	Array node_properties;
+
+	for (SceneDebuggerObject::SceneDebuggerProperty &amp;property : p_obj.properties) {
+		PropertyInfo &amp;info = property.first;
+
+		// Script members (&quot;Members/&quot; prefix)
+		if (info.name.begins_with(&quot;Members/&quot;)) {
+			info.name = info.name.trim_prefix(&quot;Members/&quot;);
+			script_members.push_back(parse_object_variable(property));
+		}
+
+		// Script constants (&quot;Constants/&quot; prefix)
+		else if (info.name.begins_with(&quot;Constants/&quot;)) {
+			info.name = info.name.trim_prefix(&quot;Constants/&quot;);
+			script_constants.push_back(parse_object_variable(property));
+		}
+
+		// Script node (&quot;Node/&quot; prefix)
+		else if (info.name.begins_with(&quot;Node/&quot;)) {
+			info.name = info.name.trim_prefix(&quot;Node/&quot;);
+			script_node.push_back(parse_object_variable(property));
+		}
+
+		// Regular categories (with type Variant::NIL)
+		else if (info.type == Variant::NIL) {
+			if (!node_properties.is_empty()) {
+				node_type.value = itos(node_properties.size());
+				variable_list.insert(node_type.variablesReference, node_properties.duplicate());
+				properties.push_back(node_type.to_json());
+			}
+
+			node_type.name = info.name;
+			node_type.type = &quot;Category&quot;;
+			node_type.variablesReference = variable_id++;
+			node_properties.clear();
+		}
+
+		// Regular properties.
+		else {
+			node_properties.push_back(parse_object_variable(property));
+		}
+	}
+
+	// Add the last category.
+	if (!node_properties.is_empty()) {
+		node_type.value = itos(node_properties.size());
+		variable_list.insert(node_type.variablesReference, node_properties.duplicate());
+		properties.push_back(node_type.to_json());
+	}
+
+	// Add the script categories, in reverse order to be at the front of the array:
+	// ( [members; constants; node; category1; category2; ...] )
+	if (!script_node.is_empty()) {
+		DAP::Variable node;
+		node.name = &quot;Node&quot;;
+		node.type = &quot;Category&quot;;
+		node.value = itos(script_node.size());
+		node.variablesReference = variable_id++;
+		variable_list.insert(node.variablesReference, script_node);
+		properties.push_front(node.to_json());
+	}
+
+	if (!script_constants.is_empty()) {
+		DAP::Variable constants;
+		constants.name = &quot;Constants&quot;;
+		constants.type = &quot;Category&quot;;
+		constants.value = itos(script_constants.size());
+		constants.variablesReference = variable_id++;
+		variable_list.insert(constants.variablesReference, script_constants);
+		properties.push_front(constants.to_json());
+	}
+
+	if (!script_members.is_empty()) {
+		DAP::Variable members;
+		members.name = &quot;Members&quot;;
+		members.type = &quot;Category&quot;;
+		members.value = itos(script_members.size());
+		members.variablesReference = variable_id++;
+		variable_list.insert(members.variablesReference, script_members);
+		properties.push_front(members.to_json());
+	}
+
+	ERR_FAIL_COND(!object_list.has(object_id));
+	variable_list.insert(object_list[object_id], properties);
+}</pre></details></section><section><h2 id="f10"><code>void DebugAdapterProtocol::parse_evaluation(DebuggerMarshalls::ScriptStackVariable &amp; p_var)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L764-L778">Строки 764–778</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::parse_evaluation</code>, <code>eval_pending_list.erase</code>, <code>Variant::get_type_name</code>, <code>value.get_type</code>, <code>eval_list.insert</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::parse_evaluation(DebuggerMarshalls::ScriptStackVariable &amp;p_var) {
+	// If the eval is not on the pending list, we weren&#x27;t expecting it. Ignore it.
+	String eval = p_var.name;
+	if (!eval_pending_list.erase(eval)) {
+		return;
+	}
+
+	DAP::Variable variable;
+	variable.name = p_var.name;
+	variable.value = p_var.value;
+	variable.type = Variant::get_type_name(p_var.value.get_type());
+	variable.variablesReference = parse_variant(p_var.value);
+
+	eval_list.insert(variable.name, variable);
+}</pre></details></section><section><h2 id="f11"><code>const Variant DebugAdapterProtocol::parse_object_variable(const SceneDebuggerObject::SceneDebuggerProperty &amp; p_property)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L780-L791">Строки 780–791</a> · Объявление или определение<p>Выражения возврата · <code>var.to_json()</code></p><p>Вызовы в исходнике · <code>DebugAdapterProtocol::parse_object_variable</code>, <code>Variant::get_type_name</code>, <code>var.to_json</code></p><details><summary>Текст исходника</summary><pre>const Variant DebugAdapterProtocol::parse_object_variable(const SceneDebuggerObject::SceneDebuggerProperty &amp;p_property) {
+	const PropertyInfo &amp;info = p_property.first;
+	const Variant &amp;value = p_property.second;
+
+	DAP::Variable var;
+	var.name = info.name;
+	var.type = Variant::get_type_name(info.type);
+	var.value = value;
+	var.variablesReference = parse_variant(value);
+
+	return var.to_json();
+}</pre></details></section><section><h2 id="f12"><code>ObjectID DebugAdapterProtocol::search_object_id(DAPVarID p_var_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L793-L800">Строки 793–800</a> · Объявление или определение<p>Выражения возврата · <code>E.key</code>, <code>ObjectID()</code></p><p>Вызовы в исходнике · <code>DebugAdapterProtocol::search_object_id</code></p><details><summary>Текст исходника</summary><pre>ObjectID DebugAdapterProtocol::search_object_id(DAPVarID p_var_id) {
+	for (const KeyValue&lt;ObjectID, DAPVarID&gt; &amp;E : object_list) {
+		if (E.value == p_var_id) {
+			return E.key;
+		}
+	}
+	return ObjectID();
+}</pre></details></section><section><h2 id="f13"><code>bool DebugAdapterProtocol::request_remote_object(const ObjectID &amp; p_object_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L802-L814">Строки 802–814</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>DebugAdapterProtocol::request_remote_object</code>, <code>object_pending_set.has</code>, <code>arr.append</code>, <code>EditorDebuggerNode::get_singleton</code>, <code>object_pending_set.insert</code></p><details><summary>Текст исходника</summary><pre>bool DebugAdapterProtocol::request_remote_object(const ObjectID &amp;p_object_id) {
+	// If the object is already on the pending list, we don&#x27;t need to request it again.
+	if (object_pending_set.has(p_object_id)) {
+		return false;
+	}
+
+	TypedArray&lt;uint64_t&gt; arr;
+	arr.append(p_object_id);
+	EditorDebuggerNode::get_singleton()-&gt;get_default_debugger()-&gt;request_remote_objects(arr);
+	object_pending_set.insert(p_object_id);
+
+	return true;
+}</pre></details></section><section><h2 id="f14"><code>bool DebugAdapterProtocol::request_remote_evaluate(const String &amp; p_eval,int p_stack_frame)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L816-L826">Строки 816–826</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>DebugAdapterProtocol::request_remote_evaluate</code>, <code>eval_pending_list.has</code>, <code>EditorDebuggerNode::get_singleton</code>, <code>eval_pending_list.insert</code></p><details><summary>Текст исходника</summary><pre>bool DebugAdapterProtocol::request_remote_evaluate(const String &amp;p_eval, int p_stack_frame) {
+	// If the eval is already on the pending list, we don&#x27;t need to request it again
+	if (eval_pending_list.has(p_eval)) {
+		return false;
+	}
+
+	EditorDebuggerNode::get_singleton()-&gt;get_default_debugger()-&gt;request_remote_evaluate(p_eval, p_stack_frame);
+	eval_pending_list.insert(p_eval);
+
+	return true;
+}</pre></details></section><section><h2 id="f15"><code>const DAP::Source &amp; DebugAdapterProtocol::fetch_source(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L828-L841">Строки 828–841</a> · Объявление или определение<p>Выражения возврата · <code>E-&gt;value</code>, <code>added_source</code></p><p>Вызовы в исходнике · <code>DebugAdapterProtocol::fetch_source</code>, <code>ProjectSettings::get_singleton</code>, <code>breakpoint_source_list.find</code>, <code>breakpoint_source_list.end</code>, <code>breakpoint_source_list.insert</code>, <code>DAP::Source</code>, <code>global_path.get_file</code>, <code>added_source.compute_checksums</code></p><details><summary>Текст исходника</summary><pre>const DAP::Source &amp;DebugAdapterProtocol::fetch_source(const String &amp;p_path) {
+	const String &amp;global_path = ProjectSettings::get_singleton()-&gt;globalize_path(p_path);
+
+	HashMap&lt;String, DAP::Source&gt;::Iterator E = breakpoint_source_list.find(global_path);
+	if (E != breakpoint_source_list.end()) {
+		return E-&gt;value;
+	}
+	DAP::Source &amp;added_source = breakpoint_source_list.insert(global_path, DAP::Source())-&gt;value;
+	added_source.name = global_path.get_file();
+	added_source.path = global_path;
+	added_source.compute_checksums();
+
+	return added_source;
+}</pre></details></section><section><h2 id="f16"><code>void DebugAdapterProtocol::update_source(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L843-L850">Строки 843–850</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::update_source</code>, <code>ProjectSettings::get_singleton</code>, <code>breakpoint_source_list.find</code>, <code>breakpoint_source_list.end</code>, <code>value.compute_checksums</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::update_source(const String &amp;p_path) {
+	const String &amp;global_path = ProjectSettings::get_singleton()-&gt;globalize_path(p_path);
+
+	HashMap&lt;String, DAP::Source&gt;::Iterator E = breakpoint_source_list.find(global_path);
+	if (E != breakpoint_source_list.end()) {
+		E-&gt;value.compute_checksums();
+	}
+}</pre></details></section><section><h2 id="f17"><code>bool DebugAdapterProtocol::process_message(const String &amp; p_text)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L852-L888">Строки 852–888</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(json.parse(p_text) != OK, true, &quot;Malformed message!&quot;);</code></p><p>Выражения возврата · <code>true</code>, <code>completed</code></p><p>Вызовы в исходнике · <code>DebugAdapterProtocol::process_message</code>, <code>json.parse</code>, <code>json.get_data</code>, <code>params.has</code>, <code>OS::get_singleton</code>, <code>parser-&gt;prepare_error_response</code>, <code>res_queue.push_front</code>, <code>parser-&gt;has_method</code></p><details><summary>Текст исходника</summary><pre>bool DebugAdapterProtocol::process_message(const String &amp;p_text) {
+	JSON json;
+	ERR_FAIL_COND_V_MSG(json.parse(p_text) != OK, true, &quot;Malformed message!&quot;);
+	Dictionary params = json.get_data();
+	bool completed = true;
+
+	// While JSON does not distinguish floats and ints, &quot;seq&quot; is an integer by specification. See https://github.com/godotengine/godot/issues/108288
+	if (params.has(&quot;seq&quot;)) {
+		params[&quot;seq&quot;] = (int)params[&quot;seq&quot;];
+	}
+
+	if (OS::get_singleton()-&gt;get_ticks_msec() - _current_peer-&gt;timestamp &gt; _request_timeout) {
+		Dictionary response = parser-&gt;prepare_error_response(params, DAP::ErrorType::TIMEOUT);
+		_current_peer-&gt;res_queue.push_front(response);
+		return true;
+	}
+
+	// Append &quot;req_&quot; to any command received; prevents name clash with existing functions, and possibly exploiting
+	String command = &quot;req_&quot; + (String)params[&quot;command&quot;];
+	if (parser-&gt;has_method(command)) {
+		_current_request = params[&quot;command&quot;];
+
+		Array args = { params };
+		Dictionary response = parser-&gt;callv(command, args);
+		if (!response.is_empty()) {
+			_current_peer-&gt;res_queue.push_front(response);
+		} else {
+			// Launch request needs to be deferred until we receive a configurationDone request.
+			if (command != &quot;req_launch&quot;) {
+				completed = false;
+			}
+		}
+	}
+
+	reset_current_info();
+	return completed;
+}</pre></details></section><section><h2 id="f18"><code>void DebugAdapterProtocol::notify_initialized()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L890-L893">Строки 890–893</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::notify_initialized</code>, <code>parser-&gt;ev_initialized</code>, <code>res_queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::notify_initialized() {
+	Dictionary event = parser-&gt;ev_initialized();
+	_current_peer-&gt;res_queue.push_back(event);
+}</pre></details></section><section><h2 id="f19"><code>void DebugAdapterProtocol::notify_process()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L895-L902">Строки 895–902</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::notify_process</code>, <code>parser-&gt;ev_process</code>, <code>res_queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::notify_process() {
+	String launch_mode = _current_peer-&gt;attached ? &quot;attach&quot; : &quot;launch&quot;;
+
+	Dictionary event = parser-&gt;ev_process(launch_mode);
+	for (const Ref&lt;DAPeer&gt; &amp;peer : clients) {
+		peer-&gt;res_queue.push_back(event);
+	}
+}</pre></details></section><section><h2 id="f20"><code>void DebugAdapterProtocol::notify_terminated()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L904-L912">Строки 904–912</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::notify_terminated</code>, <code>parser-&gt;ev_terminated</code>, <code>res_queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::notify_terminated() {
+	Dictionary event = parser-&gt;ev_terminated();
+	for (const Ref&lt;DAPeer&gt; &amp;peer : clients) {
+		if ((_current_request == &quot;launch&quot; || _current_request == &quot;restart&quot;) &amp;&amp; _current_peer == peer) {
+			continue;
+		}
+		peer-&gt;res_queue.push_back(event);
+	}
+}</pre></details></section><section><h2 id="f21"><code>void DebugAdapterProtocol::notify_exited(const int &amp; p_exitcode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L914-L922">Строки 914–922</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::notify_exited</code>, <code>parser-&gt;ev_exited</code>, <code>res_queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::notify_exited(const int &amp;p_exitcode) {
+	Dictionary event = parser-&gt;ev_exited(p_exitcode);
+	for (const Ref&lt;DAPeer&gt; &amp;peer : clients) {
+		if ((_current_request == &quot;launch&quot; || _current_request == &quot;restart&quot;) &amp;&amp; _current_peer == peer) {
+			continue;
+		}
+		peer-&gt;res_queue.push_back(event);
+	}
+}</pre></details></section><section><h2 id="f22"><code>void DebugAdapterProtocol::notify_stopped_paused()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L924-L929">Строки 924–929</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::notify_stopped_paused</code>, <code>parser-&gt;ev_stopped_paused</code>, <code>res_queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::notify_stopped_paused() {
+	Dictionary event = parser-&gt;ev_stopped_paused();
+	for (const Ref&lt;DAPeer&gt; &amp;peer : clients) {
+		peer-&gt;res_queue.push_back(event);
+	}
+}</pre></details></section><section><h2 id="f23"><code>void DebugAdapterProtocol::notify_stopped_exception(const String &amp; p_error)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L931-L936">Строки 931–936</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::notify_stopped_exception</code>, <code>parser-&gt;ev_stopped_exception</code>, <code>res_queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::notify_stopped_exception(const String &amp;p_error) {
+	Dictionary event = parser-&gt;ev_stopped_exception(p_error);
+	for (const Ref&lt;DAPeer&gt; &amp;peer : clients) {
+		peer-&gt;res_queue.push_back(event);
+	}
+}</pre></details></section><section><h2 id="f24"><code>void DebugAdapterProtocol::notify_stopped_breakpoint(const int &amp; p_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L938-L943">Строки 938–943</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::notify_stopped_breakpoint</code>, <code>parser-&gt;ev_stopped_breakpoint</code>, <code>res_queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::notify_stopped_breakpoint(const int &amp;p_id) {
+	Dictionary event = parser-&gt;ev_stopped_breakpoint(p_id);
+	for (const Ref&lt;DAPeer&gt; &amp;peer : clients) {
+		peer-&gt;res_queue.push_back(event);
+	}
+}</pre></details></section><section><h2 id="f25"><code>void DebugAdapterProtocol::notify_stopped_step()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L945-L950">Строки 945–950</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::notify_stopped_step</code>, <code>parser-&gt;ev_stopped_step</code>, <code>res_queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::notify_stopped_step() {
+	Dictionary event = parser-&gt;ev_stopped_step();
+	for (const Ref&lt;DAPeer&gt; &amp;peer : clients) {
+		peer-&gt;res_queue.push_back(event);
+	}
+}</pre></details></section><section><h2 id="f26"><code>void DebugAdapterProtocol::notify_continued()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L952-L962">Строки 952–962</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::notify_continued</code>, <code>parser-&gt;ev_continued</code>, <code>res_queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::notify_continued() {
+	Dictionary event = parser-&gt;ev_continued();
+	for (const Ref&lt;DAPeer&gt; &amp;peer : clients) {
+		if (_current_request == &quot;continue&quot; &amp;&amp; peer == _current_peer) {
+			continue;
+		}
+		peer-&gt;res_queue.push_back(event);
+	}
+
+	reset_stack_info();
+}</pre></details></section><section><h2 id="f27"><code>void DebugAdapterProtocol::notify_output(const String &amp; p_message,RemoteDebugger::MessageType p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L964-L969">Строки 964–969</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::notify_output</code>, <code>parser-&gt;ev_output</code>, <code>res_queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::notify_output(const String &amp;p_message, RemoteDebugger::MessageType p_type) {
+	Dictionary event = parser-&gt;ev_output(p_message, p_type);
+	for (const Ref&lt;DAPeer&gt; &amp;peer : clients) {
+		peer-&gt;res_queue.push_back(event);
+	}
+}</pre></details></section><section><h2 id="f28"><code>void DebugAdapterProtocol::notify_custom_data(const String &amp; p_msg,const Array &amp; p_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L971-L978">Строки 971–978</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::notify_custom_data</code>, <code>parser-&gt;ev_custom_data</code>, <code>res_queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::notify_custom_data(const String &amp;p_msg, const Array &amp;p_data) {
+	Dictionary event = parser-&gt;ev_custom_data(p_msg, p_data);
+	for (const Ref&lt;DAPeer&gt; &amp;peer : clients) {
+		if (peer-&gt;supportsCustomData) {
+			peer-&gt;res_queue.push_back(event);
+		}
+	}
+}</pre></details></section><section><h2 id="f29"><code>void DebugAdapterProtocol::notify_breakpoint(const DAP::Breakpoint &amp; p_breakpoint,const bool &amp; p_enabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L980-L988">Строки 980–988</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::notify_breakpoint</code>, <code>parser-&gt;ev_breakpoint</code>, <code>res_queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::notify_breakpoint(const DAP::Breakpoint &amp;p_breakpoint, const bool &amp;p_enabled) {
+	Dictionary event = parser-&gt;ev_breakpoint(p_breakpoint, p_enabled);
+	for (const Ref&lt;DAPeer&gt; &amp;peer : clients) {
+		if (_current_request == &quot;setBreakpoints&quot; &amp;&amp; peer == _current_peer) {
+			continue;
+		}
+		peer-&gt;res_queue.push_back(event);
+	}
+}</pre></details></section><section><h2 id="f30"><code>Array DebugAdapterProtocol::update_breakpoints(const String &amp; p_path,const Array &amp; p_lines)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L990-L1030">Строки 990–1030</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(added_breakpoint, Array());</code>, <code>ERR_FAIL_COND_V(!(added_breakpoint-&gt;get() == breakpoint), Array());</code></p><p>Выражения возврата · <code>updated_breakpoints</code></p><p>Вызовы в исходнике · <code>DebugAdapterProtocol::update_breakpoints</code>, <code>p_lines.size</code>, <code>breakpoint_list.find</code>, <code>updated_breakpoints.push_back</code>, <code>E-&gt;get</code>, <code>EditorDebuggerNode::get_singleton</code>, <code>breakpoint_list.back</code>, <code>added_breakpoint-&gt;get</code></p><details><summary>Текст исходника</summary><pre>Array DebugAdapterProtocol::update_breakpoints(const String &amp;p_path, const Array &amp;p_lines) {
+	Array updated_breakpoints;
+
+	// Add breakpoints
+	for (int i = 0; i &lt; p_lines.size(); i++) {
+		DAP::Breakpoint breakpoint(fetch_source(p_path));
+		breakpoint.line = p_lines[i];
+
+		// Avoid duplicated entries.
+		List&lt;DAP::Breakpoint&gt;::Element *E = breakpoint_list.find(breakpoint);
+		if (E) {
+			updated_breakpoints.push_back(E-&gt;get().to_json());
+			continue;
+		}
+
+		EditorDebuggerNode::get_singleton()-&gt;get_default_debugger()-&gt;_set_breakpoint(p_path, p_lines[i], true);
+
+		// Breakpoints are inserted at the end of the breakpoint list.
+		List&lt;DAP::Breakpoint&gt;::Element *added_breakpoint = breakpoint_list.back();
+		ERR_FAIL_NULL_V(added_breakpoint, Array());
+		ERR_FAIL_COND_V(!(added_breakpoint-&gt;get() == breakpoint), Array());
+		updated_breakpoints.push_back(added_breakpoint-&gt;get().to_json());
+	}
+
+	// Remove breakpoints
+	// Must be deferred because we are iterating the breakpoint list.
+	Vector&lt;int&gt; to_remove;
+
+	for (const DAP::Breakpoint &amp;b : breakpoint_list) {
+		if (b.source-&gt;path == p_path &amp;&amp; !p_lines.has(b.line)) {
+			to_remove.push_back(b.line);
+		}
+	}
+
+	// Safe to remove queued data now.
+	for (const int &amp;line : to_remove) {
+		EditorDebuggerNode::get_singleton()-&gt;get_default_debugger()-&gt;_set_breakpoint(p_path, line, false);
+	}
+
+	return updated_breakpoints;
+}</pre></details></section><section><h2 id="f31"><code>void DebugAdapterProtocol::on_debug_paused()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1032-L1038">Строки 1032–1038</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::on_debug_paused</code>, <code>EditorRunBar::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::on_debug_paused() {
+	if (EditorRunBar::get_singleton()-&gt;get_pause_button()-&gt;is_pressed()) {
+		notify_stopped_paused();
+	} else {
+		notify_continued();
+	}
+}</pre></details></section><section><h2 id="f32"><code>void DebugAdapterProtocol::on_debug_stopped()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1040-L1044">Строки 1040–1044</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::on_debug_stopped</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::on_debug_stopped() {
+	notify_exited();
+	notify_terminated();
+	reset_ids();
+}</pre></details></section><section><h2 id="f33"><code>void DebugAdapterProtocol::on_debug_output(const String &amp; p_message,int p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1046-L1048">Строки 1046–1048</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::on_debug_output</code>, <code>RemoteDebugger::MessageType</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::on_debug_output(const String &amp;p_message, int p_type) {
+	notify_output(p_message, RemoteDebugger::MessageType(p_type));
+}</pre></details></section><section><h2 id="f34"><code>void DebugAdapterProtocol::on_debug_breaked(const bool &amp; p_reallydid,const bool &amp; p_can_debug,const String &amp; p_reason,const bool &amp; p_has_stackdump)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1050-L1068">Строки 1050–1068</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::on_debug_breaked</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::on_debug_breaked(const bool &amp;p_reallydid, const bool &amp;p_can_debug, const String &amp;p_reason, const bool &amp;p_has_stackdump) {
+	if (!p_reallydid) {
+		notify_continued();
+		return;
+	}
+
+	if (p_reason == &quot;Breakpoint&quot;) {
+		if (_stepping) {
+			notify_stopped_step();
+			_stepping = false;
+		} else {
+			_processing_breakpoint = true; // Wait for stack_dump to find where the breakpoint happened
+		}
+	} else {
+		notify_stopped_exception(p_reason);
+	}
+
+	_processing_stackdump = p_has_stackdump;
+}</pre></details></section><section><h2 id="f35"><code>void DebugAdapterProtocol::on_debug_breakpoint_toggled(const String &amp; p_path,const int &amp; p_line,const bool &amp; p_enabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1070-L1089">Строки 1070–1089</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::on_debug_breakpoint_toggled</code>, <code>breakpoint_list.push_back</code>, <code>breakpoint_list.find</code>, <code>E-&gt;get</code>, <code>breakpoint_list.erase</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::on_debug_breakpoint_toggled(const String &amp;p_path, const int &amp;p_line, const bool &amp;p_enabled) {
+	DAP::Breakpoint breakpoint(fetch_source(p_path));
+	breakpoint.verified = true;
+	breakpoint.line = p_line;
+
+	if (p_enabled) {
+		// Add the breakpoint
+		breakpoint.id = breakpoint_id++;
+		breakpoint_list.push_back(breakpoint);
+	} else {
+		// Remove the breakpoint
+		List&lt;DAP::Breakpoint&gt;::Element *E = breakpoint_list.find(breakpoint);
+		if (E) {
+			breakpoint.id = E-&gt;get().id;
+			breakpoint_list.erase(E);
+		}
+	}
+
+	notify_breakpoint(breakpoint, p_enabled);
+}</pre></details></section><section><h2 id="f36"><code>void DebugAdapterProtocol::on_debug_stack_dump(const Array &amp; p_stack_dump)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1091-L1132">Строки 1091–1132</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::on_debug_stack_dump</code>, <code>p_stack_dump.is_empty</code>, <code>breakpoint_list.find</code>, <code>E-&gt;get</code>, <code>stackframe_list.clear</code>, <code>scope_list.clear</code>, <code>p_stack_dump.size</code>, <code>scope_ids.push_back</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::on_debug_stack_dump(const Array &amp;p_stack_dump) {
+	if (_processing_breakpoint &amp;&amp; !p_stack_dump.is_empty()) {
+		// Find existing breakpoint
+		Dictionary d = p_stack_dump[0];
+		DAP::Breakpoint breakpoint(fetch_source(d[&quot;file&quot;]));
+		breakpoint.line = d[&quot;line&quot;];
+
+		List&lt;DAP::Breakpoint&gt;::Element *E = breakpoint_list.find(breakpoint);
+		if (E) {
+			notify_stopped_breakpoint(E-&gt;get().id);
+		}
+
+		_processing_breakpoint = false;
+	}
+
+	stackframe_id = 0;
+	stackframe_list.clear();
+	scope_list.clear();
+
+	// Fill in stacktrace information
+	for (int i = 0; i &lt; p_stack_dump.size(); i++) {
+		Dictionary stack_info = p_stack_dump[i];
+
+		DAP::StackFrame stackframe(fetch_source(stack_info[&quot;file&quot;]));
+		stackframe.id = stackframe_id++;
+		stackframe.name = stack_info[&quot;function&quot;];
+		stackframe.line = stack_info[&quot;line&quot;];
+		stackframe.column = 0;
+
+		// Information for &quot;Locals&quot;, &quot;Members&quot; and &quot;Globals&quot; variables respectively
+		Vector&lt;int&gt; scope_ids;
+		for (int j = 0; j &lt; 3; j++) {
+			scope_ids.push_back(variable_id++);
+		}
+
+		stackframe_list.push_back(stackframe);
+		scope_list.insert(stackframe.id, scope_ids);
+	}
+
+	_current_frame = 0;
+	_processing_stackdump = false;
+}</pre></details></section><section><h2 id="f37"><code>void DebugAdapterProtocol::on_debug_stack_frame_vars(const int &amp; p_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1134-L1145">Строки 1134–1145</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!scope_list.has(_current_frame));</code></p><p>Вызовы в исходнике · <code>DebugAdapterProtocol::on_debug_stack_frame_vars</code>, <code>scope_list.has</code>, <code>scope_list.find</code>, <code>variable_list.has</code>, <code>variable_list.find</code>, <code>value.clear</code>, <code>variable_list.insert</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::on_debug_stack_frame_vars(const int &amp;p_size) {
+	_remaining_vars = p_size;
+	ERR_FAIL_COND(!scope_list.has(_current_frame));
+	Vector&lt;int&gt; scope_ids = scope_list.find(_current_frame)-&gt;value;
+	for (const int &amp;var_id : scope_ids) {
+		if (variable_list.has(var_id)) {
+			variable_list.find(var_id)-&gt;value.clear();
+		} else {
+			variable_list.insert(var_id, Array());
+		}
+	}
+}</pre></details></section><section><h2 id="f38"><code>void DebugAdapterProtocol::on_debug_stack_frame_var(const Array &amp; p_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1147-L1167">Строки 1147–1167</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!scope_list.has(_current_frame));</code>, <code>ERR_FAIL_COND(scope_ids.size() != 3);</code>, <code>ERR_FAIL_INDEX(stack_var.type, 4);</code></p><p>Вызовы в исходнике · <code>DebugAdapterProtocol::on_debug_stack_frame_var</code>, <code>stack_var.deserialize</code>, <code>scope_list.has</code>, <code>scope_list.find</code>, <code>scope_ids.size</code>, <code>scope_ids.get</code>, <code>Variant::get_type_name</code>, <code>value.get_type</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::on_debug_stack_frame_var(const Array &amp;p_data) {
+	DebuggerMarshalls::ScriptStackVariable stack_var;
+	stack_var.deserialize(p_data);
+
+	ERR_FAIL_COND(!scope_list.has(_current_frame));
+	Vector&lt;int&gt; scope_ids = scope_list.find(_current_frame)-&gt;value;
+
+	ERR_FAIL_COND(scope_ids.size() != 3);
+	ERR_FAIL_INDEX(stack_var.type, 4);
+	int var_id = scope_ids.get(stack_var.type);
+
+	DAP::Variable variable;
+
+	variable.name = stack_var.name;
+	variable.value = stack_var.value;
+	variable.type = Variant::get_type_name(stack_var.value.get_type());
+	variable.variablesReference = parse_variant(stack_var.value);
+
+	variable_list.find(var_id)-&gt;value.push_back(variable.to_json());
+	_remaining_vars--;
+}</pre></details></section><section><h2 id="f39"><code>void DebugAdapterProtocol::on_debug_data(const String &amp; p_msg,const Array &amp; p_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1169-L1202">Строки 1169–1202</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::on_debug_data</code>, <code>p_data.is_empty</code>, <code>remote_obj.deserialize</code>, <code>remote_evaluation.deserialize</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::on_debug_data(const String &amp;p_msg, const Array &amp;p_data) {
+	// Ignore data that is already handled by DAP
+	if (p_msg == &quot;debug_enter&quot; || p_msg == &quot;debug_exit&quot; || p_msg == &quot;stack_dump&quot; || p_msg == &quot;stack_frame_vars&quot; || p_msg == &quot;stack_frame_var&quot; || p_msg == &quot;output&quot; || p_msg == &quot;request_quit&quot;) {
+		return;
+	}
+
+	if (p_msg == &quot;scene:inspect_objects&quot;) {
+		if (!p_data.is_empty()) {
+			// An object was requested from the debuggee; parse it.
+			SceneDebuggerObject remote_obj;
+			remote_obj.deserialize(p_data[0]);
+
+			parse_object(remote_obj);
+		}
+#ifndef DISABLE_DEPRECATED
+	} else if (p_msg == &quot;scene:inspect_object&quot;) {
+		if (!p_data.is_empty()) {
+			// Legacy single object response format.
+			SceneDebuggerObject remote_obj;
+			remote_obj.deserialize(p_data);
+
+			parse_object(remote_obj);
+		}
+#endif // DISABLE_DEPRECATED
+	} else if (p_msg == &quot;evaluation_return&quot;) {
+		// An evaluation was requested from the debuggee; parse it.
+		DebuggerMarshalls::ScriptStackVariable remote_evaluation;
+		remote_evaluation.deserialize(p_data);
+
+		parse_evaluation(remote_evaluation);
+	}
+
+	notify_custom_data(p_msg, p_data);
+}</pre></details></section><section><h2 id="f40"><code>void DebugAdapterProtocol::poll()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1204-L1231">Строки 1204–1231</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::poll</code>, <code>server-&gt;is_connection_available</code>, <code>connection-&gt;poll</code>, <code>connection-&gt;get_status</code>, <code>to_delete.push_back</code>, <code>peer-&gt;handle_data</code>, <code>peer-&gt;send_data</code>, <code>to_delete.clear</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::poll() {
+	if (server-&gt;is_connection_available()) {
+		on_client_connected();
+	}
+	List&lt;Ref&lt;DAPeer&gt;&gt; to_delete;
+	for (const Ref&lt;DAPeer&gt; &amp;peer : clients) {
+		peer-&gt;connection-&gt;poll();
+		StreamPeerTCP::Status status = peer-&gt;connection-&gt;get_status();
+		if (status == StreamPeerTCP::STATUS_NONE || status == StreamPeerTCP::STATUS_ERROR) {
+			to_delete.push_back(peer);
+		} else {
+			_current_peer = peer;
+			Error err = peer-&gt;handle_data();
+			if (err != OK &amp;&amp; err != ERR_BUSY) {
+				to_delete.push_back(peer);
+			}
+			err = peer-&gt;send_data();
+			if (err != OK &amp;&amp; err != ERR_BUSY) {
+				to_delete.push_back(peer);
+			}
+		}
+	}
+
+	for (const Ref&lt;DAPeer&gt; &amp;peer : to_delete) {
+		on_client_disconnected(peer);
+	}
+	to_delete.clear();
+}</pre></details></section><section><h2 id="f41"><code>Error DebugAdapterProtocol::start(int p_port,const IPAddress &amp; p_bind_ip)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1233-L1238">Строки 1233–1238</a> · Объявление или определение<p>Выражения возврата · <code>server-&gt;listen(p_port, p_bind_ip)</code></p><p>Вызовы в исходнике · <code>DebugAdapterProtocol::start</code>, <code>server-&gt;listen</code></p><details><summary>Текст исходника</summary><pre>Error DebugAdapterProtocol::start(int p_port, const IPAddress &amp;p_bind_ip) {
+	_request_timeout = (uint64_t)_EDITOR_GET(&quot;network/debug_adapter/request_timeout&quot;);
+	_sync_breakpoints = (bool)_EDITOR_GET(&quot;network/debug_adapter/sync_breakpoints&quot;);
+	_initialized = true;
+	return server-&gt;listen(p_port, p_bind_ip);
+}</pre></details></section><section><h2 id="f42"><code>void DebugAdapterProtocol::stop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1240-L1248">Строки 1240–1248</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::stop</code>, <code>connection-&gt;disconnect_from_host</code>, <code>clients.clear</code>, <code>server-&gt;stop</code></p><details><summary>Текст исходника</summary><pre>void DebugAdapterProtocol::stop() {
+	for (const Ref&lt;DAPeer&gt; &amp;peer : clients) {
+		peer-&gt;connection-&gt;disconnect_from_host();
+	}
+
+	clients.clear();
+	server-&gt;stop();
+	_initialized = false;
+}</pre></details></section><section><h2 id="f43"><code>DebugAdapterProtocol::DebugAdapterProtocol()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1250-L1269">Строки 1250–1269</a> · Объявление или определение<p>Вызовы в исходнике · <code>DebugAdapterProtocol::DebugAdapterProtocol</code>, <code>server.instantiate</code>, <code>EditorRunBar::get_singleton</code>, <code>EditorDebuggerNode::get_singleton</code>, <code>debugger_node-&gt;connect</code>, <code>debugger_node-&gt;get_default_debugger</code></p><details><summary>Текст исходника</summary><pre>DebugAdapterProtocol::DebugAdapterProtocol() {
+	server.instantiate();
+	singleton = this;
+	parser = memnew(DebugAdapterParser);
+
+	reset_ids();
+
+	EditorRunBar::get_singleton()-&gt;get_pause_button()-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;DebugAdapterProtocol::on_debug_paused));
+
+	EditorDebuggerNode *debugger_node = EditorDebuggerNode::get_singleton();
+	debugger_node-&gt;connect(&quot;breakpoint_toggled&quot;, callable_mp(this, &amp;DebugAdapterProtocol::on_debug_breakpoint_toggled));
+
+	debugger_node-&gt;get_default_debugger()-&gt;connect(&quot;stopped&quot;, callable_mp(this, &amp;DebugAdapterProtocol::on_debug_stopped));
+	debugger_node-&gt;get_default_debugger()-&gt;connect(SceneStringName(output), callable_mp(this, &amp;DebugAdapterProtocol::on_debug_output));
+	debugger_node-&gt;get_default_debugger()-&gt;connect(&quot;breaked&quot;, callable_mp(this, &amp;DebugAdapterProtocol::on_debug_breaked));
+	debugger_node-&gt;get_default_debugger()-&gt;connect(&quot;stack_dump&quot;, callable_mp(this, &amp;DebugAdapterProtocol::on_debug_stack_dump));
+	debugger_node-&gt;get_default_debugger()-&gt;connect(&quot;stack_frame_vars&quot;, callable_mp(this, &amp;DebugAdapterProtocol::on_debug_stack_frame_vars));
+	debugger_node-&gt;get_default_debugger()-&gt;connect(&quot;stack_frame_var&quot;, callable_mp(this, &amp;DebugAdapterProtocol::on_debug_stack_frame_var));
+	debugger_node-&gt;get_default_debugger()-&gt;connect(&quot;debug_data&quot;, callable_mp(this, &amp;DebugAdapterProtocol::on_debug_data));
+}</pre></details></section><section><h2 id="f44"><code>DebugAdapterProtocol::~DebugAdapterProtocol()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/debugger/debug_adapter/debug_adapter_protocol.cpp#L1271-L1273">Строки 1271–1273</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>DebugAdapterProtocol::~DebugAdapterProtocol() {
+	memdelete(parser);
+}</pre></details></section></main></html>

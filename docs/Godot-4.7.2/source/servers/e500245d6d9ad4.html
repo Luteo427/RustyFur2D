@@ -1,0 +1,138 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/rendering/renderer_scene_occlusion_cull.h</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/rendering/renderer_scene_occlusion_cull.h</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h">Файл в релизе</a><section><h2 id="f0"><code>_FORCE_INLINE_ bool RendererSceneOcclusionCull::HZBuffer::_is_occluded(const real_t p_bounds[6],const Vector3 &amp; p_cam_position,const Transform3D &amp; p_cam_inv_transform,const Projection &amp; p_cam_projection,real_t p_near,bool p_is_orthogonal) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L59-L158">Строки 59–158</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code>, <code>!visible</code></p><p>Вызовы в исходнике · <code>p_cam_position.clamp</code>, <code>p_cam_inv_transform.xform</code>, <code>Math::sqrt</code>, <code>p_cam_projection.xform</code>, <code>rect_min.min</code>, <code>rect_max.max</code>, <code>rect_max.minf</code>, <code>rect_min.maxf</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool _is_occluded(const real_t p_bounds[6], const Vector3 &amp;p_cam_position, const Transform3D &amp;p_cam_inv_transform, const Projection &amp;p_cam_projection, real_t p_near, bool p_is_orthogonal) const {
+			if (is_empty()) {
+				return false;
+			}
+
+			Vector3 closest_point = p_cam_position.clamp(Vector3(p_bounds[0], p_bounds[1], p_bounds[2]), Vector3(p_bounds[3], p_bounds[4], p_bounds[5]));
+
+			if (closest_point == p_cam_position) {
+				return false;
+			}
+
+			Vector3 closest_point_view = p_cam_inv_transform.xform(closest_point);
+			if (closest_point_view.z &gt; -p_near) {
+				return false;
+			}
+
+			// Force distance calculation to use double precision to avoid floating-point overflow for distant objects.
+			closest_point = closest_point - p_cam_position;
+			float min_depth = Math::sqrt((double)closest_point.x * (double)closest_point.x + (double)closest_point.y * (double)closest_point.y + (double)closest_point.z * (double)closest_point.z);
+
+			Vector2 rect_min = Vector2(FLT_MAX, FLT_MAX);
+			Vector2 rect_max = Vector2(FLT_MIN, FLT_MIN);
+
+			for (int j = 0; j &lt; 8; j++) {
+				// Bitmask to cycle through the corners of the AABB.
+				Vector3 corner = Vector3(
+						j &amp; 4 ? p_bounds[0] : p_bounds[3],
+						j &amp; 2 ? p_bounds[1] : p_bounds[4],
+						j &amp; 1 ? p_bounds[2] : p_bounds[5]);
+				Vector3 view = p_cam_inv_transform.xform(corner);
+
+				// When using an orthogonal camera, the closest point of an AABB to the camera is guaranteed to be a corner.
+				if (p_is_orthogonal) {
+					min_depth = MIN(min_depth, -view.z);
+				}
+
+				Vector3 projected = p_cam_projection.xform(view);
+
+				if (-view.z &lt; 0.0) {
+					rect_min = Vector2(0.0f, 0.0f);
+					rect_max = Vector2(1.0f, 1.0f);
+					break;
+				}
+
+				Vector2 normalized = Vector2(projected.x * 0.5f + 0.5f, projected.y * 0.5f + 0.5f);
+				rect_min = rect_min.min(normalized);
+				rect_max = rect_max.max(normalized);
+			}
+
+			rect_max = rect_max.minf(1);
+			rect_min = rect_min.maxf(0);
+
+			int mip_count = mips.size();
+
+			Vector2 screen_diagonal = (rect_max - rect_min) * sizes[0];
+			float size = MAX(screen_diagonal.x, screen_diagonal.y);
+			float l = Math::ceil(Math::log2(size));
+			int lod = CLAMP(l, 0, mip_count - 1);
+
+			const int max_samples = 512;
+			int sample_count = 0;
+			bool visible = true;
+
+			for (; lod &gt;= 0; lod--) {
+				int w = sizes[lod].x;
+				int h = sizes[lod].y;
+
+				int minx = CLAMP(rect_min.x * w - 1, 0, w - 1);
+				int maxx = CLAMP(rect_max.x * w + 1, 0, w - 1);
+
+				int miny = CLAMP(rect_min.y * h - 1, 0, h - 1);
+				int maxy = CLAMP(rect_max.y * h + 1, 0, h - 1);
+
+				sample_count += (maxx - minx + 1) * (maxy - miny + 1);
+
+				if (sample_count &gt; max_samples) {
+					return false;
+				}
+
+				visible = false;
+				for (int y = miny; y &lt;= maxy; y++) {
+					for (int x = minx; x &lt;= maxx; x++) {
+						float depth = mips[lod][y * w + x];
+						if (depth &gt; min_depth) {
+							visible = true;
+							break;
+						}
+					}
+					if (visible) {
+						break;
+					}
+				}
+
+				if (!visible) {
+					return true;
+				}
+			}
+
+			return !visible;
+		}</pre></details></section><section><h2 id="f1"><code>_FORCE_INLINE_ bool RendererSceneOcclusionCull::HZBuffer::is_empty() const</code></h2><p>Возвращает <code>sizes.is_empty()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L163-L165">Строки 163–165</a> · Объявление или определение<p>Выражения возврата · <code>sizes.is_empty()</code></p><p>Вызовы в исходнике · <code>sizes.is_empty</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool is_empty() const {
+			return sizes.is_empty();
+		}</pre></details></section><section><h2 id="f2"><code>_FORCE_INLINE_ bool RendererSceneOcclusionCull::HZBuffer::is_occluded(const real_t p_bounds[6],const Vector3 &amp; p_cam_position,const Transform3D &amp; p_cam_inv_transform,const Projection &amp; p_cam_projection,real_t p_near,bool p_is_orthogonal,uint64_t &amp; r_occlusion_timeout) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L175-L200">Строки 175–200</a> · Объявление или определение<p>Выражения возврата · <code>occluded</code>, <code>occluded &amp;&amp; !r_occlusion_timeout</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool is_occluded(const real_t p_bounds[6], const Vector3 &amp;p_cam_position, const Transform3D &amp;p_cam_inv_transform, const Projection &amp;p_cam_projection, real_t p_near, bool p_is_orthogonal, uint64_t &amp;r_occlusion_timeout) const {
+			bool occluded = _is_occluded(p_bounds, p_cam_position, p_cam_inv_transform, p_cam_projection, p_near, p_is_orthogonal);
+
+			// Special case, temporal jitter disabled,
+			// so we don&#x27;t use occlusion timers.
+			if (!occlusion_jitter_enabled) {
+				return occluded;
+			}
+
+			if (!occluded) {
+//#define DEBUG_RASTER_OCCLUSION_JITTER
+#ifdef DEBUG_RASTER_OCCLUSION_JITTER
+				r_occlusion_timeout = occlusion_frame + 1;
+#else
+				r_occlusion_timeout = occlusion_frame + 9;
+#endif
+			} else if (r_occlusion_timeout) {
+				// Regular timeout, allow occlusion culling
+				// to proceed as normal after the delay.
+				if (occlusion_frame &gt;= r_occlusion_timeout) {
+					r_occlusion_timeout = 0;
+				}
+			}
+
+			return occluded &amp;&amp; !r_occlusion_timeout;
+		}</pre></details></section><section><h2 id="f3"><code>const Size2i &amp; RendererSceneOcclusionCull::HZBuffer::get_occlusion_buffer_size() const</code></h2><p>Возвращает <code>occlusion_buffer_size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L203">Строки 203–203</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		const Size2i &amp;get_occlusion_buffer_size() const { return occlusion_buffer_size; }</pre></details></section><section><h2 id="f4"><code>RendererSceneOcclusionCull::HZBuffer::~HZBuffer()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L205">Строки 205–205</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		virtual ~HZBuffer() {}</pre></details></section><section><h2 id="f5"><code>RendererSceneOcclusionCull * RendererSceneOcclusionCull::get_singleton()</code></h2><p>Возвращает <code>singleton</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L208">Строки 208–208</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	static RendererSceneOcclusionCull *get_singleton() { return singleton; }</pre></details></section><section><h2 id="f6"><code>void RendererSceneOcclusionCull::_print_warning()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L210-L212">Строки 210–212</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	void _print_warning() {
+		WARN_PRINT_ONCE(&quot;Occlusion culling is disabled at build-time.&quot;);
+	}</pre></details></section><section><h2 id="f7"><code>bool RendererSceneOcclusionCull::is_occluder(RID p_rid)</code></h2><p>Возвращает <code>false</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L214">Строки 214–214</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual bool is_occluder(RID p_rid) { return false; }</pre></details></section><section><h2 id="f8"><code>RID RendererSceneOcclusionCull::occluder_allocate()</code></h2><p>Возвращает <code>RID()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L215">Строки 215–215</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual RID occluder_allocate() { return RID(); }</pre></details></section><section><h2 id="f9"><code>void RendererSceneOcclusionCull::occluder_initialize(RID p_occluder)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L216">Строки 216–216</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void occluder_initialize(RID p_occluder) {}</pre></details></section><section><h2 id="f10"><code>void RendererSceneOcclusionCull::free_occluder(RID p_occluder)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L217">Строки 217–217</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void free_occluder(RID p_occluder) { _print_warning(); }</pre></details></section><section><h2 id="f11"><code>void RendererSceneOcclusionCull::occluder_set_mesh(RID p_occluder,const PackedVector3Array &amp; p_vertices,const PackedInt32Array &amp; p_indices)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L218">Строки 218–218</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void occluder_set_mesh(RID p_occluder, const PackedVector3Array &amp;p_vertices, const PackedInt32Array &amp;p_indices) { _print_warning(); }</pre></details></section><section><h2 id="f12"><code>void RendererSceneOcclusionCull::add_scenario(RID p_scenario)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L220">Строки 220–220</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void add_scenario(RID p_scenario) {}</pre></details></section><section><h2 id="f13"><code>void RendererSceneOcclusionCull::remove_scenario(RID p_scenario)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L221">Строки 221–221</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void remove_scenario(RID p_scenario) {}</pre></details></section><section><h2 id="f14"><code>void RendererSceneOcclusionCull::scenario_set_instance(RID p_scenario,RID p_instance,RID p_occluder,const Transform3D &amp; p_xform,bool p_enabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L222">Строки 222–222</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void scenario_set_instance(RID p_scenario, RID p_instance, RID p_occluder, const Transform3D &amp;p_xform, bool p_enabled) { _print_warning(); }</pre></details></section><section><h2 id="f15"><code>void RendererSceneOcclusionCull::scenario_remove_instance(RID p_scenario,RID p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L223">Строки 223–223</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void scenario_remove_instance(RID p_scenario, RID p_instance) { _print_warning(); }</pre></details></section><section><h2 id="f16"><code>void RendererSceneOcclusionCull::add_buffer(RID p_buffer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L225">Строки 225–225</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void add_buffer(RID p_buffer) { _print_warning(); }</pre></details></section><section><h2 id="f17"><code>void RendererSceneOcclusionCull::remove_buffer(RID p_buffer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L226">Строки 226–226</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void remove_buffer(RID p_buffer) { _print_warning(); }</pre></details></section><section><h2 id="f18"><code>HZBuffer * RendererSceneOcclusionCull::buffer_get_ptr(RID p_buffer)</code></h2><p>Возвращает <code>nullptr</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L227-L229">Строки 227–229</a> · Объявление или определение<p>Выражения возврата · <code>nullptr</code></p><details><summary>Текст исходника</summary><pre>	virtual HZBuffer *buffer_get_ptr(RID p_buffer) {
+		return nullptr;
+	}</pre></details></section><section><h2 id="f19"><code>void RendererSceneOcclusionCull::buffer_set_scenario(RID p_buffer,RID p_scenario)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L230">Строки 230–230</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void buffer_set_scenario(RID p_buffer, RID p_scenario) { _print_warning(); }</pre></details></section><section><h2 id="f20"><code>void RendererSceneOcclusionCull::buffer_set_size(RID p_buffer,const Vector2i &amp; p_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L231">Строки 231–231</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void buffer_set_size(RID p_buffer, const Vector2i &amp;p_size) { _print_warning(); }</pre></details></section><section><h2 id="f21"><code>void RendererSceneOcclusionCull::buffer_update(RID p_buffer,const Transform3D &amp; p_cam_transform,const Projection &amp; p_cam_projection,bool p_cam_orthogonal)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L232">Строки 232–232</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void buffer_update(RID p_buffer, const Transform3D &amp;p_cam_transform, const Projection &amp;p_cam_projection, bool p_cam_orthogonal) {}</pre></details></section><section><h2 id="f22"><code>RID RendererSceneOcclusionCull::buffer_get_debug_texture(RID p_buffer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L234-L237">Строки 234–237</a> · Объявление или определение<p>Выражения возврата · <code>RID()</code></p><details><summary>Текст исходника</summary><pre>	virtual RID buffer_get_debug_texture(RID p_buffer) {
+		_print_warning();
+		return RID();
+	}</pre></details></section><section><h2 id="f23"><code>void RendererSceneOcclusionCull::set_build_quality(RSE::ViewportOcclusionCullingBuildQuality p_quality)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L239">Строки 239–239</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void set_build_quality(RSE::ViewportOcclusionCullingBuildQuality p_quality) {}</pre></details></section><section><h2 id="f24"><code>RendererSceneOcclusionCull::RendererSceneOcclusionCull()</code></h2><p>Записывает <code>this</code> в <code>singleton</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L241-L243">Строки 241–243</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	RendererSceneOcclusionCull() {
+		singleton = this;
+	}</pre></details></section><section><h2 id="f25"><code>RendererSceneOcclusionCull::~RendererSceneOcclusionCull()</code></h2><p>Записывает <code>nullptr</code> в <code>singleton</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.h#L245-L247">Строки 245–247</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual ~RendererSceneOcclusionCull() {
+		singleton = nullptr;
+	}</pre></details></section></main></html>

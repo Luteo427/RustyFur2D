@@ -1,0 +1,109 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/java/editor/src/main/java/com/android/apksig/apk/ApkUtilsLite.java</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/java/editor/src/main/java/com/android/apksig/apk/ApkUtilsLite.java</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/apk/ApkUtilsLite.java">Файл в релизе</a><section><h2 id="f0"><code>ApkUtilsLite::ApkUtilsLite()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/apk/ApkUtilsLite.java#L36">Строки 36–36</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>    private ApkUtilsLite() {}</pre></details></section><section><h2 id="f1"><code>ApkUtilsLite::findZipSections(DataSource apk)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/apk/ApkUtilsLite.java#L44-L79">Строки 44–79</a> · Объявление или определение<p>Вызовы в исходнике · <code>ZipUtils.findZipEndOfCentralDirectoryRecord</code>, <code>eocdAndOffsetInFile.getFirst</code>, <code>eocdAndOffsetInFile.getSecond</code>, <code>eocdBuf.order</code>, <code>ZipUtils.getZipEocdCentralDirectoryOffset</code>, <code>ZipUtils.getZipEocdCentralDirectorySizeBytes</code>, <code>ZipUtils.getZipEocdCentralDirectoryTotalRecordCount</code></p><details><summary>Текст исходника</summary><pre>    public static ZipSections findZipSections(DataSource apk)
+            throws IOException, ZipFormatException {
+        Pair&lt;ByteBuffer, Long&gt; eocdAndOffsetInFile =
+                ZipUtils.findZipEndOfCentralDirectoryRecord(apk);
+        if (eocdAndOffsetInFile == null) {
+            throw new ZipFormatException(&quot;ZIP End of Central Directory record not found&quot;);
+        }
+
+        ByteBuffer eocdBuf = eocdAndOffsetInFile.getFirst();
+        long eocdOffset = eocdAndOffsetInFile.getSecond();
+        eocdBuf.order(ByteOrder.LITTLE_ENDIAN);
+        long cdStartOffset = ZipUtils.getZipEocdCentralDirectoryOffset(eocdBuf);
+        if (cdStartOffset &gt; eocdOffset) {
+            throw new ZipFormatException(
+                    &quot;ZIP Central Directory start offset out of range: &quot; + cdStartOffset
+                            + &quot;. ZIP End of Central Directory offset: &quot; + eocdOffset);
+        }
+
+        long cdSizeBytes = ZipUtils.getZipEocdCentralDirectorySizeBytes(eocdBuf);
+        long cdEndOffset = cdStartOffset + cdSizeBytes;
+        if (cdEndOffset &gt; eocdOffset) {
+            throw new ZipFormatException(
+                    &quot;ZIP Central Directory overlaps with End of Central Directory&quot;
+                            + &quot;. CD end: &quot; + cdEndOffset
+                            + &quot;, EoCD start: &quot; + eocdOffset);
+        }
+
+        int cdRecordCount = ZipUtils.getZipEocdCentralDirectoryTotalRecordCount(eocdBuf);
+
+        return new ZipSections(
+                cdStartOffset,
+                cdSizeBytes,
+                cdRecordCount,
+                eocdOffset,
+                eocdBuf);
+    }</pre></details></section><section><h2 id="f2"><code>ApkUtilsLite::findApkSigningBlock(DataSource apk, ZipSections zipSections)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/apk/ApkUtilsLite.java#L95-L152">Строки 95–152</a> · Объявление или определение<p>Выражения возврата · <code>new ApkSigningBlock(apkSigBlockOffset, apk.slice(apkSigBlockOffset, totalSize))</code></p><p>Вызовы в исходнике · <code>zipSections.getZipCentralDirectoryOffset</code>, <code>zipSections.getZipCentralDirectorySizeBytes</code>, <code>zipSections.getZipEndOfCentralDirectoryOffset</code>, <code>apk.getByteBuffer</code>, <code>footer.order</code>, <code>footer.getLong</code>, <code>footer.capacity</code>, <code>apkSigBlock.order</code></p><details><summary>Текст исходника</summary><pre>    public static ApkSigningBlock findApkSigningBlock(DataSource apk, ZipSections zipSections)
+            throws IOException, ApkSigningBlockNotFoundException {
+        // FORMAT (see https://source.android.com/security/apksigning/v2.html):
+        // OFFSET       DATA TYPE  DESCRIPTION
+        // * @+0  bytes uint64:    size in bytes (excluding this field)
+        // * @+8  bytes payload
+        // * @-24 bytes uint64:    size in bytes (same as the one above)
+        // * @-16 bytes uint128:   magic
+
+        long centralDirStartOffset = zipSections.getZipCentralDirectoryOffset();
+        long centralDirEndOffset =
+                centralDirStartOffset + zipSections.getZipCentralDirectorySizeBytes();
+        long eocdStartOffset = zipSections.getZipEndOfCentralDirectoryOffset();
+        if (centralDirEndOffset != eocdStartOffset) {
+            throw new ApkSigningBlockNotFoundException(
+                    &quot;ZIP Central Directory is not immediately followed by End of Central Directory&quot;
+                            + &quot;. CD end: &quot; + centralDirEndOffset
+                            + &quot;, EoCD start: &quot; + eocdStartOffset);
+        }
+
+        if (centralDirStartOffset &lt; APK_SIG_BLOCK_MIN_SIZE) {
+            throw new ApkSigningBlockNotFoundException(
+                    &quot;APK too small for APK Signing Block. ZIP Central Directory offset: &quot;
+                            + centralDirStartOffset);
+        }
+        // Read the magic and offset in file from the footer section of the block:
+        // * uint64:   size of block
+        // * 16 bytes: magic
+        ByteBuffer footer = apk.getByteBuffer(centralDirStartOffset - 24, 24);
+        footer.order(ByteOrder.LITTLE_ENDIAN);
+        if ((footer.getLong(8) != APK_SIG_BLOCK_MAGIC_LO)
+                || (footer.getLong(16) != APK_SIG_BLOCK_MAGIC_HI)) {
+            throw new ApkSigningBlockNotFoundException(
+                    &quot;No APK Signing Block before ZIP Central Directory&quot;);
+        }
+        // Read and compare size fields
+        long apkSigBlockSizeInFooter = footer.getLong(0);
+        if ((apkSigBlockSizeInFooter &lt; footer.capacity())
+                || (apkSigBlockSizeInFooter &gt; Integer.MAX_VALUE - 8)) {
+            throw new ApkSigningBlockNotFoundException(
+                    &quot;APK Signing Block size out of range: &quot; + apkSigBlockSizeInFooter);
+        }
+        int totalSize = (int) (apkSigBlockSizeInFooter + 8);
+        long apkSigBlockOffset = centralDirStartOffset - totalSize;
+        if (apkSigBlockOffset &lt; 0) {
+            throw new ApkSigningBlockNotFoundException(
+                    &quot;APK Signing Block offset out of range: &quot; + apkSigBlockOffset);
+        }
+        ByteBuffer apkSigBlock = apk.getByteBuffer(apkSigBlockOffset, 8);
+        apkSigBlock.order(ByteOrder.LITTLE_ENDIAN);
+        long apkSigBlockSizeInHeader = apkSigBlock.getLong(0);
+        if (apkSigBlockSizeInHeader != apkSigBlockSizeInFooter) {
+            throw new ApkSigningBlockNotFoundException(
+                    &quot;APK Signing Block sizes in header and footer do not match: &quot;
+                            + apkSigBlockSizeInHeader + &quot; vs &quot; + apkSigBlockSizeInFooter);
+        }
+        return new ApkSigningBlock(apkSigBlockOffset, apk.slice(apkSigBlockOffset, totalSize));
+    }</pre></details></section><section><h2 id="f3"><code>ApkUtilsLite.ApkSigningBlock::ApkSigningBlock(long startOffsetInApk, DataSource contents)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/apk/ApkUtilsLite.java#L168-L171">Строки 168–171</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public ApkSigningBlock(long startOffsetInApk, DataSource contents) {
+            mStartOffsetInApk = startOffsetInApk;
+            mContents = contents;
+        }</pre></details></section><section><h2 id="f4"><code>ApkUtilsLite.ApkSigningBlock::getStartOffset()</code></h2><p>Возвращает <code>mStartOffsetInApk</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/apk/ApkUtilsLite.java#L176-L178">Строки 176–178</a> · Объявление или определение<p>Выражения возврата · <code>mStartOffsetInApk</code></p><details><summary>Текст исходника</summary><pre>        public long getStartOffset() {
+            return mStartOffsetInApk;
+        }</pre></details></section><section><h2 id="f5"><code>ApkUtilsLite.ApkSigningBlock::getContents()</code></h2><p>Возвращает <code>mContents</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/apk/ApkUtilsLite.java#L184-L186">Строки 184–186</a> · Объявление или определение<p>Выражения возврата · <code>mContents</code></p><details><summary>Текст исходника</summary><pre>        public DataSource getContents() {
+            return mContents;
+        }</pre></details></section><section><h2 id="f6"><code>ApkUtilsLite::computeSha256DigestBytes(byte[] data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/apk/ApkUtilsLite.java#L189-L198">Строки 189–198</a> · Объявление или определение<p>Выражения возврата · <code>messageDigest.digest()</code></p><p>Вызовы в исходнике · <code>MessageDigest.getInstance</code>, <code>messageDigest.update</code>, <code>messageDigest.digest</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] computeSha256DigestBytes(byte[] data) {
+        MessageDigest messageDigest;
+        try {
+            messageDigest = MessageDigest.getInstance(&quot;SHA-256&quot;);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(&quot;SHA-256 is not found&quot;, e);
+        }
+        messageDigest.update(data);
+        return messageDigest.digest();
+    }</pre></details></section></main></html>

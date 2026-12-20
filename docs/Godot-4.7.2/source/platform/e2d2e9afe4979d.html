@@ -1,0 +1,184 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SigningCertificateLineage.java</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SigningCertificateLineage.java</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SigningCertificateLineage.java">Файл в релизе</a><section><h2 id="f0"><code>V3SigningCertificateLineage::readSigningCertificateLineage(ByteBuffer inputBytes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SigningCertificateLineage.java#L76-L168">Строки 76–168</a> · Объявление или определение<p>Выражения возврата · <code>null</code>, <code>result</code></p><p>Вызовы в исходнике · <code>inputBytes.hasRemaining</code>, <code>ApkSigningBlockUtils.checkByteOrderLittleEndian</code>, <code>inputBytes.getInt</code>, <code>nodeBytes.getInt</code>, <code>SignatureAlgorithm.findById</code>, <code>sigAlgorithm.getJcaSignatureAlgorithmAndParams</code>, <code>lastCert.getPublicKey</code>, <code>Signature.getInstance</code></p><details><summary>Текст исходника</summary><pre>    public static List&lt;SigningCertificateNode&gt; readSigningCertificateLineage(ByteBuffer inputBytes)
+            throws IOException {
+        List&lt;SigningCertificateNode&gt; result = new ArrayList&lt;&gt;();
+        int nodeCount = 0;
+        if (inputBytes == null || !inputBytes.hasRemaining()) {
+            return null;
+        }
+
+        ApkSigningBlockUtils.checkByteOrderLittleEndian(inputBytes);
+
+        // FORMAT (little endian):
+        // * uint32: version code
+        // * sequence of length-prefixed (uint32): nodes
+        //   * length-prefixed bytes: signed data
+        //     * length-prefixed bytes: certificate
+        //     * uint32: signature algorithm id
+        //   * uint32: flags
+        //   * uint32: signature algorithm id (used by to sign next cert in lineage)
+        //   * length-prefixed bytes: signature over above signed data
+
+        X509Certificate lastCert = null;
+        int lastSigAlgorithmId = 0;
+
+        try {
+            int version = inputBytes.getInt();
+            if (version != CURRENT_VERSION) {
+                // we only have one version to worry about right now, so just check it
+                throw new IllegalArgumentException(&quot;Encoded SigningCertificateLineage has a version&quot;
+                        + &quot; different than any of which we are aware&quot;);
+            }
+            HashSet&lt;X509Certificate&gt; certHistorySet = new HashSet&lt;&gt;();
+            while (inputBytes.hasRemaining()) {
+                nodeCount++;
+                ByteBuffer nodeBytes = getLengthPrefixedSlice(inputBytes);
+                ByteBuffer signedData = getLengthPrefixedSlice(nodeBytes);
+                int flags = nodeBytes.getInt();
+                int sigAlgorithmId = nodeBytes.getInt();
+                SignatureAlgorithm sigAlgorithm = SignatureAlgorithm.findById(lastSigAlgorithmId);
+                byte[] signature = readLengthPrefixedByteArray(nodeBytes);
+
+                if (lastCert != null) {
+                    // Use previous level cert to verify current level
+                    String jcaSignatureAlgorithm =
+                            sigAlgorithm.getJcaSignatureAlgorithmAndParams().getFirst();
+                    AlgorithmParameterSpec jcaSignatureAlgorithmParams =
+                            sigAlgorithm.getJcaSignatureAlgorithmAndParams().getSecond();
+                    PublicKey publicKey = lastCert.getPublicKey();
+                    Signature sig = Signature.getInstance(jcaSignatureAlgorithm);
+                    sig.initVerify(publicKey);
+                    if (jcaSignatureAlgorithmParams != null) {
+                        sig.setParameter(jcaSignatureAlgorithmParams);
+                    }
+                    sig.update(signedData);
+                    if (!sig.verify(signature)) {
+                        throw new SecurityException(&quot;Unable to verify signature of certificate #&quot;
+                                + nodeCount + &quot; using &quot; + jcaSignatureAlgorithm + &quot; when verifying&quot;
+                                + &quot; V3SigningCertificateLineage object&quot;);
+                    }
+                }
+
+                signedData.rewind();
+                byte[] encodedCert = readLengthPrefixedByteArray(signedData);
+                int signedSigAlgorithm = signedData.getInt();
+                if (lastCert != null &amp;&amp; lastSigAlgorithmId != signedSigAlgorithm) {
+                    throw new SecurityException(&quot;Signing algorithm ID mismatch for certificate #&quot;
+                            + nodeBytes + &quot; when verifying V3SigningCertificateLineage object&quot;);
+                }
+                lastCert = X509CertificateUtils.generateCertificate(encodedCert);
+                lastCert = new GuaranteedEncodedFormX509Certificate(lastCert, encodedCert);
+                if (certHistorySet.contains(lastCert)) {
+                    throw new SecurityException(&quot;Encountered duplicate entries in &quot;
+                            + &quot;SigningCertificateLineage at certificate #&quot; + nodeCount + &quot;.  All &quot;
+                            + &quot;signing certificates should be unique&quot;);
+                }
+                certHistorySet.add(lastCert);
+                lastSigAlgorithmId = sigAlgorithmId;
+                result.add(new SigningCertificateNode(
+                        lastCert, SignatureAlgorithm.findById(signedSigAlgorithm),
+                        SignatureAlgorithm.findById(sigAlgorithmId), signature, flags));
+            }
+        } catch(ApkFormatException | BufferUnderflowException e){
+            throw new IOException(&quot;Failed to parse V3SigningCertificateLineage object&quot;, e);
+        } catch(NoSuchAlgorithmException | InvalidKeyException
+                | InvalidAlgorithmParameterException | SignatureException e){
+            throw new SecurityException(
+                    &quot;Failed to verify signature over signed data for certificate #&quot; + nodeCount
+                            + &quot; when parsing V3SigningCertificateLineage object&quot;, e);
+        } catch(CertificateException e){
+            throw new SecurityException(&quot;Failed to decode certificate #&quot; + nodeCount
+                    + &quot; when parsing V3SigningCertificateLineage object&quot;, e);
+        }
+        return result;
+    }</pre></details></section><section><h2 id="f1"><code>V3SigningCertificateLineage::encodeSigningCertificateLineage( List&lt;SigningCertificateNode&gt; signingCertificateLineage)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SigningCertificateLineage.java#L173-L197">Строки 173–197</a> · Объявление или определение<p>Выражения возврата · <code>encodedWithVersion.array()</code></p><p>Вызовы в исходнике · <code>nodes.add</code>, <code>ByteBuffer.allocate</code>, <code>encodedWithVersion.order</code>, <code>encodedWithVersion.putInt</code>, <code>encodedWithVersion.put</code>, <code>encodedWithVersion.array</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] encodeSigningCertificateLineage(
+            List&lt;SigningCertificateNode&gt; signingCertificateLineage) {
+        // FORMAT (little endian):
+        // * version code
+        // * sequence of length-prefixed (uint32): nodes
+        //   * length-prefixed bytes: signed data
+        //     * length-prefixed bytes: certificate
+        //     * uint32: signature algorithm id
+        //   * uint32: flags
+        //   * uint32: signature algorithm id (used by to sign next cert in lineage)
+
+        List&lt;byte[]&gt; nodes = new ArrayList&lt;&gt;();
+        for (SigningCertificateNode node : signingCertificateLineage) {
+            nodes.add(encodeSigningCertificateNode(node));
+        }
+        byte [] encodedSigningCertificateLineage = encodeAsSequenceOfLengthPrefixedElements(nodes);
+
+        // add the version code (uint32) on top of the encoded nodes
+        int payloadSize = 4 + encodedSigningCertificateLineage.length;
+        ByteBuffer encodedWithVersion = ByteBuffer.allocate(payloadSize);
+        encodedWithVersion.order(ByteOrder.LITTLE_ENDIAN);
+        encodedWithVersion.putInt(CURRENT_VERSION);
+        encodedWithVersion.put(encodedSigningCertificateLineage);
+        return encodedWithVersion.array();
+    }</pre></details></section><section><h2 id="f2"><code>V3SigningCertificateLineage::encodeSigningCertificateNode(SigningCertificateNode node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SigningCertificateLineage.java#L199-L225">Строки 199–225</a> · Объявление или определение<p>Выражения возврата · <code>result.array()</code></p><p>Вызовы в исходнике · <code>parentSigAlgorithm.getId</code>, <code>sigAlgorithm.getId</code>, <code>ByteBuffer.allocate</code>, <code>result.order</code>, <code>result.put</code>, <code>result.putInt</code>, <code>result.array</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] encodeSigningCertificateNode(SigningCertificateNode node) {
+        // FORMAT (little endian):
+        // * length-prefixed bytes: signed data
+        //   * length-prefixed bytes: certificate
+        //   * uint32: signature algorithm id
+        // * uint32: flags
+        // * uint32: signature algorithm id (used by to sign next cert in lineage)
+        // * length-prefixed bytes: signature over signed data
+        int parentSigAlgorithmId = 0;
+        if (node.parentSigAlgorithm != null) {
+            parentSigAlgorithmId = node.parentSigAlgorithm.getId();
+        }
+        int sigAlgorithmId = 0;
+        if (node.sigAlgorithm != null) {
+            sigAlgorithmId = node.sigAlgorithm.getId();
+        }
+        byte[] prefixedSignedData = encodeSignedData(node.signingCert, parentSigAlgorithmId);
+        byte[] prefixedSignature = encodeAsLengthPrefixedElement(node.signature);
+        int payloadSize = prefixedSignedData.length + 4 + 4 + prefixedSignature.length;
+        ByteBuffer result = ByteBuffer.allocate(payloadSize);
+        result.order(ByteOrder.LITTLE_ENDIAN);
+        result.put(prefixedSignedData);
+        result.putInt(node.flags);
+        result.putInt(sigAlgorithmId);
+        result.put(prefixedSignature);
+        return result.array();
+    }</pre></details></section><section><h2 id="f3"><code>V3SigningCertificateLineage::encodeSignedData(X509Certificate certificate, int flags)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SigningCertificateLineage.java#L227-L240">Строки 227–240</a> · Объявление или определение<p>Выражения возврата · <code>encodeAsLengthPrefixedElement(result.array())</code></p><p>Вызовы в исходнике · <code>certificate.getEncoded</code>, <code>ByteBuffer.allocate</code>, <code>result.order</code>, <code>result.put</code>, <code>result.putInt</code>, <code>result.array</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] encodeSignedData(X509Certificate certificate, int flags) {
+        try {
+            byte[] prefixedCertificate = encodeAsLengthPrefixedElement(certificate.getEncoded());
+            int payloadSize = 4 + prefixedCertificate.length;
+            ByteBuffer result = ByteBuffer.allocate(payloadSize);
+            result.order(ByteOrder.LITTLE_ENDIAN);
+            result.put(prefixedCertificate);
+            result.putInt(flags);
+            return encodeAsLengthPrefixedElement(result.array());
+        } catch (CertificateEncodingException e) {
+            throw new RuntimeException(
+                    &quot;Failed to encode V3SigningCertificateLineage certificate&quot;, e);
+        }
+    }</pre></details></section><section><h2 id="f4"><code>V3SigningCertificateLineage.SigningCertificateNode::SigningCertificateNode( X509Certificate signingCert, SignatureAlgorithm parentSigAlgorithm, SignatureAlgorithm sigAlgorithm, byte[] signature, int flags)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SigningCertificateLineage.java#L249-L260">Строки 249–260</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public SigningCertificateNode(
+                X509Certificate signingCert,
+                SignatureAlgorithm parentSigAlgorithm,
+                SignatureAlgorithm sigAlgorithm,
+                byte[] signature,
+                int flags) {
+            this.signingCert = signingCert;
+            this.parentSigAlgorithm = parentSigAlgorithm;
+            this.sigAlgorithm = sigAlgorithm;
+            this.signature = signature;
+            this.flags = flags;
+        }</pre></details></section><section><h2 id="f5"><code>V3SigningCertificateLineage.SigningCertificateNode::equals(Object o)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SigningCertificateLineage.java#L263-L276">Строки 263–276</a> · Объявление или определение<p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>signingCert.equals</code>, <code>Arrays.equals</code></p><details><summary>Текст исходника</summary><pre>        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SigningCertificateNode)) return false;
+
+            SigningCertificateNode that = (SigningCertificateNode) o;
+            if (!signingCert.equals(that.signingCert)) return false;
+            if (parentSigAlgorithm != that.parentSigAlgorithm) return false;
+            if (sigAlgorithm != that.sigAlgorithm) return false;
+            if (!Arrays.equals(signature, that.signature)) return false;
+            if (flags != that.flags) return false;
+
+            // we made it
+            return true;
+        }</pre></details></section><section><h2 id="f6"><code>V3SigningCertificateLineage.SigningCertificateNode::hashCode()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SigningCertificateLineage.java#L279-L283">Строки 279–283</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>Objects.hash</code>, <code>Arrays.hashCode</code></p><details><summary>Текст исходника</summary><pre>        public int hashCode() {
+            int result = Objects.hash(signingCert, parentSigAlgorithm, sigAlgorithm, flags);
+            result = 31 * result + Arrays.hashCode(signature);
+            return result;
+        }</pre></details></section></main></html>

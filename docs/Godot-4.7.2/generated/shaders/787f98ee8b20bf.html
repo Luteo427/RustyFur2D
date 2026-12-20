@@ -1,0 +1,84 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/betsy/rgb_to_rgba.glsl</title><link rel="stylesheet" href="../../reader/docs.css"><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30rem;overflow:auto}article{border-top:1px solid #888}</style><main><nav><a href="../../index.html">Общий поиск</a> · <a href="../index.html">Нативные функции</a> · <a href="index.html">Шейдеры</a></nav><h1>modules/betsy/rgb_to_rgba.glsl</h1><p>Требуется выбор соответствующего шейдера или включение этого файла в компилируемую стадию. Ветви внутри тела остаются видны в исходном коде.</p><article id="L41"><h2><code>main</code></h2><pre>void main()</pre><p>Точка входа стадии compute. Среди записываемых величин: color_rgb.rg, color_rgb.b, color_rgb.r, color_rgb.gb, color_rgb.xy, color_rgb.z, color_rgb.x. Обращения к ресурсам или синхронизации: imageStore.</p><p>Стадия · compute. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/betsy/rgb_to_rgba.glsl#L41">modules/betsy/rgb_to_rgba.glsl · 41</a><details><summary>Тело функции</summary><pre>{
+	// gl_GlobalInvocationID is equivalent to the current texel coordinates.
+	if (gl_GlobalInvocationID.x &gt;= params.p_width || gl_GlobalInvocationID.y &gt;= params.p_height) {
+		return;
+	}
+
+	// The index of a texel in the source buffer, NOT an index of source.data[]
+	const int texel_index = int(gl_GlobalInvocationID.y * params.p_width + gl_GlobalInvocationID.x);
+
+#if defined(VER_FLOAT)
+	// Since 32-bit floats are aligned with RGBF texel data, just retrieve the values from the array.
+	// Multiply by 3 to align with the components.
+
+	int data_index = texel_index * 3;
+	vec3 color_rgb = vec3(source.data[data_index], source.data[data_index + 1], source.data[data_index + 2]);
+
+#elif defined(VER_UINT8)
+	// RGB8 texel data and 32-bit uints are not aligned, so we have to use a bit of magic.
+	// The source texel can be in either of 4 alignment &#x27;states&#x27;:
+	// 0 - [ XYZ_-____ ]
+	// 1 - [ _YZW-____ ]
+	// 2 - [ __ZW-X___ ]
+	// 3 - [ ___W-XY__ ]
+	// The texel index additionally needs to be decremented after every &#x27;cycle&#x27; in order to properly fit into the source array.
+
+	vec3 color_rgb = vec3(0.0);
+	int data_index = texel_index - (texel_index / 4);
+
+	switch ((texel_index * 3) % 4) {
+		case 0:
+			color_rgb = unpackUnorm4x8(source.data[data_index]).xyz;
+			break;
+		case 1:
+			color_rgb = unpackUnorm4x8(source.data[data_index - 1]).yzw;
+			break;
+		case 2:
+			color_rgb.rg = unpackUnorm4x8(source.data[data_index - 1]).zw;
+			color_rgb.b = unpackUnorm4x8(source.data[data_index]).x;
+			break;
+		case 3:
+			color_rgb.r = unpackUnorm4x8(source.data[data_index - 1]).w;
+			color_rgb.gb = unpackUnorm4x8(source.data[data_index]).xy;
+			break;
+		default:
+			break;
+	}
+
+#else
+	// In a similar vein to RGB8, the RGBH/RGB16 source texel can be in either of 2 alignment &#x27;states&#x27;:
+	// 0 - [ XY-X_ ]
+	// 1 - [ _Y-XY ]
+	// The texel index has to be incremented this time, as the size of a texel (6 bytes) is greater than that of a 32-bit uint (4 bytes).
+
+	vec3 color_rgb = vec3(0.0);
+	int data_index = texel_index + (texel_index / 2);
+
+	switch ((texel_index * 3) % 2) {
+#if defined(VER_HALF)
+		case 0:
+			color_rgb.xy = unpackHalf2x16(source.data[data_index]);
+			color_rgb.z = unpackHalf2x16(source.data[data_index + 1]).x;
+			break;
+		case 1:
+			color_rgb.x = unpackHalf2x16(source.data[data_index]).y;
+			color_rgb.yz = unpackHalf2x16(source.data[data_index + 1]);
+			break;
+#elif defined(VER_UINT16)
+		case 0:
+			color_rgb.xy = unpackUnorm2x16(source.data[data_index]);
+			color_rgb.z = unpackUnorm2x16(source.data[data_index + 1]).x;
+			break;
+		case 1:
+			color_rgb.x = unpackUnorm2x16(source.data[data_index]).y;
+			color_rgb.yz = unpackUnorm2x16(source.data[data_index + 1]);
+			break;
+#endif
+		default:
+			break;
+	}
+#endif
+
+	// Store the resulting RGBA color.
+	imageStore(dest, ivec2(gl_GlobalInvocationID.xy), vec4(color_rgb, 1.0));
+}</pre></details></article></main></html>

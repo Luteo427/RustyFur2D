@@ -1,0 +1,569 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/multiplayer/scene_multiplayer.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/multiplayer/scene_multiplayer.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp">Файл в релизе</a><section><h2 id="f0"><code>_FORCE_INLINE_ void SceneMultiplayer::_profile_bandwidth(const String &amp; p_what,int p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L40-L49">Строки 40–49</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::_profile_bandwidth</code>, <code>EngineDebugger::is_profiling</code>, <code>OS::get_singleton</code>, <code>EngineDebugger::profiler_add_frame_data</code></p><details><summary>Текст исходника</summary><pre>_FORCE_INLINE_ void SceneMultiplayer::_profile_bandwidth(const String &amp;p_what, int p_value) {
+	if (EngineDebugger::is_profiling(&quot;multiplayer:bandwidth&quot;)) {
+		Array values = {
+			p_what,
+			OS::get_singleton()-&gt;get_ticks_msec(),
+			p_value
+		};
+		EngineDebugger::profiler_add_frame_data(&quot;multiplayer:bandwidth&quot;, values);
+	}
+}</pre></details></section><section><h2 id="f1"><code>void SceneMultiplayer::_update_status()</code></h2><p>Сигналы в теле · <code>connection_failed</code>, <code>server_disconnected</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L52-L65">Строки 52–65</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::_update_status</code>, <code>multiplayer_peer.is_valid</code>, <code>multiplayer_peer-&gt;get_connection_status</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::_update_status() {
+	MultiplayerPeer::ConnectionStatus status = multiplayer_peer.is_valid() ? multiplayer_peer-&gt;get_connection_status() : MultiplayerPeer::CONNECTION_DISCONNECTED;
+	if (last_connection_status != status) {
+		if (status == MultiplayerPeer::CONNECTION_DISCONNECTED) {
+			if (last_connection_status == MultiplayerPeer::CONNECTION_CONNECTING) {
+				emit_signal(SNAME(&quot;connection_failed&quot;));
+			} else {
+				emit_signal(SNAME(&quot;server_disconnected&quot;));
+			}
+			clear();
+		}
+		last_connection_status = status;
+	}
+}</pre></details></section><section><h2 id="f2"><code>Error SceneMultiplayer::poll()</code></h2><p>Сигналы в теле · <code>peer_authentication_failed</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L67-L167">Строки 67–167</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(err != OK, err, vformat(&quot;Error getting packet! %d&quot;, err));</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::poll</code>, <code>multiplayer_peer-&gt;poll</code>, <code>multiplayer_peer-&gt;get_available_packet_count</code>, <code>multiplayer_peer-&gt;get_packet_peer</code>, <code>multiplayer_peer-&gt;get_packet_channel</code>, <code>multiplayer_peer-&gt;get_packet_mode</code>, <code>multiplayer_peer-&gt;get_packet</code>, <code>pending_peers.has</code></p><details><summary>Текст исходника</summary><pre>Error SceneMultiplayer::poll() {
+	_update_status();
+	if (last_connection_status == MultiplayerPeer::CONNECTION_DISCONNECTED) {
+		return OK;
+	}
+
+	multiplayer_peer-&gt;poll();
+
+	_update_status();
+	if (last_connection_status != MultiplayerPeer::CONNECTION_CONNECTED) {
+		// We might be still connecting, or polling might have resulted in a disconnection.
+		return OK;
+	}
+
+	while (multiplayer_peer-&gt;get_available_packet_count()) {
+		int sender = multiplayer_peer-&gt;get_packet_peer();
+		const uint8_t *packet;
+		int len;
+
+		int channel = multiplayer_peer-&gt;get_packet_channel();
+		MultiplayerPeer::TransferMode mode = multiplayer_peer-&gt;get_packet_mode();
+
+		Error err = multiplayer_peer-&gt;get_packet(&amp;packet, len);
+		ERR_FAIL_COND_V_MSG(err != OK, err, vformat(&quot;Error getting packet! %d&quot;, err));
+
+#ifdef DEBUG_ENABLED
+		_profile_bandwidth(&quot;in&quot;, len);
+#endif
+
+		if (pending_peers.has(sender)) {
+			ERR_CONTINUE(len &lt; 2 || (packet[0] &amp; CMD_MASK) != NETWORK_COMMAND_SYS || packet[1] != SYS_COMMAND_AUTH);
+			// Auth message.
+			PackedByteArray pba;
+			pba.resize(len - 2);
+			if (pba.size()) {
+				memcpy(pba.ptrw(), &amp;packet[2], len - 2);
+				// User callback
+				const Variant sv = sender;
+				const Variant pbav = pba;
+				const Variant *argv[2] = { &amp;sv, &amp;pbav };
+				Variant ret;
+				Callable::CallError ce;
+				auth_callback.callp(argv, 2, ret, ce);
+				ERR_CONTINUE_MSG(ce.error != Callable::CallError::CALL_OK, &quot;Failed to call authentication callback&quot;);
+			} else {
+				// Remote complete notification.
+				pending_peers[sender].remote = true;
+				if (pending_peers[sender].local) {
+					pending_peers.erase(sender);
+					_admit_peer(sender);
+				}
+			}
+			continue; // Auth in progress.
+		}
+
+		ERR_CONTINUE(!connected_peers.has(sender));
+
+		if (len &amp;&amp; (packet[0] &amp; CMD_MASK) == NETWORK_COMMAND_SYS) {
+			// Sys messages are processed separately since they might call _process_packet themselves.
+			if (len &gt; 1 &amp;&amp; packet[1] == SYS_COMMAND_AUTH) {
+				ERR_CONTINUE(len != 2);
+				// If we are here, we already admitted the peer locally, and this is just a confirmation packet.
+				continue;
+			}
+
+			_process_sys(sender, packet, len, mode, channel);
+		} else {
+			remote_sender_id = sender;
+			_process_packet(sender, packet, len);
+			remote_sender_id = 0;
+		}
+
+		_update_status();
+		if (last_connection_status != MultiplayerPeer::CONNECTION_CONNECTED) { // It&#x27;s possible that processing a packet might have resulted in a disconnection, so check here.
+			return OK;
+		}
+	}
+	if (pending_peers.size() &amp;&amp; auth_timeout) {
+		HashSet&lt;int&gt; to_drop;
+		uint64_t time = OS::get_singleton()-&gt;get_ticks_msec();
+		for (const KeyValue&lt;int, PendingPeer&gt; &amp;pending : pending_peers) {
+			if (pending.value.time + auth_timeout &lt;= time) {
+				multiplayer_peer-&gt;disconnect_peer(pending.key);
+				to_drop.insert(pending.key);
+			}
+		}
+		for (const int &amp;P : to_drop) {
+			// Each signal might trigger a disconnection.
+			pending_peers.erase(P);
+			emit_signal(SNAME(&quot;peer_authentication_failed&quot;), P);
+		}
+	}
+
+	_update_status();
+	if (last_connection_status != MultiplayerPeer::CONNECTION_CONNECTED) { // Signals might have triggered disconnection.
+		return OK;
+	}
+
+	replicator-&gt;on_network_process();
+	return OK;
+}</pre></details></section><section><h2 id="f3"><code>void SceneMultiplayer::clear()</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-4a6242806daaea">SceneMultiplayer.clear</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L169-L177">Строки 169–177</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::clear</code>, <code>pending_peers.clear</code>, <code>connected_peers.clear</code>, <code>packet_cache.clear</code>, <code>replicator-&gt;on_reset</code>, <code>cache-&gt;clear</code>, <code>relay_buffer-&gt;clear</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::clear() {
+	last_connection_status = MultiplayerPeer::CONNECTION_DISCONNECTED;
+	pending_peers.clear();
+	connected_peers.clear();
+	packet_cache.clear();
+	replicator-&gt;on_reset();
+	cache-&gt;clear();
+	relay_buffer-&gt;clear();
+}</pre></details></section><section><h2 id="f4"><code>void SceneMultiplayer::set_root_path(const NodePath &amp; p_path)</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-90ae78046ee64c">SceneMultiplayer.set_root_path</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L179-L182">Строки 179–182</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(!p_path.is_absolute() &amp;&amp; !p_path.is_empty(), &quot;SceneMultiplayer root path must be absolute.&quot;);</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::set_root_path</code>, <code>p_path.is_absolute</code>, <code>p_path.is_empty</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::set_root_path(const NodePath &amp;p_path) {
+	ERR_FAIL_COND_MSG(!p_path.is_absolute() &amp;&amp; !p_path.is_empty(), &quot;SceneMultiplayer root path must be absolute.&quot;);
+	root_path = p_path;
+}</pre></details></section><section><h2 id="f5"><code>NodePath SceneMultiplayer::get_root_path() const</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-0091c24124e5ce">SceneMultiplayer.get_root_path</a></p><p>Возвращает <code>root_path</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L184-L186">Строки 184–186</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Выражения возврата · <code>root_path</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::get_root_path</code></p><details><summary>Текст исходника</summary><pre>NodePath SceneMultiplayer::get_root_path() const {
+	return root_path;
+}</pre></details></section><section><h2 id="f6"><code>void SceneMultiplayer::set_multiplayer_peer(const Ref&lt;MultiplayerPeer&gt; &amp; p_peer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L188-L209">Строки 188–209</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::set_multiplayer_peer</code>, <code>p_peer.is_valid</code>, <code>p_peer-&gt;get_connection_status</code>, <code>multiplayer_peer.is_valid</code>, <code>multiplayer_peer-&gt;disconnect</code>, <code>multiplayer_peer-&gt;connect</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::set_multiplayer_peer(const Ref&lt;MultiplayerPeer&gt; &amp;p_peer) {
+	if (p_peer == multiplayer_peer) {
+		return; // Nothing to do
+	}
+
+	ERR_FAIL_COND_MSG(p_peer.is_valid() &amp;&amp; p_peer-&gt;get_connection_status() == MultiplayerPeer::CONNECTION_DISCONNECTED,
+			&quot;Supplied MultiplayerPeer must be connecting or connected.&quot;);
+
+	if (multiplayer_peer.is_valid()) {
+		multiplayer_peer-&gt;disconnect(&quot;peer_connected&quot;, callable_mp(this, &amp;SceneMultiplayer::_add_peer));
+		multiplayer_peer-&gt;disconnect(&quot;peer_disconnected&quot;, callable_mp(this, &amp;SceneMultiplayer::_del_peer));
+		clear();
+	}
+
+	multiplayer_peer = p_peer;
+
+	if (multiplayer_peer.is_valid()) {
+		multiplayer_peer-&gt;connect(&quot;peer_connected&quot;, callable_mp(this, &amp;SceneMultiplayer::_add_peer));
+		multiplayer_peer-&gt;connect(&quot;peer_disconnected&quot;, callable_mp(this, &amp;SceneMultiplayer::_del_peer));
+	}
+	_update_status();
+}</pre></details></section><section><h2 id="f7"><code>Ref&lt;MultiplayerPeer&gt; SceneMultiplayer::get_multiplayer_peer()</code></h2><p>Возвращает <code>multiplayer_peer</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L211-L213">Строки 211–213</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Выражения возврата · <code>multiplayer_peer</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::get_multiplayer_peer</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;MultiplayerPeer&gt; SceneMultiplayer::get_multiplayer_peer() {
+	return multiplayer_peer;
+}</pre></details></section><section><h2 id="f8"><code>void SceneMultiplayer::_process_packet(int p_from,const uint8_t * p_packet,int p_packet_len)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L215-L251">Строки 215–251</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(root_path.is_empty(), &quot;Multiplayer root was not initialized. If you are using custom multiplayer, remember to set the root path via SceneMultiplayer.set_root_path before using it.&quot;);</code>, <code>ERR_FAIL_COND_MSG(p_packet_len &lt; 1, &quot;Invalid packet received. Size too small.&quot;);</code>, <code>ERR_FAIL_MSG(&quot;Invalid network command from &quot; + itos(p_from));</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::_process_packet</code>, <code>root_path.is_empty</code>, <code>cache-&gt;process_simplify_path</code>, <code>cache-&gt;process_confirm_path</code>, <code>rpc-&gt;process_rpc</code>, <code>replicator-&gt;on_spawn_receive</code>, <code>replicator-&gt;on_despawn_receive</code>, <code>replicator-&gt;on_sync_receive</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::_process_packet(int p_from, const uint8_t *p_packet, int p_packet_len) {
+	ERR_FAIL_COND_MSG(root_path.is_empty(), &quot;Multiplayer root was not initialized. If you are using custom multiplayer, remember to set the root path via SceneMultiplayer.set_root_path before using it.&quot;);
+	ERR_FAIL_COND_MSG(p_packet_len &lt; 1, &quot;Invalid packet received. Size too small.&quot;);
+
+	// Extract the `packet_type` from the LSB three bits:
+	uint8_t packet_type = p_packet[0] &amp; CMD_MASK;
+
+	switch (packet_type) {
+		case NETWORK_COMMAND_SIMPLIFY_PATH: {
+			cache-&gt;process_simplify_path(p_from, p_packet, p_packet_len);
+		} break;
+
+		case NETWORK_COMMAND_CONFIRM_PATH: {
+			cache-&gt;process_confirm_path(p_from, p_packet, p_packet_len);
+		} break;
+
+		case NETWORK_COMMAND_REMOTE_CALL: {
+			rpc-&gt;process_rpc(p_from, p_packet, p_packet_len);
+		} break;
+
+		case NETWORK_COMMAND_RAW: {
+			_process_raw(p_from, p_packet, p_packet_len);
+		} break;
+		case NETWORK_COMMAND_SPAWN: {
+			replicator-&gt;on_spawn_receive(p_from, p_packet, p_packet_len);
+		} break;
+		case NETWORK_COMMAND_DESPAWN: {
+			replicator-&gt;on_despawn_receive(p_from, p_packet, p_packet_len);
+		} break;
+		case NETWORK_COMMAND_SYNC: {
+			replicator-&gt;on_sync_receive(p_from, p_packet, p_packet_len);
+		} break;
+		default: {
+			ERR_FAIL_MSG(&quot;Invalid network command from &quot; + itos(p_from));
+		} break;
+	}
+}</pre></details></section><section><h2 id="f9"><code>_FORCE_INLINE_ Error SceneMultiplayer::_send(const uint8_t * p_packet,int p_packet_len)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L254-L257">Строки 254–257</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Выражения возврата · <code>multiplayer_peer-&gt;put_packet(p_packet, p_packet_len)</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::_send</code>, <code>multiplayer_peer-&gt;put_packet</code></p><details><summary>Текст исходника</summary><pre>_FORCE_INLINE_ Error SceneMultiplayer::_send(const uint8_t *p_packet, int p_packet_len) {
+	_profile_bandwidth(&quot;out&quot;, p_packet_len);
+	return multiplayer_peer-&gt;put_packet(p_packet, p_packet_len);
+}</pre></details></section><section><h2 id="f10"><code>Error SceneMultiplayer::send_command(int p_to,const uint8_t * p_packet,int p_packet_len)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L260-L286">Строки 260–286</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(!connected_peers.has(p_to), ERR_BUG);</code></p><p>Выражения возврата · <code>_send(data.ptr(), relay_buffer-&gt;get_position())</code>, <code>_send(p_packet, p_packet_len)</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::send_command</code>, <code>multiplayer_peer-&gt;is_server_relay_supported</code>, <code>relay_buffer-&gt;seek</code>, <code>relay_buffer-&gt;put_u8</code>, <code>relay_buffer-&gt;put_32</code>, <code>relay_buffer-&gt;put_data</code>, <code>multiplayer_peer-&gt;set_target_peer</code>, <code>relay_buffer-&gt;get_data_array</code></p><details><summary>Текст исходника</summary><pre>Error SceneMultiplayer::send_command(int p_to, const uint8_t *p_packet, int p_packet_len) {
+	if (server_relay &amp;&amp; get_unique_id() != 1 &amp;&amp; p_to != 1 &amp;&amp; multiplayer_peer-&gt;is_server_relay_supported()) {
+		// Send relay packet.
+		relay_buffer-&gt;seek(0);
+		relay_buffer-&gt;put_u8(NETWORK_COMMAND_SYS);
+		relay_buffer-&gt;put_u8(SYS_COMMAND_RELAY);
+		relay_buffer-&gt;put_32(p_to); // Set the destination.
+		relay_buffer-&gt;put_data(p_packet, p_packet_len);
+		multiplayer_peer-&gt;set_target_peer(1);
+		const Vector&lt;uint8_t&gt; data = relay_buffer-&gt;get_data_array();
+		return _send(data.ptr(), relay_buffer-&gt;get_position());
+	}
+	if (p_to &gt; 0) {
+		ERR_FAIL_COND_V(!connected_peers.has(p_to), ERR_BUG);
+		multiplayer_peer-&gt;set_target_peer(p_to);
+		return _send(p_packet, p_packet_len);
+	} else {
+		for (const int &amp;pid : connected_peers) {
+			if (p_to &amp;&amp; pid == -p_to) {
+				continue;
+			}
+			multiplayer_peer-&gt;set_target_peer(pid);
+			_send(p_packet, p_packet_len);
+		}
+		return OK;
+	}
+}</pre></details></section><section><h2 id="f11"><code>void SceneMultiplayer::_process_sys(int p_from,const uint8_t * p_packet,int p_packet_len,MultiplayerPeer::TransferMode p_mode,int p_channel)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L288-L355">Строки 288–355</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_packet_len &lt; SYS_CMD_SIZE, &quot;Invalid packet received. Size too small.&quot;);</code>, <code>ERR_FAIL_COND(!server_relay || !multiplayer_peer-&gt;is_server_relay_supported() || get_unique_id() == 1 || p_from != 1);</code>, <code>ERR_FAIL_COND(!server_relay || !multiplayer_peer-&gt;is_server_relay_supported());</code>, <code>ERR_FAIL_COND(p_packet_len &lt; SYS_CMD_SIZE + 1);</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::_process_sys</code>, <code>multiplayer_peer-&gt;is_server_relay_supported</code>, <code>connected_peers.has</code>, <code>relay_buffer-&gt;seek</code>, <code>relay_buffer-&gt;put_u8</code>, <code>relay_buffer-&gt;put_32</code>, <code>relay_buffer-&gt;put_data</code>, <code>relay_buffer-&gt;get_data_array</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::_process_sys(int p_from, const uint8_t *p_packet, int p_packet_len, MultiplayerPeer::TransferMode p_mode, int p_channel) {
+	ERR_FAIL_COND_MSG(p_packet_len &lt; SYS_CMD_SIZE, &quot;Invalid packet received. Size too small.&quot;);
+	uint8_t sys_cmd_type = p_packet[1];
+	int32_t peer = int32_t(decode_uint32(&amp;p_packet[2]));
+	switch (sys_cmd_type) {
+		case SYS_COMMAND_ADD_PEER: {
+			ERR_FAIL_COND(!server_relay || !multiplayer_peer-&gt;is_server_relay_supported() || get_unique_id() == 1 || p_from != 1);
+			_admit_peer(peer); // Relayed peers are automatically accepted.
+		} break;
+		case SYS_COMMAND_DEL_PEER: {
+			ERR_FAIL_COND(!server_relay || !multiplayer_peer-&gt;is_server_relay_supported() || get_unique_id() == 1 || p_from != 1);
+			_del_peer(peer);
+		} break;
+		case SYS_COMMAND_RELAY: {
+			ERR_FAIL_COND(!server_relay || !multiplayer_peer-&gt;is_server_relay_supported());
+			ERR_FAIL_COND(p_packet_len &lt; SYS_CMD_SIZE + 1);
+			const uint8_t *packet = p_packet + SYS_CMD_SIZE;
+			int len = p_packet_len - SYS_CMD_SIZE;
+			bool should_process = false;
+			if (get_unique_id() == 1) { // I am the server.
+				// The requested target might have disconnected while the packet was in transit.
+				if (unlikely(peer &gt; 0 &amp;&amp; !connected_peers.has(peer))) {
+					return;
+				}
+				// Send relay packet.
+				relay_buffer-&gt;seek(0);
+				relay_buffer-&gt;put_u8(NETWORK_COMMAND_SYS);
+				relay_buffer-&gt;put_u8(SYS_COMMAND_RELAY);
+				relay_buffer-&gt;put_32(p_from); // Set the source.
+				relay_buffer-&gt;put_data(packet, len);
+				const Vector&lt;uint8_t&gt; data = relay_buffer-&gt;get_data_array();
+				multiplayer_peer-&gt;set_transfer_mode(p_mode);
+				multiplayer_peer-&gt;set_transfer_channel(p_channel);
+				if (peer &gt; 0) {
+					// Single destination.
+					multiplayer_peer-&gt;set_target_peer(peer);
+					_send(data.ptr(), relay_buffer-&gt;get_position());
+				} else {
+					// Multiple destinations.
+					for (const int &amp;P : connected_peers) {
+						// Not to sender, nor excluded.
+						if (P == p_from || P == -peer) {
+							continue;
+						}
+						multiplayer_peer-&gt;set_target_peer(P);
+						_send(data.ptr(), relay_buffer-&gt;get_position());
+					}
+					if (peer != -1) {
+						// The server is one of the targets, process the packet with sender as source.
+						should_process = true;
+						peer = p_from;
+					}
+				}
+			} else {
+				ERR_FAIL_COND(p_from != 1); // Bug.
+				should_process = true;
+			}
+			if (should_process) {
+				remote_sender_id = peer;
+				_process_packet(peer, packet, len);
+				remote_sender_id = 0;
+			}
+		} break;
+		default: {
+			ERR_FAIL();
+		}
+	}
+}</pre></details></section><section><h2 id="f12"><code>void SceneMultiplayer::_add_peer(int p_id)</code></h2><p>Сигналы в теле · <code>peer_authenticating</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L357-L366">Строки 357–366</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::_add_peer</code>, <code>auth_callback.is_valid</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::_add_peer(int p_id) {
+	if (auth_callback.is_valid()) {
+		pending_peers[p_id] = PendingPeer();
+		pending_peers[p_id].time = OS::get_singleton()-&gt;get_ticks_msec();
+		emit_signal(SNAME(&quot;peer_authenticating&quot;), p_id);
+		return;
+	} else {
+		_admit_peer(p_id);
+	}
+}</pre></details></section><section><h2 id="f13"><code>void SceneMultiplayer::_admit_peer(int p_id)</code></h2><p>Сигналы в теле · <code>connected_to_server</code>, <code>peer_connected</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L368-L395">Строки 368–395</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::_admit_peer</code>, <code>multiplayer_peer-&gt;is_server_relay_supported</code>, <code>multiplayer_peer-&gt;set_transfer_channel</code>, <code>multiplayer_peer-&gt;set_transfer_mode</code>, <code>multiplayer_peer-&gt;set_target_peer</code>, <code>connected_peers.insert</code>, <code>cache-&gt;on_peer_change</code>, <code>replicator-&gt;on_peer_change</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::_admit_peer(int p_id) {
+	if (server_relay &amp;&amp; get_unique_id() == 1 &amp;&amp; multiplayer_peer-&gt;is_server_relay_supported()) {
+		// Notify others of connection, and send connected peers to newly connected one.
+		uint8_t buf[SYS_CMD_SIZE];
+		buf[0] = NETWORK_COMMAND_SYS;
+		buf[1] = SYS_COMMAND_ADD_PEER;
+		multiplayer_peer-&gt;set_transfer_channel(0);
+		multiplayer_peer-&gt;set_transfer_mode(MultiplayerPeer::TRANSFER_MODE_RELIABLE);
+		for (const int &amp;P : connected_peers) {
+			// Send new peer to already connected.
+			encode_uint32(p_id, &amp;buf[2]);
+			multiplayer_peer-&gt;set_target_peer(P);
+			_send(buf, sizeof(buf));
+			// Send already connected to new peer.
+			encode_uint32(P, &amp;buf[2]);
+			multiplayer_peer-&gt;set_target_peer(p_id);
+			_send(buf, sizeof(buf));
+		}
+	}
+
+	connected_peers.insert(p_id);
+	cache-&gt;on_peer_change(p_id, true);
+	replicator-&gt;on_peer_change(p_id, true);
+	if (p_id == 1) {
+		emit_signal(SNAME(&quot;connected_to_server&quot;));
+	}
+	emit_signal(SNAME(&quot;peer_connected&quot;), p_id);
+}</pre></details></section><section><h2 id="f14"><code>void SceneMultiplayer::_del_peer(int p_id)</code></h2><p>Сигналы в теле · <code>peer_authentication_failed</code>, <code>peer_disconnected</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L397-L427">Строки 397–427</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::_del_peer</code>, <code>pending_peers.has</code>, <code>pending_peers.erase</code>, <code>connected_peers.has</code>, <code>multiplayer_peer-&gt;is_server_relay_supported</code>, <code>multiplayer_peer-&gt;set_transfer_channel</code>, <code>multiplayer_peer-&gt;set_transfer_mode</code>, <code>multiplayer_peer-&gt;set_target_peer</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::_del_peer(int p_id) {
+	if (pending_peers.has(p_id)) {
+		pending_peers.erase(p_id);
+		emit_signal(SNAME(&quot;peer_authentication_failed&quot;), p_id);
+		return;
+	} else if (!connected_peers.has(p_id)) {
+		return;
+	}
+
+	if (server_relay &amp;&amp; get_unique_id() == 1 &amp;&amp; multiplayer_peer-&gt;is_server_relay_supported()) {
+		// Notify others of disconnection.
+		uint8_t buf[SYS_CMD_SIZE];
+		buf[0] = NETWORK_COMMAND_SYS;
+		buf[1] = SYS_COMMAND_DEL_PEER;
+		multiplayer_peer-&gt;set_transfer_channel(0);
+		multiplayer_peer-&gt;set_transfer_mode(MultiplayerPeer::TRANSFER_MODE_RELIABLE);
+		encode_uint32(p_id, &amp;buf[2]);
+		for (const int &amp;P : connected_peers) {
+			if (P == p_id) {
+				continue;
+			}
+			multiplayer_peer-&gt;set_target_peer(P);
+			_send(buf, sizeof(buf));
+		}
+	}
+
+	replicator-&gt;on_peer_change(p_id, false);
+	cache-&gt;on_peer_change(p_id, false);
+	connected_peers.erase(p_id);
+	emit_signal(SNAME(&quot;peer_disconnected&quot;), p_id);
+}</pre></details></section><section><h2 id="f15"><code>void SceneMultiplayer::disconnect_peer(int p_id)</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-1a2fb914e1805f">SceneMultiplayer.disconnect_peer</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L429-L437">Строки 429–437</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(multiplayer_peer.is_null() || multiplayer_peer-&gt;get_connection_status() != MultiplayerPeer::CONNECTION_CONNECTED);</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::disconnect_peer</code>, <code>multiplayer_peer.is_null</code>, <code>multiplayer_peer-&gt;get_connection_status</code>, <code>multiplayer_peer-&gt;disconnect_peer</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::disconnect_peer(int p_id) {
+	ERR_FAIL_COND(multiplayer_peer.is_null() || multiplayer_peer-&gt;get_connection_status() != MultiplayerPeer::CONNECTION_CONNECTED);
+	// Block signals to avoid emitting peer_disconnected.
+	bool blocking = is_blocking_signals();
+	set_block_signals(true);
+	_del_peer(p_id);
+	set_block_signals(blocking);
+	multiplayer_peer-&gt;disconnect_peer(p_id);
+}</pre></details></section><section><h2 id="f16"><code>Error SceneMultiplayer::send_bytes(Vector&lt;uint8_t&gt; p_data,int p_to,MultiplayerPeer::TransferMode p_mode,int p_channel)</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-f4203ee82200e6">SceneMultiplayer.send_bytes</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L439-L455">Строки 439–455</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(p_data.is_empty(), ERR_INVALID_DATA, &quot;Trying to send an empty raw packet.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(multiplayer_peer.is_null(), ERR_UNCONFIGURED, &quot;Trying to send a raw packet while no multiplayer peer is active.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(multiplayer_peer-&gt;get_connection_status() != MultiplayerPeer::CONNECTION_CONNECTED, ERR_UNCONFIGURED, &quot;Trying to send a raw packet via a multiplayer peer which is not connected.&quot;);</code></p><p>Выражения возврата · <code>send_command(p_to, packet_cache.ptr(), p_data.size() + 1)</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::send_bytes</code>, <code>p_data.is_empty</code>, <code>multiplayer_peer.is_null</code>, <code>multiplayer_peer-&gt;get_connection_status</code>, <code>packet_cache.size</code>, <code>p_data.size</code>, <code>packet_cache.resize</code>, <code>p_data.ptr</code></p><details><summary>Текст исходника</summary><pre>Error SceneMultiplayer::send_bytes(Vector&lt;uint8_t&gt; p_data, int p_to, MultiplayerPeer::TransferMode p_mode, int p_channel) {
+	ERR_FAIL_COND_V_MSG(p_data.is_empty(), ERR_INVALID_DATA, &quot;Trying to send an empty raw packet.&quot;);
+	ERR_FAIL_COND_V_MSG(multiplayer_peer.is_null(), ERR_UNCONFIGURED, &quot;Trying to send a raw packet while no multiplayer peer is active.&quot;);
+	ERR_FAIL_COND_V_MSG(multiplayer_peer-&gt;get_connection_status() != MultiplayerPeer::CONNECTION_CONNECTED, ERR_UNCONFIGURED, &quot;Trying to send a raw packet via a multiplayer peer which is not connected.&quot;);
+
+	if (packet_cache.size() &lt; p_data.size() + 1) {
+		packet_cache.resize(p_data.size() + 1);
+	}
+
+	const uint8_t *r = p_data.ptr();
+	packet_cache.write[0] = NETWORK_COMMAND_RAW;
+	memcpy(&amp;packet_cache.write[1], &amp;r[0], p_data.size());
+
+	multiplayer_peer-&gt;set_transfer_channel(p_channel);
+	multiplayer_peer-&gt;set_transfer_mode(p_mode);
+	return send_command(p_to, packet_cache.ptr(), p_data.size() + 1);
+}</pre></details></section><section><h2 id="f17"><code>Error SceneMultiplayer::send_auth(int p_to,Vector&lt;uint8_t&gt; p_data)</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-59fbc16828679f">SceneMultiplayer.send_auth</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L457-L476">Строки 457–476</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(multiplayer_peer.is_null() || multiplayer_peer-&gt;get_connection_status() != MultiplayerPeer::CONNECTION_CONNECTED, ERR_UNCONFIGURED);</code>, <code>ERR_FAIL_COND_V(!pending_peers.has(p_to), ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V(p_data.is_empty(), ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V_MSG(pending_peers[p_to].local, ERR_FILE_CANT_WRITE, &quot;The authentication session was previously marked as completed, no more authentication data can be sent.&quot;);</code></p><p>Выражения возврата · <code>_send(packet_cache.ptr(), p_data.size() + 2)</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::send_auth</code>, <code>multiplayer_peer.is_null</code>, <code>multiplayer_peer-&gt;get_connection_status</code>, <code>pending_peers.has</code>, <code>p_data.is_empty</code>, <code>packet_cache.size</code>, <code>p_data.size</code>, <code>packet_cache.resize</code></p><details><summary>Текст исходника</summary><pre>Error SceneMultiplayer::send_auth(int p_to, Vector&lt;uint8_t&gt; p_data) {
+	ERR_FAIL_COND_V(multiplayer_peer.is_null() || multiplayer_peer-&gt;get_connection_status() != MultiplayerPeer::CONNECTION_CONNECTED, ERR_UNCONFIGURED);
+	ERR_FAIL_COND_V(!pending_peers.has(p_to), ERR_INVALID_PARAMETER);
+	ERR_FAIL_COND_V(p_data.is_empty(), ERR_INVALID_PARAMETER);
+	ERR_FAIL_COND_V_MSG(pending_peers[p_to].local, ERR_FILE_CANT_WRITE, &quot;The authentication session was previously marked as completed, no more authentication data can be sent.&quot;);
+	ERR_FAIL_COND_V_MSG(pending_peers[p_to].remote, ERR_FILE_CANT_WRITE, &quot;The remote peer notified that the authentication session was completed, no more authentication data can be sent.&quot;);
+
+	if (packet_cache.size() &lt; p_data.size() + 2) {
+		packet_cache.resize(p_data.size() + 2);
+	}
+
+	packet_cache.write[0] = NETWORK_COMMAND_SYS;
+	packet_cache.write[1] = SYS_COMMAND_AUTH;
+	memcpy(&amp;packet_cache.write[2], p_data.ptr(), p_data.size());
+
+	multiplayer_peer-&gt;set_target_peer(p_to);
+	multiplayer_peer-&gt;set_transfer_channel(0);
+	multiplayer_peer-&gt;set_transfer_mode(MultiplayerPeer::TRANSFER_MODE_RELIABLE);
+	return _send(packet_cache.ptr(), p_data.size() + 2);
+}</pre></details></section><section><h2 id="f18"><code>Error SceneMultiplayer::complete_auth(int p_peer)</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-134be2ab3e4306">SceneMultiplayer.complete_auth</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L478-L498">Строки 478–498</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(multiplayer_peer.is_null() || multiplayer_peer-&gt;get_connection_status() != MultiplayerPeer::CONNECTION_CONNECTED, ERR_UNCONFIGURED);</code>, <code>ERR_FAIL_COND_V(!pending_peers.has(p_peer), ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V_MSG(pending_peers[p_peer].local, ERR_FILE_CANT_WRITE, &quot;The authentication session was already marked as completed.&quot;);</code></p><p>Выражения возврата · <code>err</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::complete_auth</code>, <code>multiplayer_peer.is_null</code>, <code>multiplayer_peer-&gt;get_connection_status</code>, <code>pending_peers.has</code>, <code>multiplayer_peer-&gt;set_target_peer</code>, <code>multiplayer_peer-&gt;set_transfer_channel</code>, <code>multiplayer_peer-&gt;set_transfer_mode</code>, <code>pending_peers.erase</code></p><details><summary>Текст исходника</summary><pre>Error SceneMultiplayer::complete_auth(int p_peer) {
+	ERR_FAIL_COND_V(multiplayer_peer.is_null() || multiplayer_peer-&gt;get_connection_status() != MultiplayerPeer::CONNECTION_CONNECTED, ERR_UNCONFIGURED);
+	ERR_FAIL_COND_V(!pending_peers.has(p_peer), ERR_INVALID_PARAMETER);
+	ERR_FAIL_COND_V_MSG(pending_peers[p_peer].local, ERR_FILE_CANT_WRITE, &quot;The authentication session was already marked as completed.&quot;);
+	pending_peers[p_peer].local = true;
+
+	// Notify the remote peer that the authentication has completed.
+	uint8_t buf[2] = { NETWORK_COMMAND_SYS, SYS_COMMAND_AUTH };
+	multiplayer_peer-&gt;set_target_peer(p_peer);
+	multiplayer_peer-&gt;set_transfer_channel(0);
+	multiplayer_peer-&gt;set_transfer_mode(MultiplayerPeer::TRANSFER_MODE_RELIABLE);
+	Error err = _send(buf, 2);
+
+	// The remote peer already reported the authentication as completed, so admit the peer.
+	// May generate new packets, so it must happen after sending confirmation.
+	if (pending_peers[p_peer].remote) {
+		pending_peers.erase(p_peer);
+		_admit_peer(p_peer);
+	}
+	return err;
+}</pre></details></section><section><h2 id="f19"><code>void SceneMultiplayer::set_auth_callback(Callable p_callback)</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-4b3b023147b430">SceneMultiplayer.set_auth_callback</a></p><p>Записывает <code>p_callback</code> в <code>auth_callback</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L500-L502">Строки 500–502</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::set_auth_callback</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::set_auth_callback(Callable p_callback) {
+	auth_callback = p_callback;
+}</pre></details></section><section><h2 id="f20"><code>Callable SceneMultiplayer::get_auth_callback() const</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-08b7e188c2acd6">SceneMultiplayer.get_auth_callback</a></p><p>Возвращает <code>auth_callback</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L504-L506">Строки 504–506</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Выражения возврата · <code>auth_callback</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::get_auth_callback</code></p><details><summary>Текст исходника</summary><pre>Callable SceneMultiplayer::get_auth_callback() const {
+	return auth_callback;
+}</pre></details></section><section><h2 id="f21"><code>void SceneMultiplayer::set_auth_timeout(double p_timeout)</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-379032140c5a83">SceneMultiplayer.set_auth_timeout</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L508-L511">Строки 508–511</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_timeout &lt; 0, &quot;Timeout must be greater or equal to 0 (where 0 means no timeout)&quot;);</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::set_auth_timeout</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::set_auth_timeout(double p_timeout) {
+	ERR_FAIL_COND_MSG(p_timeout &lt; 0, &quot;Timeout must be greater or equal to 0 (where 0 means no timeout)&quot;);
+	auth_timeout = uint64_t(p_timeout * 1000);
+}</pre></details></section><section><h2 id="f22"><code>double SceneMultiplayer::get_auth_timeout() const</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-95038b4abd818b">SceneMultiplayer.get_auth_timeout</a></p><p>Возвращает <code>double(auth_timeout) / 1000.0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L513-L515">Строки 513–515</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Выражения возврата · <code>double(auth_timeout) / 1000.0</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::get_auth_timeout</code></p><details><summary>Текст исходника</summary><pre>double SceneMultiplayer::get_auth_timeout() const {
+	return double(auth_timeout) / 1000.0;
+}</pre></details></section><section><h2 id="f23"><code>void SceneMultiplayer::_process_raw(int p_from,const uint8_t * p_packet,int p_packet_len)</code></h2><p>Сигналы в теле · <code>peer_packet</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L517-L528">Строки 517–528</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_packet_len &lt; 2, &quot;Invalid packet received. Size too small.&quot;);</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::_process_raw</code>, <code>out.resize</code>, <code>out.ptrw</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::_process_raw(int p_from, const uint8_t *p_packet, int p_packet_len) {
+	ERR_FAIL_COND_MSG(p_packet_len &lt; 2, &quot;Invalid packet received. Size too small.&quot;);
+
+	Vector&lt;uint8_t&gt; out;
+	int len = p_packet_len - 1;
+	out.resize(len);
+	{
+		uint8_t *w = out.ptrw();
+		memcpy(&amp;w[0], &amp;p_packet[1], len);
+	}
+	emit_signal(SNAME(&quot;peer_packet&quot;), p_from, out);
+}</pre></details></section><section><h2 id="f24"><code>int SceneMultiplayer::get_unique_id()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L530-L533">Строки 530–533</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(multiplayer_peer.is_null(), 0, &quot;No multiplayer peer is assigned. Unable to get unique ID.&quot;);</code></p><p>Выражения возврата · <code>multiplayer_peer-&gt;get_unique_id()</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::get_unique_id</code>, <code>multiplayer_peer.is_null</code>, <code>multiplayer_peer-&gt;get_unique_id</code></p><details><summary>Текст исходника</summary><pre>int SceneMultiplayer::get_unique_id() {
+	ERR_FAIL_COND_V_MSG(multiplayer_peer.is_null(), 0, &quot;No multiplayer peer is assigned. Unable to get unique ID.&quot;);
+	return multiplayer_peer-&gt;get_unique_id();
+}</pre></details></section><section><h2 id="f25"><code>void SceneMultiplayer::set_refuse_new_connections(bool p_refuse)</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-b050d086506df6">SceneMultiplayer.set_refuse_new_connections</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L535-L538">Строки 535–538</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(multiplayer_peer.is_null(), &quot;No multiplayer peer is assigned. Unable to set &#x27;refuse_new_connections&#x27;.&quot;);</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::set_refuse_new_connections</code>, <code>multiplayer_peer.is_null</code>, <code>multiplayer_peer-&gt;set_refuse_new_connections</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::set_refuse_new_connections(bool p_refuse) {
+	ERR_FAIL_COND_MSG(multiplayer_peer.is_null(), &quot;No multiplayer peer is assigned. Unable to set &#x27;refuse_new_connections&#x27;.&quot;);
+	multiplayer_peer-&gt;set_refuse_new_connections(p_refuse);
+}</pre></details></section><section><h2 id="f26"><code>bool SceneMultiplayer::is_refusing_new_connections() const</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-f7486af4535a2c">SceneMultiplayer.is_refusing_new_connections</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L540-L543">Строки 540–543</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(multiplayer_peer.is_null(), false, &quot;No multiplayer peer is assigned. Unable to get &#x27;refuse_new_connections&#x27;.&quot;);</code></p><p>Выражения возврата · <code>multiplayer_peer-&gt;is_refusing_new_connections()</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::is_refusing_new_connections</code>, <code>multiplayer_peer.is_null</code>, <code>multiplayer_peer-&gt;is_refusing_new_connections</code></p><details><summary>Текст исходника</summary><pre>bool SceneMultiplayer::is_refusing_new_connections() const {
+	ERR_FAIL_COND_V_MSG(multiplayer_peer.is_null(), false, &quot;No multiplayer peer is assigned. Unable to get &#x27;refuse_new_connections&#x27;.&quot;);
+	return multiplayer_peer-&gt;is_refusing_new_connections();
+}</pre></details></section><section><h2 id="f27"><code>Vector&lt;int&gt; SceneMultiplayer::get_peer_ids()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L545-L554">Строки 545–554</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(multiplayer_peer.is_null(), Vector&lt;int&gt;(), &quot;No multiplayer peer is assigned. Assume no peers are connected.&quot;);</code></p><p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::get_peer_ids</code>, <code>multiplayer_peer.is_null</code>, <code>ret.push_back</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;int&gt; SceneMultiplayer::get_peer_ids() {
+	ERR_FAIL_COND_V_MSG(multiplayer_peer.is_null(), Vector&lt;int&gt;(), &quot;No multiplayer peer is assigned. Assume no peers are connected.&quot;);
+
+	Vector&lt;int&gt; ret;
+	for (const int &amp;E : connected_peers) {
+		ret.push_back(E);
+	}
+
+	return ret;
+}</pre></details></section><section><h2 id="f28"><code>Vector&lt;int&gt; SceneMultiplayer::get_authenticating_peer_ids()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L556-L564">Строки 556–564</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Выражения возврата · <code>out</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::get_authenticating_peer_ids</code>, <code>out.resize</code>, <code>pending_peers.size</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;int&gt; SceneMultiplayer::get_authenticating_peer_ids() {
+	Vector&lt;int&gt; out;
+	out.resize(pending_peers.size());
+	int idx = 0;
+	for (const KeyValue&lt;int, PendingPeer&gt; &amp;E : pending_peers) {
+		out.write[idx++] = E.key;
+	}
+	return out;
+}</pre></details></section><section><h2 id="f29"><code>void SceneMultiplayer::set_allow_object_decoding(bool p_enable)</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-548e7180d26522">SceneMultiplayer.set_allow_object_decoding</a></p><p>Записывает <code>p_enable</code> в <code>allow_object_decoding</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L566-L568">Строки 566–568</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::set_allow_object_decoding</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::set_allow_object_decoding(bool p_enable) {
+	allow_object_decoding = p_enable;
+}</pre></details></section><section><h2 id="f30"><code>bool SceneMultiplayer::is_object_decoding_allowed() const</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-80fa035db27b65">SceneMultiplayer.is_object_decoding_allowed</a></p><p>Возвращает <code>allow_object_decoding</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L570-L572">Строки 570–572</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Выражения возврата · <code>allow_object_decoding</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::is_object_decoding_allowed</code></p><details><summary>Текст исходника</summary><pre>bool SceneMultiplayer::is_object_decoding_allowed() const {
+	return allow_object_decoding;
+}</pre></details></section><section><h2 id="f31"><code>String SceneMultiplayer::get_rpc_md5(const Object * p_obj)</code></h2><p>Возвращает <code>rpc-&gt;get_rpc_md5(p_obj)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L574-L576">Строки 574–576</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Выражения возврата · <code>rpc-&gt;get_rpc_md5(p_obj)</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::get_rpc_md5</code>, <code>rpc-&gt;get_rpc_md5</code></p><details><summary>Текст исходника</summary><pre>String SceneMultiplayer::get_rpc_md5(const Object *p_obj) {
+	return rpc-&gt;get_rpc_md5(p_obj);
+}</pre></details></section><section><h2 id="f32"><code>Error SceneMultiplayer::rpcp(Object * p_obj,int p_peer_id,const StringName &amp; p_method,const Variant ** p_arg,int p_argcount)</code></h2><p>Возвращает <code>rpc-&gt;rpcp(p_obj, p_peer_id, p_method, p_arg, p_argcount)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L578-L580">Строки 578–580</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Выражения возврата · <code>rpc-&gt;rpcp(p_obj, p_peer_id, p_method, p_arg, p_argcount)</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::rpcp</code>, <code>rpc-&gt;rpcp</code></p><details><summary>Текст исходника</summary><pre>Error SceneMultiplayer::rpcp(Object *p_obj, int p_peer_id, const StringName &amp;p_method, const Variant **p_arg, int p_argcount) {
+	return rpc-&gt;rpcp(p_obj, p_peer_id, p_method, p_arg, p_argcount);
+}</pre></details></section><section><h2 id="f33"><code>Error SceneMultiplayer::object_configuration_add(Object * p_obj,Variant p_config)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L582-L595">Строки 582–595</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Выражения возврата · <code>OK</code>, <code>replicator-&gt;on_spawn(p_obj, p_config)</code>, <code>replicator-&gt;on_replication_start(p_obj, p_config)</code>, <code>ERR_INVALID_PARAMETER</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::object_configuration_add</code>, <code>p_config.get_type</code>, <code>p_config.get_validated_object</code>, <code>replicator-&gt;on_spawn</code>, <code>replicator-&gt;on_replication_start</code></p><details><summary>Текст исходника</summary><pre>Error SceneMultiplayer::object_configuration_add(Object *p_obj, Variant p_config) {
+	if (p_obj == nullptr &amp;&amp; p_config.get_type() == Variant::NODE_PATH) {
+		set_root_path(p_config);
+		return OK;
+	}
+	MultiplayerSpawner *spawner = Object::cast_to&lt;MultiplayerSpawner&gt;(p_config.get_validated_object());
+	MultiplayerSynchronizer *sync = Object::cast_to&lt;MultiplayerSynchronizer&gt;(p_config.get_validated_object());
+	if (spawner) {
+		return replicator-&gt;on_spawn(p_obj, p_config);
+	} else if (sync) {
+		return replicator-&gt;on_replication_start(p_obj, p_config);
+	}
+	return ERR_INVALID_PARAMETER;
+}</pre></details></section><section><h2 id="f34"><code>Error SceneMultiplayer::object_configuration_remove(Object * p_obj,Variant p_config)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L597-L612">Строки 597–612</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(root_path != p_config.operator NodePath(), ERR_INVALID_PARAMETER);</code></p><p>Выражения возврата · <code>OK</code>, <code>replicator-&gt;on_despawn(p_obj, p_config)</code>, <code>replicator-&gt;on_replication_stop(p_obj, p_config)</code>, <code>ERR_INVALID_PARAMETER</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::object_configuration_remove</code>, <code>p_config.get_type</code>, <code>p_config.get_validated_object</code>, <code>replicator-&gt;on_despawn</code>, <code>replicator-&gt;on_replication_stop</code></p><details><summary>Текст исходника</summary><pre>Error SceneMultiplayer::object_configuration_remove(Object *p_obj, Variant p_config) {
+	if (p_obj == nullptr &amp;&amp; p_config.get_type() == Variant::NODE_PATH) {
+		ERR_FAIL_COND_V(root_path != p_config.operator NodePath(), ERR_INVALID_PARAMETER);
+		set_root_path(NodePath());
+		return OK;
+	}
+	MultiplayerSpawner *spawner = Object::cast_to&lt;MultiplayerSpawner&gt;(p_config.get_validated_object());
+	MultiplayerSynchronizer *sync = Object::cast_to&lt;MultiplayerSynchronizer&gt;(p_config.get_validated_object());
+	if (spawner) {
+		return replicator-&gt;on_despawn(p_obj, p_config);
+	}
+	if (sync) {
+		return replicator-&gt;on_replication_stop(p_obj, p_config);
+	}
+	return ERR_INVALID_PARAMETER;
+}</pre></details></section><section><h2 id="f35"><code>void SceneMultiplayer::set_server_relay_enabled(bool p_enabled)</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-e183e9b2b4f6a6">SceneMultiplayer.set_server_relay_enabled</a></p><p>Записывает <code>p_enabled</code> в <code>server_relay</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L614-L616">Строки 614–616</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::set_server_relay_enabled</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::set_server_relay_enabled(bool p_enabled) {
+	server_relay = p_enabled;
+}</pre></details></section><section><h2 id="f36"><code>bool SceneMultiplayer::is_server_relay_enabled() const</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-e4a66b34535f5e">SceneMultiplayer.is_server_relay_enabled</a></p><p>Возвращает <code>server_relay</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L618-L620">Строки 618–620</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Выражения возврата · <code>server_relay</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::is_server_relay_enabled</code></p><details><summary>Текст исходника</summary><pre>bool SceneMultiplayer::is_server_relay_enabled() const {
+	return server_relay;
+}</pre></details></section><section><h2 id="f37"><code>void SceneMultiplayer::set_max_sync_packet_size(int p_size)</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-b3ec1f38009bc9">SceneMultiplayer.set_max_sync_packet_size</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L622-L624">Строки 622–624</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::set_max_sync_packet_size</code>, <code>replicator-&gt;set_max_sync_packet_size</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::set_max_sync_packet_size(int p_size) {
+	replicator-&gt;set_max_sync_packet_size(p_size);
+}</pre></details></section><section><h2 id="f38"><code>int SceneMultiplayer::get_max_sync_packet_size() const</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-3d98ee9342fd66">SceneMultiplayer.get_max_sync_packet_size</a></p><p>Возвращает <code>replicator-&gt;get_max_sync_packet_size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L626-L628">Строки 626–628</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Выражения возврата · <code>replicator-&gt;get_max_sync_packet_size()</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::get_max_sync_packet_size</code>, <code>replicator-&gt;get_max_sync_packet_size</code></p><details><summary>Текст исходника</summary><pre>int SceneMultiplayer::get_max_sync_packet_size() const {
+	return replicator-&gt;get_max_sync_packet_size();
+}</pre></details></section><section><h2 id="f39"><code>void SceneMultiplayer::set_max_delta_packet_size(int p_size)</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-7a6503e3df5001">SceneMultiplayer.set_max_delta_packet_size</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L630-L632">Строки 630–632</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::set_max_delta_packet_size</code>, <code>replicator-&gt;set_max_delta_packet_size</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::set_max_delta_packet_size(int p_size) {
+	replicator-&gt;set_max_delta_packet_size(p_size);
+}</pre></details></section><section><h2 id="f40"><code>int SceneMultiplayer::get_max_delta_packet_size() const</code></h2><p>Публичный контракт · <a href="../../api/type-SceneMultiplayer.html#entry-82e750b0247f0b">SceneMultiplayer.get_max_delta_packet_size</a></p><p>Возвращает <code>replicator-&gt;get_max_delta_packet_size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L634-L636">Строки 634–636</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Выражения возврата · <code>replicator-&gt;get_max_delta_packet_size()</code></p><p>Вызовы в исходнике · <code>SceneMultiplayer::get_max_delta_packet_size</code>, <code>replicator-&gt;get_max_delta_packet_size</code></p><details><summary>Текст исходника</summary><pre>int SceneMultiplayer::get_max_delta_packet_size() const {
+	return replicator-&gt;get_max_delta_packet_size();
+}</pre></details></section><section><h2 id="f41"><code>void SceneMultiplayer::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L638-L681">Строки 638–681</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void SceneMultiplayer::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_root_path&quot;, &quot;path&quot;), &amp;SceneMultiplayer::set_root_path);
+	ClassDB::bind_method(D_METHOD(&quot;get_root_path&quot;), &amp;SceneMultiplayer::get_root_path);
+	ClassDB::bind_method(D_METHOD(&quot;clear&quot;), &amp;SceneMultiplayer::clear);
+
+	ClassDB::bind_method(D_METHOD(&quot;disconnect_peer&quot;, &quot;id&quot;), &amp;SceneMultiplayer::disconnect_peer);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_authenticating_peers&quot;), &amp;SceneMultiplayer::get_authenticating_peer_ids);
+	ClassDB::bind_method(D_METHOD(&quot;send_auth&quot;, &quot;id&quot;, &quot;data&quot;), &amp;SceneMultiplayer::send_auth);
+	ClassDB::bind_method(D_METHOD(&quot;complete_auth&quot;, &quot;id&quot;), &amp;SceneMultiplayer::complete_auth);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_auth_callback&quot;, &quot;callback&quot;), &amp;SceneMultiplayer::set_auth_callback);
+	ClassDB::bind_method(D_METHOD(&quot;get_auth_callback&quot;), &amp;SceneMultiplayer::get_auth_callback);
+	ClassDB::bind_method(D_METHOD(&quot;set_auth_timeout&quot;, &quot;timeout&quot;), &amp;SceneMultiplayer::set_auth_timeout);
+	ClassDB::bind_method(D_METHOD(&quot;get_auth_timeout&quot;), &amp;SceneMultiplayer::get_auth_timeout);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_refuse_new_connections&quot;, &quot;refuse&quot;), &amp;SceneMultiplayer::set_refuse_new_connections);
+	ClassDB::bind_method(D_METHOD(&quot;is_refusing_new_connections&quot;), &amp;SceneMultiplayer::is_refusing_new_connections);
+	ClassDB::bind_method(D_METHOD(&quot;set_allow_object_decoding&quot;, &quot;enable&quot;), &amp;SceneMultiplayer::set_allow_object_decoding);
+	ClassDB::bind_method(D_METHOD(&quot;is_object_decoding_allowed&quot;), &amp;SceneMultiplayer::is_object_decoding_allowed);
+	ClassDB::bind_method(D_METHOD(&quot;set_server_relay_enabled&quot;, &quot;enabled&quot;), &amp;SceneMultiplayer::set_server_relay_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;is_server_relay_enabled&quot;), &amp;SceneMultiplayer::is_server_relay_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;send_bytes&quot;, &quot;bytes&quot;, &quot;id&quot;, &quot;mode&quot;, &quot;channel&quot;), &amp;SceneMultiplayer::send_bytes, DEFVAL(MultiplayerPeer::TARGET_PEER_BROADCAST), DEFVAL(MultiplayerPeer::TRANSFER_MODE_RELIABLE), DEFVAL(0));
+
+	ClassDB::bind_method(D_METHOD(&quot;get_max_sync_packet_size&quot;), &amp;SceneMultiplayer::get_max_sync_packet_size);
+	ClassDB::bind_method(D_METHOD(&quot;set_max_sync_packet_size&quot;, &quot;size&quot;), &amp;SceneMultiplayer::set_max_sync_packet_size);
+	ClassDB::bind_method(D_METHOD(&quot;get_max_delta_packet_size&quot;), &amp;SceneMultiplayer::get_max_delta_packet_size);
+	ClassDB::bind_method(D_METHOD(&quot;set_max_delta_packet_size&quot;, &quot;size&quot;), &amp;SceneMultiplayer::set_max_delta_packet_size);
+
+	ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, &quot;root_path&quot;), &quot;set_root_path&quot;, &quot;get_root_path&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::CALLABLE, &quot;auth_callback&quot;), &quot;set_auth_callback&quot;, &quot;get_auth_callback&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;auth_timeout&quot;, PROPERTY_HINT_RANGE, &quot;0,30,0.1,or_greater,suffix:s&quot;), &quot;set_auth_timeout&quot;, &quot;get_auth_timeout&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;allow_object_decoding&quot;), &quot;set_allow_object_decoding&quot;, &quot;is_object_decoding_allowed&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;refuse_new_connections&quot;), &quot;set_refuse_new_connections&quot;, &quot;is_refusing_new_connections&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;server_relay&quot;), &quot;set_server_relay_enabled&quot;, &quot;is_server_relay_enabled&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;max_sync_packet_size&quot;), &quot;set_max_sync_packet_size&quot;, &quot;get_max_sync_packet_size&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;max_delta_packet_size&quot;), &quot;set_max_delta_packet_size&quot;, &quot;get_max_delta_packet_size&quot;);
+
+	ADD_PROPERTY_DEFAULT(&quot;refuse_new_connections&quot;, false);
+
+	ADD_SIGNAL(MethodInfo(&quot;peer_authenticating&quot;, PropertyInfo(Variant::INT, &quot;id&quot;)));
+	ADD_SIGNAL(MethodInfo(&quot;peer_authentication_failed&quot;, PropertyInfo(Variant::INT, &quot;id&quot;)));
+	ADD_SIGNAL(MethodInfo(&quot;peer_packet&quot;, PropertyInfo(Variant::INT, &quot;id&quot;), PropertyInfo(Variant::PACKED_BYTE_ARRAY, &quot;packet&quot;)));
+}</pre></details></section><section><h2 id="f42"><code>SceneMultiplayer::SceneMultiplayer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L683-L689">Строки 683–689</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>SceneMultiplayer::SceneMultiplayer</code>, <code>relay_buffer.instantiate</code>, <code>cache.instantiate</code>, <code>replicator.instantiate</code>, <code>cache.ptr</code>, <code>rpc.instantiate</code>, <code>replicator.ptr</code></p><details><summary>Текст исходника</summary><pre>SceneMultiplayer::SceneMultiplayer() {
+	relay_buffer.instantiate();
+	cache.instantiate(this);
+	replicator.instantiate(this, cache.ptr());
+	rpc.instantiate(this, cache.ptr(), replicator.ptr());
+	set_multiplayer_peer(Ref&lt;OfflineMultiplayerPeer&gt;(memnew(OfflineMultiplayerPeer)));
+}</pre></details></section><section><h2 id="f43"><code>SceneMultiplayer::~SceneMultiplayer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_multiplayer.cpp#L691-L697">Строки 691–697</a> · Объявление или определение<p><a href="../../api/type-SceneMultiplayer.html">Справка SceneMultiplayer</a></p><p>Вызовы в исходнике · <code>rpc.unref</code>, <code>replicator.unref</code>, <code>cache.unref</code></p><details><summary>Текст исходника</summary><pre>SceneMultiplayer::~SceneMultiplayer() {
+	clear();
+	// Ensure unref in reverse order for safety (we shouldn&#x27;t use those pointers in the deconstructors anyway).
+	rpc.unref();
+	replicator.unref();
+	cache.unref();
+}</pre></details></section></main></html>

@@ -1,0 +1,104 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/mono/editor/GodotTools/GodotTools/Build/DotNetFinder.cs</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/mono/editor/GodotTools/GodotTools/Build/DotNetFinder.cs</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools/Build/DotNetFinder.cs">Файл в релизе</a><section><h2 id="f0"><code>GodotTools.Build.DotNetFinder::FindDotNetExe()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools/Build/DotNetFinder.cs#L14-L37">Строки 14–37</a> · Объявление или определение<p>Выражения возврата · <code>dotnet_x64</code>, <code>dotnet</code>, <code>OS.PathWhich(&quot;dotnet&quot;)</code></p><p>Вызовы в исходнике · <code>File.Exists</code>, <code>OS.PathWhich</code></p><details><summary>Текст исходника</summary><pre>        public static string? FindDotNetExe()
+        {
+            // In the future, this method may do more than just search in PATH. We could look in
+            // known locations or use Godot&#x27;s linked nethost to search from the hostfxr location.
+
+            if (OS.IsMacOS)
+            {
+                if (RuntimeInformation.OSArchitecture == Architecture.X64)
+                {
+                    string dotnet_x64 = &quot;/usr/local/share/dotnet/x64/dotnet&quot;; // Look for x64 version, when running under Rosetta 2.
+                    if (File.Exists(dotnet_x64))
+                    {
+                        return dotnet_x64;
+                    }
+                }
+                string dotnet = &quot;/usr/local/share/dotnet/dotnet&quot;; // Look for native version.
+                if (File.Exists(dotnet))
+                {
+                    return dotnet;
+                }
+            }
+
+            return OS.PathWhich(&quot;dotnet&quot;);
+        }</pre></details></section><section><h2 id="f1"><code>GodotTools.Build.DotNetFinder::TryFindDotNetSdk( Version expectedVersion, [NotNullWhen(true)] out Version? version, [NotNullWhen(true)] out string? path )</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools/Build/DotNetFinder.cs#L39-L119">Строки 39–119</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>string.IsNullOrEmpty</code>, <code>OperatingSystem.IsWindows</code>, <code>string.IsNullOrWhiteSpace</code>, <code>lines.Add</code>, <code>process.Start</code>, <code>process.BeginOutputReadLine</code>, <code>process.WaitForExit</code>, <code>line.Trim</code></p><details><summary>Текст исходника</summary><pre>        public static bool TryFindDotNetSdk(
+            Version expectedVersion,
+            [NotNullWhen(true)] out Version? version,
+            [NotNullWhen(true)] out string? path
+        )
+        {
+            version = null;
+            path = null;
+
+            string? dotNetExe = FindDotNetExe();
+
+            if (string.IsNullOrEmpty(dotNetExe))
+                return false;
+
+            using Process process = new Process();
+            process.StartInfo = new ProcessStartInfo(dotNetExe, &quot;--list-sdks&quot;)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true
+            };
+
+            if (OperatingSystem.IsWindows())
+            {
+                process.StartInfo.StandardOutputEncoding = Encoding.UTF8;
+            }
+
+            process.StartInfo.EnvironmentVariables[&quot;DOTNET_CLI_UI_LANGUAGE&quot;] = &quot;en-US&quot;;
+
+            var lines = new List&lt;string&gt;();
+
+            process.OutputDataReceived += (_, e) =&gt;
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                    lines.Add(e.Data);
+            };
+
+            try
+            {
+                process.Start();
+            }
+            catch
+            {
+                return false;
+            }
+
+            process.BeginOutputReadLine();
+            process.WaitForExit();
+
+            Version? latestVersionMatch = null;
+            string? matchPath = null;
+
+            foreach (var line in lines)
+            {
+                string[] sdkLineParts = line.Trim()
+                    .Split(&#x27; &#x27;, 2, StringSplitOptions.TrimEntries);
+
+                if (sdkLineParts.Length &lt; 2)
+                    continue;
+
+                if (!Version.TryParse(sdkLineParts[0], out var lineVersion))
+                    continue;
+
+                // We&#x27;re looking for the exact same major version
+                if (lineVersion.Major != expectedVersion.Major)
+                    continue;
+
+                if (latestVersionMatch != null &amp;&amp; lineVersion &lt; latestVersionMatch)
+                    continue;
+
+                latestVersionMatch = lineVersion;
+                matchPath = sdkLineParts[1].TrimStart(&#x27;[&#x27;).TrimEnd(&#x27;]&#x27;);
+            }
+
+            if (latestVersionMatch == null)
+                return false;
+
+            version = latestVersionMatch;
+            path = Path.Combine(matchPath!, version.ToString());
+
+            return true;
+        }</pre></details></section></main></html>

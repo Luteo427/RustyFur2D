@@ -1,0 +1,498 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/navigation_3d/3d/nav_mesh_generator_3d.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/navigation_3d/3d/nav_mesh_generator_3d.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp">Файл в релизе</a><section><h2 id="f0"><code>NavMeshGenerator3D * NavMeshGenerator3D::get_singleton()</code></h2><p>Возвращает <code>singleton</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L69-L71">Строки 69–71</a> · Объявление или определение<p>Выражения возврата · <code>singleton</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>NavMeshGenerator3D *NavMeshGenerator3D::get_singleton() {
+	return singleton;
+}</pre></details></section><section><h2 id="f1"><code>NavMeshGenerator3D::NavMeshGenerator3D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L73-L83">Строки 73–83</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(singleton != nullptr);</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator3D::NavMeshGenerator3D</code></p><details><summary>Текст исходника</summary><pre>NavMeshGenerator3D::NavMeshGenerator3D() {
+	ERR_FAIL_COND(singleton != nullptr);
+	singleton = this;
+
+	baking_use_multiple_threads = GLOBAL_GET(&quot;navigation/baking/thread_model/baking_use_multiple_threads&quot;);
+	baking_use_high_priority_threads = GLOBAL_GET(&quot;navigation/baking/thread_model/baking_use_high_priority_threads&quot;);
+
+	// Using threads might cause problems on certain exports or with the Editor on certain devices.
+	// This is the main switch to turn threaded navmesh baking off should the need arise.
+	use_threads = baking_use_multiple_threads;
+}</pre></details></section><section><h2 id="f2"><code>NavMeshGenerator3D::~NavMeshGenerator3D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L85-L87">Строки 85–87</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>NavMeshGenerator3D::~NavMeshGenerator3D() {
+	cleanup();
+}</pre></details></section><section><h2 id="f3"><code>void NavMeshGenerator3D::sync()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L89-L121">Строки 89–121</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(generator_task-&gt;status == NavMeshGeneratorTask3D::TaskStatus::BAKING_FINISHED);</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator3D::sync</code>, <code>generator_tasks.is_empty</code>, <code>WorkerThreadPool::get_singleton</code>, <code>finished_task_ids.push_back</code>, <code>baking_navmeshes.erase</code>, <code>callback.is_valid</code>, <code>navigation_mesh-&gt;emit_changed</code>, <code>generator_tasks.erase</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator3D::sync() {
+	if (generator_tasks.is_empty()) {
+		return;
+	}
+
+	MutexLock baking_navmesh_lock(baking_navmesh_mutex);
+	{
+		MutexLock generator_task_lock(generator_task_mutex);
+
+		LocalVector&lt;WorkerThreadPool::TaskID&gt; finished_task_ids;
+
+		for (KeyValue&lt;WorkerThreadPool::TaskID, NavMeshGeneratorTask3D *&gt; &amp;E : generator_tasks) {
+			if (WorkerThreadPool::get_singleton()-&gt;is_task_completed(E.key)) {
+				WorkerThreadPool::get_singleton()-&gt;wait_for_task_completion(E.key);
+				finished_task_ids.push_back(E.key);
+
+				NavMeshGeneratorTask3D *generator_task = E.value;
+				DEV_ASSERT(generator_task-&gt;status == NavMeshGeneratorTask3D::TaskStatus::BAKING_FINISHED);
+
+				baking_navmeshes.erase(generator_task-&gt;navigation_mesh);
+				if (generator_task-&gt;callback.is_valid()) {
+					generator_emit_callback(generator_task-&gt;callback);
+				}
+				generator_task-&gt;navigation_mesh-&gt;emit_changed();
+				memdelete(generator_task);
+			}
+		}
+
+		for (WorkerThreadPool::TaskID finished_task_id : finished_task_ids) {
+			generator_tasks.erase(finished_task_id);
+		}
+	}
+}</pre></details></section><section><h2 id="f4"><code>void NavMeshGenerator3D::cleanup()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L123-L141">Строки 123–141</a> · Объявление или определение<p>Вызовы в исходнике · <code>NavMeshGenerator3D::cleanup</code>, <code>baking_navmeshes.clear</code>, <code>WorkerThreadPool::get_singleton</code>, <code>generator_tasks.clear</code>, <code>generator_parsers_rwlock.write_lock</code>, <code>generator_parsers.clear</code>, <code>generator_parsers_rwlock.write_unlock</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator3D::cleanup() {
+	MutexLock baking_navmesh_lock(baking_navmesh_mutex);
+	{
+		MutexLock generator_task_lock(generator_task_mutex);
+
+		baking_navmeshes.clear();
+
+		for (KeyValue&lt;WorkerThreadPool::TaskID, NavMeshGeneratorTask3D *&gt; &amp;E : generator_tasks) {
+			WorkerThreadPool::get_singleton()-&gt;wait_for_task_completion(E.key);
+			NavMeshGeneratorTask3D *generator_task = E.value;
+			memdelete(generator_task);
+		}
+		generator_tasks.clear();
+
+		generator_parsers_rwlock.write_lock();
+		generator_parsers.clear();
+		generator_parsers_rwlock.write_unlock();
+	}
+}</pre></details></section><section><h2 id="f5"><code>void NavMeshGenerator3D::finish()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L143-L145">Строки 143–145</a> · Объявление или определение<p>Вызовы в исходнике · <code>NavMeshGenerator3D::finish</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator3D::finish() {
+	cleanup();
+}</pre></details></section><section><h2 id="f6"><code>void NavMeshGenerator3D::parse_source_geometry_data(Ref&lt;NavigationMesh&gt; p_navigation_mesh,Ref&lt;NavigationMeshSourceGeometryData3D&gt; p_source_geometry_data,Node * p_root_node,const Callable &amp; p_callback)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L147-L159">Строки 147–159</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!Thread::is_main_thread());</code>, <code>ERR_FAIL_COND(p_navigation_mesh.is_null());</code>, <code>ERR_FAIL_NULL(p_root_node);</code>, <code>ERR_FAIL_COND(!p_root_node-&gt;is_inside_tree());</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator3D::parse_source_geometry_data</code>, <code>Thread::is_main_thread</code>, <code>p_navigation_mesh.is_null</code>, <code>p_root_node-&gt;is_inside_tree</code>, <code>p_source_geometry_data.is_null</code>, <code>p_callback.is_valid</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator3D::parse_source_geometry_data(Ref&lt;NavigationMesh&gt; p_navigation_mesh, Ref&lt;NavigationMeshSourceGeometryData3D&gt; p_source_geometry_data, Node *p_root_node, const Callable &amp;p_callback) {
+	ERR_FAIL_COND(!Thread::is_main_thread());
+	ERR_FAIL_COND(p_navigation_mesh.is_null());
+	ERR_FAIL_NULL(p_root_node);
+	ERR_FAIL_COND(!p_root_node-&gt;is_inside_tree());
+	ERR_FAIL_COND(p_source_geometry_data.is_null());
+
+	generator_parse_source_geometry_data(p_navigation_mesh, p_source_geometry_data, p_root_node);
+
+	if (p_callback.is_valid()) {
+		generator_emit_callback(p_callback);
+	}
+}</pre></details></section><section><h2 id="f7"><code>void NavMeshGenerator3D::bake_from_source_geometry_data(Ref&lt;NavigationMesh&gt; p_navigation_mesh,Ref&lt;NavigationMeshSourceGeometryData3D&gt; p_source_geometry_data,const Callable &amp; p_callback)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L161-L197">Строки 161–197</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_navigation_mesh.is_null());</code>, <code>ERR_FAIL_COND(p_source_geometry_data.is_null());</code>, <code>ERR_FAIL_MSG(&quot;NavigationMesh is already baking. Wait for current bake to finish.&quot;);</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator3D::bake_from_source_geometry_data</code>, <code>p_navigation_mesh.is_null</code>, <code>p_source_geometry_data.is_null</code>, <code>p_source_geometry_data-&gt;has_data</code>, <code>p_navigation_mesh-&gt;clear</code>, <code>p_callback.is_valid</code>, <code>p_navigation_mesh-&gt;emit_changed</code>, <code>baking_navmesh_mutex.lock</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator3D::bake_from_source_geometry_data(Ref&lt;NavigationMesh&gt; p_navigation_mesh, Ref&lt;NavigationMeshSourceGeometryData3D&gt; p_source_geometry_data, const Callable &amp;p_callback) {
+	ERR_FAIL_COND(p_navigation_mesh.is_null());
+	ERR_FAIL_COND(p_source_geometry_data.is_null());
+
+	if (!p_source_geometry_data-&gt;has_data()) {
+		p_navigation_mesh-&gt;clear();
+		if (p_callback.is_valid()) {
+			generator_emit_callback(p_callback);
+		}
+		p_navigation_mesh-&gt;emit_changed();
+		return;
+	}
+
+	if (is_baking(p_navigation_mesh)) {
+		ERR_FAIL_MSG(&quot;NavigationMesh is already baking. Wait for current bake to finish.&quot;);
+	}
+	baking_navmesh_mutex.lock();
+	NavMeshGeneratorTask3D generator_task;
+	baking_navmeshes.insert(p_navigation_mesh, &amp;generator_task);
+	baking_navmesh_mutex.unlock();
+
+	generator_task.navigation_mesh = p_navigation_mesh;
+	generator_task.source_geometry_data = p_source_geometry_data;
+	generator_task.status = NavMeshGeneratorTask3D::TaskStatus::BAKING_STARTED;
+
+	generator_bake_from_source_geometry_data(&amp;generator_task);
+
+	baking_navmesh_mutex.lock();
+	baking_navmeshes.erase(p_navigation_mesh);
+	baking_navmesh_mutex.unlock();
+
+	if (p_callback.is_valid()) {
+		generator_emit_callback(p_callback);
+	}
+
+	p_navigation_mesh-&gt;emit_changed();
+}</pre></details></section><section><h2 id="f8"><code>void NavMeshGenerator3D::bake_from_source_geometry_data_async(Ref&lt;NavigationMesh&gt; p_navigation_mesh,Ref&lt;NavigationMeshSourceGeometryData3D&gt; p_source_geometry_data,const Callable &amp; p_callback)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L199-L233">Строки 199–233</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_navigation_mesh.is_null());</code>, <code>ERR_FAIL_COND(p_source_geometry_data.is_null());</code>, <code>ERR_FAIL_MSG(&quot;NavigationMesh is already baking. Wait for current bake to finish.&quot;);</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator3D::bake_from_source_geometry_data_async</code>, <code>p_navigation_mesh.is_null</code>, <code>p_source_geometry_data.is_null</code>, <code>p_source_geometry_data-&gt;has_data</code>, <code>p_navigation_mesh-&gt;clear</code>, <code>p_callback.is_valid</code>, <code>p_navigation_mesh-&gt;emit_changed</code>, <code>baking_navmesh_mutex.lock</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator3D::bake_from_source_geometry_data_async(Ref&lt;NavigationMesh&gt; p_navigation_mesh, Ref&lt;NavigationMeshSourceGeometryData3D&gt; p_source_geometry_data, const Callable &amp;p_callback) {
+	ERR_FAIL_COND(p_navigation_mesh.is_null());
+	ERR_FAIL_COND(p_source_geometry_data.is_null());
+
+	if (!p_source_geometry_data-&gt;has_data()) {
+		p_navigation_mesh-&gt;clear();
+		if (p_callback.is_valid()) {
+			generator_emit_callback(p_callback);
+		}
+		p_navigation_mesh-&gt;emit_changed();
+		return;
+	}
+
+	if (!use_threads) {
+		bake_from_source_geometry_data(p_navigation_mesh, p_source_geometry_data, p_callback);
+		return;
+	}
+
+	if (is_baking(p_navigation_mesh)) {
+		ERR_FAIL_MSG(&quot;NavigationMesh is already baking. Wait for current bake to finish.&quot;);
+		return;
+	}
+	baking_navmesh_mutex.lock();
+	NavMeshGeneratorTask3D *generator_task = memnew(NavMeshGeneratorTask3D);
+	baking_navmeshes.insert(p_navigation_mesh, generator_task);
+	baking_navmesh_mutex.unlock();
+
+	generator_task-&gt;navigation_mesh = p_navigation_mesh;
+	generator_task-&gt;source_geometry_data = p_source_geometry_data;
+	generator_task-&gt;callback = p_callback;
+	generator_task-&gt;status = NavMeshGeneratorTask3D::TaskStatus::BAKING_STARTED;
+	generator_task-&gt;thread_task_id = WorkerThreadPool::get_singleton()-&gt;add_native_task(&amp;NavMeshGenerator3D::generator_thread_bake, generator_task, NavMeshGenerator3D::baking_use_high_priority_threads, SNAME(&quot;NavMeshGeneratorBake3D&quot;));
+	MutexLock generator_task_lock(generator_task_mutex);
+	generator_tasks.insert(generator_task-&gt;thread_task_id, generator_task);
+}</pre></details></section><section><h2 id="f9"><code>bool NavMeshGenerator3D::is_baking(Ref&lt;NavigationMesh&gt; p_navigation_mesh)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L235-L238">Строки 235–238</a> · Объявление или определение<p>Выражения возврата · <code>baking_navmeshes.has(p_navigation_mesh)</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator3D::is_baking</code>, <code>baking_navmeshes.has</code></p><details><summary>Текст исходника</summary><pre>bool NavMeshGenerator3D::is_baking(Ref&lt;NavigationMesh&gt; p_navigation_mesh) {
+	MutexLock baking_navmesh_lock(baking_navmesh_mutex);
+	return baking_navmeshes.has(p_navigation_mesh);
+}</pre></details></section><section><h2 id="f10"><code>String NavMeshGenerator3D::get_baking_state_msg(Ref&lt;NavigationMesh&gt; p_navigation_mesh)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L240-L249">Строки 240–249</a> · Объявление или определение<p>Выражения возврата · <code>bake_state_msg</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator3D::get_baking_state_msg</code>, <code>baking_navmeshes.has</code></p><details><summary>Текст исходника</summary><pre>String NavMeshGenerator3D::get_baking_state_msg(Ref&lt;NavigationMesh&gt; p_navigation_mesh) {
+	String bake_state_msg;
+	MutexLock baking_navmesh_lock(baking_navmesh_mutex);
+	if (baking_navmeshes.has(p_navigation_mesh)) {
+		bake_state_msg = _navmesh_bake_state_msgs[baking_navmeshes[p_navigation_mesh]-&gt;bake_state];
+	} else {
+		bake_state_msg = _navmesh_bake_state_msgs[NavMeshBakeState::BAKE_STATE_NONE];
+	}
+	return bake_state_msg;
+}</pre></details></section><section><h2 id="f11"><code>void NavMeshGenerator3D::generator_thread_bake(void * p_arg)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L251-L257">Строки 251–257</a> · Объявление или определение<p>Вызовы в исходнике · <code>NavMeshGenerator3D::generator_thread_bake</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator3D::generator_thread_bake(void *p_arg) {
+	NavMeshGeneratorTask3D *generator_task = static_cast&lt;NavMeshGeneratorTask3D *&gt;(p_arg);
+
+	generator_bake_from_source_geometry_data(generator_task);
+
+	generator_task-&gt;status = NavMeshGeneratorTask3D::TaskStatus::BAKING_FINISHED;
+}</pre></details></section><section><h2 id="f12"><code>void NavMeshGenerator3D::generator_parse_geometry_node(const Ref&lt;NavigationMesh&gt; &amp; p_navigation_mesh,Ref&lt;NavigationMeshSourceGeometryData3D&gt; p_source_geometry_data,Node * p_node,bool p_recurse_children)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L259-L274">Строки 259–274</a> · Объявление или определение<p>Вызовы в исходнике · <code>NavMeshGenerator3D::generator_parse_geometry_node</code>, <code>generator_parsers_rwlock.read_lock</code>, <code>callback.is_valid</code>, <code>callback.call</code>, <code>generator_parsers_rwlock.read_unlock</code>, <code>p_node-&gt;get_child_count</code>, <code>p_node-&gt;get_child</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator3D::generator_parse_geometry_node(const Ref&lt;NavigationMesh&gt; &amp;p_navigation_mesh, Ref&lt;NavigationMeshSourceGeometryData3D&gt; p_source_geometry_data, Node *p_node, bool p_recurse_children) {
+	generator_parsers_rwlock.read_lock();
+	for (const NavMeshGeometryParser3D *parser : generator_parsers) {
+		if (!parser-&gt;callback.is_valid()) {
+			continue;
+		}
+		parser-&gt;callback.call(p_navigation_mesh, p_source_geometry_data, p_node);
+	}
+	generator_parsers_rwlock.read_unlock();
+
+	if (p_recurse_children) {
+		for (int i = 0; i &lt; p_node-&gt;get_child_count(); i++) {
+			generator_parse_geometry_node(p_navigation_mesh, p_source_geometry_data, p_node-&gt;get_child(i), p_recurse_children);
+		}
+	}
+}</pre></details></section><section><h2 id="f13"><code>void NavMeshGenerator3D::set_generator_parsers(const LocalVector&lt;NavMeshGeometryParser3D * &gt; &amp; p_parsers)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L276-L279">Строки 276–279</a> · Объявление или определение<p>Вызовы в исходнике · <code>NavMeshGenerator3D::set_generator_parsers</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator3D::set_generator_parsers(const LocalVector&lt;NavMeshGeometryParser3D *&gt; &amp;p_parsers) {
+	RWLockWrite write_lock(generator_parsers_rwlock);
+	generator_parsers = p_parsers;
+}</pre></details></section><section><h2 id="f14"><code>void NavMeshGenerator3D::generator_parse_source_geometry_data(const Ref&lt;NavigationMesh&gt; &amp; p_navigation_mesh,Ref&lt;NavigationMeshSourceGeometryData3D&gt; p_source_geometry_data,Node * p_root_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L281-L303">Строки 281–303</a> · Объявление или определение<p>Вызовы в исходнике · <code>NavMeshGenerator3D::generator_parse_source_geometry_data</code>, <code>p_navigation_mesh-&gt;get_source_geometry_mode</code>, <code>parse_nodes.push_back</code>, <code>p_root_node-&gt;get_tree</code>, <code>p_navigation_mesh-&gt;get_source_group_name</code>, <code>p_source_geometry_data-&gt;clear</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator3D::generator_parse_source_geometry_data(const Ref&lt;NavigationMesh&gt; &amp;p_navigation_mesh, Ref&lt;NavigationMeshSourceGeometryData3D&gt; p_source_geometry_data, Node *p_root_node) {
+	Vector&lt;Node *&gt; parse_nodes;
+
+	if (p_navigation_mesh-&gt;get_source_geometry_mode() == NavigationMesh::SOURCE_GEOMETRY_ROOT_NODE_CHILDREN) {
+		parse_nodes.push_back(p_root_node);
+	} else {
+		parse_nodes = p_root_node-&gt;get_tree()-&gt;get_nodes_in_group(p_navigation_mesh-&gt;get_source_group_name());
+	}
+
+	Transform3D root_node_transform = Transform3D();
+	if (Object::cast_to&lt;Node3D&gt;(p_root_node)) {
+		root_node_transform = Object::cast_to&lt;Node3D&gt;(p_root_node)-&gt;get_global_transform().affine_inverse();
+	}
+
+	p_source_geometry_data-&gt;clear();
+	p_source_geometry_data-&gt;root_node_transform = root_node_transform;
+
+	bool recurse_children = p_navigation_mesh-&gt;get_source_geometry_mode() != NavigationMesh::SOURCE_GEOMETRY_GROUPS_EXPLICIT;
+
+	for (Node *parse_node : parse_nodes) {
+		generator_parse_geometry_node(p_navigation_mesh, p_source_geometry_data, parse_node, recurse_children);
+	}
+}</pre></details></section><section><h2 id="f15"><code>void NavMeshGenerator3D::generator_bake_from_source_geometry_data(NavMeshGeneratorTask3D * p_generator_task)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L305-L588">Строки 305–588</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(hf);</code>, <code>ERR_FAIL_COND(!rcCreateHeightfield(&amp;ctx, *hf, cfg.width, cfg.height, cfg.bmin, cfg.bmax, cfg.cs, cfg.ch));</code>, <code>ERR_FAIL_COND(tri_areas.is_empty());</code>, <code>ERR_FAIL_COND(!rcRasterizeTriangles(&amp;ctx, verts, nverts, tris, tri_areas.ptr(), ntris, *hf, cfg.walkableClimb));</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator3D::generator_bake_from_source_geometry_data</code>, <code>p_navigation_mesh.is_null</code>, <code>p_source_geometry_data.is_null</code>, <code>p_source_geometry_data-&gt;get_data</code>, <code>source_geometry_vertices.size</code>, <code>source_geometry_indices.size</code>, <code>source_geometry_vertices.ptr</code>, <code>source_geometry_indices.ptr</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator3D::generator_bake_from_source_geometry_data(NavMeshGeneratorTask3D *p_generator_task) {
+	Ref&lt;NavigationMesh&gt; p_navigation_mesh = p_generator_task-&gt;navigation_mesh;
+	const Ref&lt;NavigationMeshSourceGeometryData3D&gt; &amp;p_source_geometry_data = p_generator_task-&gt;source_geometry_data;
+
+	if (p_navigation_mesh.is_null() || p_source_geometry_data.is_null()) {
+		return;
+	}
+
+	Vector&lt;float&gt; source_geometry_vertices;
+	Vector&lt;int&gt; source_geometry_indices;
+	Vector&lt;NavigationMeshSourceGeometryData3D::ProjectedObstruction&gt; projected_obstructions;
+
+	p_source_geometry_data-&gt;get_data(
+			source_geometry_vertices,
+			source_geometry_indices,
+			projected_obstructions);
+
+	if (source_geometry_vertices.size() &lt; 3 || source_geometry_indices.size() &lt; 3) {
+		return;
+	}
+
+	rcHeightfield *hf = nullptr;
+	rcCompactHeightfield *chf = nullptr;
+	rcContourSet *cset = nullptr;
+	rcPolyMesh *poly_mesh = nullptr;
+	rcPolyMeshDetail *detail_mesh = nullptr;
+	rcContext ctx;
+
+	p_generator_task-&gt;bake_state = NavMeshBakeState::BAKE_STATE_CONFIGURATION; // step #1
+
+	const float *verts = source_geometry_vertices.ptr();
+	const int nverts = source_geometry_vertices.size() / 3;
+	const int *tris = source_geometry_indices.ptr();
+	const int ntris = source_geometry_indices.size() / 3;
+
+	float bmin[3], bmax[3];
+	rcCalcBounds(verts, nverts, bmin, bmax);
+
+	rcConfig cfg;
+	memset(&amp;cfg, 0, sizeof(cfg));
+
+	cfg.cs = p_navigation_mesh-&gt;get_cell_size();
+	cfg.ch = p_navigation_mesh-&gt;get_cell_height();
+	if (p_navigation_mesh-&gt;get_border_size() &gt; 0.0) {
+		cfg.borderSize = (int)Math::ceil(p_navigation_mesh-&gt;get_border_size() / cfg.cs);
+	}
+	cfg.walkableSlopeAngle = p_navigation_mesh-&gt;get_agent_max_slope();
+	cfg.walkableHeight = (int)Math::ceil(p_navigation_mesh-&gt;get_agent_height() / cfg.ch);
+	cfg.walkableClimb = (int)Math::floor(p_navigation_mesh-&gt;get_agent_max_climb() / cfg.ch);
+	cfg.walkableRadius = (int)Math::ceil(p_navigation_mesh-&gt;get_agent_radius() / cfg.cs);
+	cfg.maxEdgeLen = (int)(p_navigation_mesh-&gt;get_edge_max_length() / p_navigation_mesh-&gt;get_cell_size());
+	cfg.maxSimplificationError = p_navigation_mesh-&gt;get_edge_max_error();
+	cfg.minRegionArea = (int)(p_navigation_mesh-&gt;get_region_min_size() * p_navigation_mesh-&gt;get_region_min_size());
+	cfg.mergeRegionArea = (int)(p_navigation_mesh-&gt;get_region_merge_size() * p_navigation_mesh-&gt;get_region_merge_size());
+	cfg.maxVertsPerPoly = (int)p_navigation_mesh-&gt;get_vertices_per_polygon();
+	cfg.detailSampleDist = MAX(p_navigation_mesh-&gt;get_cell_size() * p_navigation_mesh-&gt;get_detail_sample_distance(), 0.1f);
+	cfg.detailSampleMaxError = p_navigation_mesh-&gt;get_cell_height() * p_navigation_mesh-&gt;get_detail_sample_max_error();
+
+	if (p_navigation_mesh-&gt;get_border_size() &gt; 0.0 &amp;&amp; !Math::is_zero_approx(Math::fmod(p_navigation_mesh-&gt;get_border_size(), p_navigation_mesh-&gt;get_cell_size()))) {
+		WARN_PRINT(&quot;Property border_size is ceiled to cell_size voxel units and loses precision.&quot;);
+	}
+	if (!Math::is_equal_approx((float)cfg.walkableHeight * cfg.ch, p_navigation_mesh-&gt;get_agent_height())) {
+		WARN_PRINT(&quot;Property agent_height is ceiled to cell_height voxel units and loses precision.&quot;);
+	}
+	if (!Math::is_equal_approx((float)cfg.walkableClimb * cfg.ch, p_navigation_mesh-&gt;get_agent_max_climb())) {
+		WARN_PRINT(&quot;Property agent_max_climb is floored to cell_height voxel units and loses precision.&quot;);
+	}
+	if (!Math::is_equal_approx((float)cfg.walkableRadius * cfg.cs, p_navigation_mesh-&gt;get_agent_radius())) {
+		WARN_PRINT(&quot;Property agent_radius is ceiled to cell_size voxel units and loses precision.&quot;);
+	}
+	if (!Math::is_equal_approx((float)cfg.maxEdgeLen * cfg.cs, p_navigation_mesh-&gt;get_edge_max_length())) {
+		WARN_PRINT(&quot;Property edge_max_length is rounded to cell_size voxel units and loses precision.&quot;);
+	}
+	if (!Math::is_equal_approx((float)cfg.minRegionArea, p_navigation_mesh-&gt;get_region_min_size() * p_navigation_mesh-&gt;get_region_min_size())) {
+		WARN_PRINT(&quot;Property region_min_size is converted to int and loses precision.&quot;);
+	}
+	if (!Math::is_equal_approx((float)cfg.mergeRegionArea, p_navigation_mesh-&gt;get_region_merge_size() * p_navigation_mesh-&gt;get_region_merge_size())) {
+		WARN_PRINT(&quot;Property region_merge_size is converted to int and loses precision.&quot;);
+	}
+	if (!Math::is_equal_approx((float)cfg.maxVertsPerPoly, p_navigation_mesh-&gt;get_vertices_per_polygon())) {
+		WARN_PRINT(&quot;Property vertices_per_polygon is converted to int and loses precision.&quot;);
+	}
+	if (p_navigation_mesh-&gt;get_cell_size() * p_navigation_mesh-&gt;get_detail_sample_distance() &lt; 0.1f) {
+		WARN_PRINT(&quot;Property detail_sample_distance is clamped to 0.1 world units as the resulting value from multiplying with cell_size is too low.&quot;);
+	}
+
+	cfg.bmin[0] = bmin[0];
+	cfg.bmin[1] = bmin[1];
+	cfg.bmin[2] = bmin[2];
+	cfg.bmax[0] = bmax[0];
+	cfg.bmax[1] = bmax[1];
+	cfg.bmax[2] = bmax[2];
+
+	AABB baking_aabb = p_navigation_mesh-&gt;get_filter_baking_aabb();
+	if (baking_aabb.has_volume()) {
+		Vector3 baking_aabb_offset = p_navigation_mesh-&gt;get_filter_baking_aabb_offset();
+		cfg.bmin[0] = baking_aabb.position[0] + baking_aabb_offset.x;
+		cfg.bmin[1] = baking_aabb.position[1] + baking_aabb_offset.y;
+		cfg.bmin[2] = baking_aabb.position[2] + baking_aabb_offset.z;
+		cfg.bmax[0] = cfg.bmin[0] + baking_aabb.size[0];
+		cfg.bmax[1] = cfg.bmin[1] + baking_aabb.size[1];
+		cfg.bmax[2] = cfg.bmin[2] + baking_aabb.size[2];
+	}
+
+	p_generator_task-&gt;bake_state = NavMeshBakeState::BAKE_STATE_CALC_GRID_SIZE; // step #2
+	rcCalcGridSize(cfg.bmin, cfg.bmax, cfg.cs, &amp;cfg.width, &amp;cfg.height);
+
+	// ~30000000 seems to be around sweetspot where Editor baking breaks
+	if ((cfg.width * cfg.height) &gt; 30000000 &amp;&amp; GLOBAL_GET(&quot;navigation/baking/use_crash_prevention_checks&quot;)) {
+		ERR_FAIL_MSG(&quot;Baking interrupted.&quot;
+					 &quot;\nNavigationMesh baking process would likely crash the engine.&quot;
+					 &quot;\nSource geometry is suspiciously big for the current Cell Size and Cell Height in the NavMesh Resource bake settings.&quot;
+					 &quot;\nIf baking does not crash the engine or fail, the resulting NavigationMesh will create serious pathfinding performance issues.&quot;
+					 &quot;\nIt is advised to increase Cell Size and/or Cell Height in the NavMesh Resource bake settings or reduce the size / scale of the source geometry.&quot;
+					 &quot;\nIf you would like to try baking anyway, disable the &#x27;navigation/baking/use_crash_prevention_checks&#x27; project setting.&quot;);
+		return;
+	}
+
+	p_generator_task-&gt;bake_state = NavMeshBakeState::BAKE_STATE_CREATE_HEIGHTFIELD; // step #3
+	hf = rcAllocHeightfield();
+
+	ERR_FAIL_NULL(hf);
+	ERR_FAIL_COND(!rcCreateHeightfield(&amp;ctx, *hf, cfg.width, cfg.height, cfg.bmin, cfg.bmax, cfg.cs, cfg.ch));
+
+	p_generator_task-&gt;bake_state = NavMeshBakeState::BAKE_STATE_MARK_WALKABLE_TRIANGLES; // step #4
+	{
+		Vector&lt;unsigned char&gt; tri_areas;
+		tri_areas.resize(ntris);
+
+		ERR_FAIL_COND(tri_areas.is_empty());
+
+		memset(tri_areas.ptrw(), 0, ntris * sizeof(unsigned char));
+		rcMarkWalkableTriangles(&amp;ctx, cfg.walkableSlopeAngle, verts, nverts, tris, ntris, tri_areas.ptrw());
+
+		ERR_FAIL_COND(!rcRasterizeTriangles(&amp;ctx, verts, nverts, tris, tri_areas.ptr(), ntris, *hf, cfg.walkableClimb));
+	}
+
+	if (p_navigation_mesh-&gt;get_filter_low_hanging_obstacles()) {
+		rcFilterLowHangingWalkableObstacles(&amp;ctx, cfg.walkableClimb, *hf);
+	}
+	if (p_navigation_mesh-&gt;get_filter_ledge_spans()) {
+		rcFilterLedgeSpans(&amp;ctx, cfg.walkableHeight, cfg.walkableClimb, *hf);
+	}
+	if (p_navigation_mesh-&gt;get_filter_walkable_low_height_spans()) {
+		rcFilterWalkableLowHeightSpans(&amp;ctx, cfg.walkableHeight, *hf);
+	}
+
+	p_generator_task-&gt;bake_state = NavMeshBakeState::BAKE_STATE_CONSTRUCT_COMPACT_HEIGHTFIELD; // step #5
+
+	chf = rcAllocCompactHeightfield();
+
+	ERR_FAIL_NULL(chf);
+	ERR_FAIL_COND(!rcBuildCompactHeightfield(&amp;ctx, cfg.walkableHeight, cfg.walkableClimb, *hf, *chf));
+
+	rcFreeHeightField(hf);
+	hf = nullptr;
+
+	// Add obstacles to the source geometry. Those will be affected by e.g. agent_radius.
+	if (!projected_obstructions.is_empty()) {
+		for (const NavigationMeshSourceGeometryData3D::ProjectedObstruction &amp;projected_obstruction : projected_obstructions) {
+			if (projected_obstruction.carve) {
+				continue;
+			}
+			if (projected_obstruction.vertices.is_empty() || projected_obstruction.vertices.size() % 3 != 0) {
+				continue;
+			}
+
+			const float *projected_obstruction_verts = projected_obstruction.vertices.ptr();
+			const int projected_obstruction_nverts = projected_obstruction.vertices.size() / 3;
+
+			rcMarkConvexPolyArea(&amp;ctx, projected_obstruction_verts, projected_obstruction_nverts, projected_obstruction.elevation, projected_obstruction.elevation + projected_obstruction.height, RC_NULL_AREA, *chf);
+		}
+	}
+
+	p_generator_task-&gt;bake_state = NavMeshBakeState::BAKE_STATE_ERODE_WALKABLE_AREA; // step #6
+
+	ERR_FAIL_COND(!rcErodeWalkableArea(&amp;ctx, cfg.walkableRadius, *chf));
+
+	// Carve obstacles to the eroded geometry. Those will NOT be affected by e.g. agent_radius because that step is already done.
+	if (!projected_obstructions.is_empty()) {
+		for (const NavigationMeshSourceGeometryData3D::ProjectedObstruction &amp;projected_obstruction : projected_obstructions) {
+			if (!projected_obstruction.carve) {
+				continue;
+			}
+			if (projected_obstruction.vertices.is_empty() || projected_obstruction.vertices.size() % 3 != 0) {
+				continue;
+			}
+
+			const float *projected_obstruction_verts = projected_obstruction.vertices.ptr();
+			const int projected_obstruction_nverts = projected_obstruction.vertices.size() / 3;
+
+			rcMarkConvexPolyArea(&amp;ctx, projected_obstruction_verts, projected_obstruction_nverts, projected_obstruction.elevation, projected_obstruction.elevation + projected_obstruction.height, RC_NULL_AREA, *chf);
+		}
+	}
+
+	p_generator_task-&gt;bake_state = NavMeshBakeState::BAKE_STATE_SAMPLE_PARTITIONING; // step #7
+
+	if (p_navigation_mesh-&gt;get_sample_partition_type() == NavigationMesh::SAMPLE_PARTITION_WATERSHED) {
+		ERR_FAIL_COND(!rcBuildDistanceField(&amp;ctx, *chf));
+		ERR_FAIL_COND(!rcBuildRegions(&amp;ctx, *chf, cfg.borderSize, cfg.minRegionArea, cfg.mergeRegionArea));
+	} else if (p_navigation_mesh-&gt;get_sample_partition_type() == NavigationMesh::SAMPLE_PARTITION_MONOTONE) {
+		ERR_FAIL_COND(!rcBuildRegionsMonotone(&amp;ctx, *chf, cfg.borderSize, cfg.minRegionArea, cfg.mergeRegionArea));
+	} else {
+		ERR_FAIL_COND(!rcBuildLayerRegions(&amp;ctx, *chf, cfg.borderSize, cfg.minRegionArea));
+	}
+
+	p_generator_task-&gt;bake_state = NavMeshBakeState::BAKE_STATE_CREATING_CONTOURS; // step #8
+
+	cset = rcAllocContourSet();
+
+	ERR_FAIL_NULL(cset);
+	ERR_FAIL_COND(!rcBuildContours(&amp;ctx, *chf, cfg.maxSimplificationError, cfg.maxEdgeLen, *cset));
+
+	p_generator_task-&gt;bake_state = NavMeshBakeState::BAKE_STATE_CREATING_POLYMESH; // step #9
+
+	poly_mesh = rcAllocPolyMesh();
+	ERR_FAIL_NULL(poly_mesh);
+	ERR_FAIL_COND(!rcBuildPolyMesh(&amp;ctx, *cset, cfg.maxVertsPerPoly, *poly_mesh));
+
+	detail_mesh = rcAllocPolyMeshDetail();
+	ERR_FAIL_NULL(detail_mesh);
+	ERR_FAIL_COND(!rcBuildPolyMeshDetail(&amp;ctx, *poly_mesh, *chf, cfg.detailSampleDist, cfg.detailSampleMaxError, *detail_mesh));
+
+	rcFreeCompactHeightfield(chf);
+	chf = nullptr;
+	rcFreeContourSet(cset);
+	cset = nullptr;
+
+	p_generator_task-&gt;bake_state = NavMeshBakeState::BAKE_STATE_CONVERTING_NATIVE_NAVMESH; // step #10
+
+	Vector&lt;Vector3&gt; nav_vertices;
+	Vector&lt;Vector&lt;int&gt;&gt; nav_polygons;
+
+	HashMap&lt;Vector3, int&gt; recast_vertex_to_native_index;
+	LocalVector&lt;int&gt; recast_index_to_native_index;
+	recast_index_to_native_index.resize(detail_mesh-&gt;nverts);
+
+	for (int i = 0; i &lt; detail_mesh-&gt;nverts; i++) {
+		const float *v = &amp;detail_mesh-&gt;verts[i * 3];
+		const Vector3 vertex = Vector3(v[0], v[1], v[2]);
+		int *existing_index_ptr = recast_vertex_to_native_index.getptr(vertex);
+		if (!existing_index_ptr) {
+			int new_index = recast_vertex_to_native_index.size();
+			recast_index_to_native_index[i] = new_index;
+			recast_vertex_to_native_index[vertex] = new_index;
+			nav_vertices.push_back(vertex);
+		} else {
+			recast_index_to_native_index[i] = *existing_index_ptr;
+		}
+	}
+
+	for (int i = 0; i &lt; detail_mesh-&gt;nmeshes; i++) {
+		const unsigned int *detail_mesh_m = &amp;detail_mesh-&gt;meshes[i * 4];
+		const unsigned int detail_mesh_bverts = detail_mesh_m[0];
+		const unsigned int detail_mesh_m_btris = detail_mesh_m[2];
+		const unsigned int detail_mesh_ntris = detail_mesh_m[3];
+		const unsigned char *detail_mesh_tris = &amp;detail_mesh-&gt;tris[detail_mesh_m_btris * 4];
+		for (unsigned int j = 0; j &lt; detail_mesh_ntris; j++) {
+			Vector&lt;int&gt; nav_indices;
+			nav_indices.resize(3);
+			// Polygon order in recast is opposite than godot&#x27;s
+			int index1 = ((int)(detail_mesh_bverts + detail_mesh_tris[j * 4 + 0]));
+			int index2 = ((int)(detail_mesh_bverts + detail_mesh_tris[j * 4 + 2]));
+			int index3 = ((int)(detail_mesh_bverts + detail_mesh_tris[j * 4 + 1]));
+
+			nav_indices.write[0] = recast_index_to_native_index[index1];
+			nav_indices.write[1] = recast_index_to_native_index[index2];
+			nav_indices.write[2] = recast_index_to_native_index[index3];
+
+			nav_polygons.push_back(nav_indices);
+		}
+	}
+
+	p_navigation_mesh-&gt;set_data(nav_vertices, nav_polygons);
+
+	p_generator_task-&gt;bake_state = NavMeshBakeState::BAKE_STATE_BAKE_CLEANUP; // step #11
+
+	rcFreePolyMesh(poly_mesh);
+	poly_mesh = nullptr;
+	rcFreePolyMeshDetail(detail_mesh);
+	detail_mesh = nullptr;
+
+	p_generator_task-&gt;bake_state = NavMeshBakeState::BAKE_STATE_BAKE_FINISHED; // step #12
+}</pre></details></section><section><h2 id="f16"><code>bool NavMeshGenerator3D::generator_emit_callback(const Callable &amp; p_callback)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_3d/3d/nav_mesh_generator_3d.cpp#L590-L598">Строки 590–598</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!p_callback.is_valid(), false);</code></p><p>Выражения возврата · <code>ce.error == Callable::CallError::CALL_OK</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator3D::generator_emit_callback</code>, <code>p_callback.is_valid</code>, <code>p_callback.callp</code></p><details><summary>Текст исходника</summary><pre>bool NavMeshGenerator3D::generator_emit_callback(const Callable &amp;p_callback) {
+	ERR_FAIL_COND_V(!p_callback.is_valid(), false);
+
+	Callable::CallError ce;
+	Variant result;
+	p_callback.callp(nullptr, 0, result, ce);
+
+	return ce.error == Callable::CallError::CALL_OK;
+}</pre></details></section></main></html>

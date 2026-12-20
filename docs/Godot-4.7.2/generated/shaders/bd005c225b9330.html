@@ -1,0 +1,43 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/rendering/renderer_rd/shaders/effects/luminance_reduce.glsl</title><link rel="stylesheet" href="../../reader/docs.css"><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30rem;overflow:auto}article{border-top:1px solid #888}</style><main><nav><a href="../../index.html">Общий поиск</a> · <a href="../index.html">Нативные функции</a> · <a href="index.html">Шейдеры</a></nav><h1>servers/rendering/renderer_rd/shaders/effects/luminance_reduce.glsl</h1><p>Требуется выбор соответствующего шейдера или включение этого файла в компилируемую стадию. Ветви внутри тела остаются видны в исходном коде.</p><article id="L40"><h2><code>main</code></h2><pre>void main()</pre><p>Точка входа стадии compute. Обращения к ресурсам или синхронизации: imageLoad, barrier, imageStore.</p><p>Стадия · compute. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/effects/luminance_reduce.glsl#L40">servers/rendering/renderer_rd/shaders/effects/luminance_reduce.glsl · 40</a><details><summary>Тело функции</summary><pre>{
+	uint t = gl_LocalInvocationID.y * BLOCK_SIZE + gl_LocalInvocationID.x;
+	ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
+
+	if (any(lessThan(pos, params.source_size))) {
+#ifdef READ_TEXTURE
+		vec3 v = texelFetch(source_texture, pos, 0).rgb;
+		tmp_data[t] = max(v.r, max(v.g, v.b));
+#else
+		tmp_data[t] = imageLoad(source_luminance, pos).r;
+#endif
+	} else {
+		tmp_data[t] = 0.0;
+	}
+
+	groupMemoryBarrier();
+	barrier();
+
+	uint size = (BLOCK_SIZE * BLOCK_SIZE) &gt;&gt; 1;
+
+	do {
+		if (t &lt; size) {
+			tmp_data[t] += tmp_data[t + size];
+		}
+		groupMemoryBarrier();
+		barrier();
+
+		size &gt;&gt;= 1;
+	} while (size &gt;= 1);
+
+	if (t == 0) {
+		//compute rect size
+		ivec2 rect_size = min(params.source_size - pos, ivec2(BLOCK_SIZE));
+		float avg = tmp_data[0] / float(rect_size.x * rect_size.y);
+		//float avg = tmp_data[0] / float(BLOCK_SIZE*BLOCK_SIZE);
+		pos /= ivec2(BLOCK_SIZE);
+#ifdef WRITE_LUMINANCE
+		float prev_lum = texelFetch(prev_luminance, ivec2(0, 0), 0).r; //1 pixel previous exposure
+		avg = clamp(prev_lum + (avg - prev_lum) * params.exposure_adjust, params.min_luminance, params.max_luminance);
+#endif
+		imageStore(dest_luminance, pos, vec4(avg));
+	}
+}</pre></details></article></main></html>

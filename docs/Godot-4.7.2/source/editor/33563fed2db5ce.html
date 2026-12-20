@@ -1,0 +1,2190 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/settings/editor_settings.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/settings/editor_settings.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool EditorSettings::_set(const StringName &amp; p_name,const Variant &amp; p_value)</code></h2><p>Сигналы в теле · <code>settings_changed</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L73-L96">Строки 73–96</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>_set(*renamed, p_value)</code>, <code>true</code></p><p>Вызовы в исходнике · <code>EditorSettings::_set</code>, <code>compat_map.getptr</code>, <code>changed_settings.insert</code>, <code>exec_args_value.is_empty</code></p><details><summary>Текст исходника</summary><pre>bool EditorSettings::_set(const StringName &amp;p_name, const Variant &amp;p_value) {
+	_THREAD_SAFE_METHOD_
+
+#ifndef DISABLE_DEPRECATED
+	const String *renamed = compat_map.getptr(p_name);
+	if (renamed) {
+		return _set(*renamed, p_value);
+	}
+#endif
+
+	bool changed = _set_only(p_name, p_value);
+	if (changed &amp;&amp; initialized) {
+		changed_settings.insert(p_name);
+		if (p_name == SNAME(&quot;text_editor/external/exec_path&quot;)) {
+			const StringName exec_args_name = &quot;text_editor/external/exec_flags&quot;;
+			const String exec_args_value = _guess_exec_args_for_extenal_editor(p_value);
+			if (!exec_args_value.is_empty() &amp;&amp; _set_only(exec_args_name, exec_args_value)) {
+				changed_settings.insert(exec_args_name);
+			}
+		}
+		emit_signal(SNAME(&quot;settings_changed&quot;));
+	}
+	return true;
+}</pre></details></section><section><h2 id="f1"><code>bool EditorSettings::_set_only(const StringName &amp; p_name,const Variant &amp; p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L98-L163">Строки 98–163</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>false</code>, <code>changed</code></p><p>Вызовы в исходнике · <code>EditorSettings::_set_only</code>, <code>arr.size</code>, <code>sc.instantiate</code>, <code>sc-&gt;set_events</code>, <code>actions_arr.size</code>, <code>InputMap::get_singleton</code>, <code>im-&gt;action_erase_events</code>, <code>events.size</code></p><details><summary>Текст исходника</summary><pre>bool EditorSettings::_set_only(const StringName &amp;p_name, const Variant &amp;p_value) {
+	_THREAD_SAFE_METHOD_
+
+	if (p_name == &quot;shortcuts&quot;) {
+		Array arr = p_value;
+		for (int i = 0; i &lt; arr.size(); i++) {
+			Dictionary dict = arr[i];
+			String shortcut_name = dict[&quot;name&quot;];
+
+			Array shortcut_events = dict[&quot;shortcuts&quot;];
+
+			Ref&lt;Shortcut&gt; sc;
+			sc.instantiate();
+			sc-&gt;set_events(shortcut_events);
+			_add_shortcut_default(shortcut_name, sc);
+		}
+
+		return false;
+	} else if (p_name == &quot;builtin_action_overrides&quot;) {
+		Array actions_arr = p_value;
+		for (int i = 0; i &lt; actions_arr.size(); i++) {
+			Dictionary action_dict = actions_arr[i];
+
+			String action_name = action_dict[&quot;name&quot;];
+			Array events = action_dict[&quot;events&quot;];
+
+			InputMap *im = InputMap::get_singleton();
+			im-&gt;action_erase_events(action_name);
+
+			builtin_action_overrides[action_name].clear();
+			for (int ev_idx = 0; ev_idx &lt; events.size(); ev_idx++) {
+				im-&gt;action_add_event(action_name, events[ev_idx]);
+				builtin_action_overrides[action_name].push_back(events[ev_idx]);
+			}
+		}
+		return false;
+	}
+
+	bool changed = false;
+
+	if (p_value.get_type() == Variant::NIL) {
+		if (props.has(p_name)) {
+			props.erase(p_name);
+			changed = true;
+		}
+	} else {
+		if (props.has(p_name)) {
+			if (p_value != props[p_name].variant) {
+				props[p_name].variant = p_value;
+				changed = true;
+			}
+		} else {
+			props[p_name] = VariantContainer(p_value, last_order++);
+			changed = true;
+		}
+
+		if (save_changed_setting) {
+			if (!props[p_name].save) {
+				props[p_name].save = true;
+				changed = true;
+			}
+		}
+	}
+
+	return changed;
+}</pre></details></section><section><h2 id="f2"><code>bool EditorSettings::_get(const StringName &amp; p_name,Variant &amp; r_ret) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L165-L262">Строки 165–262</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>_get(*renamed, r_ret)</code>, <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>EditorSettings::_get</code>, <code>compat_map.getptr</code>, <code>InputMap::get_singleton</code>, <code>builtin_list.has</code>, <code>sc-&gt;get_events</code>, <code>sc-&gt;has_meta</code>, <code>save_array.push_back</code>, <code>sc-&gt;get_meta</code></p><details><summary>Текст исходника</summary><pre>bool EditorSettings::_get(const StringName &amp;p_name, Variant &amp;r_ret) const {
+	_THREAD_SAFE_METHOD_
+
+#ifndef DISABLE_DEPRECATED
+	const String *renamed = compat_map.getptr(p_name);
+	if (renamed) {
+		return _get(*renamed, r_ret);
+	}
+#endif
+
+	if (p_name == &quot;shortcuts&quot;) {
+		Array save_array;
+		const HashMap&lt;String, List&lt;Ref&lt;InputEvent&gt;&gt;&gt; &amp;builtin_list = InputMap::get_singleton()-&gt;get_builtins();
+		for (const KeyValue&lt;String, Ref&lt;Shortcut&gt;&gt; &amp;shortcut_definition : shortcuts) {
+			Ref&lt;Shortcut&gt; sc = shortcut_definition.value;
+
+			if (builtin_list.has(shortcut_definition.key)) {
+				// This shortcut was auto-generated from built in actions: don&#x27;t save.
+				// If the builtin is overridden, it will be saved in the &quot;builtin_action_overrides&quot; section below.
+				continue;
+			}
+
+			Array shortcut_events = sc-&gt;get_events();
+
+			Dictionary dict;
+			dict[&quot;name&quot;] = shortcut_definition.key;
+			dict[&quot;shortcuts&quot;] = shortcut_events;
+
+			if (!sc-&gt;has_meta(&quot;original&quot;)) {
+				// Getting the meta when it doesn&#x27;t exist will return an empty array. If the &#x27;shortcut_events&#x27; have been cleared,
+				// we still want save the shortcut in this case so that shortcuts that the user has customized are not reset,
+				// even if the &#x27;original&#x27; has not been populated yet. This can happen when calling save() from the Project Manager.
+				save_array.push_back(dict);
+				continue;
+			}
+
+			Array original_events = sc-&gt;get_meta(&quot;original&quot;);
+
+			bool is_same = Shortcut::is_event_array_equal(original_events, shortcut_events);
+			if (is_same) {
+				continue; // Not changed from default; don&#x27;t save.
+			}
+
+			save_array.push_back(dict);
+		}
+		r_ret = save_array;
+		return true;
+	} else if (p_name == &quot;builtin_action_overrides&quot;) {
+		Array actions_arr;
+		for (const KeyValue&lt;String, List&lt;Ref&lt;InputEvent&gt;&gt;&gt; &amp;action_override : builtin_action_overrides) {
+			const List&lt;Ref&lt;InputEvent&gt;&gt; *defaults = InputMap::get_singleton()-&gt;get_builtins().getptr(action_override.key);
+			if (!defaults) {
+				continue;
+			}
+
+			List&lt;Ref&lt;InputEvent&gt;&gt; events(action_override.value);
+
+			Dictionary action_dict;
+			action_dict[&quot;name&quot;] = action_override.key;
+
+			// Convert the list to an array, and only keep key events as this is for the editor.
+			Array events_arr;
+			for (const Ref&lt;InputEvent&gt; &amp;ie : events) {
+				Ref&lt;InputEventKey&gt; iek = ie;
+				if (iek.is_valid()) {
+					events_arr.append(iek);
+				}
+			}
+
+			Array defaults_arr;
+			for (const Ref&lt;InputEvent&gt; &amp;default_input_event : *defaults) {
+				if (default_input_event.is_valid()) {
+					defaults_arr.append(default_input_event);
+				}
+			}
+
+			bool same = Shortcut::is_event_array_equal(events_arr, defaults_arr);
+
+			// Don&#x27;t save if same as default.
+			if (same) {
+				continue;
+			}
+
+			action_dict[&quot;events&quot;] = events_arr;
+			actions_arr.push_back(action_dict);
+		}
+
+		r_ret = actions_arr;
+		return true;
+	}
+
+	const VariantContainer *v = props.getptr(p_name);
+	if (!v) {
+		return false;
+	}
+	r_ret = v-&gt;variant;
+	return true;
+}</pre></details></section><section><h2 id="f3"><code>void EditorSettings::_initial_set(const StringName &amp; p_name,const Variant &amp; p_value,bool p_basic)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L264-L269">Строки 264–269</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::_initial_set</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::_initial_set(const StringName &amp;p_name, const Variant &amp;p_value, bool p_basic) {
+	set(p_name, p_value);
+	props[p_name].initial = p_value;
+	props[p_name].has_default_value = true;
+	props[p_name].basic = p_basic;
+}</pre></details></section><section><h2 id="f4"><code>bool _EVCSort::operator &lt;(const _EVCSort &amp; p_vcs) const</code></h2><p>Возвращает <code>order &lt; p_vcs.order</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L279">Строки 279–279</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	bool operator&lt;(const _EVCSort &amp;p_vcs) const { return order &lt; p_vcs.order; }</pre></details></section><section><h2 id="f5"><code>operator&lt;(const _EVCSort &amp;p_vcs)</code></h2><p>Возвращает <code>order &lt; p_vcs.order</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L279">Строки 279–279</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	bool operator&lt;(const _EVCSort &amp;p_vcs) const { return order &lt; p_vcs.order; }</pre></details></section><section><h2 id="f6"><code>void EditorSettings::_get_property_list(List&lt;PropertyInfo&gt; * p_list) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L282-L341">Строки 282–341</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::_get_property_list</code>, <code>variant.get_type</code>, <code>initial.get_type</code>, <code>vclist.insert</code>, <code>name.begins_with</code>, <code>hints.has</code>, <code>p_list-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::_get_property_list(List&lt;PropertyInfo&gt; *p_list) const {
+	_THREAD_SAFE_METHOD_
+
+	RBSet&lt;_EVCSort&gt; vclist;
+
+	for (const KeyValue&lt;String, VariantContainer&gt; &amp;E : props) {
+		const VariantContainer *v = &amp;E.value;
+
+		if (v-&gt;hide_from_editor) {
+			continue;
+		}
+
+		_EVCSort vc;
+		vc.name = E.key;
+		vc.order = v-&gt;order;
+		vc.type = v-&gt;variant.get_type();
+		vc.basic = v-&gt;basic;
+		vc.save = v-&gt;save;
+		if (vc.save) {
+			if (v-&gt;initial.get_type() != Variant::NIL &amp;&amp; v-&gt;initial == v-&gt;variant) {
+				vc.save = false;
+			}
+		}
+		vc.restart_if_changed = v-&gt;restart_if_changed;
+
+		vclist.insert(vc);
+	}
+
+	for (const _EVCSort &amp;E : vclist) {
+		uint32_t pusage = PROPERTY_USAGE_NONE;
+		if (E.save || !optimize_save) {
+			pusage |= PROPERTY_USAGE_STORAGE;
+		}
+
+		if (!E.name.begins_with(&quot;_&quot;) &amp;&amp; !E.name.begins_with(&quot;projects/&quot;)) {
+			pusage |= PROPERTY_USAGE_EDITOR;
+		} else {
+			pusage |= PROPERTY_USAGE_STORAGE; //hiddens must always be saved
+		}
+
+		PropertyInfo pi(E.type, E.name);
+		pi.usage = pusage;
+		if (hints.has(E.name)) {
+			pi = hints[E.name];
+		}
+
+		if (E.basic) {
+			pi.usage |= PROPERTY_USAGE_EDITOR_BASIC_SETTING;
+		}
+
+		if (E.restart_if_changed) {
+			pi.usage |= PROPERTY_USAGE_RESTART_IF_CHANGED;
+		}
+
+		p_list-&gt;push_back(pi);
+	}
+
+	p_list-&gt;push_back(PropertyInfo(Variant::ARRAY, &quot;shortcuts&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_INTERNAL)); //do not edit
+	p_list-&gt;push_back(PropertyInfo(Variant::ARRAY, &quot;builtin_action_overrides&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_INTERNAL));
+}</pre></details></section><section><h2 id="f7"><code>void EditorSettings::_add_property_info_bind(const Dictionary &amp; p_info)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L343-L365">Строки 343–365</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(!p_info.has(&quot;name&quot;), &quot;Property info is missing \&quot;name\&quot; field.&quot;);</code>, <code>ERR_FAIL_COND_MSG(!p_info.has(&quot;type&quot;), &quot;Property info is missing \&quot;type\&quot; field.&quot;);</code>, <code>ERR_FAIL_COND(!props.has(pinfo.name));</code>, <code>ERR_FAIL_INDEX(pinfo.type, Variant::VARIANT_MAX);</code></p><p>Вызовы в исходнике · <code>EditorSettings::_add_property_info_bind</code>, <code>p_info.has</code>, <code>props.has</code>, <code>Variant::Type</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::_add_property_info_bind(const Dictionary &amp;p_info) {
+	ERR_FAIL_COND_MSG(!p_info.has(&quot;name&quot;), &quot;Property info is missing \&quot;name\&quot; field.&quot;);
+	ERR_FAIL_COND_MSG(!p_info.has(&quot;type&quot;), &quot;Property info is missing \&quot;type\&quot; field.&quot;);
+
+	if (p_info.has(&quot;usage&quot;)) {
+		WARN_PRINT(&quot;\&quot;usage\&quot; is not supported in add_property_info().&quot;);
+	}
+
+	PropertyInfo pinfo;
+	pinfo.name = p_info[&quot;name&quot;];
+	ERR_FAIL_COND(!props.has(pinfo.name));
+	pinfo.type = Variant::Type(p_info[&quot;type&quot;].operator int());
+	ERR_FAIL_INDEX(pinfo.type, Variant::VARIANT_MAX);
+
+	if (p_info.has(&quot;hint&quot;)) {
+		pinfo.hint = PropertyHint(p_info[&quot;hint&quot;].operator int());
+	}
+	if (p_info.has(&quot;hint_string&quot;)) {
+		pinfo.hint_string = p_info[&quot;hint_string&quot;];
+	}
+
+	add_property_hint(pinfo);
+}</pre></details></section><section><h2 id="f8"><code>bool EditorSettings::has_default_value(const String &amp; p_setting) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L368-L375">Строки 368–375</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>false</code>, <code>props[p_setting].has_default_value</code></p><p>Вызовы в исходнике · <code>EditorSettings::has_default_value</code>, <code>props.has</code></p><details><summary>Текст исходника</summary><pre>bool EditorSettings::has_default_value(const String &amp;p_setting) const {
+	_THREAD_SAFE_METHOD_
+
+	if (!props.has(p_setting)) {
+		return false;
+	}
+	return props[p_setting].has_default_value;
+}</pre></details></section><section><h2 id="f9"><code>void EditorSettings::_set_initialized()</code></h2><p>Записывает <code>true</code> в <code>initialized</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L377-L379">Строки 377–379</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::_set_initialized</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::_set_initialized() {
+	initialized = true;
+}</pre></details></section><section><h2 id="f10"><code>LocalVector&lt;String&gt; _get_skipped_locales()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L381-L401">Строки 381–401</a> · Объявление или определение<p>Выражения возврата · <code>locales_to_skip</code></p><p>Вызовы в исходнике · <code>TS-&gt;has_feature</code>, <code>locales_to_skip.push_back</code></p><details><summary>Текст исходника</summary><pre>static LocalVector&lt;String&gt; _get_skipped_locales() {
+	// Skip locales if Text server lack required features.
+	LocalVector&lt;String&gt; locales_to_skip;
+	if (!TS-&gt;has_feature(TextServer::FEATURE_BIDI_LAYOUT) || !TS-&gt;has_feature(TextServer::FEATURE_SHAPING)) {
+		locales_to_skip.push_back(&quot;ar&quot;); // Arabic.
+		locales_to_skip.push_back(&quot;fa&quot;); // Persian.
+		locales_to_skip.push_back(&quot;ur&quot;); // Urdu.
+	}
+	if (!TS-&gt;has_feature(TextServer::FEATURE_BIDI_LAYOUT)) {
+		locales_to_skip.push_back(&quot;he&quot;); // Hebrew.
+	}
+	if (!TS-&gt;has_feature(TextServer::FEATURE_SHAPING)) {
+		locales_to_skip.push_back(&quot;bn&quot;); // Bengali.
+		locales_to_skip.push_back(&quot;hi&quot;); // Hindi.
+		locales_to_skip.push_back(&quot;ml&quot;); // Malayalam.
+		locales_to_skip.push_back(&quot;si&quot;); // Sinhala.
+		locales_to_skip.push_back(&quot;ta&quot;); // Tamil.
+		locales_to_skip.push_back(&quot;te&quot;); // Telugu.
+	}
+	return locales_to_skip;
+}</pre></details></section><section><h2 id="f11"><code>void EditorSettings::_load_defaults(Ref&lt;ConfigFile&gt; p_extra_config)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L403-L1212">Строки 403–1212</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::_load_defaults</code>, <code>OS::get_singleton</code>, <code>locales_to_skip.is_empty</code>, <code>locale.get_slicec</code>, <code>locales_to_skip.has</code>, <code>TranslationServer::get_singleton</code>, <code>godotengine.org</code>, <code>Math::round</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::_load_defaults(Ref&lt;ConfigFile&gt; p_extra_config) {
+	_THREAD_SAFE_METHOD_
+// Sets up the editor setting with a default value and hint PropertyInfo.
+#define EDITOR_SETTING(m_type, m_property_hint, m_name, m_default_value, m_hint_string) \
+	_initial_set(m_name, m_default_value); \
+	hints[m_name] = PropertyInfo(m_type, m_name, m_property_hint, m_hint_string);
+
+#define EDITOR_SETTING_BASIC(m_type, m_property_hint, m_name, m_default_value, m_hint_string) \
+	_initial_set(m_name, m_default_value, true); \
+	hints[m_name] = PropertyInfo(m_type, m_name, m_property_hint, m_hint_string);
+
+#define EDITOR_SETTING_USAGE(m_type, m_property_hint, m_name, m_default_value, m_hint_string, m_usage) \
+	_initial_set(m_name, m_default_value); \
+	hints[m_name] = PropertyInfo(m_type, m_name, m_property_hint, m_hint_string, m_usage);
+
+	/* Languages */
+
+	{
+		String lang_hint;
+		const String host_lang = OS::get_singleton()-&gt;get_locale();
+
+		// Skip locales which we can&#x27;t render properly.
+		const LocalVector&lt;String&gt; locales_to_skip = _get_skipped_locales();
+		if (!locales_to_skip.is_empty()) {
+			WARN_PRINT(&quot;Some locales are not properly supported by selected Text Server and are disabled.&quot;);
+		}
+
+		String best = &quot;en&quot;;
+		int best_score = 0;
+		for (const String &amp;locale : get_editor_locales()) {
+			// Test against language code without regional variants (e.g. ur_PK).
+			String lang_code = locale.get_slicec(&#x27;_&#x27;, 0);
+			if (locales_to_skip.has(lang_code)) {
+				continue;
+			}
+
+			lang_hint += &quot;;&quot;;
+			const String lang_name = TranslationServer::get_singleton()-&gt;get_locale_name(locale);
+			lang_hint += vformat(&quot;%s/[%s] %s&quot;, locale, locale, lang_name);
+
+			int score = TranslationServer::get_singleton()-&gt;compare_locales(host_lang, locale);
+			if (score &gt; 0 &amp;&amp; score &gt;= best_score) {
+				best = locale;
+				best_score = score;
+			}
+		}
+		lang_hint = vformat(&quot;;auto/Auto (%s);en/[en] English&quot;, TranslationServer::get_singleton()-&gt;get_locale_name(best)) + lang_hint;
+
+		EDITOR_SETTING_USAGE(Variant::STRING, PROPERTY_HINT_ENUM, &quot;interface/editor/localization/editor_language&quot;, &quot;auto&quot;, lang_hint, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED | PROPERTY_USAGE_EDITOR_BASIC_SETTING);
+	}
+
+	/* Asset Store */
+
+	_initial_set(&quot;asset_store/use_threads&quot;, true);
+
+	Dictionary default_urls;
+	default_urls[&quot;godotengine.org (Official)&quot;] = &quot;https://store.godotengine.org/api/v1&quot;;
+	_initial_set(&quot;asset_store/available_urls&quot;, default_urls, true);
+
+	/* Interface */
+
+	// Editor
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/editor/localization/localize_settings&quot;, true, &quot;&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/docks/dock_tab_style&quot;, 0, &quot;Text Only,Icon Only,Text and Icon&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/docks/bottom_dock_tab_style&quot;, 0, &quot;Text Only,Icon Only,Text and Icon&quot;)
+	EDITOR_SETTING_USAGE(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/localization/ui_layout_direction&quot;, 0, &quot;Based on Application Locale,Left-to-Right,Right-to-Left,Based on System Locale&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+
+	// Display what the Auto display scale setting effectively corresponds to.
+	const String display_scale_hint_string = vformat(&quot;Auto (%d%%),75%%,100%%,125%%,150%%,175%%,200%%,Custom&quot;, Math::round(get_auto_display_scale() * 100));
+	EDITOR_SETTING_USAGE(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/appearance/display_scale&quot;, 0, display_scale_hint_string, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED | PROPERTY_USAGE_EDITOR_BASIC_SETTING)
+	EDITOR_SETTING_USAGE(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;interface/editor/appearance/custom_display_scale&quot;, 1.0, &quot;0.5,3,0.01&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED | PROPERTY_USAGE_EDITOR_BASIC_SETTING)
+
+	String ed_screen_hints = &quot;Auto (Remembers last position):-5,Screen With Mouse Pointer:-4,Screen With Keyboard Focus:-3,Primary Screen:-2&quot;;
+	for (int i = 0; i &lt; DisplayServer::get_singleton()-&gt;get_screen_count(); i++) {
+		ed_screen_hints += &quot;,Screen &quot; + itos(i + 1) + &quot;:&quot; + itos(i);
+	}
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/appearance/editor_screen&quot;, EditorSettings::InitialScreen::INITIAL_SCREEN_AUTO, ed_screen_hints)
+
+#ifdef WINDOWS_ENABLED
+	String tablet_hints = &quot;Use Project Settings:-1&quot;;
+	for (int i = 0; i &lt; DisplayServer::get_singleton()-&gt;tablet_get_driver_count(); i++) {
+		String drv_name = DisplayServer::get_singleton()-&gt;tablet_get_driver_name(i);
+		if (EditorPropertyNameProcessor::get_singleton()) {
+			drv_name = EditorPropertyNameProcessor::get_singleton()-&gt;process_name(drv_name, EditorPropertyNameProcessor::STYLE_CAPITALIZED); // Note: EditorPropertyNameProcessor is not available when doctool is used, but this value is not part of docs.
+		}
+		tablet_hints += vformat(&quot;,%s:%d&quot;, drv_name, i);
+	}
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/input/tablet_driver&quot;, -1, tablet_hints);
+#else
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/input/tablet_driver&quot;, -1, &quot;Default:-1&quot;);
+#endif
+
+	String project_manager_screen_hints = &quot;Screen With Mouse Pointer:-4,Screen With Keyboard Focus:-3,Primary Screen:-2&quot;;
+	for (int i = 0; i &lt; DisplayServer::get_singleton()-&gt;get_screen_count(); i++) {
+		project_manager_screen_hints += &quot;,Screen &quot; + itos(i + 1) + &quot;:&quot; + itos(i);
+	}
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/appearance/project_manager_screen&quot;, EditorSettings::InitialScreen::INITIAL_SCREEN_PRIMARY, project_manager_screen_hints)
+
+	{
+		const String update_hint = vformat(&quot;Disable Update Checks,Auto (%s),Check Newest Preview,Check Newest Stable,Check Newest Patch&quot;, (str_compare(GODOT_VERSION_STATUS, &quot;stable&quot;) == 0) ? &quot;Stable&quot; : &quot;Preview&quot;);
+		EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;network/connection/check_for_updates&quot;, EngineUpdateLabel::UpdateMode::AUTO, update_hint);
+	}
+
+	EDITOR_SETTING_USAGE(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/editor/appearance/use_embedded_menu&quot;, false, &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_EDITOR_BASIC_SETTING)
+	EDITOR_SETTING_USAGE(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/editor/appearance/use_native_file_dialogs&quot;, false, &quot;&quot;, PROPERTY_USAGE_DEFAULT)
+	EDITOR_SETTING_USAGE(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/editor/appearance/expand_to_title&quot;, true, &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED | PROPERTY_USAGE_EDITOR_BASIC_SETTING)
+
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, &quot;interface/editor/fonts/main_font_size&quot;, 14, &quot;8,48,1&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, &quot;interface/editor/fonts/code_font_size&quot;, 14, &quot;8,48,1&quot;)
+	_initial_set(&quot;interface/editor/fonts/main_font_custom_opentype_features&quot;, &quot;&quot;);
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/fonts/code_font_contextual_ligatures&quot;, 1, &quot;Enabled,Disable Contextual Alternates (Coding Ligatures),Use Custom OpenType Feature Set&quot;)
+	_initial_set(&quot;interface/editor/fonts/code_font_custom_opentype_features&quot;, &quot;&quot;);
+	_initial_set(&quot;interface/editor/fonts/code_font_custom_variations&quot;, &quot;&quot;);
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/fonts/font_antialiasing&quot;, 1, &quot;None,Grayscale,LCD Subpixel&quot;)
+#ifdef MACOS_ENABLED
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/fonts/font_hinting&quot;, 0, &quot;Auto (None),None,Light,Normal&quot;)
+#else
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/fonts/font_hinting&quot;, 0, &quot;Auto (Light),None,Light,Normal&quot;)
+#endif
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/fonts/font_subpixel_positioning&quot;, 1, &quot;Disabled,Auto,One Half of a Pixel,One Quarter of a Pixel&quot;)
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/editor/fonts/font_disable_embedded_bitmaps&quot;, true, &quot;&quot;);
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/editor/fonts/font_allow_msdf&quot;, true, &quot;&quot;)
+
+	EDITOR_SETTING(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, &quot;interface/editor/fonts/main_font&quot;, &quot;&quot;, &quot;*.ttf,*.otf,*.woff,*.woff2,*.pfb,*.pfm&quot;)
+	EDITOR_SETTING(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, &quot;interface/editor/fonts/main_font_bold&quot;, &quot;&quot;, &quot;*.ttf,*.otf,*.woff,*.woff2,*.pfb,*.pfm&quot;)
+	EDITOR_SETTING(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, &quot;interface/editor/fonts/code_font&quot;, &quot;&quot;, &quot;*.ttf,*.otf,*.woff,*.woff2,*.pfb,*.pfm&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;interface/editor/timers/dragging_hover_wait_seconds&quot;, 0.5, &quot;0.01,10,0.01,or_greater,suffix:s&quot;);
+	_initial_set(&quot;interface/editor/behavior/separate_distraction_mode&quot;, false, true);
+	_initial_set(&quot;interface/editor/behavior/automatically_open_screenshots&quot;, true, true);
+	EDITOR_SETTING_USAGE(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/editor/display/single_window_mode&quot;, false, &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED | PROPERTY_USAGE_EDITOR_BASIC_SETTING)
+	_initial_set(&quot;interface/editor/input/mouse_extra_buttons_navigate_history&quot;, true);
+	_initial_set(&quot;interface/editor/behavior/save_each_scene_on_quit&quot;, true, true); // Regression
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/editor/behavior/save_on_focus_loss&quot;, false, &quot;&quot;)
+	EDITOR_SETTING_USAGE(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/appearance/accept_dialog_cancel_ok_buttons&quot;, 0,
+			vformat(&quot;Auto (%s),Cancel First,OK First&quot;, DisplayServer::get_singleton()-&gt;get_swap_cancel_ok() ? &quot;OK First&quot; : &quot;Cancel First&quot;),
+			PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED);
+#ifdef DEV_ENABLED
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/behavior/show_internal_errors_in_toast_notifications&quot;, 0, &quot;Auto (Enabled),Enabled,Disabled&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/appearance/show_update_spinner&quot;, 0, &quot;Auto (Enabled),Enabled,Disabled&quot;)
+#else
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/behavior/show_internal_errors_in_toast_notifications&quot;, 0, &quot;Auto (Disabled),Enabled,Disabled&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/appearance/show_update_spinner&quot;, 0, &quot;Auto (Disabled),Enabled,Disabled&quot;)
+#endif
+
+	_initial_set(&quot;interface/editor/display/keep_screen_on&quot;, false, true);
+	EDITOR_SETTING_USAGE(Variant::INT, PROPERTY_HINT_RANGE, &quot;interface/editor/timers/low_processor_mode_sleep_usec&quot;, 6900, &quot;1,100000,1&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	// Default unfocused usec sleep is for 10 FPS. Allow an unfocused FPS limit
+	// as low as 1 FPS for those who really need low power usage (but don&#x27;t need
+	// to preview particles or shaders while the editor is unfocused). With very
+	// low FPS limits, the editor can take a small while to become usable after
+	// being focused again, so this should be used at the user&#x27;s discretion.
+	EDITOR_SETTING_USAGE(Variant::INT, PROPERTY_HINT_RANGE, &quot;interface/editor/timers/unfocused_low_processor_mode_sleep_usec&quot;, 100000, &quot;1,1000000,1&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/editor/behavior/import_resources_when_unfocused&quot;, false, &quot;&quot;)
+
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/editor/display/vsync_mode&quot;, 1, &quot;Disabled,Enabled,Adaptive,Mailbox&quot;)
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/editor/display/update_continuously&quot;, false, &quot;&quot;)
+
+	bool is_android_editor = false;
+#ifdef ANDROID_ENABLED
+	if (!OS::get_singleton()-&gt;has_feature(&quot;xr_editor&quot;)) {
+		is_android_editor = true;
+	}
+#endif
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/editor/appearance/collapse_main_menu&quot;, is_android_editor, &quot;&quot;)
+
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/editor/appearance/show_renderer_selector&quot;, false, &quot;&quot;)
+
+	_initial_set(&quot;interface/editors/derive_script_globals_by_name&quot;, true);
+	_initial_set(&quot;docks/scene_tree/ask_before_revoking_unique_name&quot;, true);
+
+	// Inspector
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, &quot;interface/inspector/max_array_dictionary_items_per_page&quot;, 20, &quot;10,100,1&quot;)
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/inspector/show_low_level_opentype_features&quot;, false, &quot;&quot;)
+	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;interface/inspector/float_drag_speed&quot;, 5.0, &quot;0.1,100,0.01&quot;)
+	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;interface/inspector/integer_drag_speed&quot;, 0.5, &quot;0.1,10,0.01&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/inspector/nested_color_mode&quot;, 0, &quot;Containers &amp; Resources,Resources,External Resources&quot;)
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/inspector/delimitate_all_container_and_resources&quot;, true, &quot;&quot;)
+	EDITOR_SETTING_USAGE(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/inspector/default_property_name_style&quot;, EditorPropertyNameProcessor::STYLE_CAPITALIZED, &quot;Raw (e.g. \&quot;z_index\&quot;),Capitalized (e.g. \&quot;Z Index\&quot;),Localized (e.g. \&quot;Z Index\&quot;)&quot;, PROPERTY_USAGE_DEFAULT);
+	// The lowest value is equal to the minimum float step for 32-bit floats.
+	// The step must be set manually, as changing this setting should not change the step here.
+	EDITOR_SETTING_USAGE(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;interface/inspector/default_float_step&quot;, 0.001, &quot;0.0000001,1,0.0000001&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_EDITOR_BASIC_SETTING);
+	EDITOR_SETTING_USAGE(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/inspector/disable_folding&quot;, false, &quot;&quot;, PROPERTY_USAGE_DEFAULT);
+	EDITOR_SETTING_USAGE(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/inspector/auto_unfold_foreign_scenes&quot;, true, &quot;&quot;, PROPERTY_USAGE_DEFAULT)
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/inspector/horizontal_vector2_editing&quot;, false, &quot;&quot;)
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/inspector/horizontal_vector_types_editing&quot;, true, &quot;&quot;)
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/inspector/open_resources_in_current_inspector&quot;, true, &quot;&quot;)
+
+	PackedStringArray open_in_new_inspector_defaults;
+	open_in_new_inspector_defaults.push_back(&quot;Script&quot;); // Required for the script editor to work.
+	_initial_set(&quot;interface/inspector/resources_to_open_in_new_inspector&quot;, open_in_new_inspector_defaults);
+
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/accessibility/accessibility_support&quot;, 0, &quot;Auto (When Screen Reader is Running),Always Active,Disabled&quot;)
+	set_restart_if_changed(&quot;interface/accessibility/accessibility_support&quot;, true);
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/accessibility/property_descriptions&quot;, true, &quot;&quot;)
+
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/inspector/default_color_picker_mode&quot;, (int32_t)ColorPicker::MODE_RGB, &quot;RGB,HSV,RAW,OKHSL&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/inspector/default_color_picker_shape&quot;, (int32_t)ColorPicker::SHAPE_OKHSL_CIRCLE, &quot;HSV Rectangle,HSV Rectangle Wheel,VHS Circle,OKHSL Circle,OK HS Rectangle:5,OK HL Rectangle&quot;) // `SHAPE_NONE` is 4.
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/inspector/color_picker_show_intensity&quot;, true, &quot;&quot;);
+
+	// Theme
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_ENUM, &quot;interface/theme/follow_system_theme&quot;, false, &quot;&quot;)
+	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_ENUM, &quot;interface/theme/style&quot;, &quot;Modern&quot;, &quot;Modern,Classic&quot;)
+	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_ENUM, &quot;interface/theme/color_preset&quot;, &quot;Default&quot;, &quot;Default,Breeze Dark,Godot 2,Godot 3,Gray,Light,Solarized (Dark),Solarized (Light),Black (OLED),Custom&quot;)
+	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_ENUM, &quot;interface/theme/spacing_preset&quot;, &quot;Default&quot;, &quot;Compact,Default,Spacious,Custom&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/theme/icon_and_font_color&quot;, 0, &quot;Auto,Dark,Light&quot;)
+	EDITOR_SETTING_BASIC(Variant::COLOR, PROPERTY_HINT_NONE, &quot;interface/theme/base_color&quot;, Color(0.14, 0.14, 0.14), &quot;&quot;)
+	EDITOR_SETTING_BASIC(Variant::COLOR, PROPERTY_HINT_NONE, &quot;interface/theme/accent_color&quot;, Color(0.34, 0.62, 1.0), &quot;&quot;)
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/theme/use_system_accent_color&quot;, false, &quot;&quot;)
+	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;interface/theme/contrast&quot;, 0.3, &quot;-1,1,0.01&quot;)
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/theme/draw_extra_borders&quot;, false, &quot;&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;interface/theme/icon_saturation&quot;, 2.0, &quot;0,2,0.01&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/theme/draw_relationship_lines&quot;, (int32_t)EditorThemeManager::RELATIONSHIP_SELECTED_ONLY, &quot;None,Selected Only,All&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;interface/theme/relationship_line_opacity&quot;, 0.1, &quot;0.00,1,0.01&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;interface/theme/border_size&quot;, 0, &quot;0,2,1&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;interface/theme/corner_radius&quot;, 4, &quot;0,6,1&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;interface/theme/base_spacing&quot;, 4, &quot;0,8,1&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;interface/theme/additional_spacing&quot;, 0, &quot;0,8,1&quot;)
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/theme/use_monospace_font_for_editor_symbols&quot;, true, &quot;&quot;)
+	EDITOR_SETTING_USAGE(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, &quot;interface/theme/custom_theme&quot;, &quot;&quot;, &quot;*.res,*.tres,*.theme&quot;, PROPERTY_USAGE_DEFAULT)
+
+	// Touchscreen
+	bool has_touchscreen_ui = DisplayServer::get_singleton()-&gt;is_touchscreen_available();
+	bool is_native_touchscreen = has_touchscreen_ui &amp;&amp; !OS::get_singleton()-&gt;has_feature(&quot;xr_editor&quot;); // Disable some touchscreen settings by default for the XR Editor.
+
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/touchscreen/enable_touch_optimizations&quot;, is_native_touchscreen, &quot;&quot;)
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/touchscreen/enable_long_press_as_right_click&quot;, is_native_touchscreen, &quot;&quot;)
+	set_restart_if_changed(&quot;interface/touchscreen/enable_long_press_as_right_click&quot;, true);
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/touchscreen/haptic_on_long_press&quot;, is_native_touchscreen, &quot;&quot;)
+	set_restart_if_changed(&quot;interface/touchscreen/haptic_on_long_press&quot;, true);
+
+	EDITOR_SETTING(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/touchscreen/enable_pan_and_scale_gestures&quot;, has_touchscreen_ui, &quot;&quot;)
+	set_restart_if_changed(&quot;interface/touchscreen/enable_pan_and_scale_gestures&quot;, true);
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;interface/touchscreen/scale_gizmo_handles&quot;, has_touchscreen_ui ? 2 : 1, &quot;1,5,1&quot;)
+	set_restart_if_changed(&quot;interface/touchscreen/scale_gizmo_handles&quot;, true);
+
+	// Only available in the Android/XR editor.
+	String touch_actions_panel_hints = &quot;Disabled:0,Embedded Panel:1,Floating Panel:2&quot;;
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/touchscreen/touch_actions_panel&quot;, 1, touch_actions_panel_hints)
+
+	// Scene tabs
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;interface/scene_tabs/display_close_button&quot;, 1, &quot;Never,If Tab Active,Always&quot;); // TabBar::CloseButtonDisplayPolicy
+	_initial_set(&quot;interface/scene_tabs/show_thumbnail_on_hover&quot;, true);
+	EDITOR_SETTING_USAGE(Variant::INT, PROPERTY_HINT_RANGE, &quot;interface/scene_tabs/maximum_width&quot;, 350, &quot;0,9999,1&quot;, PROPERTY_USAGE_DEFAULT)
+	_initial_set(&quot;interface/scene_tabs/show_script_button&quot;, false, true);
+	_initial_set(&quot;interface/scene_tabs/restore_scenes_on_load&quot;, true, true);
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/scene_tabs/auto_select_current_scene_file&quot;, false, &quot;&quot;);
+
+	// Multi Window
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/multi_window/enable&quot;, true, &quot;&quot;);
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/multi_window/restore_windows_on_load&quot;, true, &quot;&quot;);
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;interface/multi_window/maximize_window&quot;, false, &quot;&quot;);
+	set_restart_if_changed(&quot;interface/multi_window/enable&quot;, true);
+
+	/* Filesystem */
+
+	// External Programs
+	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, &quot;filesystem/external_programs/raster_image_editor&quot;, &quot;&quot;, &quot;&quot;)
+	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, &quot;filesystem/external_programs/vector_image_editor&quot;, &quot;&quot;, &quot;&quot;)
+	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, &quot;filesystem/external_programs/audio_editor&quot;, &quot;&quot;, &quot;&quot;)
+	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, &quot;filesystem/external_programs/3d_model_editor&quot;, &quot;&quot;, &quot;&quot;)
+	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, &quot;filesystem/external_programs/terminal_emulator&quot;, &quot;&quot;, &quot;&quot;)
+	EDITOR_SETTING(Variant::STRING, PROPERTY_HINT_PLACEHOLDER_TEXT, &quot;filesystem/external_programs/terminal_emulator_flags&quot;, &quot;&quot;, &quot;Call flags with placeholder: {directory}.&quot;);
+
+	// Directories
+	EDITOR_SETTING(Variant::STRING, PROPERTY_HINT_GLOBAL_DIR, &quot;filesystem/directories/autoscan_project_path&quot;, &quot;&quot;, &quot;&quot;)
+	const String fs_dir_default_project_path = OS::get_singleton()-&gt;has_environment(&quot;HOME&quot;) ? OS::get_singleton()-&gt;get_environment(&quot;HOME&quot;) : OS::get_singleton()-&gt;get_system_dir(OS::SYSTEM_DIR_DOCUMENTS);
+	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_GLOBAL_DIR, &quot;filesystem/directories/default_project_path&quot;, fs_dir_default_project_path, &quot;&quot;)
+
+	// On save
+	_initial_set(&quot;filesystem/on_save/compress_binary_resources&quot;, true);
+	_initial_set(&quot;filesystem/on_save/safe_save_on_backup_then_rename&quot;, true);
+	_initial_set(&quot;filesystem/on_save/warn_on_saving_large_text_resources&quot;, true);
+
+	// EditorFileServer
+	_initial_set(&quot;filesystem/file_server/port&quot;, 6010);
+	_initial_set(&quot;filesystem/file_server/password&quot;, &quot;&quot;);
+
+	// File dialog
+	_initial_set(&quot;filesystem/file_dialog/show_hidden_files&quot;, false);
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;filesystem/file_dialog/display_mode&quot;, 0, &quot;Thumbnails,List&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;filesystem/file_dialog/thumbnail_size&quot;, 64, &quot;32,128,16&quot;)
+
+	// Quick Open dialog
+	EDITOR_SETTING_USAGE(Variant::INT, PROPERTY_HINT_RANGE, &quot;filesystem/quick_open_dialog/max_results&quot;, 100, &quot;0,10000,1&quot;, PROPERTY_USAGE_DEFAULT)
+	_initial_set(&quot;filesystem/quick_open_dialog/instant_preview&quot;, false);
+	_initial_set(&quot;filesystem/quick_open_dialog/show_search_highlight&quot;, true);
+	_initial_set(&quot;filesystem/quick_open_dialog/enable_fuzzy_matching&quot;, true);
+	EDITOR_SETTING_USAGE(Variant::INT, PROPERTY_HINT_RANGE, &quot;filesystem/quick_open_dialog/max_fuzzy_misses&quot;, 2, &quot;0,10,1&quot;, PROPERTY_USAGE_DEFAULT)
+	_initial_set(&quot;filesystem/quick_open_dialog/include_addons&quot;, false);
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;filesystem/quick_open_dialog/default_display_mode&quot;, 0, &quot;Adaptive,Last Used&quot;)
+
+	// Import (for glft module)
+	EDITOR_SETTING_USAGE(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, &quot;filesystem/import/blender/blender_path&quot;, &quot;&quot;, &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED | PROPERTY_USAGE_EDITOR_BASIC_SETTING)
+	EDITOR_SETTING_USAGE(Variant::INT, PROPERTY_HINT_RANGE, &quot;filesystem/import/blender/rpc_port&quot;, 6011, &quot;0,65535,1&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;filesystem/import/blender/rpc_server_uptime&quot;, 5, &quot;0,300,1,or_greater,suffix:s&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, &quot;filesystem/import/fbx/fbx2gltf_path&quot;, &quot;&quot;, &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+
+	// Tools (denoise)
+	EDITOR_SETTING_USAGE(Variant::STRING, PROPERTY_HINT_GLOBAL_DIR, &quot;filesystem/tools/oidn/oidn_denoise_path&quot;, &quot;&quot;, &quot;&quot;, PROPERTY_USAGE_DEFAULT)
+
+	/* Docks */
+
+	// SceneTree
+	_initial_set(&quot;docks/scene_tree/ask_before_deleting_related_animation_tracks&quot;, true);
+	_initial_set(&quot;docks/scene_tree/start_create_dialog_fully_expanded&quot;, false);
+	_initial_set(&quot;docks/scene_tree/auto_expand_to_selected&quot;, true);
+	_initial_set(&quot;docks/scene_tree/center_node_on_reparent&quot;, false);
+	_initial_set(&quot;docks/scene_tree/hide_filtered_out_parents&quot;, true);
+	_initial_set(&quot;docks/scene_tree/accessibility_warnings&quot;, false);
+
+	// FileSystem
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;docks/filesystem/thumbnail_size&quot;, 64, &quot;32,128,16&quot;)
+	_initial_set(&quot;docks/filesystem/always_show_folders&quot;, true);
+	_initial_set(&quot;docks/filesystem/textfile_extensions&quot;, &quot;txt,md,cfg,ini,log,json,yml,yaml,toml,xml&quot;);
+	_initial_set(&quot;docks/filesystem/other_file_extensions&quot;, &quot;ico,icns&quot;);
+	_initial_set(&quot;docks/filesystem/automatically_open_created_scripts&quot;, true);
+	_initial_set(&quot;docks/filesystem/ask_before_moving_files&quot;, true);
+
+	// Property editor
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;docks/property_editor/auto_refresh_interval&quot;, 0.2, &quot;0.01,1,0.001&quot;); // Update 5 times per second by default.
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;docks/property_editor/subresource_hue_tint&quot;, 0.75, &quot;0,1,0.01&quot;)
+
+	/* Text editor */
+
+	// Theme
+	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_ENUM, &quot;text_editor/theme/color_theme&quot;, &quot;Default&quot;, &quot;Default,Godot 2,Custom&quot;)
+
+	// Theme: Highlighting
+	const LocalVector&lt;StringName&gt; basic_text_editor_settings = {
+		&quot;text_editor/theme/highlighting/symbol_color&quot;,
+		&quot;text_editor/theme/highlighting/keyword_color&quot;,
+		&quot;text_editor/theme/highlighting/control_flow_keyword_color&quot;,
+		&quot;text_editor/theme/highlighting/base_type_color&quot;,
+		&quot;text_editor/theme/highlighting/engine_type_color&quot;,
+		&quot;text_editor/theme/highlighting/user_type_color&quot;,
+		&quot;text_editor/theme/highlighting/comment_color&quot;,
+		&quot;text_editor/theme/highlighting/doc_comment_color&quot;,
+		&quot;text_editor/theme/highlighting/string_color&quot;,
+		&quot;text_editor/theme/highlighting/string_placeholder_color&quot;,
+		&quot;text_editor/theme/highlighting/background_color&quot;,
+		&quot;text_editor/theme/highlighting/text_color&quot;,
+		&quot;text_editor/theme/highlighting/line_number_color&quot;,
+		&quot;text_editor/theme/highlighting/safe_line_number_color&quot;,
+		&quot;text_editor/theme/highlighting/caret_color&quot;,
+		&quot;text_editor/theme/highlighting/caret_background_color&quot;,
+		&quot;text_editor/theme/highlighting/text_selected_color&quot;,
+		&quot;text_editor/theme/highlighting/selection_color&quot;,
+		&quot;text_editor/theme/highlighting/brace_mismatch_color&quot;,
+		&quot;text_editor/theme/highlighting/current_line_color&quot;,
+		&quot;text_editor/theme/highlighting/line_length_guideline_color&quot;,
+		&quot;text_editor/theme/highlighting/word_highlighted_color&quot;,
+		&quot;text_editor/theme/highlighting/number_color&quot;,
+		&quot;text_editor/theme/highlighting/function_color&quot;,
+		&quot;text_editor/theme/highlighting/member_variable_color&quot;,
+		&quot;text_editor/theme/highlighting/mark_color&quot;,
+	};
+	// These values will be overwritten by EditorThemeManager, but can still be seen in some edge cases.
+	const HashMap&lt;StringName, Color&gt; text_colors = get_godot2_text_editor_theme();
+	for (const KeyValue&lt;StringName, Color&gt; &amp;text_color : text_colors) {
+		if (basic_text_editor_settings.has(text_color.key)) {
+			EDITOR_SETTING_BASIC(Variant::COLOR, PROPERTY_HINT_NONE, text_color.key, text_color.value, &quot;&quot;)
+		} else {
+			EDITOR_SETTING(Variant::COLOR, PROPERTY_HINT_NONE, text_color.key, text_color.value, &quot;&quot;)
+		}
+	}
+
+	// The list is based on &lt;https://github.com/KDE/syntax-highlighting/blob/master/data/syntax/alert.xml&gt;.
+	_initial_set(&quot;text_editor/theme/highlighting/comment_markers/critical_list&quot;, &quot;ALERT,ATTENTION,CAUTION,CRITICAL,DANGER,SECURITY&quot;);
+	_initial_set(&quot;text_editor/theme/highlighting/comment_markers/warning_list&quot;, &quot;BUG,DEPRECATED,FIXME,HACK,TASK,TBD,TODO,WARNING&quot;);
+	_initial_set(&quot;text_editor/theme/highlighting/comment_markers/notice_list&quot;, &quot;INFO,NOTE,NOTICE,TEST,TESTING&quot;);
+
+	// Appearance
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;text_editor/appearance/enable_inline_color_picker&quot;, true, &quot;&quot;);
+
+	// Appearance: Caret
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;text_editor/appearance/caret/type&quot;, 0, &quot;Line,Block&quot;)
+	_initial_set(&quot;text_editor/appearance/caret/caret_blink&quot;, true, true);
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;text_editor/appearance/caret/caret_blink_interval&quot;, 0.5, &quot;0.1,10,0.01&quot;)
+	_initial_set(&quot;text_editor/appearance/caret/highlight_current_line&quot;, true, true);
+	_initial_set(&quot;text_editor/appearance/caret/highlight_all_occurrences&quot;, true, true);
+
+	// Appearance: Guidelines
+	_initial_set(&quot;text_editor/appearance/guidelines/show_line_length_guidelines&quot;, true, true);
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;text_editor/appearance/guidelines/line_length_guideline_soft_column&quot;, 80, &quot;20,160,1&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;text_editor/appearance/guidelines/line_length_guideline_hard_column&quot;, 100, &quot;20,160,1&quot;)
+
+	// Appearance: Gutters
+	_initial_set(&quot;text_editor/appearance/gutters/show_line_numbers&quot;, true, true);
+	_initial_set(&quot;text_editor/appearance/gutters/line_numbers_zero_padded&quot;, false, true);
+	_initial_set(&quot;text_editor/appearance/gutters/highlight_type_safe_lines&quot;, true, true);
+	_initial_set(&quot;text_editor/appearance/gutters/show_info_gutter&quot;, true, true);
+
+	// Appearance: Minimap
+	_initial_set(&quot;text_editor/appearance/minimap/show_minimap&quot;, true, true);
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;text_editor/appearance/minimap/minimap_width&quot;, 80, &quot;50,250,1&quot;)
+
+	// Appearance: Drag Info Label
+	_initial_set(&quot;text_editor/appearance/drag_and_drop_info/show_drag_and_drop_info&quot;, true, true);
+
+	// Appearance: Lines
+	_initial_set(&quot;text_editor/appearance/lines/code_folding&quot;, true, true);
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;text_editor/appearance/lines/word_wrap&quot;, 0, &quot;None,Boundary&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;text_editor/appearance/lines/autowrap_mode&quot;, 3, &quot;Arbitrary:1,Word:2,Word (Smart):3&quot;)
+
+	// Appearance: Whitespace
+	_initial_set(&quot;text_editor/appearance/whitespace/draw_tabs&quot;, true, true);
+	_initial_set(&quot;text_editor/appearance/whitespace/draw_spaces&quot;, false, true);
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;text_editor/appearance/whitespace/line_spacing&quot;, 4, &quot;-10,50,1&quot;)
+
+	// Behavior
+	// Behavior: General
+	_initial_set(&quot;text_editor/behavior/general/empty_selection_clipboard&quot;, true);
+
+	// Behavior: Navigation
+	_initial_set(&quot;text_editor/behavior/navigation/move_caret_on_right_click&quot;, true, true);
+	_initial_set(&quot;text_editor/behavior/navigation/scroll_past_end_of_file&quot;, false, true);
+	_initial_set(&quot;text_editor/behavior/navigation/smooth_scrolling&quot;, true, true);
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;text_editor/behavior/navigation/v_scroll_speed&quot;, 80, &quot;1,10000,1&quot;)
+	_initial_set(&quot;text_editor/behavior/navigation/drag_and_drop_selection&quot;, true, true);
+	_initial_set(&quot;text_editor/behavior/navigation/stay_in_script_editor_on_node_selected&quot;, true, true);
+	_initial_set(&quot;text_editor/behavior/navigation/open_script_when_connecting_signal_to_existing_method&quot;, true, true);
+	_initial_set(&quot;text_editor/behavior/navigation/use_default_word_separators&quot;, true); // Includes ´`~$^=+|&lt;&gt; General punctuation and CJK punctuation.
+	_initial_set(&quot;text_editor/behavior/navigation/use_custom_word_separators&quot;, false);
+	_initial_set(&quot;text_editor/behavior/navigation/custom_word_separators&quot;, &quot;&quot;); // Custom word separators.
+
+	// Behavior: Indent
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;text_editor/behavior/indent/type&quot;, 0, &quot;Tabs,Spaces&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, &quot;text_editor/behavior/indent/size&quot;, 4, &quot;1,64,1&quot;) // size of 0 crashes.
+	_initial_set(&quot;text_editor/behavior/indent/auto_indent&quot;, true);
+	_initial_set(&quot;text_editor/behavior/indent/indent_wrapped_lines&quot;, true);
+
+	// Behavior: Files
+	_initial_set(&quot;text_editor/behavior/files/trim_trailing_whitespace_on_save&quot;, false);
+	_initial_set(&quot;text_editor/behavior/files/trim_final_newlines_on_save&quot;, true);
+	_initial_set(&quot;text_editor/behavior/files/autosave_interval_secs&quot;, 0);
+	_initial_set(&quot;text_editor/behavior/files/restore_scripts_on_load&quot;, true);
+	_initial_set(&quot;text_editor/behavior/files/convert_indent_on_save&quot;, true);
+	_initial_set(&quot;text_editor/behavior/files/auto_reload_scripts_on_external_change&quot;, true);
+	_initial_set(&quot;text_editor/behavior/files/auto_reload_and_parse_scripts_on_save&quot;, true);
+	_initial_set(&quot;text_editor/behavior/files/open_dominant_script_on_scene_change&quot;, false, true);
+	_initial_set(&quot;text_editor/behavior/files/drop_preload_resources_as_uid&quot;, true, true);
+
+	// Behavior: Documentation
+	_initial_set(&quot;text_editor/behavior/documentation/enable_tooltips&quot;, true, true);
+
+	// Script list
+	_initial_set(&quot;text_editor/script_list/show_members_overview&quot;, true, true);
+	_initial_set(&quot;text_editor/script_list/sort_members_outline_alphabetically&quot;, false, true);
+	_initial_set(&quot;text_editor/script_list/script_temperature_enabled&quot;, true);
+	_initial_set(&quot;text_editor/script_list/script_temperature_history_size&quot;, 15);
+	_initial_set(&quot;text_editor/script_list/highlight_scene_scripts&quot;, true);
+	_initial_set(&quot;text_editor/script_list/group_help_pages&quot;, true);
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;text_editor/script_list/sort_scripts_by&quot;, 0, &quot;None:2,Name:0,Path:1&quot;);
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;text_editor/script_list/list_script_names_as&quot;, 0, &quot;Name,Parent Directory And Name,Full Path&quot;);
+	EDITOR_SETTING(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, &quot;text_editor/external/exec_path&quot;, &quot;&quot;, &quot;&quot;);
+	EDITOR_SETTING(Variant::STRING, PROPERTY_HINT_PLACEHOLDER_TEXT, &quot;text_editor/external/exec_flags&quot;, &quot;{file}&quot;, &quot;Call flags with placeholders: {project}, {file}, {col}, {line}.&quot;);
+
+	// Completion
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;text_editor/completion/idle_parse_delay&quot;, 1.5, &quot;0.1,10,0.01&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;text_editor/completion/idle_parse_delay_with_errors_found&quot;, 0.5, &quot;0.1,5,0.01&quot;)
+	_initial_set(&quot;text_editor/completion/auto_brace_complete&quot;, true, true);
+	_initial_set(&quot;text_editor/completion/code_complete_enabled&quot;, true, true);
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;text_editor/completion/code_complete_delay&quot;, 0.3, &quot;0.01,5,0.01,or_greater&quot;)
+	_initial_set(&quot;text_editor/completion/put_callhint_tooltip_below_current_line&quot;, true);
+	_initial_set(&quot;text_editor/completion/complete_file_paths&quot;, true);
+	_initial_set(&quot;text_editor/completion/add_type_hints&quot;, true, true);
+	_initial_set(&quot;text_editor/completion/add_string_name_literals&quot;, false, true);
+	_initial_set(&quot;text_editor/completion/add_node_path_literals&quot;, false, true);
+	_initial_set(&quot;text_editor/completion/use_single_quotes&quot;, false, true);
+	_initial_set(&quot;text_editor/completion/colorize_suggestions&quot;, true);
+
+	// External editor (ScriptEditorPlugin)
+	_initial_set(&quot;text_editor/external/use_external_editor&quot;, false, true);
+	_initial_set(&quot;text_editor/external/exec_path&quot;, &quot;&quot;);
+
+	// Help
+	_initial_set(&quot;text_editor/help/show_help_index&quot;, true);
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, &quot;text_editor/help/help_font_size&quot;, 16, &quot;8,48,1&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, &quot;text_editor/help/help_source_font_size&quot;, 15, &quot;8,48,1&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, &quot;text_editor/help/help_title_font_size&quot;, 23, &quot;8,64,1&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;text_editor/help/class_reference_examples&quot;, 0, &quot;GDScript,C#,GDScript and C#&quot;)
+	_initial_set(&quot;text_editor/help/sort_functions_alphabetically&quot;, true);
+
+	/* Editors */
+
+	// GridMap
+	// GridMapEditor
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/grid_map/pick_distance&quot;, 5000.0, &quot;1,8192,0.1,or_greater&quot;);
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, &quot;editors/grid_map/preview_size&quot;, 64, &quot;16,128,1&quot;)
+
+	// 3D
+	EDITOR_SETTING_BASIC(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d/primary_grid_color&quot;, Color(0.56, 0.56, 0.56, 0.5), &quot;&quot;)
+	EDITOR_SETTING_BASIC(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d/secondary_grid_color&quot;, Color(0.38, 0.38, 0.38, 0.5), &quot;&quot;)
+
+	// Use a similar color to the 2D editor selection.
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d/selection_box_color&quot;, Color(1.0, 0.5, 0), &quot;&quot;, PROPERTY_USAGE_DEFAULT)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d/active_selection_box_color&quot;, Color(1.5, 0.75, 0, 1.0), &quot;&quot;, PROPERTY_USAGE_DEFAULT)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/instantiated&quot;, Color(0.7, 0.7, 0.7, 0.6), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/joint&quot;, Color(0.5, 0.8, 1), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/aabb&quot;, Color(0.28, 0.8, 0.82), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/stream_player_3d&quot;, Color(0.4, 0.8, 1), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/camera&quot;, Color(0.8, 0.4, 0.8), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/decal&quot;, Color(0.6, 0.5, 1.0), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/fog_volume&quot;, Color(0.5, 0.7, 1), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/particles&quot;, Color(0.8, 0.7, 0.4), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/particle_attractor&quot;, Color(1, 0.7, 0.5), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/particle_collision&quot;, Color(0.5, 0.7, 1), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/joint_body_a&quot;, Color(0.6, 0.8, 1), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/joint_body_b&quot;, Color(0.6, 0.9, 1), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/lightmap_lines&quot;, Color(0.5, 0.6, 1), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/lightprobe_lines&quot;, Color(0.5, 0.6, 1), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/occluder&quot;, Color(0.8, 0.5, 1), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/reflection_probe&quot;, Color(0.6, 1, 0.5), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/visibility_notifier&quot;, Color(0.8, 0.5, 0.7), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/voxel_gi&quot;, Color(0.5, 1, 0.6), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/path_tilt&quot;, Color(1.0, 1.0, 0.4, 0.9), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/skeleton&quot;, Color(1, 0.8, 0.4), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/selected_bone&quot;, Color(0.8, 0.3, 0.0), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/csg&quot;, Color(0.0, 0.4, 1, 0.15), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/gridmap_grid&quot;, Color(0.8, 0.5, 0.1), &quot;&quot;)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/spring_bone_joint&quot;, Color(0.8, 0.9, 0.6), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/spring_bone_collision&quot;, Color(0.6, 0.8, 0.9), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/spring_bone_inside_collision&quot;, Color(0.9, 0.6, 0.8), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	EDITOR_SETTING_USAGE(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/3d_gizmos/gizmo_colors/ik_chain&quot;, Color(0.6, 0.9, 0.8), &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	_initial_set(&quot;editors/3d_gizmos/gizmo_settings/bone_axis_length&quot;, (float)0.1);
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/3d_gizmos/gizmo_settings/bone_shape&quot;, 1, &quot;Wire,Octahedron&quot;);
+	EDITOR_SETTING_USAGE(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d_gizmos/gizmo_settings/path3d_tilt_disk_size&quot;, 0.8, &quot;0.01,4.0,0.001,or_greater&quot;, PROPERTY_USAGE_DEFAULT)
+	EDITOR_SETTING_USAGE(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d_gizmos/gizmo_settings/lightmap_gi_probe_size&quot;, 0.4, &quot;0.0,1.0,0.001,or_greater&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED)
+	_initial_set(&quot;editors/3d_gizmos/gizmo_settings/show_collision_shapes_only_when_selected&quot;, false);
+
+	// If a line is a multiple of this, it uses the primary grid color.
+	// Use a power of 2 value by default as it&#x27;s more common to use powers of 2 in level design.
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, &quot;editors/3d/primary_grid_steps&quot;, 8, &quot;1,100,1&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, &quot;editors/3d/grid_size&quot;, 200, &quot;1,2000,1&quot;)
+	// Higher values produce graphical artifacts when far away unless View Z-Far
+	// is increased significantly more than it really should need to be.
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;editors/3d/grid_division_level_max&quot;, 2, &quot;-1,3,1&quot;)
+	// Lower values produce graphical artifacts regardless of view clipping planes, so limit to -2 as a lower bound.
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;editors/3d/grid_division_level_min&quot;, 0, &quot;-2,2,1&quot;)
+	// -0.2 seems like a sensible default. -1.0 gives Blender-like behavior, 0.5 gives huge grids.
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/grid_division_level_bias&quot;, -0.2, &quot;-1.0,0.5,0.1&quot;)
+
+	_initial_set(&quot;editors/3d/grid_xz_plane&quot;, true);
+	_initial_set(&quot;editors/3d/grid_xy_plane&quot;, false);
+	_initial_set(&quot;editors/3d/grid_yz_plane&quot;, false);
+
+	// Use a lower default FOV for the 3D camera compared to the
+	// Camera3D node as the 3D viewport doesn&#x27;t span the whole screen.
+	// This means it&#x27;s technically viewed from a further distance, which warrants a narrower FOV.
+	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/default_fov&quot;, 70.0, &quot;1,179,0.1,degrees&quot;)
+	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/default_z_near&quot;, 0.05, &quot;0.01,10,0.01,or_greater,suffix:m&quot;)
+	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/default_z_far&quot;, 4000.0, &quot;0.1,4000,0.1,or_greater,suffix:m&quot;)
+
+	// 3D: Navigation
+	_initial_set(&quot;editors/3d/navigation/invert_x_axis&quot;, false, true);
+	_initial_set(&quot;editors/3d/navigation/invert_y_axis&quot;, false, true);
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/3d/navigation/navigation_scheme&quot;, 0, &quot;Godot:0,Maya:1,Modo:2,Tablet/Trackpad:4,Custom:3&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/3d/navigation/orbit_mouse_button&quot;, 1, &quot;Left Mouse,Middle Mouse,Right Mouse,Mouse Button 4,Mouse Button 5&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/3d/navigation/pan_mouse_button&quot;, 1, &quot;Left Mouse,Middle Mouse,Right Mouse,Mouse Button 4,Mouse Button 5&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/3d/navigation/zoom_mouse_button&quot;, 1, &quot;Left Mouse,Middle Mouse,Right Mouse,Mouse Button 4,Mouse Button 5&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/3d/navigation/zoom_style&quot;, 0, &quot;Vertical,Horizontal&quot;)
+
+	_initial_set(&quot;editors/3d/navigation/emulate_numpad&quot;, true, true);
+	_initial_set(&quot;editors/3d/navigation/emulate_3_button_mouse&quot;, false, true);
+	_initial_set(&quot;editors/3d/navigation/warped_mouse_panning&quot;, true, true);
+
+	// 3D: Navigation feel
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/navigation_feel/orbit_sensitivity&quot;, 0.25, &quot;0.01,20,0.001&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/navigation_feel/translation_sensitivity&quot;, 1.0, &quot;0.01,20,0.001&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/navigation_feel/orbit_inertia&quot;, 0.0, &quot;0,1,0.001&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/navigation_feel/translation_inertia&quot;, 0.05, &quot;0,1,0.001&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/navigation_feel/zoom_inertia&quot;, 0.05, &quot;0,1,0.001&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/navigation_feel/angle_snap_threshold&quot;, 10.0, &quot;1,20,0.1,degrees&quot;)
+	_initial_set(&quot;editors/3d/navigation/show_viewport_rotation_gizmo&quot;, true);
+	bool should_show_viewport_navigation_gizmo = false;
+#ifdef ANDROID_ENABLED
+	should_show_viewport_navigation_gizmo = true;
+#endif
+	_initial_set(&quot;editors/3d/navigation/show_viewport_navigation_gizmo&quot;, should_show_viewport_navigation_gizmo);
+
+	// 3D: Freelook
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/3d/freelook/freelook_navigation_scheme&quot;, 0, &quot;Default,Partially Axis-Locked (id Tech),Fully Axis-Locked (Minecraft)&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/freelook/freelook_sensitivity&quot;, 0.25, &quot;0.01,2,0.001&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/freelook/freelook_inertia&quot;, 0.0, &quot;0,1,0.001&quot;)
+	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/freelook/freelook_base_speed&quot;, 5.0, &quot;0,10,0.01,or_greater&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/3d/freelook/freelook_activation_modifier&quot;, 0, &quot;None,Shift,Alt,Meta,Ctrl&quot;)
+	_initial_set(&quot;editors/3d/freelook/freelook_invert_y_axis&quot;, false);
+	_initial_set(&quot;editors/3d/freelook/freelook_speed_zoom_link&quot;, false);
+
+	// 3D: Manipulator
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;editors/3d/manipulator_gizmo_size&quot;, 80, &quot;16,160,1&quot;);
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/manipulator_gizmo_opacity&quot;, 0.9, &quot;0,1,0.01&quot;);
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_FLAGS, &quot;editors/3d/show_gizmo_during_rotation&quot;, 2, &quot;Global,Local&quot;);
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/3d/view_plane_rotation_gizmo_scale&quot;, 1.14, &quot;1.0,2.0,0.01,or_greater&quot;);
+
+	// 2D
+	_initial_set(&quot;editors/2d/grid_color&quot;, Color(1.0, 1.0, 1.0, 0.07), true);
+	_initial_set(&quot;editors/2d/guides_color&quot;, Color(0.6, 0.0, 0.8), true);
+	_initial_set(&quot;editors/2d/smart_snapping_line_color&quot;, Color(0.9, 0.1, 0.1), true);
+	_initial_set(&quot;editors/2d/selection_rectangle_color&quot;, Color(1, 0.6, 0.4, 0.7), true);
+	_initial_set(&quot;editors/2d/locked_selection_rectangle_color&quot;, Color(0.7, 0.7, 0.7, 0.7), true);
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/2d/bone_width&quot;, 5.0, &quot;0.01,20,0.01,or_greater&quot;)
+	_initial_set(&quot;editors/2d/bone_color1&quot;, Color(1.0, 1.0, 1.0, 0.7));
+	_initial_set(&quot;editors/2d/bone_color2&quot;, Color(0.6, 0.6, 0.6, 0.7));
+	_initial_set(&quot;editors/2d/bone_selected_color&quot;, Color(0.9, 0.45, 0.45, 0.7));
+	_initial_set(&quot;editors/2d/bone_ik_color&quot;, Color(0.9, 0.9, 0.45, 0.7));
+	_initial_set(&quot;editors/2d/bone_outline_color&quot;, Color(0.35, 0.35, 0.35, 0.5));
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/2d/bone_outline_size&quot;, 2.0, &quot;0.01,8,0.01,or_greater&quot;)
+	_initial_set(&quot;editors/2d/viewport_border_color&quot;, Color(0.4, 0.4, 1.0, 0.4), true);
+	_initial_set(&quot;editors/2d/use_integer_zoom_by_default&quot;, false, true);
+	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/2d/zoom_speed_factor&quot;, 1.1, &quot;1.01,2,0.01&quot;)
+	EDITOR_SETTING_BASIC(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/2d/ruler_width&quot;, 16.0, &quot;12.0,30.0,1.0&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/2d/auto_resample_delay&quot;, 0.3, &quot;0.1,2,0.1&quot;)
+
+	// Bone mapper (BoneMapEditorPlugin)
+	_initial_set(&quot;editors/bone_mapper/handle_colors/unset&quot;, Color(0.3, 0.3, 0.3));
+	_initial_set(&quot;editors/bone_mapper/handle_colors/set&quot;, Color(0.1, 0.6, 0.25));
+	_initial_set(&quot;editors/bone_mapper/handle_colors/missing&quot;, Color(0.8, 0.2, 0.8));
+	_initial_set(&quot;editors/bone_mapper/handle_colors/error&quot;, Color(0.8, 0.2, 0.2));
+
+	// Panning
+	// Enum should be in sync with ControlScheme in ViewPanner.
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/panning/2d_editor_panning_scheme&quot;, 0, &quot;Scroll Zooms,Scroll Pans&quot;);
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/panning/sub_editors_panning_scheme&quot;, 0, &quot;Scroll Zooms,Scroll Pans&quot;);
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/panning/animation_editors_panning_scheme&quot;, 1, &quot;Scroll Zooms,Scroll Pans&quot;);
+	_initial_set(&quot;editors/panning/simple_panning&quot;, false);
+	_initial_set(&quot;editors/panning/warped_mouse_panning&quot;, true);
+	_initial_set(&quot;editors/panning/2d_editor_pan_speed&quot;, 20, true);
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/panning/zoom_style&quot;, 0, &quot;Vertical,Horizontal&quot;);
+
+	// Tiles editor
+	_initial_set(&quot;editors/tiles_editor/display_grid&quot;, true);
+	_initial_set(&quot;editors/tiles_editor/highlight_selected_layer&quot;, true);
+	_initial_set(&quot;editors/tiles_editor/grid_color&quot;, Color(1.0, 0.5, 0.2, 0.5));
+
+	// Polygon editor
+	_initial_set(&quot;editors/polygon_editor/point_grab_radius&quot;, has_touchscreen_ui ? 32 : 8);
+	_initial_set(&quot;editors/polygon_editor/show_previous_outline&quot;, true);
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/polygon_editor/auto_bake_delay&quot;, 1.5, &quot;-1.0,10.0,0.01&quot;);
+
+	// Animation
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/animation/default_animation_step&quot;, Animation::DEFAULT_STEP, &quot;0.0,10.0,0.00000001&quot;);
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/animation/default_fps_mode&quot;, 0, &quot;Seconds,FPS&quot;);
+	_initial_set(&quot;editors/animation/default_fps_compatibility&quot;, true);
+	_initial_set(&quot;editors/animation/autorename_animation_tracks&quot;, true);
+	_initial_set(&quot;editors/animation/confirm_insert_track&quot;, true, true);
+	_initial_set(&quot;editors/animation/default_create_bezier_tracks&quot;, false, true);
+	_initial_set(&quot;editors/animation/default_create_reset_tracks&quot;, true, true);
+	_initial_set(&quot;editors/animation/insert_at_current_time&quot;, false, true);
+	_initial_set(&quot;editors/animation/onion_layers_past_color&quot;, Color(1, 0, 0));
+	_initial_set(&quot;editors/animation/onion_layers_future_color&quot;, Color(0, 1, 0));
+
+	// Audio buses
+	EDITOR_SETTING(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/audio_buses/active_max_db_color&quot;, Color(1.0, 0.0, 0.0), &quot;&quot;)
+	EDITOR_SETTING(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/audio_buses/active_min_db_color&quot;, Color(0.0, 1.0, 0.1), &quot;&quot;)
+	EDITOR_SETTING(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/audio_buses/active_normalized_db_color&quot;, Color(1.0, 1.0, 0.1), &quot;&quot;)
+	EDITOR_SETTING(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/audio_buses/inactive_max_db_color&quot;, Color(0.0, 0.5, 1.0), &quot;&quot;)
+	EDITOR_SETTING(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/audio_buses/inactive_min_db_color&quot;, Color(0.0, 1.0, 1.0), &quot;&quot;)
+	EDITOR_SETTING(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/audio_buses/inactive_normalized_db_color&quot;, Color(1.0, 1.0, 1.0), &quot;&quot;)
+	EDITOR_SETTING(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/audio_buses/tint_over_color&quot;, Color(0.15, 0.15, 0.15), &quot;&quot;)
+	EDITOR_SETTING(Variant::COLOR, PROPERTY_HINT_NONE, &quot;editors/audio_buses/tint_under_color&quot;, Color(0.15, 0.15, 0.15), &quot;&quot;)
+
+	// Shader editor
+	_initial_set(&quot;editors/shader_editor/behavior/files/restore_shaders_on_load&quot;, true, true);
+
+	// Visual editors
+	EDITOR_SETTING(Variant::STRING, PROPERTY_HINT_ENUM, &quot;editors/visual_editors/color_theme&quot;, &quot;Default&quot;, &quot;Default,Legacy,Custom&quot;)
+
+	_load_default_visual_shader_editor_theme();
+
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/visual_editors/minimap_opacity&quot;, 0.85, &quot;0.0,1.0,0.01&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;editors/visual_editors/lines_curvature&quot;, 0.5, &quot;0.0,1.0,0.01&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;editors/visual_editors/grid_pattern&quot;, 1, &quot;Lines,Dots&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;editors/visual_editors/visual_shader/port_preview_size&quot;, 160, &quot;100,400,0.01&quot;)
+
+	// Export (EditorExportPlugin)
+	_initial_set(&quot;export/ssh/ssh&quot;, &quot;&quot;);
+	_initial_set(&quot;export/ssh/scp&quot;, &quot;&quot;);
+
+	/* Run */
+
+	// Window placement
+#ifndef ANDROID_ENABLED
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;run/window_placement/rect&quot;, 1, &quot;Top Left,Centered,Custom Position,Force Maximized,Force Fullscreen&quot;)
+	// Keep the enum values in sync with the `DisplayServer::SCREEN_` enum.
+	String screen_hints = &quot;Same as Editor:-5,Previous Screen:-4,Next Screen:-3,Primary Screen:-2&quot;; // Note: Main Window Screen:-1 is not used for the main window.
+	for (int i = 0; i &lt; DisplayServer::get_singleton()-&gt;get_screen_count(); i++) {
+		screen_hints += &quot;,Screen &quot; + itos(i + 1) + &quot;:&quot; + itos(i);
+	}
+	_initial_set(&quot;run/window_placement/rect_custom_position&quot;, Vector2());
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;run/window_placement/screen&quot;, -5, screen_hints)
+#endif
+	// Should match the ANDROID_WINDOW_* constants in &#x27;platform/android/java/editor/src/main/java/org/godotengine/editor/BaseGodotEditor.kt&#x27;.
+	String android_window_hints = &quot;Auto (based on screen size):0,Same as Editor:1,Side-by-side with Editor:2&quot;;
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;run/window_placement/android_window&quot;, 0, android_window_hints)
+
+	String game_embed_mode_hints = &quot;Disabled:-1,Use Per-Project Configuration:0,Embed Game:1,Make Game Workspace Floating:2&quot;;
+#ifdef ANDROID_ENABLED
+	if (OS::get_singleton()-&gt;has_feature(&quot;xr_editor&quot;)) {
+		game_embed_mode_hints = &quot;Disabled:-1&quot;;
+	} else {
+		game_embed_mode_hints = &quot;Disabled:-1,Auto (based on screen size):0,Enabled:1&quot;;
+	}
+#endif
+	int default_game_embed_mode = OS::get_singleton()-&gt;has_feature(&quot;xr_editor&quot;) ? -1 : 0;
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;run/window_placement/game_embed_mode&quot;, default_game_embed_mode, game_embed_mode_hints);
+
+	// Auto save
+	_initial_set(&quot;run/auto_save/save_before_running&quot;, true, true);
+
+	// Bottom panel
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;run/bottom_panel/action_on_play&quot;, EditorNode::ACTION_ON_PLAY_OPEN_OUTPUT, &quot;Do Nothing,Open Output,Open Debugger&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;run/bottom_panel/action_on_stop&quot;, EditorNode::ACTION_ON_STOP_DO_NOTHING, &quot;Do Nothing,Close Bottom Panel&quot;)
+
+	// Output
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, &quot;run/output/font_size&quot;, 13, &quot;8,48,1&quot;)
+	_initial_set(&quot;run/output/always_clear_output_on_play&quot;, true, true);
+
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;run/output/max_lines&quot;, 10000, &quot;100,100000,1&quot;)
+
+	// Platform
+	_initial_set(&quot;run/platforms/linuxbsd/prefer_wayland&quot;, false, true);
+	set_restart_if_changed(&quot;run/platforms/linuxbsd/prefer_wayland&quot;, true);
+
+	/* Network */
+
+	// General
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;network/connection/network_mode&quot;, 0, &quot;Offline,Online&quot;);
+
+	// HTTP Proxy
+	_initial_set(&quot;network/http_proxy/host&quot;, &quot;&quot;);
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;network/http_proxy/port&quot;, 8080, &quot;1,65535,1&quot;)
+
+	// SSL
+	EDITOR_SETTING_USAGE(Variant::STRING, PROPERTY_HINT_GLOBAL_FILE, &quot;network/tls/editor_tls_certificates&quot;, _SYSTEM_CERTS_PATH, &quot;*.crt,*.pem&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED);
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;network/tls/enable_tls_v1.3&quot;, true, &quot;&quot;)
+
+	// Debug
+	_initial_set(&quot;network/debug/remote_host&quot;, &quot;127.0.0.1&quot;); // Hints provided in setup_network
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;network/debug/remote_port&quot;, 6007, &quot;1,65535,1&quot;)
+
+	/* GDScript Language Server */
+	_initial_set(&quot;network/language_server/remote_host&quot;, &quot;127.0.0.1&quot;); // Hints provided in setup_network
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, &quot;network/language_server/remote_port&quot;, 6005, &quot;1,65535,1&quot;);
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;network/language_server/enable_smart_resolve&quot;, true, String());
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;network/language_server/show_native_symbols_in_editor&quot;, false, String());
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;network/language_server/use_thread&quot;, false, String());
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_NONE, &quot;network/language_server/poll_limit_usec&quot;, 100000, &quot;&quot;);
+
+	/* Debugger/profiler */
+
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;debugger/auto_switch_to_remote_scene_tree&quot;, false, &quot;&quot;)
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;debugger/auto_switch_to_stack_trace&quot;, true, &quot;&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;debugger/max_node_selection&quot;, 20, &quot;1,100,1&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;debugger/profiler_frame_history_size&quot;, 3600, &quot;60,10000,1&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;debugger/profiler_frame_max_functions&quot;, 64, &quot;16,512,1&quot;)
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_RANGE, &quot;debugger/profiler_target_fps&quot;, 60, &quot;1,1000,1&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;debugger/remote_scene_tree_refresh_interval&quot;, 1.0, &quot;0.1,10,0.01,or_greater&quot;)
+	EDITOR_SETTING(Variant::FLOAT, PROPERTY_HINT_RANGE, &quot;debugger/remote_inspect_refresh_interval&quot;, 0.2, &quot;0.02,10,0.01,or_greater&quot;)
+	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, &quot;debugger/profile_native_calls&quot;, false, &quot;&quot;)
+
+	// Version control (VersionControlEditorPlugin)
+	_initial_set(&quot;version_control/username&quot;, &quot;&quot;, true);
+	_initial_set(&quot;version_control/ssh_public_key_path&quot;, &quot;&quot;);
+	_initial_set(&quot;version_control/ssh_private_key_path&quot;, &quot;&quot;);
+
+	/* Extra config */
+
+	EDITOR_SETTING_USAGE(Variant::BOOL, PROPERTY_HINT_NONE, &quot;input/buffering/agile_event_flushing&quot;, false, &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED | PROPERTY_USAGE_EDITOR_BASIC_SETTING)
+	EDITOR_SETTING_USAGE(Variant::BOOL, PROPERTY_HINT_NONE, &quot;input/buffering/use_accumulated_input&quot;, true, &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED | PROPERTY_USAGE_EDITOR_BASIC_SETTING)
+
+	// TRANSLATORS: Project Manager here refers to the tool used to create/manage Godot projects.
+	EDITOR_SETTING(Variant::INT, PROPERTY_HINT_ENUM, &quot;project_manager/sorting_order&quot;, 0, &quot;Last Edited,Name,Path&quot;)
+	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, &quot;project_manager/directory_naming_convention&quot;, 1, &quot;No Convention,kebab-case,snake_case,camelCase,PascalCase,Title Case&quot;)
+
+#if defined(WEB_ENABLED)
+	// Web platform only supports `gl_compatibility`.
+	const String default_renderer = &quot;gl_compatibility&quot;;
+#elif defined(ANDROID_ENABLED)
+	// Use more suitable rendering method by default.
+	const String default_renderer = &quot;mobile&quot;;
+#else
+	const String default_renderer = &quot;forward_plus&quot;;
+#endif
+	EDITOR_SETTING_BASIC(Variant::STRING, PROPERTY_HINT_ENUM, &quot;project_manager/default_renderer&quot;, default_renderer, &quot;forward_plus,mobile,gl_compatibility&quot;)
+
+#undef EDITOR_SETTING
+#undef EDITOR_SETTING_BASIC
+#undef EDITOR_SETTING_USAGE
+
+	if (p_extra_config.is_valid()) {
+		if (p_extra_config-&gt;has_section(&quot;init_projects&quot;) &amp;&amp; p_extra_config-&gt;has_section_key(&quot;init_projects&quot;, &quot;list&quot;)) {
+			Vector&lt;String&gt; list = p_extra_config-&gt;get_value(&quot;init_projects&quot;, &quot;list&quot;);
+			for (int i = 0; i &lt; list.size(); i++) {
+				String proj_name = list[i].replace(&quot;/&quot;, &quot;::&quot;);
+				set(&quot;projects/&quot; + proj_name, list[i]);
+			}
+		}
+
+		if (p_extra_config-&gt;has_section(&quot;presets&quot;)) {
+			Vector&lt;String&gt; keys = p_extra_config-&gt;get_section_keys(&quot;presets&quot;);
+
+			for (const String &amp;key : keys) {
+				Variant val = p_extra_config-&gt;get_value(&quot;presets&quot;, key);
+				set(key, val);
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f12"><code>EDITOR_SETTING(m_type,m_property_hint,m_name,m_default_value,m_hint_string)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L406-L408">Строки 406–408</a> · Функциональный макрос<details><summary>Текст исходника</summary><pre>#define EDITOR_SETTING(m_type, m_property_hint, m_name, m_default_value, m_hint_string) \
+	_initial_set(m_name, m_default_value); \
+	hints[m_name] = PropertyInfo(m_type, m_name, m_property_hint, m_hint_string);</pre></details></section><section><h2 id="f13"><code>EDITOR_SETTING_BASIC(m_type,m_property_hint,m_name,m_default_value,m_hint_string)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L410-L412">Строки 410–412</a> · Функциональный макрос<details><summary>Текст исходника</summary><pre>#define EDITOR_SETTING_BASIC(m_type, m_property_hint, m_name, m_default_value, m_hint_string) \
+	_initial_set(m_name, m_default_value, true); \
+	hints[m_name] = PropertyInfo(m_type, m_name, m_property_hint, m_hint_string);</pre></details></section><section><h2 id="f14"><code>EDITOR_SETTING_USAGE(m_type,m_property_hint,m_name,m_default_value,m_hint_string,m_usage)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L414-L416">Строки 414–416</a> · Функциональный макрос<details><summary>Текст исходника</summary><pre>#define EDITOR_SETTING_USAGE(m_type, m_property_hint, m_name, m_default_value, m_hint_string, m_usage) \
+	_initial_set(m_name, m_default_value); \
+	hints[m_name] = PropertyInfo(m_type, m_name, m_property_hint, m_hint_string, m_usage);</pre></details></section><section><h2 id="f15"><code>void EditorSettings::_load_default_visual_shader_editor_theme()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1214-L1236">Строки 1214–1236</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::_load_default_visual_shader_editor_theme</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::_load_default_visual_shader_editor_theme() {
+	// Connection type colors
+	_initial_set(&quot;editors/visual_editors/connection_colors/scalar_color&quot;, Color(0.55, 0.55, 0.55));
+	_initial_set(&quot;editors/visual_editors/connection_colors/vector2_color&quot;, Color(0.44, 0.43, 0.64));
+	_initial_set(&quot;editors/visual_editors/connection_colors/vector3_color&quot;, Color(0.337, 0.314, 0.71));
+	_initial_set(&quot;editors/visual_editors/connection_colors/vector4_color&quot;, Color(0.7, 0.65, 0.147));
+	_initial_set(&quot;editors/visual_editors/connection_colors/boolean_color&quot;, Color(0.243, 0.612, 0.349));
+	_initial_set(&quot;editors/visual_editors/connection_colors/transform_color&quot;, Color(0.71, 0.357, 0.64));
+	_initial_set(&quot;editors/visual_editors/connection_colors/sampler_color&quot;, Color(0.659, 0.4, 0.137));
+
+	// Node category colors (used for the node headers)
+	_initial_set(&quot;editors/visual_editors/category_colors/output_color&quot;, Color(0.26, 0.10, 0.15));
+	_initial_set(&quot;editors/visual_editors/category_colors/color_color&quot;, Color(0.5, 0.5, 0.1));
+	_initial_set(&quot;editors/visual_editors/category_colors/conditional_color&quot;, Color(0.208, 0.522, 0.298));
+	_initial_set(&quot;editors/visual_editors/category_colors/input_color&quot;, Color(0.502, 0.2, 0.204));
+	_initial_set(&quot;editors/visual_editors/category_colors/scalar_color&quot;, Color(0.1, 0.5, 0.6));
+	_initial_set(&quot;editors/visual_editors/category_colors/textures_color&quot;, Color(0.5, 0.3, 0.1));
+	_initial_set(&quot;editors/visual_editors/category_colors/transform_color&quot;, Color(0.5, 0.3, 0.5));
+	_initial_set(&quot;editors/visual_editors/category_colors/utility_color&quot;, Color(0.2, 0.2, 0.2));
+	_initial_set(&quot;editors/visual_editors/category_colors/vector_color&quot;, Color(0.2, 0.2, 0.5));
+	_initial_set(&quot;editors/visual_editors/category_colors/special_color&quot;, Color(0.098, 0.361, 0.294));
+	_initial_set(&quot;editors/visual_editors/category_colors/particle_color&quot;, Color(0.12, 0.358, 0.8));
+}</pre></details></section><section><h2 id="f16"><code>String EditorSettings::_guess_exec_args_for_extenal_editor(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1238-L1266">Строки 1238–1266</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>String()</code>, <code>new_exec_flags</code></p><p>Вызовы в исходнике · <code>EditorSettings::_guess_exec_args_for_extenal_editor</code>, <code>RegEx::create_from_string</code>, <code>regex-&gt;search</code>, <code>p_path.to_lower</code>, <code>editor_match.is_null</code>, <code>editor_match-&gt;get_string</code>, <code>editor.begins_with</code></p><details><summary>Текст исходника</summary><pre>String EditorSettings::_guess_exec_args_for_extenal_editor(const String &amp;p_path) {
+	Ref&lt;RegEx&gt; regex = RegEx::create_from_string(R&quot;((?:jetbrains\s*)?rider(?:\s*(eap|\d{4}\.\d+|\d{4}\.\d+\s*dev)?)?|visual\s*studio\s*code|subl(ime\s*text)?|sublime_text|zed(it(or)?)?|(g)?vim|emacs|atom|geany|kate|code|(vs)?codium)&quot;);
+	Ref&lt;RegExMatch&gt; editor_match = regex-&gt;search(p_path.to_lower().get_file().get_basename());
+
+	if (editor_match.is_null()) {
+		return String();
+	}
+
+	const String editor = editor_match-&gt;get_string(0).to_lower();
+	String new_exec_flags = &quot;{file}&quot;;
+
+	if (editor.begins_with(&quot;rider&quot;)) {
+		new_exec_flags = &quot;{project} --line {line} {file}&quot;;
+	} else if (editor == &quot;subl&quot; || editor == &quot;sublime text&quot; || editor == &quot;sublime_text&quot; || editor == &quot;zed&quot; || editor == &quot;zedit&quot; || editor == &quot;zeditor&quot;) {
+		new_exec_flags = &quot;{project} {file}:{line}:{col}&quot;;
+	} else if (editor == &quot;vim&quot; || editor == &quot;gvim&quot;) {
+		new_exec_flags = &quot;\&quot;+call cursor({line}, {col})\&quot; {file}&quot;;
+	} else if (editor == &quot;emacs&quot;) {
+		new_exec_flags = &quot;emacs +{line}:{col} {file}&quot;;
+	} else if (editor == &quot;atom&quot;) {
+		new_exec_flags = &quot;{file}:{line}&quot;;
+	} else if (editor == &quot;geany&quot; || editor == &quot;kate&quot;) {
+		new_exec_flags = &quot;{file} --line {line} --column {col}&quot;;
+	} else if (editor == &quot;code&quot; || editor == &quot;visual studio code&quot; || editor == &quot;codium&quot; || editor == &quot;vscodium&quot;) {
+		new_exec_flags = &quot;{project} --goto {file}:{line}:{col}&quot;;
+	}
+
+	return new_exec_flags;
+}</pre></details></section><section><h2 id="f17"><code>const String EditorSettings::_get_project_metadata_path() const</code></h2><p>Возвращает <code>EditorPaths::get_singleton()-&gt;get_project_settings_dir().path_join(&quot;project_metadata.cfg&quot;)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1268-L1270">Строки 1268–1270</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>EditorPaths::get_singleton()-&gt;get_project_settings_dir().path_join(&quot;project_metadata.cfg&quot;)</code></p><p>Вызовы в исходнике · <code>EditorSettings::_get_project_metadata_path</code>, <code>EditorPaths::get_singleton</code></p><details><summary>Текст исходника</summary><pre>const String EditorSettings::_get_project_metadata_path() const {
+	return EditorPaths::get_singleton()-&gt;get_project_settings_dir().path_join(&quot;project_metadata.cfg&quot;);
+}</pre></details></section><section><h2 id="f18"><code>void EditorSettings::_handle_setting_compatibility()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1273-L1329">Строки 1273–1329</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::_handle_setting_compatibility</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::_handle_setting_compatibility() {
+	// Remove deprecated settings.
+	erase(&quot;interface/theme/preset&quot;);
+	erase(&quot;network/connection/engine_version_update_mode&quot;);
+	erase(&quot;run/output/always_open_output_on_play&quot;);
+	erase(&quot;run/output/always_close_output_on_stop&quot;);
+	erase(&quot;text_editor/theme/line_spacing&quot;); // See GH-106137.
+	erase(&quot;interface/editors/show_scene_tree_root_selection&quot;);
+	erase(&quot;asset_library/available_urls&quot;); // Workaround bugged settings treating the previous default as a modified value (see GH-118755).
+
+	// Handle renamed settings.
+	_rename_setting(&quot;interface/editor/editor_language&quot;, &quot;interface/editor/localization/editor_language&quot;);
+	_rename_setting(&quot;interface/editor/localize_settings&quot;, &quot;interface/editor/localization/localize_settings&quot;);
+	_rename_setting(&quot;interface/editor/dock_tab_style&quot;, &quot;interface/editor/docks/dock_tab_style&quot;);
+	_rename_setting(&quot;interface/editor/bottom_dock_tab_style&quot;, &quot;interface/editor/docks/bottom_dock_tab_style&quot;);
+	_rename_setting(&quot;interface/editor/ui_layout_direction&quot;, &quot;interface/editor/localization/ui_layout_direction&quot;);
+	_rename_setting(&quot;interface/editor/display_scale&quot;, &quot;interface/editor/appearance/display_scale&quot;);
+	_rename_setting(&quot;interface/editor/custom_display_scale&quot;, &quot;interface/editor/appearance/custom_display_scale&quot;);
+	_rename_setting(&quot;interface/editor/editor_screen&quot;, &quot;interface/editor/appearance/editor_screen&quot;);
+	_rename_setting(&quot;interface/editor/tablet_driver&quot;, &quot;interface/editor/input/tablet_driver&quot;);
+	_rename_setting(&quot;interface/editor/project_manager_screen&quot;, &quot;interface/editor/appearance/project_manager_screen&quot;);
+	_rename_setting(&quot;interface/editor/use_embedded_menu&quot;, &quot;interface/editor/appearance/use_embedded_menu&quot;);
+	_rename_setting(&quot;interface/editor/use_native_file_dialogs&quot;, &quot;interface/editor/appearance/use_native_file_dialogs&quot;);
+	_rename_setting(&quot;interface/editor/expand_to_title&quot;, &quot;interface/editor/appearance/expand_to_title&quot;);
+	_rename_setting(&quot;interface/editor/main_font_size&quot;, &quot;interface/editor/fonts/main_font_size&quot;);
+	_rename_setting(&quot;interface/editor/code_font_size&quot;, &quot;interface/editor/fonts/code_font_size&quot;);
+	_rename_setting(&quot;interface/editor/main_font_custom_opentype_features&quot;, &quot;interface/editor/fonts/main_font_custom_opentype_features&quot;);
+	_rename_setting(&quot;interface/editor/code_font_contextual_ligatures&quot;, &quot;interface/editor/fonts/code_font_contextual_ligatures&quot;);
+	_rename_setting(&quot;interface/editor/code_font_custom_opentype_features&quot;, &quot;interface/editor/fonts/code_font_custom_opentype_features&quot;);
+	_rename_setting(&quot;interface/editor/code_font_custom_variations&quot;, &quot;interface/editor/fonts/code_font_custom_variations&quot;);
+	_rename_setting(&quot;interface/editor/font_antialiasing&quot;, &quot;interface/editor/fonts/font_antialiasing&quot;);
+	_rename_setting(&quot;interface/editor/font_hinting&quot;, &quot;interface/editor/fonts/font_hinting&quot;);
+	_rename_setting(&quot;interface/editor/font_subpixel_positioning&quot;, &quot;interface/editor/fonts/font_subpixel_positioning&quot;);
+	_rename_setting(&quot;interface/editor/font_disable_embedded_bitmaps&quot;, &quot;interface/editor/fonts/font_disable_embedded_bitmaps&quot;);
+	_rename_setting(&quot;interface/editor/font_allow_msdf&quot;, &quot;interface/editor/fonts/font_allow_msdf&quot;);
+	_rename_setting(&quot;interface/editor/main_font&quot;, &quot;interface/editor/fonts/main_font&quot;);
+	_rename_setting(&quot;interface/editor/main_font_bold&quot;, &quot;interface/editor/fonts/main_font_bold&quot;);
+	_rename_setting(&quot;interface/editor/code_font&quot;, &quot;interface/editor/fonts/code_font&quot;);
+	_rename_setting(&quot;interface/editor/dragging_hover_wait_seconds&quot;, &quot;interface/editor/timers/dragging_hover_wait_seconds&quot;);
+	_rename_setting(&quot;interface/editor/separate_distraction_mode&quot;, &quot;interface/editor/behavior/separate_distraction_mode&quot;);
+	_rename_setting(&quot;interface/editor/automatically_open_screenshots&quot;, &quot;interface/editor/behavior/automatically_open_screenshots&quot;);
+	_rename_setting(&quot;interface/editor/single_window_mode&quot;, &quot;interface/editor/display/single_window_mode&quot;);
+	_rename_setting(&quot;interface/editor/mouse_extra_buttons_navigate_history&quot;, &quot;interface/editor/input/mouse_extra_buttons_navigate_history&quot;);
+	_rename_setting(&quot;interface/editor/save_each_scene_on_quit&quot;, &quot;interface/editor/behavior/save_each_scene_on_quit&quot;);
+	_rename_setting(&quot;interface/editor/save_on_focus_loss&quot;, &quot;interface/editor/behavior/save_on_focus_loss&quot;);
+	_rename_setting(&quot;interface/editor/accept_dialog_cancel_ok_buttons&quot;, &quot;interface/editor/appearance/accept_dialog_cancel_ok_buttons&quot;);
+	_rename_setting(&quot;interface/editor/show_internal_errors_in_toast_notifications&quot;, &quot;interface/editor/behavior/show_internal_errors_in_toast_notifications&quot;);
+	_rename_setting(&quot;interface/editor/show_update_spinner&quot;, &quot;interface/editor/appearance/show_update_spinner&quot;);
+	_rename_setting(&quot;interface/editor/keep_screen_on&quot;, &quot;interface/editor/display/keep_screen_on&quot;);
+	_rename_setting(&quot;interface/editor/low_processor_mode_sleep_usec&quot;, &quot;interface/editor/timers/low_processor_mode_sleep_usec&quot;);
+	_rename_setting(&quot;interface/editor/unfocused_low_processor_mode_sleep_usec&quot;, &quot;interface/editor/timers/unfocused_low_processor_mode_sleep_usec&quot;);
+	_rename_setting(&quot;interface/editor/import_resources_when_unfocused&quot;, &quot;interface/editor/behavior/import_resources_when_unfocused&quot;);
+	_rename_setting(&quot;interface/editor/vsync_mode&quot;, &quot;interface/editor/display/vsync_mode&quot;);
+	_rename_setting(&quot;interface/editor/update_continuously&quot;, &quot;interface/editor/display/update_continuously&quot;);
+	_rename_setting(&quot;interface/editor/collapse_main_menu&quot;, &quot;interface/editor/appearance/collapse_main_menu&quot;);
+	_rename_setting(&quot;asset_library/use_threads&quot;, &quot;asset_store/use_threads&quot;);
+}</pre></details></section><section><h2 id="f19"><code>void EditorSettings::_rename_setting(const String &amp; p_old_name,const String &amp; p_new_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1331-L1341">Строки 1331–1341</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::_rename_setting</code>, <code>ProjectSettings::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::_rename_setting(const String &amp;p_old_name, const String &amp;p_new_name) {
+	if (has_setting(p_old_name)) {
+		set_setting(p_new_name, get_setting(p_old_name));
+		erase(p_old_name);
+	}
+	if (ProjectSettings::get_singleton()-&gt;has_editor_setting_override(p_old_name)) {
+		ProjectSettings::get_singleton()-&gt;set_editor_setting_override(p_new_name, ProjectSettings::get_singleton()-&gt;get_editor_setting_override(p_old_name));
+		ProjectSettings::get_singleton()-&gt;set_editor_setting_override(p_old_name, Variant());
+	}
+	compat_map[p_old_name] = p_new_name;
+}</pre></details></section><section><h2 id="f20"><code>EditorSettings * EditorSettings::get_singleton()</code></h2><p>Возвращает <code>singleton.ptr()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1346-L1348">Строки 1346–1348</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>singleton.ptr()</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_singleton</code>, <code>singleton.ptr</code></p><details><summary>Текст исходника</summary><pre>EditorSettings *EditorSettings::get_singleton() {
+	return singleton.ptr();
+}</pre></details></section><section><h2 id="f21"><code>String EditorSettings::get_existing_settings_path()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1350-L1366">Строки 1350–1366</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>config_dir.path_join(filename)</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_existing_settings_path</code>, <code>EditorPaths::get_singleton</code>, <code>FileAccess::exists</code>, <code>config_dir.path_join</code></p><details><summary>Текст исходника</summary><pre>String EditorSettings::get_existing_settings_path() {
+	const String config_dir = EditorPaths::get_singleton()-&gt;get_config_dir();
+	int minor = GODOT_VERSION_MINOR;
+	String filename;
+
+	do {
+		if (GODOT_VERSION_MAJOR == 4 &amp;&amp; minor &lt; 3) {
+			// Minor version is used since 4.3, so special case to load older settings.
+			filename = vformat(&quot;editor_settings-%d.tres&quot;, GODOT_VERSION_MAJOR);
+			minor = -1;
+		} else {
+			filename = vformat(&quot;editor_settings-%d.%d.tres&quot;, GODOT_VERSION_MAJOR, minor);
+			minor--;
+		}
+	} while (minor &gt;= 0 &amp;&amp; !FileAccess::exists(config_dir.path_join(filename)));
+	return config_dir.path_join(filename);
+}</pre></details></section><section><h2 id="f22"><code>String EditorSettings::get_newest_settings_path()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1368-L1371">Строки 1368–1371</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>EditorPaths::get_singleton()-&gt;get_config_dir().path_join(config_file_name)</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_newest_settings_path</code>, <code>EditorPaths::get_singleton</code></p><details><summary>Текст исходника</summary><pre>String EditorSettings::get_newest_settings_path() {
+	const String config_file_name = vformat(&quot;editor_settings-%d.%d.tres&quot;, GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR);
+	return EditorPaths::get_singleton()-&gt;get_config_dir().path_join(config_file_name);
+}</pre></details></section><section><h2 id="f23"><code>void EditorSettings::create()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1373-L1452">Строки 1373–1452</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!DirAccess::dir_exists_absolute(EditorPaths::get_singleton()-&gt;get_config_dir()));</code></p><p>Вызовы в исходнике · <code>EditorSettings::create</code>, <code>singleton.ptr</code>, <code>EditorPaths::get_singleton</code>, <code>extra_config-&gt;load</code>, <code>DirAccess::dir_exists_absolute</code>, <code>FileAccess::exists</code>, <code>ResourceLoader::load</code>, <code>singleton.is_null</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::create() {
+	// IMPORTANT: create() *must* create a valid EditorSettings singleton,
+	// as the rest of the engine code will assume it. As such, it should never
+	// return (incl. via ERR_FAIL) without initializing the singleton member.
+
+	if (singleton.ptr()) {
+		ERR_PRINT(&quot;Can&#x27;t recreate EditorSettings as it already exists.&quot;);
+		return;
+	}
+
+	String config_file_path;
+	Ref&lt;ConfigFile&gt; extra_config = memnew(ConfigFile);
+
+	if (!EditorPaths::get_singleton()) {
+		ERR_PRINT(&quot;Bug (please report): EditorPaths haven&#x27;t been initialized, EditorSettings cannot be created properly.&quot;);
+		goto fail;
+	}
+
+	if (EditorPaths::get_singleton()-&gt;is_self_contained()) {
+		Error err = extra_config-&gt;load(EditorPaths::get_singleton()-&gt;get_self_contained_file());
+		if (err != OK) {
+			ERR_PRINT(&quot;Can&#x27;t load extra config from path: &quot; + EditorPaths::get_singleton()-&gt;get_self_contained_file());
+		}
+	}
+
+	if (EditorPaths::get_singleton()-&gt;are_paths_valid()) {
+		// Validate editor config file.
+		ERR_FAIL_COND(!DirAccess::dir_exists_absolute(EditorPaths::get_singleton()-&gt;get_config_dir()));
+
+		config_file_path = get_existing_settings_path();
+		if (!FileAccess::exists(config_file_path)) {
+			config_file_path = get_newest_settings_path();
+			goto fail;
+		}
+
+		singleton = ResourceLoader::load(config_file_path, &quot;EditorSettings&quot;);
+		if (singleton.is_null()) {
+			ERR_PRINT(&quot;Could not load editor settings from path: &quot; + config_file_path);
+			config_file_path = get_newest_settings_path();
+			goto fail;
+		}
+
+		singleton-&gt;set_path(get_newest_settings_path()); // Settings can be loaded from older version file, so make sure it&#x27;s newest.
+		singleton-&gt;save_changed_setting = true;
+
+		print_verbose(&quot;EditorSettings: Load OK!&quot;);
+
+		singleton-&gt;init_shortcuts();
+		singleton-&gt;setup_language(true);
+		singleton-&gt;setup_network();
+		singleton-&gt;load_favorites_and_recent_dirs();
+		singleton-&gt;update_text_editor_themes_list();
+#ifndef DISABLE_DEPRECATED
+		singleton-&gt;_handle_setting_compatibility();
+#endif
+
+		return;
+	}
+
+fail:
+	// patch init projects
+	String exe_path = OS::get_singleton()-&gt;get_executable_path().get_base_dir();
+
+	if (extra_config-&gt;has_section(&quot;init_projects&quot;)) {
+		Vector&lt;String&gt; list = extra_config-&gt;get_value(&quot;init_projects&quot;, &quot;list&quot;);
+		for (int i = 0; i &lt; list.size(); i++) {
+			list.write[i] = exe_path.path_join(list[i]);
+		}
+		extra_config-&gt;set_value(&quot;init_projects&quot;, &quot;list&quot;, list);
+	}
+
+	singleton.instantiate();
+	singleton-&gt;set_path(config_file_path, true);
+	singleton-&gt;save_changed_setting = true;
+	singleton-&gt;_load_defaults(extra_config);
+	singleton-&gt;init_shortcuts();
+	singleton-&gt;setup_language(true);
+	singleton-&gt;setup_network();
+	singleton-&gt;update_text_editor_themes_list();
+}</pre></details></section><section><h2 id="f24"><code>void EditorSettings::init_shortcuts()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1454-L1456">Строки 1454–1456</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::init_shortcuts</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::init_shortcuts() {
+	ED_SHORTCUT(&quot;editor/open_search&quot;, TTRC(&quot;Focus Search/Filter Bar&quot;), KeyModifierMask::CMD_OR_CTRL | Key::F);
+}</pre></details></section><section><h2 id="f25"><code>void EditorSettings::setup_language(bool p_initial_setup)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1458-L1478">Строки 1458–1478</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::setup_language</code>, <code>Main::get_locale_override</code>, <code>lang_ov.is_empty</code>, <code>TranslationServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::setup_language(bool p_initial_setup) {
+	String lang = get_language();
+	if (p_initial_setup) {
+		String lang_ov = Main::get_locale_override();
+		if (!lang_ov.is_empty()) {
+			lang = lang_ov;
+		}
+	}
+
+	if (lang == &quot;en&quot;) {
+		TranslationServer::get_singleton()-&gt;set_locale(lang);
+		emit_signal(&quot;_translation_changed&quot;);
+		return; // Default, nothing to do.
+	}
+
+	load_editor_translations(lang);
+	load_doc_translations(lang);
+
+	TranslationServer::get_singleton()-&gt;set_locale(lang);
+	emit_signal(&quot;_translation_changed&quot;);
+}</pre></details></section><section><h2 id="f26"><code>void EditorSettings::setup_network()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1480-L1513">Строки 1480–1513</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::setup_network</code>, <code>IP::get_singleton</code>, <code>hint.is_empty</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::setup_network() {
+	List&lt;IPAddress&gt; local_ip;
+	IP::get_singleton()-&gt;get_local_addresses(&amp;local_ip);
+	String hint;
+	String current = has_setting(&quot;network/debug/remote_host&quot;) ? get(&quot;network/debug/remote_host&quot;) : &quot;&quot;;
+	String selected = &quot;127.0.0.1&quot;;
+
+	// Check that current remote_host is a valid interface address and populate hints.
+	for (const IPAddress &amp;ip : local_ip) {
+		// link-local IPv6 addresses don&#x27;t work, skipping them
+		if (String(ip).begins_with(&quot;fe80:0:0:0:&quot;)) { // fe80::/64
+			continue;
+		}
+		// Same goes for IPv4 link-local (APIPA) addresses.
+		if (String(ip).begins_with(&quot;169.254.&quot;)) { // 169.254.0.0/16
+			continue;
+		}
+		// Select current IP (found)
+		if (ip == current) {
+			selected = String(ip);
+		}
+		if (!hint.is_empty()) {
+			hint += &quot;,&quot;;
+		}
+		hint += String(ip);
+	}
+
+	// Add hints with valid IP addresses to remote_host property.
+	add_property_hint(PropertyInfo(Variant::STRING, &quot;network/debug/remote_host&quot;, PROPERTY_HINT_ENUM, hint));
+	add_property_hint(PropertyInfo(Variant::STRING, &quot;network/language_server/remote_host&quot;, PROPERTY_HINT_ENUM, hint));
+	// Fix potentially invalid remote_host due to network change.
+	set(&quot;network/debug/remote_host&quot;, selected);
+	set(&quot;network/language_server/remote_host&quot;, selected);
+}</pre></details></section><section><h2 id="f27"><code>void EditorSettings::save()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1515-L1530">Строки 1515–1530</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::save</code>, <code>singleton.ptr</code>, <code>ResourceSaver::save</code>, <code>singleton-&gt;get_path</code>, <code>changed_settings.clear</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::save() {
+	//_THREAD_SAFE_METHOD_
+
+	if (!singleton.ptr()) {
+		return;
+	}
+
+	Error err = ResourceSaver::save(singleton);
+
+	if (err != OK) {
+		ERR_PRINT(&quot;Error saving editor settings to &quot; + singleton-&gt;get_path());
+	} else {
+		singleton-&gt;changed_settings.clear();
+		print_verbose(&quot;EditorSettings: Save OK!&quot;);
+	}
+}</pre></details></section><section><h2 id="f28"><code>PackedStringArray EditorSettings::get_changed_settings() const</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-83cfbbe0da430e">EditorSettings.get_changed_settings</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1532-L1539">Строки 1532–1539</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>arr</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_changed_settings</code>, <code>arr.push_back</code></p><details><summary>Текст исходника</summary><pre>PackedStringArray EditorSettings::get_changed_settings() const {
+	PackedStringArray arr;
+	for (const String &amp;setting : changed_settings) {
+		arr.push_back(setting);
+	}
+
+	return arr;
+}</pre></details></section><section><h2 id="f29"><code>bool EditorSettings::check_changed_settings_in_group(const String &amp; p_setting_prefix) const</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-49f9808f9ca261">EditorSettings.check_changed_settings_in_group</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1541-L1549">Строки 1541–1549</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>EditorSettings::check_changed_settings_in_group</code>, <code>setting.begins_with</code></p><details><summary>Текст исходника</summary><pre>bool EditorSettings::check_changed_settings_in_group(const String &amp;p_setting_prefix) const {
+	for (const String &amp;setting : changed_settings) {
+		if (setting.begins_with(p_setting_prefix)) {
+			return true;
+		}
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f30"><code>void EditorSettings::mark_setting_changed(const String &amp; p_setting)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-4f8618f4512e41">EditorSettings.mark_setting_changed</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1551-L1553">Строки 1551–1553</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::mark_setting_changed</code>, <code>changed_settings.insert</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::mark_setting_changed(const String &amp;p_setting) {
+	changed_settings.insert(p_setting);
+}</pre></details></section><section><h2 id="f31"><code>void EditorSettings::destroy()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1555-L1561">Строки 1555–1561</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::destroy</code>, <code>singleton.ptr</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::destroy() {
+	if (!singleton.ptr()) {
+		return;
+	}
+	save();
+	singleton = Ref&lt;EditorSettings&gt;();
+}</pre></details></section><section><h2 id="f32"><code>void EditorSettings::set_optimize_save(bool p_optimize)</code></h2><p>Записывает <code>p_optimize</code> в <code>optimize_save</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1563-L1565">Строки 1563–1565</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::set_optimize_save</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::set_optimize_save(bool p_optimize) {
+	optimize_save = p_optimize;
+}</pre></details></section><section><h2 id="f33"><code>void EditorSettings::set_setting(const String &amp; p_setting,const Variant &amp; p_value)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-23ea9065e7cfa7">EditorSettings.set_setting</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1569-L1572">Строки 1569–1572</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::set_setting</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::set_setting(const String &amp;p_setting, const Variant &amp;p_value) {
+	_THREAD_SAFE_METHOD_
+	set(p_setting, p_value);
+}</pre></details></section><section><h2 id="f34"><code>Variant EditorSettings::get_setting(const String &amp; p_setting) const</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-c570a70596560f">EditorSettings.get_setting</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1574-L1580">Строки 1574–1580</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>ProjectSettings::get_singleton()-&gt;get_editor_setting_override(p_setting)</code>, <code>get(p_setting)</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_setting</code>, <code>ProjectSettings::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Variant EditorSettings::get_setting(const String &amp;p_setting) const {
+	_THREAD_SAFE_METHOD_
+	if (ProjectSettings::get_singleton()-&gt;has_editor_setting_override(p_setting)) {
+		return ProjectSettings::get_singleton()-&gt;get_editor_setting_override(p_setting);
+	}
+	return get(p_setting);
+}</pre></details></section><section><h2 id="f35"><code>bool EditorSettings::has_setting(const String &amp; p_setting) const</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-eb78c0a75584e2">EditorSettings.has_setting</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1582-L1590">Строки 1582–1590</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>props.has(p_setting) || compat_map.has(p_setting)</code>, <code>props.has(p_setting)</code></p><p>Вызовы в исходнике · <code>EditorSettings::has_setting</code>, <code>props.has</code>, <code>compat_map.has</code></p><details><summary>Текст исходника</summary><pre>bool EditorSettings::has_setting(const String &amp;p_setting) const {
+	_THREAD_SAFE_METHOD_
+
+#ifndef DISABLE_DEPRECATED
+	return props.has(p_setting) || compat_map.has(p_setting);
+#else
+	return props.has(p_setting);
+#endif
+}</pre></details></section><section><h2 id="f36"><code>void EditorSettings::erase(const String &amp; p_setting)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-d4149d4485bd20">EditorSettings.erase</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1592-L1596">Строки 1592–1596</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::erase</code>, <code>props.erase</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::erase(const String &amp;p_setting) {
+	_THREAD_SAFE_METHOD_
+
+	props.erase(p_setting);
+}</pre></details></section><section><h2 id="f37"><code>void EditorSettings::raise_order(const String &amp; p_setting)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1598-L1603">Строки 1598–1603</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!props.has(p_setting));</code></p><p>Вызовы в исходнике · <code>EditorSettings::raise_order</code>, <code>props.has</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::raise_order(const String &amp;p_setting) {
+	_THREAD_SAFE_METHOD_
+
+	ERR_FAIL_COND(!props.has(p_setting));
+	props[p_setting].order = ++last_order;
+}</pre></details></section><section><h2 id="f38"><code>void EditorSettings::set_restart_if_changed(const StringName &amp; p_setting,bool p_restart)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1605-L1612">Строки 1605–1612</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::set_restart_if_changed</code>, <code>props.has</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::set_restart_if_changed(const StringName &amp;p_setting, bool p_restart) {
+	_THREAD_SAFE_METHOD_
+
+	if (!props.has(p_setting)) {
+		return;
+	}
+	props[p_setting].restart_if_changed = p_restart;
+}</pre></details></section><section><h2 id="f39"><code>void EditorSettings::set_basic(const StringName &amp; p_setting,bool p_basic)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1614-L1621">Строки 1614–1621</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::set_basic</code>, <code>props.has</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::set_basic(const StringName &amp;p_setting, bool p_basic) {
+	_THREAD_SAFE_METHOD_
+
+	if (!props.has(p_setting)) {
+		return;
+	}
+	props[p_setting].basic = p_basic;
+}</pre></details></section><section><h2 id="f40"><code>void EditorSettings::set_initial_value(const StringName &amp; p_setting,const Variant &amp; p_value,bool p_update_current)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-12993a827dc7ee">EditorSettings.set_initial_value</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1623-L1634">Строки 1623–1634</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::set_initial_value</code>, <code>props.has</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::set_initial_value(const StringName &amp;p_setting, const Variant &amp;p_value, bool p_update_current) {
+	_THREAD_SAFE_METHOD_
+
+	if (!props.has(p_setting)) {
+		return;
+	}
+	props[p_setting].initial = p_value;
+	props[p_setting].has_default_value = true;
+	if (p_update_current) {
+		set(p_setting, p_value);
+	}
+}</pre></details></section><section><h2 id="f41"><code>Variant _EDITOR_DEF(const String &amp; p_setting,const Variant &amp; p_default,bool p_restart_if_changed,bool p_basic)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1636-L1653">Строки 1636–1653</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V_MSG(EditorSettings::get_singleton(), p_default, &quot;EditorSettings not instantiated yet.&quot;);</code></p><p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Variant _EDITOR_DEF(const String &amp;p_setting, const Variant &amp;p_default, bool p_restart_if_changed, bool p_basic) {
+	ERR_FAIL_NULL_V_MSG(EditorSettings::get_singleton(), p_default, &quot;EditorSettings not instantiated yet.&quot;);
+
+	Variant ret = p_default;
+	if (EditorSettings::get_singleton()-&gt;has_setting(p_setting)) {
+		ret = EDITOR_GET(p_setting);
+	} else {
+		EditorSettings::get_singleton()-&gt;set_manually(p_setting, p_default);
+	}
+	EditorSettings::get_singleton()-&gt;set_restart_if_changed(p_setting, p_restart_if_changed);
+	EditorSettings::get_singleton()-&gt;set_basic(p_setting, p_basic);
+
+	if (!EditorSettings::get_singleton()-&gt;has_default_value(p_setting)) {
+		EditorSettings::get_singleton()-&gt;set_initial_value(p_setting, p_default);
+	}
+
+	return ret;
+}</pre></details></section><section><h2 id="f42"><code>Variant _EDITOR_GET(const String &amp; p_setting)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1655-L1659">Строки 1655–1659</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V_MSG(EditorSettings::get_singleton(), Variant(), vformat(R&quot;(EditorSettings not instantiated yet when getting setting &quot;%s&quot;.)&quot;, p_setting));</code>, <code>ERR_FAIL_COND_V_MSG(!EditorSettings::get_singleton()-&gt;has_setting(p_setting), Variant(), vformat(R&quot;(Editor setting &quot;%s&quot; does not exist.)&quot;, p_setting));</code></p><p>Выражения возврата · <code>EditorSettings::get_singleton()-&gt;get_setting(p_setting)</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Variant _EDITOR_GET(const String &amp;p_setting) {
+	ERR_FAIL_NULL_V_MSG(EditorSettings::get_singleton(), Variant(), vformat(R&quot;(EditorSettings not instantiated yet when getting setting &quot;%s&quot;.)&quot;, p_setting));
+	ERR_FAIL_COND_V_MSG(!EditorSettings::get_singleton()-&gt;has_setting(p_setting), Variant(), vformat(R&quot;(Editor setting &quot;%s&quot; does not exist.)&quot;, p_setting));
+	return EditorSettings::get_singleton()-&gt;get_setting(p_setting);
+}</pre></details></section><section><h2 id="f43"><code>bool EditorSettings::_property_can_revert(const StringName &amp; p_name) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1661-L1667">Строки 1661–1667</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>property-&gt;has_default_value</code>, <code>false</code></p><p>Вызовы в исходнике · <code>EditorSettings::_property_can_revert</code>, <code>props.getptr</code></p><details><summary>Текст исходника</summary><pre>bool EditorSettings::_property_can_revert(const StringName &amp;p_name) const {
+	const VariantContainer *property = props.getptr(p_name);
+	if (property) {
+		return property-&gt;has_default_value;
+	}
+	return false;
+}</pre></details></section><section><h2 id="f44"><code>bool EditorSettings::_property_get_revert(const StringName &amp; p_name,Variant &amp; r_property) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1669-L1676">Строки 1669–1676</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>EditorSettings::_property_get_revert</code>, <code>props.getptr</code></p><details><summary>Текст исходника</summary><pre>bool EditorSettings::_property_get_revert(const StringName &amp;p_name, Variant &amp;r_property) const {
+	const VariantContainer *value = props.getptr(p_name);
+	if (value &amp;&amp; value-&gt;has_default_value) {
+		r_property = value-&gt;initial;
+		return true;
+	}
+	return false;
+}</pre></details></section><section><h2 id="f45"><code>void EditorSettings::add_property_hint(const PropertyInfo &amp; p_hint)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1678-L1682">Строки 1678–1682</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::add_property_hint</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::add_property_hint(const PropertyInfo &amp;p_hint) {
+	_THREAD_SAFE_METHOD_
+
+	hints[p_hint.name] = p_hint;
+}</pre></details></section><section><h2 id="f46"><code>void EditorSettings::set_project_metadata(const String &amp; p_section,const String &amp; p_key,const Variant &amp; p_data)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-cb8ab547287aea">EditorSettings.set_project_metadata</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1686-L1699">Строки 1686–1699</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::set_project_metadata</code>, <code>project_metadata.is_null</code>, <code>project_metadata.instantiate</code>, <code>project_metadata-&gt;load</code>, <code>project_metadata-&gt;set_value</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::set_project_metadata(const String &amp;p_section, const String &amp;p_key, const Variant &amp;p_data) {
+	const String path = _get_project_metadata_path();
+
+	if (project_metadata.is_null()) {
+		project_metadata.instantiate();
+
+		Error err = project_metadata-&gt;load(path);
+		if (err != OK &amp;&amp; err != ERR_FILE_NOT_FOUND) {
+			ERR_PRINT(&quot;Cannot load project metadata from file &#x27;&quot; + path + &quot;&#x27;.&quot;);
+		}
+	}
+	project_metadata-&gt;set_value(p_section, p_key, p_data);
+	project_metadata_dirty = true;
+}</pre></details></section><section><h2 id="f47"><code>Variant EditorSettings::get_project_metadata(const String &amp; p_section,const String &amp; p_key,const Variant &amp; p_default) const</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-053016f1a4012e">EditorSettings.get_project_metadata</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1701-L1710">Строки 1701–1710</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(err != OK &amp;&amp; err != ERR_FILE_NOT_FOUND, p_default, &quot;Cannot load project metadata from file &#x27;&quot; + path + &quot;&#x27;.&quot;);</code></p><p>Выражения возврата · <code>project_metadata-&gt;get_value(p_section, p_key, p_default)</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_project_metadata</code>, <code>project_metadata.is_null</code>, <code>project_metadata.instantiate</code>, <code>project_metadata-&gt;load</code>, <code>project_metadata-&gt;get_value</code></p><details><summary>Текст исходника</summary><pre>Variant EditorSettings::get_project_metadata(const String &amp;p_section, const String &amp;p_key, const Variant &amp;p_default) const {
+	if (project_metadata.is_null()) {
+		project_metadata.instantiate();
+
+		const String path = _get_project_metadata_path();
+		Error err = project_metadata-&gt;load(path);
+		ERR_FAIL_COND_V_MSG(err != OK &amp;&amp; err != ERR_FILE_NOT_FOUND, p_default, &quot;Cannot load project metadata from file &#x27;&quot; + path + &quot;&#x27;.&quot;);
+	}
+	return project_metadata-&gt;get_value(p_section, p_key, p_default);
+}</pre></details></section><section><h2 id="f48"><code>void EditorSettings::save_project_metadata()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1712-L1720">Строки 1712–1720</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(err != OK, &quot;Cannot save project metadata to file &#x27;&quot; + path + &quot;&#x27;.&quot;);</code></p><p>Вызовы в исходнике · <code>EditorSettings::save_project_metadata</code>, <code>project_metadata-&gt;save</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::save_project_metadata() {
+	if (!project_metadata_dirty) {
+		return;
+	}
+	const String path = _get_project_metadata_path();
+	Error err = project_metadata-&gt;save(path);
+	ERR_FAIL_COND_MSG(err != OK, &quot;Cannot save project metadata to file &#x27;&quot; + path + &quot;&#x27;.&quot;);
+	project_metadata_dirty = false;
+}</pre></details></section><section><h2 id="f49"><code>void EditorSettings::set_favorites(const Vector&lt;String&gt; &amp; p_favorites,bool p_update_file_dialog)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-39d52db68d1eb9">EditorSettings.set_favorites</a></p><p>Сигналы в теле · <code>_favorites_changed</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1722-L1728">Строки 1722–1728</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::set_favorites</code>, <code>FileDialog::set_favorite_list</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::set_favorites(const Vector&lt;String&gt; &amp;p_favorites, bool p_update_file_dialog) {
+	set_favorites_bind(p_favorites);
+	if (p_update_file_dialog) {
+		FileDialog::set_favorite_list(get_favorite_folders());
+	}
+	emit_signal(SNAME(&quot;_favorites_changed&quot;));
+}</pre></details></section><section><h2 id="f50"><code>void EditorSettings::set_favorites_bind(const Vector&lt;String&gt; &amp; p_favorites)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1730-L1744">Строки 1730–1744</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::set_favorites_bind</code>, <code>Engine::get_singleton</code>, <code>EditorPaths::get_singleton</code>, <code>FileAccess::open</code>, <code>f.is_valid</code>, <code>favorites.size</code>, <code>f-&gt;store_line</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::set_favorites_bind(const Vector&lt;String&gt; &amp;p_favorites) {
+	favorites = p_favorites;
+	String favorites_file;
+	if (Engine::get_singleton()-&gt;is_project_manager_hint()) {
+		favorites_file = EditorPaths::get_singleton()-&gt;get_config_dir().path_join(&quot;favorite_dirs&quot;);
+	} else {
+		favorites_file = EditorPaths::get_singleton()-&gt;get_project_settings_dir().path_join(&quot;favorites&quot;);
+	}
+	Ref&lt;FileAccess&gt; f = FileAccess::open(favorites_file, FileAccess::WRITE);
+	if (f.is_valid()) {
+		for (int i = 0; i &lt; favorites.size(); i++) {
+			f-&gt;store_line(favorites[i]);
+		}
+	}
+}</pre></details></section><section><h2 id="f51"><code>void EditorSettings::set_favorite_properties(const HashMap&lt;String,PackedStringArray&gt; &amp; p_favorite_properties)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1746-L1756">Строки 1746–1756</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::set_favorite_properties</code>, <code>EditorPaths::get_singleton</code>, <code>cf.instantiate</code>, <code>cf-&gt;set_value</code>, <code>cf-&gt;save</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::set_favorite_properties(const HashMap&lt;String, PackedStringArray&gt; &amp;p_favorite_properties) {
+	favorite_properties = p_favorite_properties;
+	String favorite_properties_file = EditorPaths::get_singleton()-&gt;get_project_settings_dir().path_join(&quot;favorite_properties&quot;);
+
+	Ref&lt;ConfigFile&gt; cf;
+	cf.instantiate();
+	for (const KeyValue&lt;String, PackedStringArray&gt; &amp;kv : p_favorite_properties) {
+		cf-&gt;set_value(kv.key, &quot;properties&quot;, kv.value);
+	}
+	cf-&gt;save(favorite_properties_file);
+}</pre></details></section><section><h2 id="f52"><code>Vector&lt;String&gt; EditorSettings::get_favorites() const</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-8883e2b09712a4">EditorSettings.get_favorites</a></p><p>Возвращает <code>favorites</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1758-L1760">Строки 1758–1760</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>favorites</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_favorites</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; EditorSettings::get_favorites() const {
+	return favorites;
+}</pre></details></section><section><h2 id="f53"><code>Vector&lt;String&gt; EditorSettings::get_favorite_folders() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1762-L1776">Строки 1762–1776</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>folder_favorites</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_favorite_folders</code>, <code>folder_favorites.resize</code>, <code>favorites.size</code>, <code>folder_favorites.ptrw</code>, <code>fav.ends_with</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; EditorSettings::get_favorite_folders() const {
+	Vector&lt;String&gt; folder_favorites;
+	folder_favorites.resize(favorites.size());
+	String *folder_write = folder_favorites.ptrw();
+
+	int i = 0;
+	for (const String &amp;fav : favorites) {
+		if (fav.ends_with(&quot;/&quot;)) {
+			folder_write[i] = fav;
+			i++;
+		}
+	}
+	folder_favorites.resize(i);
+	return folder_favorites;
+}</pre></details></section><section><h2 id="f54"><code>HashMap&lt;String,PackedStringArray&gt; EditorSettings::get_favorite_properties() const</code></h2><p>Возвращает <code>HashMap&lt;String, PackedStringArray&gt;(favorite_properties)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1778-L1780">Строки 1778–1780</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>HashMap&lt;String, PackedStringArray&gt;(favorite_properties)</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_favorite_properties</code></p><details><summary>Текст исходника</summary><pre>HashMap&lt;String, PackedStringArray&gt; EditorSettings::get_favorite_properties() const {
+	return HashMap&lt;String, PackedStringArray&gt;(favorite_properties);
+}</pre></details></section><section><h2 id="f55"><code>void EditorSettings::set_recent_dirs(const Vector&lt;String&gt; &amp; p_recent_dirs,bool p_update_file_dialog)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-671d330c45ba33">EditorSettings.set_recent_dirs</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1782-L1787">Строки 1782–1787</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::set_recent_dirs</code>, <code>FileDialog::set_recent_list</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::set_recent_dirs(const Vector&lt;String&gt; &amp;p_recent_dirs, bool p_update_file_dialog) {
+	if (p_update_file_dialog) {
+		FileDialog::set_recent_list(p_recent_dirs);
+	}
+	set_recent_dirs_bind(p_recent_dirs);
+}</pre></details></section><section><h2 id="f56"><code>void EditorSettings::set_recent_dirs_bind(const Vector&lt;String&gt; &amp; p_recent_dirs)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1789-L1803">Строки 1789–1803</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::set_recent_dirs_bind</code>, <code>Engine::get_singleton</code>, <code>EditorPaths::get_singleton</code>, <code>FileAccess::open</code>, <code>f.is_valid</code>, <code>recent_dirs.size</code>, <code>f-&gt;store_line</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::set_recent_dirs_bind(const Vector&lt;String&gt; &amp;p_recent_dirs) {
+	recent_dirs = p_recent_dirs;
+	String recent_dirs_file;
+	if (Engine::get_singleton()-&gt;is_project_manager_hint()) {
+		recent_dirs_file = EditorPaths::get_singleton()-&gt;get_config_dir().path_join(&quot;recent_dirs&quot;);
+	} else {
+		recent_dirs_file = EditorPaths::get_singleton()-&gt;get_project_settings_dir().path_join(&quot;recent_dirs&quot;);
+	}
+	Ref&lt;FileAccess&gt; f = FileAccess::open(recent_dirs_file, FileAccess::WRITE);
+	if (f.is_valid()) {
+		for (int i = 0; i &lt; recent_dirs.size(); i++) {
+			f-&gt;store_line(recent_dirs[i]);
+		}
+	}
+}</pre></details></section><section><h2 id="f57"><code>Vector&lt;String&gt; EditorSettings::get_recent_dirs() const</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-9718445c497e94">EditorSettings.get_recent_dirs</a></p><p>Возвращает <code>recent_dirs</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1805-L1807">Строки 1805–1807</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>recent_dirs</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_recent_dirs</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; EditorSettings::get_recent_dirs() const {
+	return recent_dirs;
+}</pre></details></section><section><h2 id="f58"><code>void EditorSettings::load_favorites_and_recent_dirs()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1809-L1865">Строки 1809–1865</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::load_favorites_and_recent_dirs</code>, <code>Engine::get_singleton</code>, <code>EditorPaths::get_singleton</code>, <code>FileAccess::open</code>, <code>f.is_valid</code>, <code>f-&gt;get_line</code>, <code>line.is_empty</code>, <code>favorites.append</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::load_favorites_and_recent_dirs() {
+	String favorites_file;
+	String favorite_properties_file;
+	String recent_dirs_file;
+	if (Engine::get_singleton()-&gt;is_project_manager_hint()) {
+		favorites_file = EditorPaths::get_singleton()-&gt;get_config_dir().path_join(&quot;favorite_dirs&quot;);
+		favorite_properties_file = EditorPaths::get_singleton()-&gt;get_config_dir().path_join(&quot;favorite_properties&quot;);
+		recent_dirs_file = EditorPaths::get_singleton()-&gt;get_config_dir().path_join(&quot;recent_dirs&quot;);
+	} else {
+		favorites_file = EditorPaths::get_singleton()-&gt;get_project_settings_dir().path_join(&quot;favorites&quot;);
+		favorite_properties_file = EditorPaths::get_singleton()-&gt;get_project_settings_dir().path_join(&quot;favorite_properties&quot;);
+		recent_dirs_file = EditorPaths::get_singleton()-&gt;get_project_settings_dir().path_join(&quot;recent_dirs&quot;);
+	}
+
+	/// File Favorites
+
+	Ref&lt;FileAccess&gt; f = FileAccess::open(favorites_file, FileAccess::READ);
+	if (f.is_valid()) {
+		String line = f-&gt;get_line().strip_edges();
+		while (!line.is_empty()) {
+			favorites.append(line);
+			line = f-&gt;get_line().strip_edges();
+		}
+	}
+	FileDialog::set_favorite_list(get_favorite_folders());
+
+	/// Inspector Favorites
+
+	Ref&lt;ConfigFile&gt; cf;
+	cf.instantiate();
+	if (cf-&gt;load(favorite_properties_file) == OK) {
+		Vector&lt;String&gt; secs = cf-&gt;get_sections();
+
+		for (String &amp;E : secs) {
+			PackedStringArray properties = PackedStringArray(cf-&gt;get_value(E, &quot;properties&quot;));
+			if (EditorNode::get_editor_data().is_type_recognized(E) || ResourceLoader::exists(E, &quot;Script&quot;)) {
+				for (const String &amp;property : properties) {
+					if (!favorite_properties[E].has(property)) {
+						favorite_properties[E].push_back(property);
+					}
+				}
+			}
+		}
+	}
+
+	/// Recent Directories
+
+	f = FileAccess::open(recent_dirs_file, FileAccess::READ);
+	if (f.is_valid()) {
+		String line = f-&gt;get_line().strip_edges();
+		while (!line.is_empty()) {
+			recent_dirs.push_back(line);
+			line = f-&gt;get_line().strip_edges();
+		}
+	}
+	FileDialog::set_recent_list(recent_dirs);
+}</pre></details></section><section><h2 id="f59"><code>HashMap&lt;StringName,Color&gt; EditorSettings::get_godot2_text_editor_theme()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1867-L1921">Строки 1867–1921</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>colors</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_godot2_text_editor_theme</code></p><details><summary>Текст исходника</summary><pre>HashMap&lt;StringName, Color&gt; EditorSettings::get_godot2_text_editor_theme() {
+	// Godot 2 is only a dark theme; it doesn&#x27;t have a light theme counterpart.
+	HashMap&lt;StringName, Color&gt; colors;
+	colors[&quot;text_editor/theme/highlighting/symbol_color&quot;] = Color(0.73, 0.87, 1.0);
+	colors[&quot;text_editor/theme/highlighting/keyword_color&quot;] = Color(1.0, 1.0, 0.7);
+	colors[&quot;text_editor/theme/highlighting/control_flow_keyword_color&quot;] = Color(1.0, 0.85, 0.7);
+	colors[&quot;text_editor/theme/highlighting/base_type_color&quot;] = Color(0.64, 1.0, 0.83);
+	colors[&quot;text_editor/theme/highlighting/engine_type_color&quot;] = Color(0.51, 0.83, 1.0);
+	colors[&quot;text_editor/theme/highlighting/user_type_color&quot;] = Color(0.42, 0.67, 0.93);
+	colors[&quot;text_editor/theme/highlighting/comment_color&quot;] = Color(0.4, 0.4, 0.4);
+	colors[&quot;text_editor/theme/highlighting/doc_comment_color&quot;] = Color(0.5, 0.6, 0.7);
+	colors[&quot;text_editor/theme/highlighting/string_color&quot;] = Color(0.94, 0.43, 0.75);
+	colors[&quot;text_editor/theme/highlighting/string_placeholder_color&quot;] = Color(1, 0.75, 0.4);
+	colors[&quot;text_editor/theme/highlighting/background_color&quot;] = Color(0.13, 0.12, 0.15);
+	colors[&quot;text_editor/theme/highlighting/completion_background_color&quot;] = Color(0.17, 0.16, 0.2);
+	colors[&quot;text_editor/theme/highlighting/completion_selected_color&quot;] = Color(0.26, 0.26, 0.27);
+	colors[&quot;text_editor/theme/highlighting/completion_existing_color&quot;] = Color(0.87, 0.87, 0.87, 0.13);
+	colors[&quot;text_editor/theme/highlighting/completion_scroll_color&quot;] = Color(1, 1, 1, 0.29);
+	colors[&quot;text_editor/theme/highlighting/completion_scroll_hovered_color&quot;] = Color(1, 1, 1, 0.4);
+	colors[&quot;text_editor/theme/highlighting/completion_font_color&quot;] = Color(0.67, 0.67, 0.67);
+	colors[&quot;text_editor/theme/highlighting/text_color&quot;] = Color(0.67, 0.67, 0.67);
+	colors[&quot;text_editor/theme/highlighting/line_number_color&quot;] = Color(0.67, 0.67, 0.67, 0.4);
+	colors[&quot;text_editor/theme/highlighting/safe_line_number_color&quot;] = Color(0.67, 0.78, 0.67, 0.6);
+	colors[&quot;text_editor/theme/highlighting/caret_color&quot;] = Color(0.67, 0.67, 0.67);
+	colors[&quot;text_editor/theme/highlighting/caret_background_color&quot;] = Color(0, 0, 0);
+	colors[&quot;text_editor/theme/highlighting/text_selected_color&quot;] = Color(0, 0, 0, 0);
+	colors[&quot;text_editor/theme/highlighting/selection_color&quot;] = Color(0.41, 0.61, 0.91, 0.35);
+	colors[&quot;text_editor/theme/highlighting/brace_mismatch_color&quot;] = Color(1, 0.2, 0.2);
+	colors[&quot;text_editor/theme/highlighting/current_line_color&quot;] = Color(0.3, 0.5, 0.8, 0.15);
+	colors[&quot;text_editor/theme/highlighting/line_length_guideline_color&quot;] = Color(0.3, 0.5, 0.8, 0.1);
+	colors[&quot;text_editor/theme/highlighting/word_highlighted_color&quot;] = Color(0.8, 0.9, 0.9, 0.15);
+	colors[&quot;text_editor/theme/highlighting/number_color&quot;] = Color(0.92, 0.58, 0.2);
+	colors[&quot;text_editor/theme/highlighting/function_color&quot;] = Color(0.4, 0.64, 0.81);
+	colors[&quot;text_editor/theme/highlighting/member_variable_color&quot;] = Color(0.9, 0.31, 0.35);
+	colors[&quot;text_editor/theme/highlighting/mark_color&quot;] = Color(1.0, 0.4, 0.4, 0.4);
+	colors[&quot;text_editor/theme/highlighting/warning_color&quot;] = Color(1.0, 0.8, 0.4, 0.1);
+	colors[&quot;text_editor/theme/highlighting/bookmark_color&quot;] = Color(0.08, 0.49, 0.98);
+	colors[&quot;text_editor/theme/highlighting/breakpoint_color&quot;] = Color(0.9, 0.29, 0.3);
+	colors[&quot;text_editor/theme/highlighting/executing_line_color&quot;] = Color(0.98, 0.89, 0.27);
+	colors[&quot;text_editor/theme/highlighting/code_folding_color&quot;] = Color(0.8, 0.8, 0.8, 0.8);
+	colors[&quot;text_editor/theme/highlighting/folded_code_region_color&quot;] = Color(0.68, 0.46, 0.77, 0.2);
+	colors[&quot;text_editor/theme/highlighting/search_result_color&quot;] = Color(0.05, 0.25, 0.05, 1);
+	colors[&quot;text_editor/theme/highlighting/search_result_border_color&quot;] = Color(0.41, 0.61, 0.91, 0.38);
+	colors[&quot;text_editor/theme/highlighting/gdscript/function_definition_color&quot;] = Color(0.4, 0.9, 1.0);
+
+	colors[&quot;text_editor/theme/highlighting/gdscript/global_function_color&quot;] = Color(0.64, 0.64, 0.96);
+	colors[&quot;text_editor/theme/highlighting/gdscript/node_path_color&quot;] = Color(0.72, 0.77, 0.49);
+	colors[&quot;text_editor/theme/highlighting/gdscript/node_reference_color&quot;] = Color(0.39, 0.76, 0.35);
+	colors[&quot;text_editor/theme/highlighting/gdscript/annotation_color&quot;] = Color(1.0, 0.7, 0.45);
+	colors[&quot;text_editor/theme/highlighting/gdscript/string_name_color&quot;] = Color(1.0, 0.76, 0.65);
+	colors[&quot;text_editor/theme/highlighting/comment_markers/critical_color&quot;] = Color(0.77, 0.35, 0.35);
+	colors[&quot;text_editor/theme/highlighting/comment_markers/warning_color&quot;] = Color(0.72, 0.61, 0.48);
+	colors[&quot;text_editor/theme/highlighting/comment_markers/notice_color&quot;] = Color(0.56, 0.67, 0.51);
+	return colors;
+}</pre></details></section><section><h2 id="f60"><code>bool EditorSettings::is_default_text_editor_theme(const String &amp; p_theme_name)</code></h2><p>Возвращает <code>p_theme_name == &quot;default&quot; || p_theme_name == &quot;godot 2&quot; || p_theme_name == &quot;custom&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1923-L1925">Строки 1923–1925</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>p_theme_name == &quot;default&quot; || p_theme_name == &quot;godot 2&quot; || p_theme_name == &quot;custom&quot;</code></p><p>Вызовы в исходнике · <code>EditorSettings::is_default_text_editor_theme</code></p><details><summary>Текст исходника</summary><pre>bool EditorSettings::is_default_text_editor_theme(const String &amp;p_theme_name) {
+	return p_theme_name == &quot;default&quot; || p_theme_name == &quot;godot 2&quot; || p_theme_name == &quot;custom&quot;;
+}</pre></details></section><section><h2 id="f61"><code>void EditorSettings::update_text_editor_themes_list()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1927-L1951">Строки 1927–1951</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::update_text_editor_themes_list</code>, <code>DirAccess::open</code>, <code>EditorPaths::get_singleton</code>, <code>d.is_null</code>, <code>d-&gt;list_dir_begin</code>, <code>d-&gt;get_next</code>, <code>file.is_empty</code>, <code>file.get_extension</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::update_text_editor_themes_list() {
+	String themes = &quot;Default,Godot 2,Custom&quot;;
+
+	Ref&lt;DirAccess&gt; d = DirAccess::open(EditorPaths::get_singleton()-&gt;get_text_editor_themes_dir());
+	if (d.is_null()) {
+		return;
+	}
+
+	PackedStringArray custom_themes;
+	d-&gt;list_dir_begin();
+	String file = d-&gt;get_next();
+	while (!file.is_empty()) {
+		if (file.get_extension() == &quot;tet&quot; &amp;&amp; !is_default_text_editor_theme(file.get_basename().to_lower())) {
+			custom_themes.push_back(file.get_basename());
+		}
+		file = d-&gt;get_next();
+	}
+	d-&gt;list_dir_end();
+
+	if (!custom_themes.is_empty()) {
+		custom_themes.sort();
+		themes += &quot;,&quot; + String(&quot;,&quot;).join(custom_themes);
+	}
+	add_property_hint(PropertyInfo(Variant::STRING, &quot;text_editor/theme/color_theme&quot;, PROPERTY_HINT_ENUM, themes));
+}</pre></details></section><section><h2 id="f62"><code>Vector&lt;String&gt; EditorSettings::get_script_templates(const String &amp; p_extension,const String &amp; p_custom_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1953-L1972">Строки 1953–1972</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>templates</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_script_templates</code>, <code>EditorPaths::get_singleton</code>, <code>p_custom_path.is_empty</code>, <code>DirAccess::open</code>, <code>d.is_valid</code>, <code>d-&gt;list_dir_begin</code>, <code>d-&gt;get_next</code>, <code>file.is_empty</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; EditorSettings::get_script_templates(const String &amp;p_extension, const String &amp;p_custom_path) {
+	Vector&lt;String&gt; templates;
+	String template_dir = EditorPaths::get_singleton()-&gt;get_script_templates_dir();
+	if (!p_custom_path.is_empty()) {
+		template_dir = p_custom_path;
+	}
+	Ref&lt;DirAccess&gt; d = DirAccess::open(template_dir);
+	if (d.is_valid()) {
+		d-&gt;list_dir_begin();
+		String file = d-&gt;get_next();
+		while (!file.is_empty()) {
+			if (file.get_extension() == p_extension) {
+				templates.push_back(file.get_basename());
+			}
+			file = d-&gt;get_next();
+		}
+		d-&gt;list_dir_end();
+	}
+	return templates;
+}</pre></details></section><section><h2 id="f63"><code>String EditorSettings::get_editor_layouts_config() const</code></h2><p>Возвращает <code>EditorPaths::get_singleton()-&gt;get_config_dir().path_join(&quot;editor_layouts.cfg&quot;)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1974-L1976">Строки 1974–1976</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>EditorPaths::get_singleton()-&gt;get_config_dir().path_join(&quot;editor_layouts.cfg&quot;)</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_editor_layouts_config</code>, <code>EditorPaths::get_singleton</code></p><details><summary>Текст исходника</summary><pre>String EditorSettings::get_editor_layouts_config() const {
+	return EditorPaths::get_singleton()-&gt;get_config_dir().path_join(&quot;editor_layouts.cfg&quot;);
+}</pre></details></section><section><h2 id="f64"><code>float EditorSettings::get_auto_display_scale()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L1978-L2029">Строки 1978–2029</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>main_window_scale</code>, <code>DisplayServer::get_singleton()-&gt;screen_get_max_scale()</code>, <code>1.0</code>, <code>DisplayServer::get_singleton()-&gt;screen_get_dpi(screen) / 96.0</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_auto_display_scale</code>, <code>DisplayServer::get_singleton</code>, <code>Math::fract</code></p><details><summary>Текст исходника</summary><pre>float EditorSettings::get_auto_display_scale() {
+#ifdef LINUXBSD_ENABLED
+	if (DisplayServer::get_singleton()-&gt;get_name() == &quot;Wayland&quot;) {
+		float main_window_scale = DisplayServer::get_singleton()-&gt;screen_get_scale(DisplayServerEnums::SCREEN_OF_MAIN_WINDOW);
+
+		if (DisplayServer::get_singleton()-&gt;get_screen_count() == 1 || Math::fract(main_window_scale) != 0) {
+			// If we have a single screen or the screen of the window is fractional, all
+			// bets are off. At this point, let&#x27;s just return the current&#x27;s window scale,
+			// which is special-cased to the scale of `DisplayServerEnums::SCREEN_OF_MAIN_WINDOW`.
+			return main_window_scale;
+		}
+
+		// If the above branch didn&#x27;t fire, fractional scaling isn&#x27;t going to work
+		// properly anyways (we&#x27;re need the ability to change the UI scale at runtime).
+		// At this point it&#x27;s more convenient to &quot;supersample&quot; like we do with other
+		// platforms, hoping that the user is only using integer-scaled screens.
+		return DisplayServer::get_singleton()-&gt;screen_get_max_scale();
+	}
+#endif
+
+#if defined(MACOS_ENABLED) || defined(ANDROID_ENABLED)
+	return DisplayServer::get_singleton()-&gt;screen_get_max_scale();
+#else
+	const int screen = DisplayServer::get_singleton()-&gt;window_get_current_screen();
+
+	if (DisplayServer::get_singleton()-&gt;screen_get_size(screen) == Vector2i()) {
+		// Invalid screen size, skip.
+		return 1.0;
+	}
+
+#if defined(WINDOWS_ENABLED)
+	return DisplayServer::get_singleton()-&gt;screen_get_dpi(screen) / 96.0;
+#else
+	// Use the smallest dimension to use a correct display scale on portrait displays.
+	const int smallest_dimension = MIN(DisplayServer::get_singleton()-&gt;screen_get_size(screen).x, DisplayServer::get_singleton()-&gt;screen_get_size(screen).y);
+	if (DisplayServer::get_singleton()-&gt;screen_get_dpi(screen) &gt;= 192 &amp;&amp; smallest_dimension &gt;= 1400) {
+		// hiDPI display.
+		return 2.0;
+	} else if (smallest_dimension &gt;= 1700) {
+		// Likely a hiDPI display, but we aren&#x27;t certain due to the returned DPI.
+		// Use an intermediate scale to handle this situation.
+		return 1.5;
+	} else if (smallest_dimension &lt;= 800) {
+		// Small loDPI display. Use a smaller display scale so that editor elements fit more easily.
+		// Icons won&#x27;t look great, but this is better than having editor elements overflow from its window.
+		return 0.75;
+	}
+	return 1.0;
+#endif // defined(WINDOWS_ENABLED)
+
+#endif // defined(MACOS_ENABLED) || defined(ANDROID_ENABLED)
+}</pre></details></section><section><h2 id="f65"><code>String EditorSettings::get_language() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2031-L2060">Строки 2031–2060</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>language</code>, <code>auto_language</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_language</code>, <code>language.is_empty</code>, <code>auto_language.is_empty</code>, <code>OS::get_singleton</code>, <code>locale.get_slicec</code>, <code>locales_to_skip.has</code>, <code>TranslationServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>String EditorSettings::get_language() const {
+	const String language = has_setting(&quot;interface/editor/localization/editor_language&quot;) ? get_setting(&quot;interface/editor/localization/editor_language&quot;) : &quot;auto&quot;;
+	if (language != &quot;auto&quot; &amp;&amp; !language.is_empty()) {
+		return language;
+	}
+
+	if (auto_language.is_empty()) {
+		// Skip locales which we can&#x27;t render properly.
+		const LocalVector&lt;String&gt; locales_to_skip = _get_skipped_locales();
+		const String host_lang = OS::get_singleton()-&gt;get_locale();
+
+		String best = &quot;en&quot;;
+		int best_score = 0;
+		for (const String &amp;locale : get_editor_locales()) {
+			// Test against language code without regional variants (e.g. ur_PK).
+			String lang_code = locale.get_slicec(&#x27;_&#x27;, 0);
+			if (locales_to_skip.has(lang_code)) {
+				continue;
+			}
+
+			int score = TranslationServer::get_singleton()-&gt;compare_locales(host_lang, locale);
+			if (score &gt; 0 &amp;&amp; score &gt;= best_score) {
+				best = locale;
+				best_score = score;
+			}
+		}
+		auto_language = best;
+	}
+	return auto_language;
+}</pre></details></section><section><h2 id="f66"><code>void EditorSettings::_add_shortcut_default(const String &amp; p_path,const Ref&lt;Shortcut&gt; &amp; p_shortcut)</code></h2><p>Записывает <code>p_shortcut</code> в <code>shortcuts[p_path]</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2064-L2066">Строки 2064–2066</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::_add_shortcut_default</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::_add_shortcut_default(const String &amp;p_path, const Ref&lt;Shortcut&gt; &amp;p_shortcut) {
+	shortcuts[p_path] = p_shortcut;
+}</pre></details></section><section><h2 id="f67"><code>void EditorSettings::add_shortcut(const String &amp; p_path,const Ref&lt;Shortcut&gt; &amp; p_shortcut)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-1dc7fdbcdc8ada">EditorSettings.add_shortcut</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2068-L2094">Строки 2068–2094</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_shortcut.is_null(), &quot;Cannot add a null shortcut for path: &quot; + p_path);</code></p><p>Вызовы в исходнике · <code>EditorSettings::add_shortcut</code>, <code>p_shortcut.is_null</code>, <code>p_shortcut-&gt;get_events</code>, <code>shortcuts.has</code>, <code>shortcuts.get</code>, <code>existing-&gt;has_meta</code>, <code>existing-&gt;get_events</code>, <code>Shortcut::is_event_array_equal</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::add_shortcut(const String &amp;p_path, const Ref&lt;Shortcut&gt; &amp;p_shortcut) {
+	ERR_FAIL_COND_MSG(p_shortcut.is_null(), &quot;Cannot add a null shortcut for path: &quot; + p_path);
+
+	Array use_events = p_shortcut-&gt;get_events();
+	if (shortcuts.has(p_path)) {
+		Ref&lt;Shortcut&gt; existing = shortcuts.get(p_path);
+		if (!existing-&gt;has_meta(&quot;original&quot;)) {
+			// Loaded from editor settings, but plugin not loaded yet.
+			// Keep the events from editor settings but still override the shortcut in the shortcuts map
+			use_events = existing-&gt;get_events();
+		} else if (!Shortcut::is_event_array_equal(existing-&gt;get_events(), existing-&gt;get_meta(&quot;original&quot;))) {
+			// Shortcut exists and is customized - don&#x27;t override with default.
+			return;
+		}
+	}
+
+	p_shortcut-&gt;set_meta(&quot;original&quot;, p_shortcut-&gt;get_events());
+	p_shortcut-&gt;set_events(use_events);
+	if (p_shortcut-&gt;get_name().is_empty()) {
+		String shortcut_name = p_path.get_slicec(&#x27;/&#x27;, 1);
+		if (shortcut_name.is_empty()) {
+			shortcut_name = p_path;
+		}
+		p_shortcut-&gt;set_name(shortcut_name);
+	}
+	shortcuts[p_path] = p_shortcut;
+}</pre></details></section><section><h2 id="f68"><code>void EditorSettings::remove_shortcut(const String &amp; p_path)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-39cabfba8504e6">EditorSettings.remove_shortcut</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2096-L2098">Строки 2096–2098</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::remove_shortcut</code>, <code>shortcuts.erase</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::remove_shortcut(const String &amp;p_path) {
+	shortcuts.erase(p_path);
+}</pre></details></section><section><h2 id="f69"><code>bool EditorSettings::is_shortcut(const String &amp; p_path,const Ref&lt;InputEvent&gt; &amp; p_event) const</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-e2fdf70fc862b1">EditorSettings.is_shortcut</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2100-L2105">Строки 2100–2105</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(!E, false, &quot;Unknown Shortcut: &quot; + p_path + &quot;.&quot;);</code></p><p>Выражения возврата · <code>E-&gt;value-&gt;matches_event(p_event)</code></p><p>Вызовы в исходнике · <code>EditorSettings::is_shortcut</code>, <code>shortcuts.find</code>, <code>value-&gt;matches_event</code></p><details><summary>Текст исходника</summary><pre>bool EditorSettings::is_shortcut(const String &amp;p_path, const Ref&lt;InputEvent&gt; &amp;p_event) const {
+	HashMap&lt;String, Ref&lt;Shortcut&gt;&gt;::ConstIterator E = shortcuts.find(p_path);
+	ERR_FAIL_COND_V_MSG(!E, false, &quot;Unknown Shortcut: &quot; + p_path + &quot;.&quot;);
+
+	return E-&gt;value-&gt;matches_event(p_event);
+}</pre></details></section><section><h2 id="f70"><code>bool EditorSettings::has_shortcut(const String &amp; p_path) const</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-00135efe7aa06a">EditorSettings.has_shortcut</a></p><p>Возвращает <code>get_shortcut(p_path).is_valid()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2107-L2109">Строки 2107–2109</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>get_shortcut(p_path).is_valid()</code></p><p>Вызовы в исходнике · <code>EditorSettings::has_shortcut</code></p><details><summary>Текст исходника</summary><pre>bool EditorSettings::has_shortcut(const String &amp;p_path) const {
+	return get_shortcut(p_path).is_valid();
+}</pre></details></section><section><h2 id="f71"><code>Ref&lt;Shortcut&gt; EditorSettings::get_shortcut(const String &amp; p_path) const</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-7afd6b275bea5b">EditorSettings.get_shortcut</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2111-L2145">Строки 2111–2145</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>SC-&gt;value</code>, <code>sc</code>, <code>Ref&lt;Shortcut&gt;()</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_shortcut</code>, <code>shortcuts.find</code>, <code>builtin_action_overrides.find</code>, <code>sc.instantiate</code>, <code>sc-&gt;set_events_list</code>, <code>sc-&gt;set_name</code>, <code>InputMap::get_singleton</code>, <code>sc.is_null</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Shortcut&gt; EditorSettings::get_shortcut(const String &amp;p_path) const {
+	HashMap&lt;String, Ref&lt;Shortcut&gt;&gt;::ConstIterator SC = shortcuts.find(p_path);
+	if (SC) {
+		return SC-&gt;value;
+	}
+
+	// If no shortcut with the provided name is found in the list, check the built-in shortcuts.
+	// Use the first item in the action list for the shortcut event, since a shortcut can only have 1 linked event.
+
+	Ref&lt;Shortcut&gt; sc;
+	HashMap&lt;String, List&lt;Ref&lt;InputEvent&gt;&gt;&gt;::ConstIterator builtin_override = builtin_action_overrides.find(p_path);
+	if (builtin_override) {
+		sc.instantiate();
+		sc-&gt;set_events_list(&amp;builtin_override-&gt;value);
+		sc-&gt;set_name(InputMap::get_singleton()-&gt;get_builtin_display_name(p_path));
+	}
+
+	// If there was no override, check the default builtins to see if it has an InputEvent for the provided name.
+	if (sc.is_null()) {
+		HashMap&lt;String, List&lt;Ref&lt;InputEvent&gt;&gt;&gt;::ConstIterator builtin_default = InputMap::get_singleton()-&gt;get_builtins_with_feature_overrides_applied().find(p_path);
+		if (builtin_default) {
+			sc.instantiate();
+			sc-&gt;set_events_list(&amp;builtin_default-&gt;value);
+			sc-&gt;set_name(InputMap::get_singleton()-&gt;get_builtin_display_name(p_path));
+		}
+	}
+
+	if (sc.is_valid()) {
+		// Add the shortcut to the list.
+		shortcuts[p_path] = sc;
+		return sc;
+	}
+
+	return Ref&lt;Shortcut&gt;();
+}</pre></details></section><section><h2 id="f72"><code>Vector&lt;String&gt; EditorSettings::_get_shortcut_list()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2147-L2155">Строки 2147–2155</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>EditorSettings::_get_shortcut_list</code>, <code>ret.push_back</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; EditorSettings::_get_shortcut_list() {
+	List&lt;String&gt; shortcut_list;
+	get_shortcut_list(&amp;shortcut_list);
+	Vector&lt;String&gt; ret;
+	for (const String &amp;shortcut : shortcut_list) {
+		ret.push_back(shortcut);
+	}
+	return ret;
+}</pre></details></section><section><h2 id="f73"><code>void EditorSettings::get_shortcut_list(List&lt;String&gt; * r_shortcuts)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-16e93881df7b50">EditorSettings.get_shortcut_list</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2157-L2161">Строки 2157–2161</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::get_shortcut_list</code>, <code>r_shortcuts-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::get_shortcut_list(List&lt;String&gt; *r_shortcuts) {
+	for (const KeyValue&lt;String, Ref&lt;Shortcut&gt;&gt; &amp;E : shortcuts) {
+		r_shortcuts-&gt;push_back(E.key);
+	}
+}</pre></details></section><section><h2 id="f74"><code>Ref&lt;Shortcut&gt; ED_GET_SHORTCUT(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2163-L2171">Строки 2163–2171</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V_MSG(EditorSettings::get_singleton(), nullptr, &quot;EditorSettings not instantiated yet.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(sc.is_null(), sc, &quot;Used ED_GET_SHORTCUT with invalid shortcut: &quot; + p_path);</code></p><p>Выражения возврата · <code>sc</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_singleton</code>, <code>sc.is_null</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Shortcut&gt; ED_GET_SHORTCUT(const String &amp;p_path) {
+	ERR_FAIL_NULL_V_MSG(EditorSettings::get_singleton(), nullptr, &quot;EditorSettings not instantiated yet.&quot;);
+
+	Ref&lt;Shortcut&gt; sc = EditorSettings::get_singleton()-&gt;get_shortcut(p_path);
+
+	ERR_FAIL_COND_V_MSG(sc.is_null(), sc, &quot;Used ED_GET_SHORTCUT with invalid shortcut: &quot; + p_path);
+
+	return sc;
+}</pre></details></section><section><h2 id="f75"><code>void ED_SHORTCUT_OVERRIDE(const String &amp; p_path,const String &amp; p_feature,Key p_keycode,bool p_physical)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2173-L2185">Строки 2173–2185</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(sc.is_null(), &quot;Used ED_SHORTCUT_OVERRIDE with invalid shortcut: &quot; + p_path);</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_singleton</code>, <code>sc.is_null</code>, <code>arr.push_back</code></p><details><summary>Текст исходника</summary><pre>void ED_SHORTCUT_OVERRIDE(const String &amp;p_path, const String &amp;p_feature, Key p_keycode, bool p_physical) {
+	if (!EditorSettings::get_singleton()) {
+		return;
+	}
+
+	Ref&lt;Shortcut&gt; sc = EditorSettings::get_singleton()-&gt;get_shortcut(p_path);
+	ERR_FAIL_COND_MSG(sc.is_null(), &quot;Used ED_SHORTCUT_OVERRIDE with invalid shortcut: &quot; + p_path);
+
+	PackedInt32Array arr;
+	arr.push_back((int32_t)p_keycode);
+
+	ED_SHORTCUT_OVERRIDE_ARRAY(p_path, p_feature, arr, p_physical);
+}</pre></details></section><section><h2 id="f76"><code>void ED_SHORTCUT_OVERRIDE_ARRAY(const String &amp; p_path,const String &amp; p_feature,const PackedInt32Array &amp; p_keycodes,bool p_physical)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2187-L2227">Строки 2187–2227</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(sc.is_null(), &quot;Used ED_SHORTCUT_OVERRIDE_ARRAY with invalid shortcut: &quot; + p_path);</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_singleton</code>, <code>sc.is_null</code>, <code>OS::get_singleton</code>, <code>p_keycodes.size</code>, <code>OS::prefer_meta_over_ctrl</code>, <code>InputEventKey::create_reference</code>, <code>events.push_back</code>, <code>Shortcut::is_event_array_equal</code></p><details><summary>Текст исходника</summary><pre>void ED_SHORTCUT_OVERRIDE_ARRAY(const String &amp;p_path, const String &amp;p_feature, const PackedInt32Array &amp;p_keycodes, bool p_physical) {
+	if (!EditorSettings::get_singleton()) {
+		return;
+	}
+
+	Ref&lt;Shortcut&gt; sc = EditorSettings::get_singleton()-&gt;get_shortcut(p_path);
+	ERR_FAIL_COND_MSG(sc.is_null(), &quot;Used ED_SHORTCUT_OVERRIDE_ARRAY with invalid shortcut: &quot; + p_path);
+
+	// Only add the override if the OS supports the provided feature.
+	if (!OS::get_singleton()-&gt;has_feature(p_feature)) {
+		if (!(p_feature == &quot;macos&quot; &amp;&amp; (OS::get_singleton()-&gt;has_feature(&quot;web_macos&quot;) || OS::get_singleton()-&gt;has_feature(&quot;web_ios&quot;)))) {
+			return;
+		}
+	}
+
+	Array events;
+
+	for (int i = 0; i &lt; p_keycodes.size(); i++) {
+		Key keycode = (Key)p_keycodes[i];
+
+		if (OS::prefer_meta_over_ctrl()) {
+			// Use Cmd+Backspace as a general replacement for Delete shortcuts on macOS
+			if (keycode == Key::KEY_DELETE) {
+				keycode = KeyModifierMask::META | Key::BACKSPACE;
+			}
+		}
+
+		Ref&lt;InputEventKey&gt; ie;
+		if (keycode != Key::NONE) {
+			ie = InputEventKey::create_reference(keycode, p_physical);
+			events.push_back(ie);
+		}
+	}
+
+	// Override the existing shortcut only if it wasn&#x27;t customized by the user.
+	if (Shortcut::is_event_array_equal(sc-&gt;get_events(), sc-&gt;get_meta(&quot;original&quot;))) {
+		sc-&gt;set_events(events);
+	}
+
+	sc-&gt;set_meta(&quot;original&quot;, events.duplicate(true));
+}</pre></details></section><section><h2 id="f77"><code>Ref&lt;Shortcut&gt; ED_SHORTCUT(const String &amp; p_path,const String &amp; p_name,Key p_keycode,bool p_physical)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2229-L2233">Строки 2229–2233</a> · Объявление или определение<p>Выражения возврата · <code>ED_SHORTCUT_ARRAY(p_path, p_name, arr, p_physical)</code></p><p>Вызовы в исходнике · <code>arr.push_back</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Shortcut&gt; ED_SHORTCUT(const String &amp;p_path, const String &amp;p_name, Key p_keycode, bool p_physical) {
+	PackedInt32Array arr;
+	arr.push_back((int32_t)p_keycode);
+	return ED_SHORTCUT_ARRAY(p_path, p_name, arr, p_physical);
+}</pre></details></section><section><h2 id="f78"><code>Ref&lt;Shortcut&gt; ED_SHORTCUT_ARRAY(const String &amp; p_path,const String &amp; p_name,const PackedInt32Array &amp; p_keycodes,bool p_physical)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2235-L2278">Строки 2235–2278</a> · Объявление или определение<p>Выражения возврата · <code>sc</code></p><p>Вызовы в исходнике · <code>p_keycodes.size</code>, <code>OS::prefer_meta_over_ctrl</code>, <code>InputEventKey::create_reference</code>, <code>events.push_back</code>, <code>EditorSettings::get_singleton</code>, <code>sc.instantiate</code>, <code>sc-&gt;set_name</code>, <code>sc-&gt;set_events</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Shortcut&gt; ED_SHORTCUT_ARRAY(const String &amp;p_path, const String &amp;p_name, const PackedInt32Array &amp;p_keycodes, bool p_physical) {
+	Array events;
+
+	for (int i = 0; i &lt; p_keycodes.size(); i++) {
+		Key keycode = (Key)p_keycodes[i];
+
+		if (OS::prefer_meta_over_ctrl()) {
+			// Use Cmd+Backspace as a general replacement for Delete shortcuts on macOS
+			if (keycode == Key::KEY_DELETE) {
+				keycode = KeyModifierMask::META | Key::BACKSPACE;
+			}
+		}
+
+		Ref&lt;InputEventKey&gt; ie;
+		if (keycode != Key::NONE) {
+			ie = InputEventKey::create_reference(keycode, p_physical);
+			events.push_back(ie);
+		}
+	}
+
+	if (!EditorSettings::get_singleton()) {
+		Ref&lt;Shortcut&gt; sc;
+		sc.instantiate();
+		sc-&gt;set_name(p_name);
+		sc-&gt;set_events(events);
+		sc-&gt;set_meta(&quot;original&quot;, events.duplicate(true));
+		return sc;
+	}
+
+	Ref&lt;Shortcut&gt; sc = EditorSettings::get_singleton()-&gt;get_shortcut(p_path);
+	if (sc.is_valid()) {
+		sc-&gt;set_name(p_name); //keep name (the ones that come from disk have no name)
+		sc-&gt;set_meta(&quot;original&quot;, events.duplicate(true)); //to compare against changes
+		return sc;
+	}
+
+	sc.instantiate();
+	sc-&gt;set_name(p_name);
+	sc-&gt;set_events(events);
+	sc-&gt;set_meta(&quot;original&quot;, events.duplicate(true)); //to compare against changes
+	EditorSettings::get_singleton()-&gt;_add_shortcut_default(p_path, sc);
+
+	return sc;
+}</pre></details></section><section><h2 id="f79"><code>void EditorSettings::set_builtin_action_override(const String &amp; p_name,const TypedArray&lt;InputEvent&gt; &amp; p_events)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSettings.html#entry-09eeedcca879b9">EditorSettings.set_builtin_action_override</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2280-L2331">Строки 2280–2331</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::set_builtin_action_override</code>, <code>InputMap::get_singleton</code>, <code>p_events.size</code>, <code>event_list.push_back</code>, <code>iek.is_valid</code>, <code>builtin_key_events.push_back</code>, <code>builtin_key_events.size</code>, <code>E-&gt;is_match</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::set_builtin_action_override(const String &amp;p_name, const TypedArray&lt;InputEvent&gt; &amp;p_events) {
+	List&lt;Ref&lt;InputEvent&gt;&gt; event_list;
+
+	// Override the whole list, since events may have their order changed or be added, removed or edited.
+	InputMap::get_singleton()-&gt;action_erase_events(p_name);
+	for (int i = 0; i &lt; p_events.size(); i++) {
+		event_list.push_back(p_events[i]);
+		InputMap::get_singleton()-&gt;action_add_event(p_name, p_events[i]);
+	}
+
+	// Check if the provided event array is same as built-in. If it is, it does not need to be added to the overrides.
+	// Note that event order must also be the same.
+	bool same_as_builtin = true;
+	HashMap&lt;String, List&lt;Ref&lt;InputEvent&gt;&gt;&gt;::ConstIterator builtin_default = InputMap::get_singleton()-&gt;get_builtins_with_feature_overrides_applied().find(p_name);
+	if (builtin_default) {
+		const List&lt;Ref&lt;InputEvent&gt;&gt; &amp;builtin_events = builtin_default-&gt;value;
+
+		// In the editor we only care about key events.
+		List&lt;Ref&lt;InputEventKey&gt;&gt; builtin_key_events;
+		for (Ref&lt;InputEventKey&gt; iek : builtin_events) {
+			if (iek.is_valid()) {
+				builtin_key_events.push_back(iek);
+			}
+		}
+
+		if (p_events.size() == builtin_key_events.size()) {
+			int event_idx = 0;
+
+			// Check equality of each event.
+			for (const Ref&lt;InputEventKey&gt; &amp;E : builtin_key_events) {
+				if (!E-&gt;is_match(p_events[event_idx])) {
+					same_as_builtin = false;
+					break;
+				}
+				event_idx++;
+			}
+		} else {
+			same_as_builtin = false;
+		}
+	}
+
+	if (same_as_builtin &amp;&amp; builtin_action_overrides.has(p_name)) {
+		builtin_action_overrides.erase(p_name);
+	} else {
+		builtin_action_overrides[p_name] = event_list;
+	}
+
+	// Update the shortcut (if it is used somewhere in the editor) to be the first event of the new list.
+	if (shortcuts.has(p_name)) {
+		shortcuts[p_name]-&gt;set_events_list(&amp;event_list);
+	}
+}</pre></details></section><section><h2 id="f80"><code>const Array EditorSettings::get_builtin_action_overrides(const String &amp; p_name) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2333-L2346">Строки 2333–2346</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Выражения возврата · <code>event_array</code>, <code>Array()</code></p><p>Вызовы в исходнике · <code>EditorSettings::get_builtin_action_overrides</code>, <code>builtin_action_overrides.find</code>, <code>event_array.push_back</code></p><details><summary>Текст исходника</summary><pre>const Array EditorSettings::get_builtin_action_overrides(const String &amp;p_name) const {
+	HashMap&lt;String, List&lt;Ref&lt;InputEvent&gt;&gt;&gt;::ConstIterator AO = builtin_action_overrides.find(p_name);
+	if (AO) {
+		Array event_array;
+
+		List&lt;Ref&lt;InputEvent&gt;&gt; events_list(AO-&gt;value);
+		for (const Ref&lt;InputEvent&gt; &amp;E : events_list) {
+			event_array.push_back(E);
+		}
+		return event_array;
+	}
+
+	return Array();
+}</pre></details></section><section><h2 id="f81"><code>void EditorSettings::notify_changes()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2348-L2367">Строки 2348–2367</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::notify_changes</code>, <code>OS::get_singleton</code>, <code>sml-&gt;get_root</code>, <code>root-&gt;propagate_notification</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::notify_changes() {
+	_THREAD_SAFE_METHOD_
+
+	SceneTree *sml = Object::cast_to&lt;SceneTree&gt;(OS::get_singleton()-&gt;get_main_loop());
+
+	if (!sml) {
+		return;
+	}
+
+	Node *root = sml-&gt;get_root()-&gt;get_child(0);
+
+	if (!root) {
+		return;
+	}
+	root-&gt;propagate_notification(NOTIFICATION_EDITOR_SETTINGS_CHANGED);
+
+	if (check_changed_settings_in_group(&quot;interface/editor/localization/editor_language&quot;)) {
+		setup_language(false);
+	}
+}</pre></details></section><section><h2 id="f82"><code>void EditorSettings::get_argument_options(const StringName &amp; p_function,int p_idx,List&lt;String&gt; * r_options) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2369-L2393">Строки 2369–2393</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::get_argument_options</code>, <code>r_options-&gt;push_back</code>, <code>key.quote</code>, <code>project_metadata.is_valid</code>, <code>project_metadata-&gt;get_sections</code>, <code>section.quote</code>, <code>InputMap::get_singleton</code>, <code>Object::get_argument_options</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::get_argument_options(const StringName &amp;p_function, int p_idx, List&lt;String&gt; *r_options) const {
+	const String pf = p_function;
+	if (p_idx == 0) {
+		if (pf == &quot;has_setting&quot; || pf == &quot;set_setting&quot; || pf == &quot;get_setting&quot; || pf == &quot;erase&quot; ||
+				pf == &quot;set_initial_value&quot; || pf == &quot;set_as_basic&quot; || pf == &quot;mark_setting_changed&quot;) {
+			for (const KeyValue&lt;String, VariantContainer&gt; &amp;E : props) {
+				if (E.value.hide_from_editor) {
+					continue;
+				}
+
+				r_options-&gt;push_back(E.key.quote());
+			}
+		} else if (pf == &quot;get_project_metadata&quot; &amp;&amp; project_metadata.is_valid()) {
+			Vector&lt;String&gt; sections = project_metadata-&gt;get_sections();
+			for (const String &amp;section : sections) {
+				r_options-&gt;push_back(section.quote());
+			}
+		} else if (pf == &quot;set_builtin_action_override&quot;) {
+			for (const Variant &amp;action : InputMap::get_singleton()-&gt;get_actions()) {
+				r_options-&gt;push_back(String(action).quote());
+			}
+		}
+	}
+	Object::get_argument_options(p_function, p_idx, r_options);
+}</pre></details></section><section><h2 id="f83"><code>void EditorSettings::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2395-L2429">Строки 2395–2429</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void EditorSettings::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;has_setting&quot;, &quot;name&quot;), &amp;EditorSettings::has_setting);
+	ClassDB::bind_method(D_METHOD(&quot;set_setting&quot;, &quot;name&quot;, &quot;value&quot;), &amp;EditorSettings::set_setting);
+	ClassDB::bind_method(D_METHOD(&quot;get_setting&quot;, &quot;name&quot;), &amp;EditorSettings::get_setting);
+	ClassDB::bind_method(D_METHOD(&quot;erase&quot;, &quot;property&quot;), &amp;EditorSettings::erase);
+	ClassDB::bind_method(D_METHOD(&quot;set_initial_value&quot;, &quot;name&quot;, &quot;value&quot;, &quot;update_current&quot;), &amp;EditorSettings::set_initial_value);
+	ClassDB::bind_method(D_METHOD(&quot;add_property_info&quot;, &quot;info&quot;), &amp;EditorSettings::_add_property_info_bind);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_project_metadata&quot;, &quot;section&quot;, &quot;key&quot;, &quot;data&quot;), &amp;EditorSettings::set_project_metadata);
+	ClassDB::bind_method(D_METHOD(&quot;get_project_metadata&quot;, &quot;section&quot;, &quot;key&quot;, &quot;default&quot;), &amp;EditorSettings::get_project_metadata, DEFVAL(Variant()));
+
+	ClassDB::bind_method(D_METHOD(&quot;set_favorites&quot;, &quot;dirs&quot;), &amp;EditorSettings::set_favorites_bind);
+	ClassDB::bind_method(D_METHOD(&quot;get_favorites&quot;), &amp;EditorSettings::get_favorites);
+	ClassDB::bind_method(D_METHOD(&quot;set_recent_dirs&quot;, &quot;dirs&quot;), &amp;EditorSettings::set_recent_dirs_bind);
+	ClassDB::bind_method(D_METHOD(&quot;get_recent_dirs&quot;), &amp;EditorSettings::get_recent_dirs);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_builtin_action_override&quot;, &quot;name&quot;, &quot;actions_list&quot;), &amp;EditorSettings::set_builtin_action_override);
+
+	ClassDB::bind_method(D_METHOD(&quot;add_shortcut&quot;, &quot;path&quot;, &quot;shortcut&quot;), &amp;EditorSettings::add_shortcut);
+	ClassDB::bind_method(D_METHOD(&quot;remove_shortcut&quot;, &quot;path&quot;), &amp;EditorSettings::remove_shortcut);
+	ClassDB::bind_method(D_METHOD(&quot;is_shortcut&quot;, &quot;path&quot;, &quot;event&quot;), &amp;EditorSettings::is_shortcut);
+	ClassDB::bind_method(D_METHOD(&quot;has_shortcut&quot;, &quot;path&quot;), &amp;EditorSettings::has_shortcut);
+	ClassDB::bind_method(D_METHOD(&quot;get_shortcut&quot;, &quot;path&quot;), &amp;EditorSettings::get_shortcut);
+	ClassDB::bind_method(D_METHOD(&quot;get_shortcut_list&quot;), &amp;EditorSettings::_get_shortcut_list);
+
+	ClassDB::bind_method(D_METHOD(&quot;check_changed_settings_in_group&quot;, &quot;setting_prefix&quot;), &amp;EditorSettings::check_changed_settings_in_group);
+	ClassDB::bind_method(D_METHOD(&quot;get_changed_settings&quot;), &amp;EditorSettings::get_changed_settings);
+	ClassDB::bind_method(D_METHOD(&quot;mark_setting_changed&quot;, &quot;setting&quot;), &amp;EditorSettings::mark_setting_changed);
+
+	ADD_SIGNAL(MethodInfo(&quot;settings_changed&quot;));
+	ADD_SIGNAL(MethodInfo(&quot;_favorites_changed&quot;));
+	ADD_SIGNAL(MethodInfo(&quot;_translation_changed&quot;));
+
+	BIND_CONSTANT(NOTIFICATION_EDITOR_SETTINGS_CHANGED);
+}</pre></details></section><section><h2 id="f84"><code>EditorSettings::EditorSettings()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/settings/editor_settings.cpp#L2431-L2436">Строки 2431–2436</a> · Объявление или определение<p><a href="../../api/type-EditorSettings.html">Справка EditorSettings</a></p><p>Вызовы в исходнике · <code>EditorSettings::EditorSettings</code></p><details><summary>Текст исходника</summary><pre>EditorSettings::EditorSettings() {
+	last_order = 0;
+
+	_load_defaults();
+	callable_mp(this, &amp;EditorSettings::_set_initialized).call_deferred();
+}</pre></details></section></main></html>

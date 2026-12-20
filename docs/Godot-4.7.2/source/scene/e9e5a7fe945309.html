@@ -1,0 +1,622 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/3d/physics/collision_object_3d.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/3d/physics/collision_object_3d.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp">Файл в релизе</a><section><h2 id="f0"><code>void CollisionObject3D::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L41-L143">Строки 41–143</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(world_ref.is_null());</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::_notification</code>, <code>debug_shapes_to_update.insert</code>, <code>Engine::get_singleton</code>, <code>PhysicsServer3D::get_singleton</code>, <code>world_ref.is_null</code>, <code>world_ref-&gt;get_space</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ENTER_TREE: {
+			if (_are_collision_shapes_visible()) {
+				debug_shape_old_transform = get_global_transform();
+				for (const KeyValue&lt;uint32_t, ShapeData&gt; &amp;E : shapes) {
+					debug_shapes_to_update.insert(E.key);
+				}
+				_update_debug_shapes();
+			}
+#ifdef TOOLS_ENABLED
+			if (Engine::get_singleton()-&gt;is_editor_hint()) {
+				set_notify_local_transform(true); // Used for warnings and only in editor.
+			}
+#endif
+		} break;
+
+		case NOTIFICATION_EXIT_TREE: {
+			if (debug_shapes_count &gt; 0) {
+				_clear_debug_shapes();
+			}
+		} break;
+
+		case NOTIFICATION_ENTER_WORLD: {
+			if (area) {
+				PhysicsServer3D::get_singleton()-&gt;area_set_transform(rid, get_global_transform());
+			} else {
+				PhysicsServer3D::get_singleton()-&gt;body_set_state(rid, PhysicsServer3D::BODY_STATE_TRANSFORM, get_global_transform());
+			}
+
+			bool disabled = !is_enabled();
+
+			if (disabled &amp;&amp; (disable_mode != DISABLE_MODE_REMOVE)) {
+				_apply_disabled();
+			}
+
+			if (!disabled || (disable_mode != DISABLE_MODE_REMOVE)) {
+				Ref&lt;World3D&gt; world_ref = get_world_3d();
+				ERR_FAIL_COND(world_ref.is_null());
+				RID space = world_ref-&gt;get_space();
+				if (area) {
+					PhysicsServer3D::get_singleton()-&gt;area_set_space(rid, space);
+				} else {
+					PhysicsServer3D::get_singleton()-&gt;body_set_space(rid, space);
+				}
+				_space_changed(space);
+			}
+
+			_update_pickable();
+		} break;
+
+		case NOTIFICATION_LOCAL_TRANSFORM_CHANGED: {
+			update_configuration_warnings();
+		} break;
+
+		case NOTIFICATION_TRANSFORM_CHANGED: {
+			if (only_update_transform_changes) {
+				return;
+			}
+
+			if (area) {
+				PhysicsServer3D::get_singleton()-&gt;area_set_transform(rid, get_global_transform());
+			} else {
+				PhysicsServer3D::get_singleton()-&gt;body_set_state(rid, PhysicsServer3D::BODY_STATE_TRANSFORM, get_global_transform());
+			}
+
+			_on_transform_changed();
+		} break;
+
+		case NOTIFICATION_VISIBILITY_CHANGED: {
+			_update_pickable();
+		} break;
+
+		case NOTIFICATION_EXIT_WORLD: {
+			bool disabled = !is_enabled();
+
+			if (!disabled || (disable_mode != DISABLE_MODE_REMOVE)) {
+				if (callback_lock &gt; 0) {
+					ERR_PRINT(&quot;Removing a CollisionObject node during a physics callback is not allowed and will cause undesired behavior. Remove with call_deferred() instead.&quot;);
+				} else {
+					if (area) {
+						PhysicsServer3D::get_singleton()-&gt;area_set_space(rid, RID());
+					} else {
+						PhysicsServer3D::get_singleton()-&gt;body_set_space(rid, RID());
+					}
+					_space_changed(RID());
+				}
+			}
+
+			if (disabled &amp;&amp; (disable_mode != DISABLE_MODE_REMOVE)) {
+				_apply_enabled();
+			}
+		} break;
+
+		case NOTIFICATION_DISABLED: {
+			_apply_disabled();
+		} break;
+
+		case NOTIFICATION_ENABLED: {
+			_apply_enabled();
+		} break;
+	}
+}</pre></details></section><section><h2 id="f1"><code>void CollisionObject3D::set_collision_layer(uint32_t p_layer)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-78bc4c93ff9a42">CollisionObject3D.set_collision_layer</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L145-L152">Строки 145–152</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::set_collision_layer</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::set_collision_layer(uint32_t p_layer) {
+	collision_layer = p_layer;
+	if (area) {
+		PhysicsServer3D::get_singleton()-&gt;area_set_collision_layer(get_rid(), p_layer);
+	} else {
+		PhysicsServer3D::get_singleton()-&gt;body_set_collision_layer(get_rid(), p_layer);
+	}
+}</pre></details></section><section><h2 id="f2"><code>uint32_t CollisionObject3D::get_collision_layer() const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-62cc84f405b740">CollisionObject3D.get_collision_layer</a></p><p>Возвращает <code>collision_layer</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L154-L156">Строки 154–156</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Выражения возврата · <code>collision_layer</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::get_collision_layer</code></p><details><summary>Текст исходника</summary><pre>uint32_t CollisionObject3D::get_collision_layer() const {
+	return collision_layer;
+}</pre></details></section><section><h2 id="f3"><code>void CollisionObject3D::set_collision_mask(uint32_t p_mask)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-50deeaf2deeb85">CollisionObject3D.set_collision_mask</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L158-L165">Строки 158–165</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::set_collision_mask</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::set_collision_mask(uint32_t p_mask) {
+	collision_mask = p_mask;
+	if (area) {
+		PhysicsServer3D::get_singleton()-&gt;area_set_collision_mask(get_rid(), p_mask);
+	} else {
+		PhysicsServer3D::get_singleton()-&gt;body_set_collision_mask(get_rid(), p_mask);
+	}
+}</pre></details></section><section><h2 id="f4"><code>uint32_t CollisionObject3D::get_collision_mask() const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-878622bdfe09f1">CollisionObject3D.get_collision_mask</a></p><p>Возвращает <code>collision_mask</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L167-L169">Строки 167–169</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Выражения возврата · <code>collision_mask</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::get_collision_mask</code></p><details><summary>Текст исходника</summary><pre>uint32_t CollisionObject3D::get_collision_mask() const {
+	return collision_mask;
+}</pre></details></section><section><h2 id="f5"><code>void CollisionObject3D::set_collision_layer_value(int p_layer_number,bool p_value)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-7649d7348af315">CollisionObject3D.set_collision_layer_value</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L171-L181">Строки 171–181</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_layer_number &lt; 1, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code>, <code>ERR_FAIL_COND_MSG(p_layer_number &gt; 32, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::set_collision_layer_value</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::set_collision_layer_value(int p_layer_number, bool p_value) {
+	ERR_FAIL_COND_MSG(p_layer_number &lt; 1, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	ERR_FAIL_COND_MSG(p_layer_number &gt; 32, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	uint32_t collision_layer_new = get_collision_layer();
+	if (p_value) {
+		collision_layer_new |= 1 &lt;&lt; (p_layer_number - 1);
+	} else {
+		collision_layer_new &amp;= ~(1 &lt;&lt; (p_layer_number - 1));
+	}
+	set_collision_layer(collision_layer_new);
+}</pre></details></section><section><h2 id="f6"><code>bool CollisionObject3D::get_collision_layer_value(int p_layer_number) const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-ad2771b99ac719">CollisionObject3D.get_collision_layer_value</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L183-L187">Строки 183–187</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(p_layer_number &lt; 1, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(p_layer_number &gt; 32, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code></p><p>Выражения возврата · <code>get_collision_layer() &amp; (1 &lt;&lt; (p_layer_number - 1))</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::get_collision_layer_value</code></p><details><summary>Текст исходника</summary><pre>bool CollisionObject3D::get_collision_layer_value(int p_layer_number) const {
+	ERR_FAIL_COND_V_MSG(p_layer_number &lt; 1, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	ERR_FAIL_COND_V_MSG(p_layer_number &gt; 32, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	return get_collision_layer() &amp; (1 &lt;&lt; (p_layer_number - 1));
+}</pre></details></section><section><h2 id="f7"><code>void CollisionObject3D::set_collision_mask_value(int p_layer_number,bool p_value)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-d679c230eb003a">CollisionObject3D.set_collision_mask_value</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L189-L199">Строки 189–199</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_layer_number &lt; 1, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code>, <code>ERR_FAIL_COND_MSG(p_layer_number &gt; 32, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::set_collision_mask_value</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::set_collision_mask_value(int p_layer_number, bool p_value) {
+	ERR_FAIL_COND_MSG(p_layer_number &lt; 1, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	ERR_FAIL_COND_MSG(p_layer_number &gt; 32, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	uint32_t mask = get_collision_mask();
+	if (p_value) {
+		mask |= 1 &lt;&lt; (p_layer_number - 1);
+	} else {
+		mask &amp;= ~(1 &lt;&lt; (p_layer_number - 1));
+	}
+	set_collision_mask(mask);
+}</pre></details></section><section><h2 id="f8"><code>bool CollisionObject3D::get_collision_mask_value(int p_layer_number) const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-fdf8af2c3b5c0d">CollisionObject3D.get_collision_mask_value</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L201-L205">Строки 201–205</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(p_layer_number &lt; 1, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(p_layer_number &gt; 32, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code></p><p>Выражения возврата · <code>get_collision_mask() &amp; (1 &lt;&lt; (p_layer_number - 1))</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::get_collision_mask_value</code></p><details><summary>Текст исходника</summary><pre>bool CollisionObject3D::get_collision_mask_value(int p_layer_number) const {
+	ERR_FAIL_COND_V_MSG(p_layer_number &lt; 1, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	ERR_FAIL_COND_V_MSG(p_layer_number &gt; 32, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	return get_collision_mask() &amp; (1 &lt;&lt; (p_layer_number - 1));
+}</pre></details></section><section><h2 id="f9"><code>void CollisionObject3D::set_collision_priority(real_t p_priority)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-0de284fe209dff">CollisionObject3D.set_collision_priority</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L207-L212">Строки 207–212</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::set_collision_priority</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::set_collision_priority(real_t p_priority) {
+	collision_priority = p_priority;
+	if (!area) {
+		PhysicsServer3D::get_singleton()-&gt;body_set_collision_priority(get_rid(), p_priority);
+	}
+}</pre></details></section><section><h2 id="f10"><code>real_t CollisionObject3D::get_collision_priority() const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-a001a2604c51e4">CollisionObject3D.get_collision_priority</a></p><p>Возвращает <code>collision_priority</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L214-L216">Строки 214–216</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Выражения возврата · <code>collision_priority</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::get_collision_priority</code></p><details><summary>Текст исходника</summary><pre>real_t CollisionObject3D::get_collision_priority() const {
+	return collision_priority;
+}</pre></details></section><section><h2 id="f11"><code>void CollisionObject3D::set_disable_mode(DisableMode p_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-655e091140f09f">CollisionObject3D.set_disable_mode</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L218-L236">Строки 218–236</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::set_disable_mode</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::set_disable_mode(DisableMode p_mode) {
+	if (disable_mode == p_mode) {
+		return;
+	}
+
+	bool disabled = is_inside_tree() &amp;&amp; !is_enabled();
+
+	if (disabled) {
+		// Cancel previous disable mode.
+		_apply_enabled();
+	}
+
+	disable_mode = p_mode;
+
+	if (disabled) {
+		// Apply new disable mode.
+		_apply_disabled();
+	}
+}</pre></details></section><section><h2 id="f12"><code>CollisionObject3D::DisableMode CollisionObject3D::get_disable_mode() const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-f9a95deb738f5a">CollisionObject3D.get_disable_mode</a></p><p>Возвращает <code>disable_mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L238-L240">Строки 238–240</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Выражения возврата · <code>disable_mode</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::get_disable_mode</code></p><details><summary>Текст исходника</summary><pre>CollisionObject3D::DisableMode CollisionObject3D::get_disable_mode() const {
+	return disable_mode;
+}</pre></details></section><section><h2 id="f13"><code>void CollisionObject3D::_apply_disabled()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L242-L269">Строки 242–269</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::_apply_disabled</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_apply_disabled() {
+	switch (disable_mode) {
+		case DISABLE_MODE_REMOVE: {
+			if (is_inside_tree()) {
+				if (callback_lock &gt; 0) {
+					ERR_PRINT(&quot;Disabling a CollisionObject node during a physics callback is not allowed and will cause undesired behavior. Disable with call_deferred() instead.&quot;);
+				} else {
+					if (area) {
+						PhysicsServer3D::get_singleton()-&gt;area_set_space(rid, RID());
+					} else {
+						PhysicsServer3D::get_singleton()-&gt;body_set_space(rid, RID());
+					}
+					_space_changed(RID());
+				}
+			}
+		} break;
+
+		case DISABLE_MODE_MAKE_STATIC: {
+			if (!area &amp;&amp; (body_mode != PhysicsServer3D::BODY_MODE_STATIC)) {
+				PhysicsServer3D::get_singleton()-&gt;body_set_mode(rid, PhysicsServer3D::BODY_MODE_STATIC);
+			}
+		} break;
+
+		case DISABLE_MODE_KEEP_ACTIVE: {
+			// Nothing to do.
+		} break;
+	}
+}</pre></details></section><section><h2 id="f14"><code>void CollisionObject3D::_apply_enabled()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L271-L295">Строки 271–295</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::_apply_enabled</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_apply_enabled() {
+	switch (disable_mode) {
+		case DISABLE_MODE_REMOVE: {
+			if (is_inside_tree()) {
+				RID space = get_world_3d()-&gt;get_space();
+				if (area) {
+					PhysicsServer3D::get_singleton()-&gt;area_set_space(rid, space);
+				} else {
+					PhysicsServer3D::get_singleton()-&gt;body_set_space(rid, space);
+				}
+				_space_changed(space);
+			}
+		} break;
+
+		case DISABLE_MODE_MAKE_STATIC: {
+			if (!area &amp;&amp; (body_mode != PhysicsServer3D::BODY_MODE_STATIC)) {
+				PhysicsServer3D::get_singleton()-&gt;body_set_mode(rid, body_mode);
+			}
+		} break;
+
+		case DISABLE_MODE_KEEP_ACTIVE: {
+			// Nothing to do.
+		} break;
+	}
+}</pre></details></section><section><h2 id="f15"><code>void CollisionObject3D::_input_event_call(Camera3D * p_camera,const Ref&lt;InputEvent&gt; &amp; p_input_event,const Vector3 &amp; p_pos,const Vector3 &amp; p_normal,int p_shape)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L297-L300">Строки 297–300</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::_input_event_call</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_input_event_call(Camera3D *p_camera, const Ref&lt;InputEvent&gt; &amp;p_input_event, const Vector3 &amp;p_pos, const Vector3 &amp;p_normal, int p_shape) {
+	GDVIRTUAL_CALL(_input_event, p_camera, p_input_event, p_pos, p_normal, p_shape);
+	emit_signal(SceneStringName(input_event), p_camera, p_input_event, p_pos, p_normal, p_shape);
+}</pre></details></section><section><h2 id="f16"><code>void CollisionObject3D::_mouse_enter()</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-a1b95988b85d29">CollisionObject3D._mouse_enter</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L302-L305">Строки 302–305</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::_mouse_enter</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_mouse_enter() {
+	GDVIRTUAL_CALL(_mouse_enter);
+	emit_signal(SceneStringName(mouse_entered));
+}</pre></details></section><section><h2 id="f17"><code>void CollisionObject3D::_mouse_exit()</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-62c9a9988e6fec">CollisionObject3D._mouse_exit</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L307-L310">Строки 307–310</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::_mouse_exit</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_mouse_exit() {
+	GDVIRTUAL_CALL(_mouse_exit);
+	emit_signal(SceneStringName(mouse_exited));
+}</pre></details></section><section><h2 id="f18"><code>void CollisionObject3D::set_body_mode(PhysicsServer3D::BodyMode p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L312-L326">Строки 312–326</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(area);</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::set_body_mode</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::set_body_mode(PhysicsServer3D::BodyMode p_mode) {
+	ERR_FAIL_COND(area);
+
+	if (body_mode == p_mode) {
+		return;
+	}
+
+	body_mode = p_mode;
+
+	if (is_inside_tree() &amp;&amp; !is_enabled() &amp;&amp; (disable_mode == DISABLE_MODE_MAKE_STATIC)) {
+		return;
+	}
+
+	PhysicsServer3D::get_singleton()-&gt;body_set_mode(rid, p_mode);
+}</pre></details></section><section><h2 id="f19"><code>void CollisionObject3D::_space_changed(const RID &amp; p_new_space)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L328-L329">Строки 328–329</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::_space_changed</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_space_changed(const RID &amp;p_new_space) {
+}</pre></details></section><section><h2 id="f20"><code>void CollisionObject3D::set_only_update_transform_changes(bool p_enable)</code></h2><p>Записывает <code>p_enable</code> в <code>only_update_transform_changes</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L331-L333">Строки 331–333</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::set_only_update_transform_changes</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::set_only_update_transform_changes(bool p_enable) {
+	only_update_transform_changes = p_enable;
+}</pre></details></section><section><h2 id="f21"><code>bool CollisionObject3D::is_only_update_transform_changes_enabled() const</code></h2><p>Возвращает <code>only_update_transform_changes</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L335-L337">Строки 335–337</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Выражения возврата · <code>only_update_transform_changes</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::is_only_update_transform_changes_enabled</code></p><details><summary>Текст исходника</summary><pre>bool CollisionObject3D::is_only_update_transform_changes_enabled() const {
+	return only_update_transform_changes;
+}</pre></details></section><section><h2 id="f22"><code>void CollisionObject3D::_update_pickable()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L339-L350">Строки 339–350</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::_update_pickable</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_update_pickable() {
+	if (!is_inside_tree()) {
+		return;
+	}
+
+	bool pickable = ray_pickable &amp;&amp; is_visible_in_tree();
+	if (area) {
+		PhysicsServer3D::get_singleton()-&gt;area_set_ray_pickable(rid, pickable);
+	} else {
+		PhysicsServer3D::get_singleton()-&gt;body_set_ray_pickable(rid, pickable);
+	}
+}</pre></details></section><section><h2 id="f23"><code>bool CollisionObject3D::_are_collision_shapes_visible()</code></h2><p>Возвращает <code>is_inside_tree() &amp;&amp; get_tree()-&gt;is_debugging_collisions_hint() &amp;&amp; !Engine::get_singleton()-&gt;is_editor_hint()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L352-L354">Строки 352–354</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Выражения возврата · <code>is_inside_tree() &amp;&amp; get_tree()-&gt;is_debugging_collisions_hint() &amp;&amp; !Engine::get_singleton()-&gt;is_editor_hint()</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::_are_collision_shapes_visible</code>, <code>Engine::get_singleton</code></p><details><summary>Текст исходника</summary><pre>bool CollisionObject3D::_are_collision_shapes_visible() {
+	return is_inside_tree() &amp;&amp; get_tree()-&gt;is_debugging_collisions_hint() &amp;&amp; !Engine::get_singleton()-&gt;is_editor_hint();
+}</pre></details></section><section><h2 id="f24"><code>void CollisionObject3D::_update_shape_data(uint32_t p_owner)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L356-L363">Строки 356–363</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::_update_shape_data</code>, <code>debug_shapes_to_update.is_empty</code>, <code>debug_shapes_to_update.insert</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_update_shape_data(uint32_t p_owner) {
+	if (_are_collision_shapes_visible()) {
+		if (debug_shapes_to_update.is_empty()) {
+			callable_mp(this, &amp;CollisionObject3D::_update_debug_shapes).call_deferred();
+		}
+		debug_shapes_to_update.insert(p_owner);
+	}
+}</pre></details></section><section><h2 id="f25"><code>void CollisionObject3D::_shape_changed(const Ref&lt;Shape3D&gt; &amp; p_shape)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L365-L377">Строки 365–377</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::_shape_changed</code>, <code>shapes.ptrw</code>, <code>shapes.size</code>, <code>debug_shape.is_valid</code>, <code>shape-&gt;get_debug_mesh</code>, <code>RS::get_singleton</code>, <code>mesh-&gt;get_rid</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_shape_changed(const Ref&lt;Shape3D&gt; &amp;p_shape) {
+	for (KeyValue&lt;uint32_t, ShapeData&gt; &amp;E : shapes) {
+		ShapeData &amp;shapedata = E.value;
+		ShapeData::ShapeBase *shape_bases = shapedata.shapes.ptrw();
+		for (int i = 0; i &lt; shapedata.shapes.size(); i++) {
+			ShapeData::ShapeBase &amp;s = shape_bases[i];
+			if (s.shape == p_shape &amp;&amp; s.debug_shape.is_valid()) {
+				Ref&lt;Mesh&gt; mesh = s.shape-&gt;get_debug_mesh();
+				RS::get_singleton()-&gt;instance_set_base(s.debug_shape, mesh-&gt;get_rid());
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f26"><code>void CollisionObject3D::_update_debug_shapes()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L379-L416">Строки 379–416</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(RenderingServer::get_singleton());</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::_update_debug_shapes</code>, <code>RenderingServer::get_singleton</code>, <code>debug_shapes_to_update.clear</code>, <code>shapes.has</code>, <code>shapes.ptrw</code>, <code>shapes.size</code>, <code>shape.is_null</code>, <code>debug_shape.is_valid</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_update_debug_shapes() {
+	ERR_FAIL_NULL(RenderingServer::get_singleton());
+
+	if (!is_inside_tree()) {
+		debug_shapes_to_update.clear();
+		return;
+	}
+
+	for (const uint32_t &amp;shapedata_idx : debug_shapes_to_update) {
+		if (shapes.has(shapedata_idx)) {
+			ShapeData &amp;shapedata = shapes[shapedata_idx];
+			ShapeData::ShapeBase *shape_bases = shapedata.shapes.ptrw();
+			for (int i = 0; i &lt; shapedata.shapes.size(); i++) {
+				ShapeData::ShapeBase &amp;s = shape_bases[i];
+				if (s.shape.is_null() || shapedata.disabled) {
+					if (s.debug_shape.is_valid()) {
+						RS::get_singleton()-&gt;free_rid(s.debug_shape);
+						s.debug_shape = RID();
+						--debug_shapes_count;
+					}
+					continue;
+				}
+
+				if (s.debug_shape.is_null()) {
+					s.debug_shape = RS::get_singleton()-&gt;instance_create();
+					RS::get_singleton()-&gt;instance_set_scenario(s.debug_shape, get_world_3d()-&gt;get_scenario());
+					s.shape-&gt;connect_changed(callable_mp(this, &amp;CollisionObject3D::_shape_changed).bind(s.shape), CONNECT_DEFERRED);
+					++debug_shapes_count;
+				}
+
+				Ref&lt;Mesh&gt; mesh = s.shape-&gt;get_debug_mesh();
+				RS::get_singleton()-&gt;instance_set_base(s.debug_shape, mesh-&gt;get_rid());
+				RS::get_singleton()-&gt;instance_set_transform(s.debug_shape, get_global_transform() * shapedata.xform);
+			}
+		}
+	}
+	debug_shapes_to_update.clear();
+}</pre></details></section><section><h2 id="f27"><code>void CollisionObject3D::_clear_debug_shapes()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L418-L436">Строки 418–436</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(RenderingServer::get_singleton());</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::_clear_debug_shapes</code>, <code>RenderingServer::get_singleton</code>, <code>shapes.ptrw</code>, <code>shapes.size</code>, <code>debug_shape.is_valid</code>, <code>RS::get_singleton</code>, <code>shape.is_valid</code>, <code>shape-&gt;disconnect_changed</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_clear_debug_shapes() {
+	ERR_FAIL_NULL(RenderingServer::get_singleton());
+
+	for (KeyValue&lt;uint32_t, ShapeData&gt; &amp;E : shapes) {
+		ShapeData &amp;shapedata = E.value;
+		ShapeData::ShapeBase *shape_bases = shapedata.shapes.ptrw();
+		for (int i = 0; i &lt; shapedata.shapes.size(); i++) {
+			ShapeData::ShapeBase &amp;s = shape_bases[i];
+			if (s.debug_shape.is_valid()) {
+				RS::get_singleton()-&gt;free_rid(s.debug_shape);
+				s.debug_shape = RID();
+				if (s.shape.is_valid()) {
+					s.shape-&gt;disconnect_changed(callable_mp(this, &amp;CollisionObject3D::_update_shape_data));
+				}
+			}
+		}
+	}
+	debug_shapes_count = 0;
+}</pre></details></section><section><h2 id="f28"><code>void CollisionObject3D::_on_transform_changed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L438-L455">Строки 438–455</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::_on_transform_changed</code>, <code>debug_shape_old_transform.is_equal_approx</code>, <code>shapes.ptr</code>, <code>shapes.size</code>, <code>debug_shape.is_null</code>, <code>RS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_on_transform_changed() {
+	if (debug_shapes_count &gt; 0 &amp;&amp; !debug_shape_old_transform.is_equal_approx(get_global_transform())) {
+		debug_shape_old_transform = get_global_transform();
+		for (KeyValue&lt;uint32_t, ShapeData&gt; &amp;E : shapes) {
+			ShapeData &amp;shapedata = E.value;
+			if (shapedata.disabled) {
+				continue; // If disabled then there are no debug shapes to update.
+			}
+			const ShapeData::ShapeBase *shape_bases = shapedata.shapes.ptr();
+			for (int i = 0; i &lt; shapedata.shapes.size(); i++) {
+				if (shape_bases[i].debug_shape.is_null()) {
+					continue;
+				}
+				RS::get_singleton()-&gt;instance_set_transform(shape_bases[i].debug_shape, debug_shape_old_transform * shapedata.xform);
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f29"><code>void CollisionObject3D::set_ray_pickable(bool p_ray_pickable)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-deddc5811710bb">CollisionObject3D.set_ray_pickable</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L457-L460">Строки 457–460</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::set_ray_pickable</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::set_ray_pickable(bool p_ray_pickable) {
+	ray_pickable = p_ray_pickable;
+	_update_pickable();
+}</pre></details></section><section><h2 id="f30"><code>bool CollisionObject3D::is_ray_pickable() const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-3d24bf8d91d403">CollisionObject3D.is_ray_pickable</a></p><p>Возвращает <code>ray_pickable</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L462-L464">Строки 462–464</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Выражения возврата · <code>ray_pickable</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::is_ray_pickable</code></p><details><summary>Текст исходника</summary><pre>bool CollisionObject3D::is_ray_pickable() const {
+	return ray_pickable;
+}</pre></details></section><section><h2 id="f31"><code>void CollisionObject3D::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L466-L522">Строки 466–522</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::_bind_methods</code>, <code>ClassDB::bind_method</code>, <code>Node::get_class_static</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_collision_layer&quot;, &quot;layer&quot;), &amp;CollisionObject3D::set_collision_layer);
+	ClassDB::bind_method(D_METHOD(&quot;get_collision_layer&quot;), &amp;CollisionObject3D::get_collision_layer);
+	ClassDB::bind_method(D_METHOD(&quot;set_collision_mask&quot;, &quot;mask&quot;), &amp;CollisionObject3D::set_collision_mask);
+	ClassDB::bind_method(D_METHOD(&quot;get_collision_mask&quot;), &amp;CollisionObject3D::get_collision_mask);
+	ClassDB::bind_method(D_METHOD(&quot;set_collision_layer_value&quot;, &quot;layer_number&quot;, &quot;value&quot;), &amp;CollisionObject3D::set_collision_layer_value);
+	ClassDB::bind_method(D_METHOD(&quot;get_collision_layer_value&quot;, &quot;layer_number&quot;), &amp;CollisionObject3D::get_collision_layer_value);
+	ClassDB::bind_method(D_METHOD(&quot;set_collision_mask_value&quot;, &quot;layer_number&quot;, &quot;value&quot;), &amp;CollisionObject3D::set_collision_mask_value);
+	ClassDB::bind_method(D_METHOD(&quot;get_collision_mask_value&quot;, &quot;layer_number&quot;), &amp;CollisionObject3D::get_collision_mask_value);
+	ClassDB::bind_method(D_METHOD(&quot;set_collision_priority&quot;, &quot;priority&quot;), &amp;CollisionObject3D::set_collision_priority);
+	ClassDB::bind_method(D_METHOD(&quot;get_collision_priority&quot;), &amp;CollisionObject3D::get_collision_priority);
+	ClassDB::bind_method(D_METHOD(&quot;set_disable_mode&quot;, &quot;mode&quot;), &amp;CollisionObject3D::set_disable_mode);
+	ClassDB::bind_method(D_METHOD(&quot;get_disable_mode&quot;), &amp;CollisionObject3D::get_disable_mode);
+	ClassDB::bind_method(D_METHOD(&quot;set_ray_pickable&quot;, &quot;ray_pickable&quot;), &amp;CollisionObject3D::set_ray_pickable);
+	ClassDB::bind_method(D_METHOD(&quot;is_ray_pickable&quot;), &amp;CollisionObject3D::is_ray_pickable);
+	ClassDB::bind_method(D_METHOD(&quot;set_capture_input_on_drag&quot;, &quot;enable&quot;), &amp;CollisionObject3D::set_capture_input_on_drag);
+	ClassDB::bind_method(D_METHOD(&quot;get_capture_input_on_drag&quot;), &amp;CollisionObject3D::get_capture_input_on_drag);
+	ClassDB::bind_method(D_METHOD(&quot;get_rid&quot;), &amp;CollisionObject3D::get_rid);
+	ClassDB::bind_method(D_METHOD(&quot;create_shape_owner&quot;, &quot;owner&quot;), &amp;CollisionObject3D::create_shape_owner);
+	ClassDB::bind_method(D_METHOD(&quot;remove_shape_owner&quot;, &quot;owner_id&quot;), &amp;CollisionObject3D::remove_shape_owner);
+	ClassDB::bind_method(D_METHOD(&quot;get_shape_owners&quot;), &amp;CollisionObject3D::_get_shape_owners);
+	ClassDB::bind_method(D_METHOD(&quot;shape_owner_set_transform&quot;, &quot;owner_id&quot;, &quot;transform&quot;), &amp;CollisionObject3D::shape_owner_set_transform);
+	ClassDB::bind_method(D_METHOD(&quot;shape_owner_get_transform&quot;, &quot;owner_id&quot;), &amp;CollisionObject3D::shape_owner_get_transform);
+	ClassDB::bind_method(D_METHOD(&quot;shape_owner_get_owner&quot;, &quot;owner_id&quot;), &amp;CollisionObject3D::shape_owner_get_owner);
+	ClassDB::bind_method(D_METHOD(&quot;shape_owner_set_disabled&quot;, &quot;owner_id&quot;, &quot;disabled&quot;), &amp;CollisionObject3D::shape_owner_set_disabled);
+	ClassDB::bind_method(D_METHOD(&quot;is_shape_owner_disabled&quot;, &quot;owner_id&quot;), &amp;CollisionObject3D::is_shape_owner_disabled);
+	ClassDB::bind_method(D_METHOD(&quot;shape_owner_add_shape&quot;, &quot;owner_id&quot;, &quot;shape&quot;), &amp;CollisionObject3D::shape_owner_add_shape);
+	ClassDB::bind_method(D_METHOD(&quot;shape_owner_get_shape_count&quot;, &quot;owner_id&quot;), &amp;CollisionObject3D::shape_owner_get_shape_count);
+	ClassDB::bind_method(D_METHOD(&quot;shape_owner_get_shape&quot;, &quot;owner_id&quot;, &quot;shape_id&quot;), &amp;CollisionObject3D::shape_owner_get_shape);
+	ClassDB::bind_method(D_METHOD(&quot;shape_owner_get_shape_index&quot;, &quot;owner_id&quot;, &quot;shape_id&quot;), &amp;CollisionObject3D::shape_owner_get_shape_index);
+	ClassDB::bind_method(D_METHOD(&quot;shape_owner_remove_shape&quot;, &quot;owner_id&quot;, &quot;shape_id&quot;), &amp;CollisionObject3D::shape_owner_remove_shape);
+	ClassDB::bind_method(D_METHOD(&quot;shape_owner_clear_shapes&quot;, &quot;owner_id&quot;), &amp;CollisionObject3D::shape_owner_clear_shapes);
+	ClassDB::bind_method(D_METHOD(&quot;shape_find_owner&quot;, &quot;shape_index&quot;), &amp;CollisionObject3D::shape_find_owner);
+
+	GDVIRTUAL_BIND(_input_event, &quot;camera&quot;, &quot;event&quot;, &quot;event_position&quot;, &quot;normal&quot;, &quot;shape_idx&quot;);
+	GDVIRTUAL_BIND(_mouse_enter);
+	GDVIRTUAL_BIND(_mouse_exit);
+
+	ADD_SIGNAL(MethodInfo(&quot;input_event&quot;, PropertyInfo(Variant::OBJECT, &quot;camera&quot;, PROPERTY_HINT_RESOURCE_TYPE, Node::get_class_static()), PropertyInfo(Variant::OBJECT, &quot;event&quot;, PROPERTY_HINT_RESOURCE_TYPE, &quot;InputEvent&quot;), PropertyInfo(Variant::VECTOR3, &quot;event_position&quot;), PropertyInfo(Variant::VECTOR3, &quot;normal&quot;), PropertyInfo(Variant::INT, &quot;shape_idx&quot;)));
+	ADD_SIGNAL(MethodInfo(&quot;mouse_entered&quot;));
+	ADD_SIGNAL(MethodInfo(&quot;mouse_exited&quot;));
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;disable_mode&quot;, PROPERTY_HINT_ENUM, &quot;Remove,Make Static,Keep Active&quot;), &quot;set_disable_mode&quot;, &quot;get_disable_mode&quot;);
+
+	ADD_GROUP(&quot;Collision&quot;, &quot;collision_&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;collision_layer&quot;, PROPERTY_HINT_LAYERS_3D_PHYSICS), &quot;set_collision_layer&quot;, &quot;get_collision_layer&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;collision_mask&quot;, PROPERTY_HINT_LAYERS_3D_PHYSICS), &quot;set_collision_mask&quot;, &quot;get_collision_mask&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;collision_priority&quot;), &quot;set_collision_priority&quot;, &quot;get_collision_priority&quot;);
+
+	ADD_GROUP(&quot;Input&quot;, &quot;input_&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;input_ray_pickable&quot;), &quot;set_ray_pickable&quot;, &quot;is_ray_pickable&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;input_capture_on_drag&quot;), &quot;set_capture_input_on_drag&quot;, &quot;get_capture_input_on_drag&quot;);
+
+	BIND_ENUM_CONSTANT(DISABLE_MODE_REMOVE);
+	BIND_ENUM_CONSTANT(DISABLE_MODE_MAKE_STATIC);
+	BIND_ENUM_CONSTANT(DISABLE_MODE_KEEP_ACTIVE);
+}</pre></details></section><section><h2 id="f32"><code>uint32_t CollisionObject3D::create_shape_owner(Object * p_owner)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-62c92cc2d8b8c6">CollisionObject3D.create_shape_owner</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L524-L539">Строки 524–539</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Выражения возврата · <code>id</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::create_shape_owner</code>, <code>shapes.is_empty</code>, <code>shapes.back</code>, <code>p_owner-&gt;get_instance_id</code></p><details><summary>Текст исходника</summary><pre>uint32_t CollisionObject3D::create_shape_owner(Object *p_owner) {
+	ShapeData sd;
+	uint32_t id;
+
+	if (shapes.is_empty()) {
+		id = 0;
+	} else {
+		id = shapes.back()-&gt;key() + 1;
+	}
+
+	sd.owner_id = p_owner ? p_owner-&gt;get_instance_id() : ObjectID();
+
+	shapes[id] = sd;
+
+	return id;
+}</pre></details></section><section><h2 id="f33"><code>void CollisionObject3D::remove_shape_owner(uint32_t owner)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-da2d7f44979fad">CollisionObject3D.remove_shape_owner</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L541-L547">Строки 541–547</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!shapes.has(owner));</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::remove_shape_owner</code>, <code>shapes.has</code>, <code>shapes.erase</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::remove_shape_owner(uint32_t owner) {
+	ERR_FAIL_COND(!shapes.has(owner));
+
+	shape_owner_clear_shapes(owner);
+
+	shapes.erase(owner);
+}</pre></details></section><section><h2 id="f34"><code>void CollisionObject3D::shape_owner_set_disabled(uint32_t p_owner,bool p_disabled)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-c64262774258df">CollisionObject3D.shape_owner_set_disabled</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L549-L566">Строки 549–566</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!shapes.has(p_owner));</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::shape_owner_set_disabled</code>, <code>shapes.has</code>, <code>shapes.size</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::shape_owner_set_disabled(uint32_t p_owner, bool p_disabled) {
+	ERR_FAIL_COND(!shapes.has(p_owner));
+
+	ShapeData &amp;sd = shapes[p_owner];
+	if (sd.disabled == p_disabled) {
+		return;
+	}
+	sd.disabled = p_disabled;
+
+	for (int i = 0; i &lt; sd.shapes.size(); i++) {
+		if (area) {
+			PhysicsServer3D::get_singleton()-&gt;area_set_shape_disabled(rid, sd.shapes[i].index, p_disabled);
+		} else {
+			PhysicsServer3D::get_singleton()-&gt;body_set_shape_disabled(rid, sd.shapes[i].index, p_disabled);
+		}
+	}
+	_update_shape_data(p_owner);
+}</pre></details></section><section><h2 id="f35"><code>bool CollisionObject3D::is_shape_owner_disabled(uint32_t p_owner) const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-3f1e1c7ce6e82f">CollisionObject3D.is_shape_owner_disabled</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L568-L572">Строки 568–572</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(!shapes.has(p_owner), false);</code></p><p>Выражения возврата · <code>shapes[p_owner].disabled</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::is_shape_owner_disabled</code>, <code>shapes.has</code></p><details><summary>Текст исходника</summary><pre>bool CollisionObject3D::is_shape_owner_disabled(uint32_t p_owner) const {
+	ERR_FAIL_COND_V(!shapes.has(p_owner), false);
+
+	return shapes[p_owner].disabled;
+}</pre></details></section><section><h2 id="f36"><code>void CollisionObject3D::get_shape_owners(List&lt;uint32_t&gt; * r_owners)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-9c47b4e3a76b22">CollisionObject3D.get_shape_owners</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L574-L578">Строки 574–578</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::get_shape_owners</code>, <code>r_owners-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::get_shape_owners(List&lt;uint32_t&gt; *r_owners) {
+	for (const KeyValue&lt;uint32_t, ShapeData&gt; &amp;E : shapes) {
+		r_owners-&gt;push_back(E.key);
+	}
+}</pre></details></section><section><h2 id="f37"><code>PackedInt32Array CollisionObject3D::_get_shape_owners()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L580-L587">Строки 580–587</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::_get_shape_owners</code>, <code>ret.push_back</code></p><details><summary>Текст исходника</summary><pre>PackedInt32Array CollisionObject3D::_get_shape_owners() {
+	PackedInt32Array ret;
+	for (const KeyValue&lt;uint32_t, ShapeData&gt; &amp;E : shapes) {
+		ret.push_back(E.key);
+	}
+
+	return ret;
+}</pre></details></section><section><h2 id="f38"><code>void CollisionObject3D::shape_owner_set_transform(uint32_t p_owner,const Transform3D &amp; p_transform)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-6a090e3096cb40">CollisionObject3D.shape_owner_set_transform</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L589-L603">Строки 589–603</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!shapes.has(p_owner));</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::shape_owner_set_transform</code>, <code>shapes.has</code>, <code>shapes.size</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::shape_owner_set_transform(uint32_t p_owner, const Transform3D &amp;p_transform) {
+	ERR_FAIL_COND(!shapes.has(p_owner));
+
+	ShapeData &amp;sd = shapes[p_owner];
+	sd.xform = p_transform;
+	for (int i = 0; i &lt; sd.shapes.size(); i++) {
+		if (area) {
+			PhysicsServer3D::get_singleton()-&gt;area_set_shape_transform(rid, sd.shapes[i].index, p_transform);
+		} else {
+			PhysicsServer3D::get_singleton()-&gt;body_set_shape_transform(rid, sd.shapes[i].index, p_transform);
+		}
+	}
+
+	_update_shape_data(p_owner);
+}</pre></details></section><section><h2 id="f39"><code>Transform3D CollisionObject3D::shape_owner_get_transform(uint32_t p_owner) const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-c9b725a2fe4a81">CollisionObject3D.shape_owner_get_transform</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L604-L608">Строки 604–608</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(!shapes.has(p_owner), Transform3D());</code></p><p>Выражения возврата · <code>shapes[p_owner].xform</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::shape_owner_get_transform</code>, <code>shapes.has</code></p><details><summary>Текст исходника</summary><pre>Transform3D CollisionObject3D::shape_owner_get_transform(uint32_t p_owner) const {
+	ERR_FAIL_COND_V(!shapes.has(p_owner), Transform3D());
+
+	return shapes[p_owner].xform;
+}</pre></details></section><section><h2 id="f40"><code>Object * CollisionObject3D::shape_owner_get_owner(uint32_t p_owner) const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-61f84af48202b3">CollisionObject3D.shape_owner_get_owner</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L610-L614">Строки 610–614</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(!shapes.has(p_owner), nullptr);</code></p><p>Выражения возврата · <code>ObjectDB::get_instance(shapes[p_owner].owner_id)</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::shape_owner_get_owner</code>, <code>shapes.has</code>, <code>ObjectDB::get_instance</code></p><details><summary>Текст исходника</summary><pre>Object *CollisionObject3D::shape_owner_get_owner(uint32_t p_owner) const {
+	ERR_FAIL_COND_V(!shapes.has(p_owner), nullptr);
+
+	return ObjectDB::get_instance(shapes[p_owner].owner_id);
+}</pre></details></section><section><h2 id="f41"><code>void CollisionObject3D::shape_owner_add_shape(uint32_t p_owner,RequiredParam&lt;Shape3D&gt; rp_shape)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-ba3754c6cc7d49">CollisionObject3D.shape_owner_add_shape</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L616-L636">Строки 616–636</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!shapes.has(p_owner));</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::shape_owner_add_shape</code>, <code>shapes.has</code>, <code>PhysicsServer3D::get_singleton</code>, <code>p_shape-&gt;get_rid</code>, <code>shapes.push_back</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::shape_owner_add_shape(uint32_t p_owner, RequiredParam&lt;Shape3D&gt; rp_shape) {
+	ERR_FAIL_COND(!shapes.has(p_owner));
+	EXTRACT_PARAM_OR_FAIL(p_shape, rp_shape);
+
+	ShapeData &amp;sd = shapes[p_owner];
+	ShapeData::ShapeBase s;
+	s.index = total_subshapes;
+	s.shape = p_shape;
+
+	if (area) {
+		PhysicsServer3D::get_singleton()-&gt;area_add_shape(rid, p_shape-&gt;get_rid(), sd.xform, sd.disabled);
+	} else {
+		PhysicsServer3D::get_singleton()-&gt;body_add_shape(rid, p_shape-&gt;get_rid(), sd.xform, sd.disabled);
+	}
+	sd.shapes.push_back(s);
+
+	total_subshapes++;
+
+	_update_shape_data(p_owner);
+	update_gizmos();
+}</pre></details></section><section><h2 id="f42"><code>int CollisionObject3D::shape_owner_get_shape_count(uint32_t p_owner) const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-1b8d01b40947c2">CollisionObject3D.shape_owner_get_shape_count</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L638-L642">Строки 638–642</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(!shapes.has(p_owner), 0);</code></p><p>Выражения возврата · <code>shapes[p_owner].shapes.size()</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::shape_owner_get_shape_count</code>, <code>shapes.has</code>, <code>shapes.size</code></p><details><summary>Текст исходника</summary><pre>int CollisionObject3D::shape_owner_get_shape_count(uint32_t p_owner) const {
+	ERR_FAIL_COND_V(!shapes.has(p_owner), 0);
+
+	return shapes[p_owner].shapes.size();
+}</pre></details></section><section><h2 id="f43"><code>Ref&lt;Shape3D&gt; CollisionObject3D::shape_owner_get_shape(uint32_t p_owner,int p_shape) const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-549372520ccc3d">CollisionObject3D.shape_owner_get_shape</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L644-L649">Строки 644–649</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(!shapes.has(p_owner), Ref&lt;Shape3D&gt;());</code>, <code>ERR_FAIL_INDEX_V(p_shape, shapes[p_owner].shapes.size(), Ref&lt;Shape3D&gt;());</code></p><p>Выражения возврата · <code>shapes[p_owner].shapes[p_shape].shape</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::shape_owner_get_shape</code>, <code>shapes.has</code>, <code>shapes.size</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Shape3D&gt; CollisionObject3D::shape_owner_get_shape(uint32_t p_owner, int p_shape) const {
+	ERR_FAIL_COND_V(!shapes.has(p_owner), Ref&lt;Shape3D&gt;());
+	ERR_FAIL_INDEX_V(p_shape, shapes[p_owner].shapes.size(), Ref&lt;Shape3D&gt;());
+
+	return shapes[p_owner].shapes[p_shape].shape;
+}</pre></details></section><section><h2 id="f44"><code>int CollisionObject3D::shape_owner_get_shape_index(uint32_t p_owner,int p_shape) const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-2fc3514cbc7a85">CollisionObject3D.shape_owner_get_shape_index</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L651-L656">Строки 651–656</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(!shapes.has(p_owner), -1);</code>, <code>ERR_FAIL_INDEX_V(p_shape, shapes[p_owner].shapes.size(), -1);</code></p><p>Выражения возврата · <code>shapes[p_owner].shapes[p_shape].index</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::shape_owner_get_shape_index</code>, <code>shapes.has</code>, <code>shapes.size</code></p><details><summary>Текст исходника</summary><pre>int CollisionObject3D::shape_owner_get_shape_index(uint32_t p_owner, int p_shape) const {
+	ERR_FAIL_COND_V(!shapes.has(p_owner), -1);
+	ERR_FAIL_INDEX_V(p_shape, shapes[p_owner].shapes.size(), -1);
+
+	return shapes[p_owner].shapes[p_shape].index;
+}</pre></details></section><section><h2 id="f45"><code>void CollisionObject3D::shape_owner_remove_shape(uint32_t p_owner,int p_shape)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-fa9ef869a7e0b6">CollisionObject3D.shape_owner_remove_shape</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L658-L691">Строки 658–691</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(RenderingServer::get_singleton());</code>, <code>ERR_FAIL_COND(!shapes.has(p_owner));</code>, <code>ERR_FAIL_INDEX(p_shape, shapes[p_owner].shapes.size());</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::shape_owner_remove_shape</code>, <code>RenderingServer::get_singleton</code>, <code>shapes.has</code>, <code>shapes.size</code>, <code>PhysicsServer3D::get_singleton</code>, <code>debug_shape.is_valid</code>, <code>RS::get_singleton</code>, <code>shape.is_valid</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::shape_owner_remove_shape(uint32_t p_owner, int p_shape) {
+	ERR_FAIL_NULL(RenderingServer::get_singleton());
+	ERR_FAIL_COND(!shapes.has(p_owner));
+	ERR_FAIL_INDEX(p_shape, shapes[p_owner].shapes.size());
+
+	ShapeData::ShapeBase &amp;s = shapes[p_owner].shapes.write[p_shape];
+	int index_to_remove = s.index;
+
+	if (area) {
+		PhysicsServer3D::get_singleton()-&gt;area_remove_shape(rid, index_to_remove);
+	} else {
+		PhysicsServer3D::get_singleton()-&gt;body_remove_shape(rid, index_to_remove);
+	}
+
+	if (s.debug_shape.is_valid()) {
+		RS::get_singleton()-&gt;free_rid(s.debug_shape);
+		if (s.shape.is_valid()) {
+			s.shape-&gt;disconnect_changed(callable_mp(this, &amp;CollisionObject3D::_shape_changed));
+		}
+		--debug_shapes_count;
+	}
+
+	shapes[p_owner].shapes.remove_at(p_shape);
+
+	for (KeyValue&lt;uint32_t, ShapeData&gt; &amp;E : shapes) {
+		for (int i = 0; i &lt; E.value.shapes.size(); i++) {
+			if (E.value.shapes[i].index &gt; index_to_remove) {
+				E.value.shapes.write[i].index -= 1;
+			}
+		}
+	}
+
+	total_subshapes--;
+}</pre></details></section><section><h2 id="f46"><code>void CollisionObject3D::shape_owner_clear_shapes(uint32_t p_owner)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-5d0f97fc216062">CollisionObject3D.shape_owner_clear_shapes</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L693-L701">Строки 693–701</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!shapes.has(p_owner));</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::shape_owner_clear_shapes</code>, <code>shapes.has</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::shape_owner_clear_shapes(uint32_t p_owner) {
+	ERR_FAIL_COND(!shapes.has(p_owner));
+
+	while (shape_owner_get_shape_count(p_owner) &gt; 0) {
+		shape_owner_remove_shape(p_owner, 0);
+	}
+
+	update_gizmos();
+}</pre></details></section><section><h2 id="f47"><code>uint32_t CollisionObject3D::shape_find_owner(int p_shape_index) const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-06ac0fe77d6b78">CollisionObject3D.shape_find_owner</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L703-L716">Строки 703–716</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_shape_index, total_subshapes, UINT32_MAX);</code>, <code>ERR_FAIL_V_MSG(UINT32_MAX, &quot;Can&#x27;t find owner for shape index &quot; + itos(p_shape_index) + &quot;.&quot;);</code></p><p>Выражения возврата · <code>E.key</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::shape_find_owner</code>, <code>shapes.size</code></p><details><summary>Текст исходника</summary><pre>uint32_t CollisionObject3D::shape_find_owner(int p_shape_index) const {
+	ERR_FAIL_INDEX_V(p_shape_index, total_subshapes, UINT32_MAX);
+
+	for (const KeyValue&lt;uint32_t, ShapeData&gt; &amp;E : shapes) {
+		for (int i = 0; i &lt; E.value.shapes.size(); i++) {
+			if (E.value.shapes[i].index == p_shape_index) {
+				return E.key;
+			}
+		}
+	}
+
+	//in theory it should be unreachable
+	ERR_FAIL_V_MSG(UINT32_MAX, &quot;Can&#x27;t find owner for shape index &quot; + itos(p_shape_index) + &quot;.&quot;);
+}</pre></details></section><section><h2 id="f48"><code>CollisionObject3D::CollisionObject3D(RID p_rid,bool p_area)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L718-L730">Строки 718–730</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::CollisionObject3D</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>CollisionObject3D::CollisionObject3D(RID p_rid, bool p_area) {
+	rid = p_rid;
+	area = p_area;
+	set_notify_transform(true);
+	_define_ancestry(AncestralClass::COLLISION_OBJECT_3D);
+
+	if (p_area) {
+		PhysicsServer3D::get_singleton()-&gt;area_attach_object_instance_id(rid, get_instance_id());
+	} else {
+		PhysicsServer3D::get_singleton()-&gt;body_attach_object_instance_id(rid, get_instance_id());
+		PhysicsServer3D::get_singleton()-&gt;body_set_mode(rid, body_mode);
+	}
+}</pre></details></section><section><h2 id="f49"><code>void CollisionObject3D::set_capture_input_on_drag(bool p_capture)</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-8113d5cfd4c8bd">CollisionObject3D.set_capture_input_on_drag</a></p><p>Записывает <code>p_capture</code> в <code>capture_input_on_drag</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L732-L734">Строки 732–734</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::set_capture_input_on_drag</code></p><details><summary>Текст исходника</summary><pre>void CollisionObject3D::set_capture_input_on_drag(bool p_capture) {
+	capture_input_on_drag = p_capture;
+}</pre></details></section><section><h2 id="f50"><code>bool CollisionObject3D::get_capture_input_on_drag() const</code></h2><p>Публичный контракт · <a href="../../api/type-CollisionObject3D.html#entry-bbe05858f519c5">CollisionObject3D.get_capture_input_on_drag</a></p><p>Возвращает <code>capture_input_on_drag</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L736-L738">Строки 736–738</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Выражения возврата · <code>capture_input_on_drag</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::get_capture_input_on_drag</code></p><details><summary>Текст исходника</summary><pre>bool CollisionObject3D::get_capture_input_on_drag() const {
+	return capture_input_on_drag;
+}</pre></details></section><section><h2 id="f51"><code>PackedStringArray CollisionObject3D::get_configuration_warnings() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L740-L753">Строки 740–753</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Выражения возврата · <code>warnings</code></p><p>Вызовы в исходнике · <code>CollisionObject3D::get_configuration_warnings</code>, <code>Node3D::get_configuration_warnings</code>, <code>shapes.is_empty</code>, <code>warnings.push_back</code>, <code>Math::is_zero_approx</code></p><details><summary>Текст исходника</summary><pre>PackedStringArray CollisionObject3D::get_configuration_warnings() const {
+	PackedStringArray warnings = Node3D::get_configuration_warnings();
+
+	if (shapes.is_empty()) {
+		warnings.push_back(RTR(&quot;This node has no shape, so it can&#x27;t collide or interact with other objects.\nConsider adding a CollisionShape3D or CollisionPolygon3D as a child to define its shape.&quot;));
+	}
+
+	Vector3 scale = get_transform().get_basis().get_scale();
+	if (!(Math::is_zero_approx(scale.x - scale.y) &amp;&amp; Math::is_zero_approx(scale.y - scale.z))) {
+		warnings.push_back(RTR(&quot;With a non-uniform scale this node will probably not function as expected.\nPlease make its scale uniform (i.e. the same on all axes), and change the size in children collision shapes instead.&quot;));
+	}
+
+	return warnings;
+}</pre></details></section><section><h2 id="f52"><code>CollisionObject3D::CollisionObject3D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L755-L762">Строки 755–762</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Вызовы в исходнике · <code>CollisionObject3D::CollisionObject3D</code></p><details><summary>Текст исходника</summary><pre>CollisionObject3D::CollisionObject3D() {
+	_define_ancestry(AncestralClass::COLLISION_OBJECT_3D);
+
+	set_notify_transform(true);
+	//owner=
+
+	//set_transform_notify(true);
+}</pre></details></section><section><h2 id="f53"><code>CollisionObject3D::~CollisionObject3D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/collision_object_3d.cpp#L764-L767">Строки 764–767</a> · Объявление или определение<p><a href="../../api/type-CollisionObject3D.html">Справка CollisionObject3D</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(PhysicsServer3D::get_singleton());</code></p><p>Вызовы в исходнике · <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>CollisionObject3D::~CollisionObject3D() {
+	ERR_FAIL_NULL(PhysicsServer3D::get_singleton());
+	PhysicsServer3D::get_singleton()-&gt;free_rid(rid);
+}</pre></details></section></main></html>

@@ -1,0 +1,283 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/string/string_name.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/string/string_name.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp">Файл в релизе</a><section><h2 id="f0"><code>void StringName::setup()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L48-L54">Строки 48–54</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(configured);</code></p><p>Вызовы в исходнике · <code>StringName::setup</code></p><details><summary>Текст исходника</summary><pre>void StringName::setup() {
+	ERR_FAIL_COND(configured);
+	for (uint32_t i = 0; i &lt; Table::TABLE_LEN; i++) {
+		Table::table[i] = nullptr;
+	}
+	configured = true;
+}</pre></details></section><section><h2 id="f1"><code>void StringName::cleanup()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L56-L109">Строки 56–109</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Вызовы в исходнике · <code>StringName::cleanup</code>, <code>data.push_back</code>, <code>data.size</code>, <code>static_count.get</code>, <code>refcount.get</code>, <code>OS::get_singleton</code>, <code>Table::allocator.free</code></p><details><summary>Текст исходника</summary><pre>void StringName::cleanup() {
+	MutexLock lock(Table::mutex);
+
+#ifdef DEBUG_ENABLED
+	if (unlikely(debug_stringname)) {
+		Vector&lt;_Data *&gt; data;
+		for (uint32_t i = 0; i &lt; Table::TABLE_LEN; i++) {
+			_Data *d = Table::table[i];
+			while (d) {
+				data.push_back(d);
+				d = d-&gt;next;
+			}
+		}
+
+		print_line(&quot;\nStringName reference ranking (from most to least referenced):\n&quot;);
+
+		data.sort_custom&lt;DebugSortReferences&gt;();
+		int unreferenced_stringnames = 0;
+		int rarely_referenced_stringnames = 0;
+		const int data_size = data.size();
+		for (int i = 0; i &lt; data_size; i++) {
+			print_line(itos(i + 1) + &quot;: &quot; + data[i]-&gt;name + &quot; - &quot; + itos(data[i]-&gt;debug_references));
+			if (data[i]-&gt;debug_references == 0) {
+				unreferenced_stringnames += 1;
+			} else if (data[i]-&gt;debug_references &lt; 5) {
+				rarely_referenced_stringnames += 1;
+			}
+		}
+
+		print_line(vformat(&quot;\nOut of %d StringNames, %d StringNames were never referenced during this run (0 times) (%.2f%%).&quot;, data_size, unreferenced_stringnames, unreferenced_stringnames / float(data_size) * 100));
+		print_line(vformat(&quot;Out of %d StringNames, %d StringNames were rarely referenced during this run (1-4 times) (%.2f%%).&quot;, data_size, rarely_referenced_stringnames, rarely_referenced_stringnames / float(data_size) * 100));
+	}
+#endif
+	int lost_strings = 0;
+	for (uint32_t i = 0; i &lt; Table::TABLE_LEN; i++) {
+		while (Table::table[i]) {
+			_Data *d = Table::table[i];
+			if (d-&gt;static_count.get() != d-&gt;refcount.get()) {
+				lost_strings++;
+
+				if (OS::get_singleton()-&gt;is_stdout_verbose()) {
+					print_line(vformat(&quot;Orphan StringName: %s (static: %d, total: %d)&quot;, d-&gt;name, d-&gt;static_count.get(), d-&gt;refcount.get()));
+				}
+			}
+
+			Table::table[i] = Table::table[i]-&gt;next;
+			Table::allocator.free(d);
+		}
+	}
+	if (lost_strings) {
+		print_verbose(vformat(&quot;StringName: %d unclaimed string names at exit.&quot;, lost_strings));
+	}
+	configured = false;
+}</pre></details></section><section><h2 id="f2"><code>void StringName::unref()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L111-L134">Строки 111–134</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!configured);</code></p><p>Вызовы в исходнике · <code>StringName::unref</code>, <code>refcount.unref</code>, <code>static_count.get</code>, <code>Table::allocator.free</code></p><details><summary>Текст исходника</summary><pre>void StringName::unref() {
+	ERR_FAIL_COND(!configured);
+
+	if (_data &amp;&amp; _data-&gt;refcount.unref()) {
+		MutexLock lock(Table::mutex);
+
+		if (CoreGlobals::leak_reporting_enabled &amp;&amp; _data-&gt;static_count.get() &gt; 0) {
+			ERR_PRINT(&quot;BUG: Unreferenced static string to 0: &quot; + _data-&gt;name);
+		}
+		if (_data-&gt;prev) {
+			_data-&gt;prev-&gt;next = _data-&gt;next;
+		} else {
+			const uint32_t idx = _data-&gt;hash &amp; Table::TABLE_MASK;
+			Table::table[idx] = _data-&gt;next;
+		}
+
+		if (_data-&gt;next) {
+			_data-&gt;next-&gt;prev = _data-&gt;prev;
+		}
+		Table::allocator.free(_data);
+	}
+
+	_data = nullptr;
+}</pre></details></section><section><h2 id="f3"><code>uint32_t StringName::get_empty_hash()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L136-L139">Строки 136–139</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Выражения возврата · <code>empty_hash</code></p><p>Вызовы в исходнике · <code>StringName::get_empty_hash</code>, <code>String::hash</code></p><details><summary>Текст исходника</summary><pre>uint32_t StringName::get_empty_hash() {
+	static uint32_t empty_hash = String::hash(&quot;&quot;);
+	return empty_hash;
+}</pre></details></section><section><h2 id="f4"><code>bool StringName::operator ==(const String &amp; p_name) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L141-L147">Строки 141–147</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Выражения возврата · <code>_data-&gt;name == p_name</code>, <code>p_name.is_empty()</code></p><p>Вызовы в исходнике · <code>p_name.is_empty</code></p><details><summary>Текст исходника</summary><pre>bool StringName::operator==(const String &amp;p_name) const {
+	if (_data) {
+		return _data-&gt;name == p_name;
+	}
+
+	return p_name.is_empty();
+}</pre></details></section><section><h2 id="f5"><code>StringName::operator==(const String &amp;p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L141-L147">Строки 141–147</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Выражения возврата · <code>_data-&gt;name == p_name</code>, <code>p_name.is_empty()</code></p><p>Вызовы в исходнике · <code>p_name.is_empty</code></p><details><summary>Текст исходника</summary><pre>bool StringName::operator==(const String &amp;p_name) const {
+	if (_data) {
+		return _data-&gt;name == p_name;
+	}
+
+	return p_name.is_empty();
+}</pre></details></section><section><h2 id="f6"><code>bool StringName::operator ==(const char * p_name) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L149-L155">Строки 149–155</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Выражения возврата · <code>_data-&gt;name == p_name</code>, <code>p_name[0] == 0</code></p><details><summary>Текст исходника</summary><pre>bool StringName::operator==(const char *p_name) const {
+	if (_data) {
+		return _data-&gt;name == p_name;
+	}
+
+	return p_name[0] == 0;
+}</pre></details></section><section><h2 id="f7"><code>StringName::operator==(const char *p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L149-L155">Строки 149–155</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Выражения возврата · <code>_data-&gt;name == p_name</code>, <code>p_name[0] == 0</code></p><details><summary>Текст исходника</summary><pre>bool StringName::operator==(const char *p_name) const {
+	if (_data) {
+		return _data-&gt;name == p_name;
+	}
+
+	return p_name[0] == 0;
+}</pre></details></section><section><h2 id="f8"><code>bool StringName::operator !=(const String &amp; p_name) const</code></h2><p>Возвращает <code>!(operator==(p_name))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L157-L159">Строки 157–159</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Выражения возврата · <code>!(operator==(p_name))</code></p><details><summary>Текст исходника</summary><pre>bool StringName::operator!=(const String &amp;p_name) const {
+	return !(operator==(p_name));
+}</pre></details></section><section><h2 id="f9"><code>StringName::operator!=(const String &amp;p_name)</code></h2><p>Возвращает <code>!(operator==(p_name))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L157-L159">Строки 157–159</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Выражения возврата · <code>!(operator==(p_name))</code></p><details><summary>Текст исходника</summary><pre>bool StringName::operator!=(const String &amp;p_name) const {
+	return !(operator==(p_name));
+}</pre></details></section><section><h2 id="f10"><code>bool StringName::operator !=(const char * p_name) const</code></h2><p>Возвращает <code>!(operator==(p_name))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L161-L163">Строки 161–163</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Выражения возврата · <code>!(operator==(p_name))</code></p><details><summary>Текст исходника</summary><pre>bool StringName::operator!=(const char *p_name) const {
+	return !(operator==(p_name));
+}</pre></details></section><section><h2 id="f11"><code>StringName::operator!=(const char *p_name)</code></h2><p>Возвращает <code>!(operator==(p_name))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L161-L163">Строки 161–163</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Выражения возврата · <code>!(operator==(p_name))</code></p><details><summary>Текст исходника</summary><pre>bool StringName::operator!=(const char *p_name) const {
+	return !(operator==(p_name));
+}</pre></details></section><section><h2 id="f12"><code>char32_t StringName::operator [](int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L165-L172">Строки 165–172</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Проверки в теле · <code>CRASH_BAD_INDEX(p_index, 0);</code></p><p>Выражения возврата · <code>_data-&gt;name[p_index]</code>, <code>0</code></p><details><summary>Текст исходника</summary><pre>char32_t StringName::operator[](int p_index) const {
+	if (_data) {
+		return _data-&gt;name[p_index];
+	}
+
+	CRASH_BAD_INDEX(p_index, 0);
+	return 0;
+}</pre></details></section><section><h2 id="f13"><code>StringName::operator[](int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L165-L172">Строки 165–172</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Проверки в теле · <code>CRASH_BAD_INDEX(p_index, 0);</code></p><p>Выражения возврата · <code>_data-&gt;name[p_index]</code>, <code>0</code></p><details><summary>Текст исходника</summary><pre>char32_t StringName::operator[](int p_index) const {
+	if (_data) {
+		return _data-&gt;name[p_index];
+	}
+
+	CRASH_BAD_INDEX(p_index, 0);
+	return 0;
+}</pre></details></section><section><h2 id="f14"><code>int StringName::length() const</code></h2><p>Публичный контракт · <a href="../../api/type-StringName.html#entry-b4fadef5271ef6">StringName.length</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L174-L180">Строки 174–180</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Выражения возврата · <code>_data-&gt;name.length()</code>, <code>0</code></p><p>Вызовы в исходнике · <code>StringName::length</code>, <code>name.length</code></p><details><summary>Текст исходника</summary><pre>int StringName::length() const {
+	if (_data) {
+		return _data-&gt;name.length();
+	}
+
+	return 0;
+}</pre></details></section><section><h2 id="f15"><code>StringName &amp; StringName::operator =(const StringName &amp; p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L182-L194">Строки 182–194</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Выражения возврата · <code>*this</code></p><p>Вызовы в исходнике · <code>refcount.ref</code></p><details><summary>Текст исходника</summary><pre>StringName &amp;StringName::operator=(const StringName &amp;p_name) {
+	if (this == &amp;p_name) {
+		return *this;
+	}
+
+	unref();
+
+	if (p_name._data &amp;&amp; p_name._data-&gt;refcount.ref()) {
+		_data = p_name._data;
+	}
+
+	return *this;
+}</pre></details></section><section><h2 id="f16"><code>StringName::StringName(const StringName &amp; p_name)</code></h2><p>Публичный контракт · <a href="../../api/type-StringName.html#entry-d5c07d427f05fd">StringName.StringName</a>, <a href="../../api/type-StringName.html#entry-a3f2e2d955855a">StringName.StringName</a>, <a href="../../api/type-StringName.html#entry-c11629dc8f7c21">StringName.StringName</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L196-L204">Строки 196–204</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!configured);</code></p><p>Вызовы в исходнике · <code>StringName::StringName</code>, <code>refcount.ref</code></p><details><summary>Текст исходника</summary><pre>StringName::StringName(const StringName &amp;p_name) {
+	_data = nullptr;
+
+	ERR_FAIL_COND(!configured);
+
+	if (p_name._data &amp;&amp; p_name._data-&gt;refcount.ref()) {
+		_data = p_name._data;
+	}
+}</pre></details></section><section><h2 id="f17"><code>StringName::StringName(const char * p_name,bool p_static)</code></h2><p>Публичный контракт · <a href="../../api/type-StringName.html#entry-d5c07d427f05fd">StringName.StringName</a>, <a href="../../api/type-StringName.html#entry-a3f2e2d955855a">StringName.StringName</a>, <a href="../../api/type-StringName.html#entry-c11629dc8f7c21">StringName.StringName</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L206-L261">Строки 206–261</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!configured);</code></p><p>Вызовы в исходнике · <code>StringName::StringName</code>, <code>String::hash</code>, <code>refcount.ref</code>, <code>static_count.increment</code>, <code>Table::allocator.alloc</code>, <code>refcount.init</code>, <code>static_count.set</code></p><details><summary>Текст исходника</summary><pre>StringName::StringName(const char *p_name, bool p_static) {
+	_data = nullptr;
+
+	ERR_FAIL_COND(!configured);
+
+	if (!p_name || p_name[0] == 0) {
+		return; //empty, ignore
+	}
+
+	const uint32_t hash = String::hash(p_name);
+	const uint32_t idx = hash &amp; Table::TABLE_MASK;
+
+	MutexLock lock(Table::mutex);
+	_data = Table::table[idx];
+
+	while (_data) {
+		// compare hash first
+		if (_data-&gt;hash == hash &amp;&amp; _data-&gt;name == p_name) {
+			break;
+		}
+		_data = _data-&gt;next;
+	}
+
+	if (_data &amp;&amp; _data-&gt;refcount.ref()) {
+		// exists
+		if (p_static) {
+			_data-&gt;static_count.increment();
+		}
+#ifdef DEBUG_ENABLED
+		if (unlikely(debug_stringname)) {
+			_data-&gt;debug_references++;
+		}
+#endif
+		return;
+	}
+
+	_data = Table::allocator.alloc();
+	_data-&gt;name = p_name;
+	_data-&gt;refcount.init();
+	_data-&gt;static_count.set(p_static ? 1 : 0);
+	_data-&gt;hash = hash;
+	_data-&gt;next = Table::table[idx];
+	_data-&gt;prev = nullptr;
+
+#ifdef DEBUG_ENABLED
+	if (unlikely(debug_stringname)) {
+		// Keep in memory, force static.
+		_data-&gt;refcount.ref();
+		_data-&gt;static_count.increment();
+	}
+#endif
+	if (Table::table[idx]) {
+		Table::table[idx]-&gt;prev = _data;
+	}
+	Table::table[idx] = _data;
+}</pre></details></section><section><h2 id="f18"><code>StringName::StringName(const String &amp; p_name,bool p_static)</code></h2><p>Публичный контракт · <a href="../../api/type-StringName.html#entry-d5c07d427f05fd">StringName.StringName</a>, <a href="../../api/type-StringName.html#entry-a3f2e2d955855a">StringName.StringName</a>, <a href="../../api/type-StringName.html#entry-c11629dc8f7c21">StringName.StringName</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L263-L317">Строки 263–317</a> · Объявление или определение<p><a href="../../api/type-StringName.html">Справка StringName</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!configured);</code></p><p>Вызовы в исходнике · <code>StringName::StringName</code>, <code>p_name.is_empty</code>, <code>p_name.hash</code>, <code>refcount.ref</code>, <code>static_count.increment</code>, <code>Table::allocator.alloc</code>, <code>refcount.init</code>, <code>static_count.set</code></p><details><summary>Текст исходника</summary><pre>StringName::StringName(const String &amp;p_name, bool p_static) {
+	_data = nullptr;
+
+	ERR_FAIL_COND(!configured);
+
+	if (p_name.is_empty()) {
+		return;
+	}
+
+	const uint32_t hash = p_name.hash();
+	const uint32_t idx = hash &amp; Table::TABLE_MASK;
+
+	MutexLock lock(Table::mutex);
+	_data = Table::table[idx];
+
+	while (_data) {
+		if (_data-&gt;hash == hash &amp;&amp; _data-&gt;name == p_name) {
+			break;
+		}
+		_data = _data-&gt;next;
+	}
+
+	if (_data &amp;&amp; _data-&gt;refcount.ref()) {
+		// exists
+		if (p_static) {
+			_data-&gt;static_count.increment();
+		}
+#ifdef DEBUG_ENABLED
+		if (unlikely(debug_stringname)) {
+			_data-&gt;debug_references++;
+		}
+#endif
+		return;
+	}
+
+	_data = Table::allocator.alloc();
+	_data-&gt;name = p_name;
+	_data-&gt;refcount.init();
+	_data-&gt;static_count.set(p_static ? 1 : 0);
+	_data-&gt;hash = hash;
+	_data-&gt;next = Table::table[idx];
+	_data-&gt;prev = nullptr;
+#ifdef DEBUG_ENABLED
+	if (unlikely(debug_stringname)) {
+		// Keep in memory, force static.
+		_data-&gt;refcount.ref();
+		_data-&gt;static_count.increment();
+	}
+#endif
+
+	if (Table::table[idx]) {
+		Table::table[idx]-&gt;prev = _data;
+	}
+	Table::table[idx] = _data;
+}</pre></details></section><section><h2 id="f19"><code>bool operator ==(const String &amp; p_name,const StringName &amp; p_string_name)</code></h2><p>Возвращает <code>p_string_name.operator==(p_name)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L319-L321">Строки 319–321</a> · Объявление или определение<p>Выражения возврата · <code>p_string_name.operator==(p_name)</code></p><details><summary>Текст исходника</summary><pre>bool operator==(const String &amp;p_name, const StringName &amp;p_string_name) {
+	return p_string_name.operator==(p_name);
+}</pre></details></section><section><h2 id="f20"><code>operator==(const String &amp;p_name, const StringName &amp;p_string_name)</code></h2><p>Возвращает <code>p_string_name.operator==(p_name)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L319-L321">Строки 319–321</a> · Объявление или определение<p>Выражения возврата · <code>p_string_name.operator==(p_name)</code></p><details><summary>Текст исходника</summary><pre>bool operator==(const String &amp;p_name, const StringName &amp;p_string_name) {
+	return p_string_name.operator==(p_name);
+}</pre></details></section><section><h2 id="f21"><code>bool operator !=(const String &amp; p_name,const StringName &amp; p_string_name)</code></h2><p>Возвращает <code>p_string_name.operator!=(p_name)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L322-L324">Строки 322–324</a> · Объявление или определение<p>Выражения возврата · <code>p_string_name.operator!=(p_name)</code></p><details><summary>Текст исходника</summary><pre>bool operator!=(const String &amp;p_name, const StringName &amp;p_string_name) {
+	return p_string_name.operator!=(p_name);
+}</pre></details></section><section><h2 id="f22"><code>operator!=(const String &amp;p_name, const StringName &amp;p_string_name)</code></h2><p>Возвращает <code>p_string_name.operator!=(p_name)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L322-L324">Строки 322–324</a> · Объявление или определение<p>Выражения возврата · <code>p_string_name.operator!=(p_name)</code></p><details><summary>Текст исходника</summary><pre>bool operator!=(const String &amp;p_name, const StringName &amp;p_string_name) {
+	return p_string_name.operator!=(p_name);
+}</pre></details></section><section><h2 id="f23"><code>bool operator ==(const char * p_name,const StringName &amp; p_string_name)</code></h2><p>Возвращает <code>p_string_name.operator==(p_name)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L326-L328">Строки 326–328</a> · Объявление или определение<p>Выражения возврата · <code>p_string_name.operator==(p_name)</code></p><details><summary>Текст исходника</summary><pre>bool operator==(const char *p_name, const StringName &amp;p_string_name) {
+	return p_string_name.operator==(p_name);
+}</pre></details></section><section><h2 id="f24"><code>operator==(const char *p_name, const StringName &amp;p_string_name)</code></h2><p>Возвращает <code>p_string_name.operator==(p_name)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L326-L328">Строки 326–328</a> · Объявление или определение<p>Выражения возврата · <code>p_string_name.operator==(p_name)</code></p><details><summary>Текст исходника</summary><pre>bool operator==(const char *p_name, const StringName &amp;p_string_name) {
+	return p_string_name.operator==(p_name);
+}</pre></details></section><section><h2 id="f25"><code>bool operator !=(const char * p_name,const StringName &amp; p_string_name)</code></h2><p>Возвращает <code>p_string_name.operator!=(p_name)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L329-L331">Строки 329–331</a> · Объявление или определение<p>Выражения возврата · <code>p_string_name.operator!=(p_name)</code></p><details><summary>Текст исходника</summary><pre>bool operator!=(const char *p_name, const StringName &amp;p_string_name) {
+	return p_string_name.operator!=(p_name);
+}</pre></details></section><section><h2 id="f26"><code>operator!=(const char *p_name, const StringName &amp;p_string_name)</code></h2><p>Возвращает <code>p_string_name.operator!=(p_name)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/string/string_name.cpp#L329-L331">Строки 329–331</a> · Объявление или определение<p>Выражения возврата · <code>p_string_name.operator!=(p_name)</code></p><details><summary>Текст исходника</summary><pre>bool operator!=(const char *p_name, const StringName &amp;p_string_name) {
+	return p_string_name.operator!=(p_name);
+}</pre></details></section></main></html>

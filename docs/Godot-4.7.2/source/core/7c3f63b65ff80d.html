@@ -1,0 +1,193 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/math/bvh_logic.inc</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/math/bvh_logic.inc</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_logic.inc">Файл в релизе</a><section><h2 id="f0"><code>void _logic_item_remove_and_reinsert(uint32_t p_ref_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_logic.inc#L3-L33">Строки 3–33</a> · Объявление или определение<p>Вызовы в исходнике · <code>ref.is_active</code>, <code>temp_handle.set_id</code></p><details><summary>Текст исходника</summary><pre>void _logic_item_remove_and_reinsert(uint32_t p_ref_id) {
+	// get the reference
+	ItemRef &amp;ref = _refs[p_ref_id];
+
+	// no need to optimize inactive items
+	if (!ref.is_active()) {
+		return;
+	}
+
+	// special case of debug draw
+	if (ref.item_id == BVHCommon::INVALID) {
+		return;
+	}
+
+	BVH_ASSERT(ref.tnode_id != BVHCommon::INVALID);
+
+	// some overlay elaborate way to find out which tree the node is in!
+	BVHHandle temp_handle;
+	temp_handle.set_id(p_ref_id);
+	uint32_t tree_id = _handle_get_tree_id(temp_handle);
+
+	// remove and reinsert
+	BVHABB_CLASS abb;
+	node_remove_item(p_ref_id, tree_id, &amp;abb);
+
+	// we must choose where to add to tree
+	ref.tnode_id = _logic_choose_item_add_node(_root_node_id[tree_id], abb);
+	_node_add_item(ref.tnode_id, p_ref_id, abb);
+
+	refit_upward_and_balance(ref.tnode_id, tree_id);
+}</pre></details></section><section><h2 id="f1"><code>BVHABB_CLASS _logic_abb_merge(const BVHABB_CLASS &amp; a,const BVHABB_CLASS &amp; b)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_logic.inc#L36-L40">Строки 36–40</a> · Объявление или определение<p>Выражения возврата · <code>c</code></p><p>Вызовы в исходнике · <code>c.merge</code></p><details><summary>Текст исходника</summary><pre>BVHABB_CLASS _logic_abb_merge(const BVHABB_CLASS &amp;a, const BVHABB_CLASS &amp;b) {
+	BVHABB_CLASS c = a;
+	c.merge(b);
+	return c;
+}</pre></details></section><section><h2 id="f2"><code>int32_t _logic_balance(int32_t iA,uint32_t p_tree_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_logic.inc#L68-L196">Строки 68–196</a> · Объявление или определение<p>Проверки в теле · <code>CRASH_COND(A-&gt;num_children != 2);</code></p><p>Выражения возврата · <code>iA</code>, <code>iC</code>, <code>iB</code></p><p>Вызовы в исходнике · <code>A-&gt;is_leaf</code></p><details><summary>Текст исходника</summary><pre>int32_t _logic_balance(int32_t iA, uint32_t p_tree_id) {
+	//return iA; // uncomment this to bypass balance
+
+	TNode *A = &amp;_nodes[iA];
+
+	if (A-&gt;is_leaf() || A-&gt;height == 1) {
+		return iA;
+	}
+
+	/*        A
+	 *      /   \
+	 *     B     C
+	 *    / \   / \
+	 *   D   E F   G
+	 */
+
+	CRASH_COND(A-&gt;num_children != 2);
+	int32_t iB = A-&gt;children[0];
+	int32_t iC = A-&gt;children[1];
+	TNode *B = &amp;_nodes[iB];
+	TNode *C = &amp;_nodes[iC];
+
+	int32_t balance = C-&gt;height - B-&gt;height;
+
+	// C is higher, promote C
+	if (balance &gt; 1) {
+		int32_t iF = C-&gt;children[0];
+		int32_t iG = C-&gt;children[1];
+		TNode *F = &amp;_nodes[iF];
+		TNode *G = &amp;_nodes[iG];
+
+		// grandParent point to C
+		if (A-&gt;parent_id != BVHCommon::INVALID) {
+			if (_nodes[A-&gt;parent_id].children[0] == iA) {
+				_nodes[A-&gt;parent_id].children[0] = iC;
+
+			} else {
+				_nodes[A-&gt;parent_id].children[1] = iC;
+			}
+		} else {
+			// check this .. seems dodgy
+			change_root_node(iC, p_tree_id);
+		}
+
+		// Swap A and C
+		C-&gt;children[0] = iA;
+		C-&gt;parent_id = A-&gt;parent_id;
+		A-&gt;parent_id = iC;
+
+		// Finish rotation
+		if (F-&gt;height &gt; G-&gt;height) {
+			C-&gt;children[1] = iF;
+			A-&gt;children[1] = iG;
+			G-&gt;parent_id = iA;
+			A-&gt;aabb = _logic_abb_merge(B-&gt;aabb, G-&gt;aabb);
+			C-&gt;aabb = _logic_abb_merge(A-&gt;aabb, F-&gt;aabb);
+
+			A-&gt;height = 1 + MAX(B-&gt;height, G-&gt;height);
+			C-&gt;height = 1 + MAX(A-&gt;height, F-&gt;height);
+		}
+
+		else {
+			C-&gt;children[1] = iG;
+			A-&gt;children[1] = iF;
+			F-&gt;parent_id = iA;
+			A-&gt;aabb = _logic_abb_merge(B-&gt;aabb, F-&gt;aabb);
+			C-&gt;aabb = _logic_abb_merge(A-&gt;aabb, G-&gt;aabb);
+
+			A-&gt;height = 1 + MAX(B-&gt;height, F-&gt;height);
+			C-&gt;height = 1 + MAX(A-&gt;height, G-&gt;height);
+		}
+
+		return iC;
+	}
+
+	// B is higher, promote B
+	else if (balance &lt; -1) {
+		int32_t iD = B-&gt;children[0];
+		int32_t iE = B-&gt;children[1];
+		TNode *D = &amp;_nodes[iD];
+		TNode *E = &amp;_nodes[iE];
+
+		// grandParent point to B
+		if (A-&gt;parent_id != BVHCommon::INVALID) {
+			if (_nodes[A-&gt;parent_id].children[0] == iA) {
+				_nodes[A-&gt;parent_id].children[0] = iB;
+			} else {
+				_nodes[A-&gt;parent_id].children[1] = iB;
+			}
+		}
+
+		else {
+			// check this .. seems dodgy
+			change_root_node(iB, p_tree_id);
+		}
+
+		// Swap A and B
+		B-&gt;children[1] = iA;
+		B-&gt;parent_id = A-&gt;parent_id;
+		A-&gt;parent_id = iB;
+
+		// Finish rotation
+		if (D-&gt;height &gt; E-&gt;height) {
+			B-&gt;children[0] = iD;
+			A-&gt;children[0] = iE;
+			E-&gt;parent_id = iA;
+			A-&gt;aabb = _logic_abb_merge(C-&gt;aabb, E-&gt;aabb);
+			B-&gt;aabb = _logic_abb_merge(A-&gt;aabb, D-&gt;aabb);
+
+			A-&gt;height = 1 + MAX(C-&gt;height, E-&gt;height);
+			B-&gt;height = 1 + MAX(A-&gt;height, D-&gt;height);
+		}
+
+		else {
+			B-&gt;children[0] = iE;
+			A-&gt;children[0] = iD;
+			D-&gt;parent_id = iA;
+			A-&gt;aabb = _logic_abb_merge(C-&gt;aabb, D-&gt;aabb);
+			B-&gt;aabb = _logic_abb_merge(A-&gt;aabb, E-&gt;aabb);
+
+			A-&gt;height = 1 + MAX(C-&gt;height, D-&gt;height);
+			B-&gt;height = 1 + MAX(A-&gt;height, E-&gt;height);
+		}
+
+		return iB;
+	}
+
+	return iA;
+}</pre></details></section><section><h2 id="f3"><code>uint32_t _logic_choose_item_add_node(uint32_t p_node_id,const BVHABB_CLASS &amp; p_aabb)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/bvh_logic.inc#L199-L229">Строки 199–229</a> · Объявление или определение<p>Выражения возврата · <code>p_node_id</code>, <code>split_leaf(p_node_id, p_aabb)</code></p><p>Вызовы в исходнике · <code>tnode.is_leaf</code>, <code>p_aabb.select_by_proximity</code></p><details><summary>Текст исходника</summary><pre>uint32_t _logic_choose_item_add_node(uint32_t p_node_id, const BVHABB_CLASS &amp;p_aabb) {
+	while (true) {
+		BVH_ASSERT(p_node_id != BVHCommon::INVALID);
+		TNode &amp;tnode = _nodes[p_node_id];
+
+		if (tnode.is_leaf()) {
+			// if a leaf, and non full, use this to add to
+			if (!node_is_leaf_full(tnode)) {
+				return p_node_id;
+			}
+
+			// else split the leaf, and use one of the children to add to
+			return split_leaf(p_node_id, p_aabb);
+		}
+
+		// this should not happen???
+		// is still happening, need to debug and find circumstances. Is not that serious
+		// but would be nice to prevent. I think it only happens with the root node.
+		if (tnode.num_children == 1) {
+			WARN_PRINT_ONCE(&quot;BVH::recursive_choose_item_add_node, node with 1 child, recovering&quot;);
+			p_node_id = tnode.children[0];
+		} else {
+			BVH_ASSERT(tnode.num_children == 2);
+			TNode &amp;childA = _nodes[tnode.children[0]];
+			TNode &amp;childB = _nodes[tnode.children[1]];
+			int which = p_aabb.select_by_proximity(childA.aabb, childB.aabb);
+
+			p_node_id = tnode.children[which];
+		}
+	}
+}</pre></details></section></main></html>

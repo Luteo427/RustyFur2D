@@ -1,0 +1,107 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/rendering/renderer_rd/effects/vrs.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/rendering/renderer_rd/effects/vrs.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/effects/vrs.cpp">Файл в релизе</a><section><h2 id="f0"><code>VRS::VRS()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/effects/vrs.cpp#L44-L70">Строки 44–70</a> · Объявление или определение<p>Вызовы в исходнике · <code>VRS::VRS</code>, <code>vrs_modes.push_back</code>, <code>shader.initialize</code>, <code>RendererCompositorRD::get_singleton</code>, <code>shader.set_variant_enabled</code>, <code>shader.version_create</code>, <code>shader.is_variant_enabled</code>, <code>shader.version_get_shader</code></p><details><summary>Текст исходника</summary><pre>VRS::VRS() {
+	{
+		Vector&lt;String&gt; vrs_modes;
+		vrs_modes.push_back(&quot;\n&quot;); // VRS_DEFAULT
+		vrs_modes.push_back(&quot;\n#define USE_MULTIVIEW\n&quot;); // VRS_MULTIVIEW
+		vrs_modes.push_back(&quot;\n#define SPLIT_RG\n&quot;); // VRS_RG
+		vrs_modes.push_back(&quot;\n#define SPLIT_RG\n#define USE_MULTIVIEW\n&quot;); // VRS_RG_MULTIVIEW
+
+		vrs_shader.shader.initialize(vrs_modes);
+
+		if (!RendererCompositorRD::get_singleton()-&gt;is_xr_enabled()) {
+			vrs_shader.shader.set_variant_enabled(VRS_MULTIVIEW, false);
+		}
+
+		vrs_shader.shader_version = vrs_shader.shader.version_create();
+
+		//use additive
+
+		for (int i = 0; i &lt; VRS_MAX; i++) {
+			if (vrs_shader.shader.is_variant_enabled(i)) {
+				vrs_shader.pipelines[i].setup(vrs_shader.shader.version_get_shader(vrs_shader.shader_version, i), RD::RENDER_PRIMITIVE_TRIANGLES, RD::PipelineRasterizationState(), RD::PipelineMultisampleState(), RD::PipelineDepthStencilState(), RD::PipelineColorBlendState::create_disabled(), 0);
+			} else {
+				vrs_shader.pipelines[i].clear();
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f1"><code>VRS::~VRS()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/effects/vrs.cpp#L72-L74">Строки 72–74</a> · Объявление или определение<p>Вызовы в исходнике · <code>shader.version_free</code></p><details><summary>Текст исходника</summary><pre>VRS::~VRS() {
+	vrs_shader.shader.version_free(vrs_shader.shader_version);
+}</pre></details></section><section><h2 id="f2"><code>void VRS::copy_vrs(RID p_source_rd_texture,RID p_dest_framebuffer,bool p_multiview)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/effects/vrs.cpp#L76-L109">Строки 76–109</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(uniform_set_cache);</code>, <code>ERR_FAIL_NULL(material_storage);</code>, <code>ERR_FAIL_COND(shader.is_null());</code></p><p>Вызовы в исходнике · <code>VRS::copy_vrs</code>, <code>UniformSetCacheRD::get_singleton</code>, <code>MaterialStorage::get_singleton</code>, <code>material_storage-&gt;sampler_rd_get_default</code>, <code>RD::get_singleton</code>, <code>shader.version_get_shader</code>, <code>shader.is_null</code>, <code>uniform_set_cache-&gt;get_cache</code></p><details><summary>Текст исходника</summary><pre>void VRS::copy_vrs(RID p_source_rd_texture, RID p_dest_framebuffer, bool p_multiview) {
+	UniformSetCacheRD *uniform_set_cache = UniformSetCacheRD::get_singleton();
+	ERR_FAIL_NULL(uniform_set_cache);
+	MaterialStorage *material_storage = MaterialStorage::get_singleton();
+	ERR_FAIL_NULL(material_storage);
+
+	// setup our uniforms
+	RID default_sampler = material_storage-&gt;sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_NEAREST, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
+
+	RD::Uniform u_source_rd_texture(RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 0, Vector&lt;RID&gt;({ default_sampler, p_source_rd_texture }));
+
+	int mode = 0;
+	VRSPushConstant push_constant = {};
+	bool uses_rg_format = RD::get_singleton()-&gt;vrs_get_format() == RD::DATA_FORMAT_R8G8_UNORM;
+	if (uses_rg_format) {
+		mode = p_multiview ? VRS_RG_MULTIVIEW : VRS_RG;
+	} else {
+		mode = p_multiview ? VRS_MULTIVIEW : VRS_DEFAULT;
+
+		// Default to 4x4 as it&#x27;s not possible to query the max fragment size from RenderingDevice. This can be improved to use the largest size
+		// available if this code is moved over to RenderingDevice at some point.
+		push_constant.max_texel_factor = 2.0;
+	}
+
+	RID shader = vrs_shader.shader.version_get_shader(vrs_shader.shader_version, mode);
+	ERR_FAIL_COND(shader.is_null());
+
+	RD::DrawListID draw_list = RD::get_singleton()-&gt;draw_list_begin(p_dest_framebuffer, RD::DRAW_IGNORE_ALL);
+	RD::get_singleton()-&gt;draw_list_bind_render_pipeline(draw_list, vrs_shader.pipelines[mode].get_render_pipeline(RD::INVALID_ID, RD::get_singleton()-&gt;framebuffer_get_format(p_dest_framebuffer)));
+	RD::get_singleton()-&gt;draw_list_bind_uniform_set(draw_list, uniform_set_cache-&gt;get_cache(shader, 0, u_source_rd_texture), 0);
+	RD::get_singleton()-&gt;draw_list_set_push_constant(draw_list, &amp;push_constant, sizeof(VRSPushConstant));
+	RD::get_singleton()-&gt;draw_list_draw(draw_list, false, 1u, 3u);
+	RD::get_singleton()-&gt;draw_list_end();
+}</pre></details></section><section><h2 id="f3"><code>Size2i VRS::get_vrs_texture_size(const Size2i p_base_size) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/effects/vrs.cpp#L111-L114">Строки 111–114</a> · Объявление или определение<p>Выражения возврата · <code>Size2i((p_base_size.x + vrs_texel_size.x - 1) / vrs_texel_size.x, (p_base_size.y + vrs_texel_size.y - 1) / vrs_texel_size.y)</code></p><p>Вызовы в исходнике · <code>VRS::get_vrs_texture_size</code>, <code>RD::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Size2i VRS::get_vrs_texture_size(const Size2i p_base_size) const {
+	Size2i vrs_texel_size = RD::get_singleton()-&gt;vrs_get_texel_size();
+	return Size2i((p_base_size.x + vrs_texel_size.x - 1) / vrs_texel_size.x, (p_base_size.y + vrs_texel_size.y - 1) / vrs_texel_size.y);
+}</pre></details></section><section><h2 id="f4"><code>void VRS::update_vrs_texture(RID p_vrs_fb,RID p_render_target)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/effects/vrs.cpp#L116-L158">Строки 116–158</a> · Объявление или определение<p>Вызовы в исходнике · <code>VRS::update_vrs_texture</code>, <code>TextureStorage::get_singleton</code>, <code>texture_storage-&gt;render_target_get_vrs_mode</code>, <code>texture_storage-&gt;render_target_get_vrs_update_mode</code>, <code>RD::get_singleton</code>, <code>texture_storage-&gt;render_target_get_vrs_texture</code>, <code>vrs_texture.is_valid</code>, <code>texture_storage-&gt;texture_get_rd_texture</code></p><details><summary>Текст исходника</summary><pre>void VRS::update_vrs_texture(RID p_vrs_fb, RID p_render_target) {
+	TextureStorage *texture_storage = TextureStorage::get_singleton();
+	RSE::ViewportVRSMode vrs_mode = texture_storage-&gt;render_target_get_vrs_mode(p_render_target);
+	RSE::ViewportVRSUpdateMode vrs_update_mode = texture_storage-&gt;render_target_get_vrs_update_mode(p_render_target);
+
+	if (vrs_mode != RSE::VIEWPORT_VRS_DISABLED &amp;&amp; vrs_update_mode != RSE::VIEWPORT_VRS_UPDATE_DISABLED) {
+		RD::get_singleton()-&gt;draw_command_begin_label(&quot;VRS Setup&quot;);
+
+		if (vrs_mode == RSE::VIEWPORT_VRS_TEXTURE) {
+			RID vrs_texture = texture_storage-&gt;render_target_get_vrs_texture(p_render_target);
+			if (vrs_texture.is_valid()) {
+				RID rd_texture = texture_storage-&gt;texture_get_rd_texture(vrs_texture);
+				int layers = texture_storage-&gt;texture_get_layers(vrs_texture);
+				if (rd_texture.is_valid()) {
+					// Copy into our density buffer
+					copy_vrs(rd_texture, p_vrs_fb, layers &gt; 1);
+				}
+			}
+#ifndef XR_DISABLED
+		} else if (vrs_mode == RSE::VIEWPORT_VRS_XR) {
+			Ref&lt;XRInterface&gt; interface = XRServer::get_singleton()-&gt;get_primary_interface();
+			if (interface.is_valid() &amp;&amp; interface-&gt;get_vrs_texture_format() == XRInterface::XR_VRS_TEXTURE_FORMAT_UNIFIED) {
+				RID vrs_texture = interface-&gt;get_vrs_texture();
+				if (vrs_texture.is_valid()) {
+					RID rd_texture = texture_storage-&gt;texture_get_rd_texture(vrs_texture);
+					int layers = texture_storage-&gt;texture_get_layers(vrs_texture);
+
+					if (rd_texture.is_valid()) {
+						// Copy into our density buffer
+						copy_vrs(rd_texture, p_vrs_fb, layers &gt; 1);
+					}
+				}
+			}
+#endif // XR_DISABLED
+		}
+
+		if (vrs_update_mode == RSE::VIEWPORT_VRS_UPDATE_ONCE) {
+			texture_storage-&gt;render_target_set_vrs_update_mode(p_render_target, RSE::VIEWPORT_VRS_UPDATE_DISABLED);
+		}
+
+		RD::get_singleton()-&gt;draw_command_end_label();
+	}
+}</pre></details></section></main></html>

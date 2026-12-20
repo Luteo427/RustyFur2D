@@ -1,0 +1,111 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>misc/scripts/validate_codeowners.py</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>misc/scripts/validate_codeowners.py</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/misc/scripts/validate_codeowners.py">Файл в релизе</a><section><h2 id="f0"><code>re.Pattern[str] glob_to_regex(glob: str)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/misc/scripts/validate_codeowners.py#L19-L98">Строки 19–98</a> · Объявление или определение<p>Вызовы в исходнике · <code>glob.split</code>, <code>segments.insert</code>, <code>re.escape</code>, <code>re.compile</code></p><details><summary>Текст исходника</summary><pre>def glob_to_regex(glob: str) -&gt; re.Pattern[str]:
+    &quot;&quot;&quot;Convert a CODEOWNERS glob to a RegEx pattern.&quot;&quot;&quot;
+
+    # Heavily inspired by: https://github.com/hmarr/codeowners/blob/main/match.go
+
+    # Handle specific edgecases first.
+    if &quot;***&quot; in glob:
+        raise SyntaxError(&quot;Pattern cannot contain three consecutive asterisks&quot;)
+    if glob == &quot;/&quot;:
+        raise SyntaxError(&#x27;Standalone &quot;/&quot; will not match anything&#x27;)
+    if not glob:
+        raise ValueError(&quot;Empty pattern&quot;)
+
+    segments = glob.split(&quot;/&quot;)
+    if not segments[0]:
+        # Leading slash; relative to root.
+        segments = segments[1:]
+    else:
+        # Check for single-segment pattern, which matches relative to any descendent path.
+        #  This is equivalent to a leading `**/`.
+        if len(segments) == 1 or (len(segments) == 2 and not segments[1]):
+            if segments[0] != &quot;**&quot;:
+                segments.insert(0, &quot;**&quot;)
+
+    if len(segments) &gt; 1 and not segments[-1]:
+        # A trailing slash is equivalent to `/**`.
+        segments[-1] = &quot;**&quot;
+
+    last_index = len(segments) - 1
+    need_slash = False
+    pattern = r&quot;\A&quot;
+
+    for index, segment in enumerate(segments):
+        if segment == &quot;**&quot;:
+            if index == 0 and index == last_index:
+                pattern += r&quot;.+&quot;  # Pattern is just `**`; match everything.
+            elif index == 0:
+                pattern += r&quot;(?:.+/)?&quot;  # Pattern starts with `**`; match any leading path segment.
+                need_slash = False
+            elif index == last_index:
+                pattern += r&quot;/.*&quot;  # Pattern ends with `**`; match any trailing path segment.
+            else:
+                pattern += r&quot;(?:/.+)?&quot;  # Pattern contains `**`; match zero or more path segments.
+                need_slash = True
+
+        elif segment == &quot;*&quot;:
+            if need_slash:
+                pattern += &quot;/&quot;
+            # Regular wildcard; match any non-separator characters.
+            pattern += r&quot;[^/]+&quot;
+            need_slash = True
+
+        else:
+            if need_slash:
+                pattern += &quot;/&quot;
+
+            escape = False
+            for char in segment:
+                if escape:
+                    escape = False
+                    pattern += re.escape(char)
+                    continue
+                elif char == &quot;\\&quot;:
+                    escape = True
+                elif char == &quot;*&quot;:
+                    # Multi-character wildcard.
+                    pattern += r&quot;[^/]*&quot;
+                elif char == &quot;?&quot;:
+                    # Single-character wildcard.
+                    pattern += r&quot;[^/]&quot;
+                else:
+                    # Regular character
+                    pattern += re.escape(char)
+
+            if index == last_index:
+                pattern += r&quot;(?:/.*)?&quot;  # No trailing slash; match descendent paths.
+            need_slash = True
+
+    pattern += r&quot;\Z&quot;
+    return re.compile(pattern)</pre></details></section><section><h2 id="f1"><code>list[tuple[re.Pattern[str],list[str]]] parse_codeowners()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/misc/scripts/validate_codeowners.py#L104-L110">Строки 104–110</a> · Объявление или определение<p>Вызовы в исходнике · <code>file.readlines</code>, <code>RE_CODEOWNERS.match</code>, <code>codeowners.append</code></p><details><summary>Текст исходника</summary><pre>def parse_codeowners() -&gt; list[tuple[re.Pattern[str], list[str]]]:
+    codeowners = []
+    with open(&quot;.github/CODEOWNERS&quot;, encoding=&quot;utf-8&quot;, newline=&quot;\n&quot;) as file:
+        for line in reversed(file.readlines()):  # Lower items have higher precedence.
+            if match := RE_CODEOWNERS.match(line):
+                codeowners.append((glob_to_regex(match[&quot;code&quot;]), match[&quot;owners&quot;].split()))
+    return codeowners</pre></details></section><section><h2 id="f2"><code>int main()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/misc/scripts/validate_codeowners.py#L113-L138">Строки 113–138</a> · Объявление или определение<p>Вызовы в исходнике · <code>argparse.ArgumentParser</code>, <code>parser.add_argument</code>, <code>parser.parse_args</code>, <code>subprocess.run</code>, <code>stdout.splitlines</code>, <code>code.match</code></p><details><summary>Текст исходника</summary><pre>def main() -&gt; int:
+    parser = argparse.ArgumentParser(description=&quot;Utility script for validating CODEOWNERS assignment.&quot;)
+    parser.add_argument(&quot;files&quot;, nargs=&quot;*&quot;, help=&quot;A list of files to validate. If excluded, checks all owned files.&quot;)
+    parser.add_argument(&quot;-u&quot;, &quot;--unowned&quot;, action=&quot;store_true&quot;, help=&quot;Only output files without an owner.&quot;)
+    args = parser.parse_args()
+
+    files: list[str] = args.files
+    if not files:
+        files = subprocess.run([&quot;git&quot;, &quot;ls-files&quot;], text=True, capture_output=True).stdout.splitlines()
+
+    ret = 0
+    codeowners = parse_codeowners()
+
+    for file in files:
+        matched = False
+        for code, owners in codeowners:
+            if code.match(file):
+                matched = True
+                if not args.unowned:
+                    print_info(f&quot;{file}: {owners}&quot;)
+                break
+        if not matched:
+            print_error(f&quot;{file}: &lt;UNOWNED&gt;&quot;)
+            ret += 1
+
+    return ret</pre></details></section></main></html>

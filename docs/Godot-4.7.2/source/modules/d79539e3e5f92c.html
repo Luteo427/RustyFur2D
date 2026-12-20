@@ -1,0 +1,573 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp">Файл в релизе</a><section><h2 id="f0"><code>int GodotG6DOFRotationalLimitMotor3D::testLimitValue(real_t test_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L63-L81">Строки 63–81</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>1</code>, <code>2</code></p><p>Вызовы в исходнике · <code>GodotG6DOFRotationalLimitMotor3D::testLimitValue</code></p><details><summary>Текст исходника</summary><pre>int GodotG6DOFRotationalLimitMotor3D::testLimitValue(real_t test_value) {
+	if (m_loLimit &gt; m_hiLimit) {
+		m_currentLimit = 0; //Free from violation
+		return 0;
+	}
+
+	if (test_value &lt; m_loLimit) {
+		m_currentLimit = 1; //low limit violation
+		m_currentLimitError = test_value - m_loLimit;
+		return 1;
+	} else if (test_value &gt; m_hiLimit) {
+		m_currentLimit = 2; //High limit violation
+		m_currentLimitError = test_value - m_hiLimit;
+		return 2;
+	};
+
+	m_currentLimit = 0; //Free from violation
+	return 0;
+}</pre></details></section><section><h2 id="f1"><code>real_t GodotG6DOFRotationalLimitMotor3D::solveAngularLimits(real_t timeStep,Vector3 &amp; axis,real_t jacDiagABInv,GodotBody3D * body0,GodotBody3D * body1,bool p_body0_dynamic,bool p_body1_dynamic)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L83-L149">Строки 83–149</a> · Объявление или определение<p>Выражения возврата · <code>0.0f</code>, <code>clippedMotorImpulse</code></p><p>Вызовы в исходнике · <code>GodotG6DOFRotationalLimitMotor3D::solveAngularLimits</code>, <code>body0-&gt;get_angular_velocity</code>, <code>body1-&gt;get_angular_velocity</code>, <code>axis.dot</code>, <code>Math::is_zero_approx</code>, <code>body0-&gt;apply_torque_impulse</code>, <code>body1-&gt;apply_torque_impulse</code></p><details><summary>Текст исходника</summary><pre>real_t GodotG6DOFRotationalLimitMotor3D::solveAngularLimits(
+		real_t timeStep, Vector3 &amp;axis, real_t jacDiagABInv,
+		GodotBody3D *body0, GodotBody3D *body1, bool p_body0_dynamic, bool p_body1_dynamic) {
+	if (!needApplyTorques()) {
+		return 0.0f;
+	}
+
+	real_t target_velocity = m_targetVelocity;
+	real_t maxMotorForce = m_maxMotorForce;
+
+	//current error correction
+	if (m_currentLimit != 0) {
+		target_velocity = -m_ERP * m_currentLimitError / (timeStep);
+		maxMotorForce = m_maxLimitForce;
+	}
+
+	maxMotorForce *= timeStep;
+
+	// current velocity difference
+	Vector3 vel_diff = body0-&gt;get_angular_velocity();
+	if (body1) {
+		vel_diff -= body1-&gt;get_angular_velocity();
+	}
+
+	real_t rel_vel = axis.dot(vel_diff);
+
+	// correction velocity
+	real_t motor_relvel = m_limitSoftness * (target_velocity - m_damping * rel_vel);
+
+	if (Math::is_zero_approx(motor_relvel)) {
+		return 0.0f; //no need for applying force
+	}
+
+	// correction impulse
+	real_t unclippedMotorImpulse = (1 + m_bounce) * motor_relvel * jacDiagABInv;
+
+	// clip correction impulse
+	real_t clippedMotorImpulse;
+
+	///@todo: should clip against accumulated impulse
+	if (unclippedMotorImpulse &gt; 0.0f) {
+		clippedMotorImpulse = unclippedMotorImpulse &gt; maxMotorForce ? maxMotorForce : unclippedMotorImpulse;
+	} else {
+		clippedMotorImpulse = unclippedMotorImpulse &lt; -maxMotorForce ? -maxMotorForce : unclippedMotorImpulse;
+	}
+
+	// sort with accumulated impulses
+	real_t lo = real_t(-1e30);
+	real_t hi = real_t(1e30);
+
+	real_t oldaccumImpulse = m_accumulatedImpulse;
+	real_t sum = oldaccumImpulse + clippedMotorImpulse;
+	m_accumulatedImpulse = sum &gt; hi ? real_t(0.) : (sum &lt; lo ? real_t(0.) : sum);
+
+	clippedMotorImpulse = m_accumulatedImpulse - oldaccumImpulse;
+
+	Vector3 motorImp = clippedMotorImpulse * axis;
+
+	if (p_body0_dynamic) {
+		body0-&gt;apply_torque_impulse(motorImp);
+	}
+	if (body1 &amp;&amp; p_body1_dynamic) {
+		body1-&gt;apply_torque_impulse(-motorImp);
+	}
+
+	return clippedMotorImpulse;
+}</pre></details></section><section><h2 id="f2"><code>real_t GodotG6DOFTranslationalLimitMotor3D::solveLinearAxis(real_t timeStep,real_t jacDiagABInv,GodotBody3D * body1,const Vector3 &amp; pointInA,GodotBody3D * body2,const Vector3 &amp; pointInB,bool p_body1_dynamic,bool p_body2_dynamic,int limit_index,const Vector3 &amp; axis_normal_on_a,const Vector3 &amp; anchorPos)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L153-L217">Строки 153–217</a> · Объявление или определение<p>Выражения возврата · <code>0.0f</code>, <code>normalImpulse</code></p><p>Вызовы в исходнике · <code>GodotG6DOFTranslationalLimitMotor3D::solveLinearAxis</code>, <code>body1-&gt;get_transform</code>, <code>body2-&gt;get_transform</code>, <code>body1-&gt;get_velocity_in_local_point</code>, <code>body2-&gt;get_velocity_in_local_point</code>, <code>axis_normal_on_a.dot</code>, <code>body1-&gt;apply_impulse</code>, <code>body2-&gt;apply_impulse</code></p><details><summary>Текст исходника</summary><pre>real_t GodotG6DOFTranslationalLimitMotor3D::solveLinearAxis(
+		real_t timeStep,
+		real_t jacDiagABInv,
+		GodotBody3D *body1, const Vector3 &amp;pointInA,
+		GodotBody3D *body2, const Vector3 &amp;pointInB,
+		bool p_body1_dynamic, bool p_body2_dynamic,
+		int limit_index,
+		const Vector3 &amp;axis_normal_on_a,
+		const Vector3 &amp;anchorPos) {
+	///find relative velocity
+	//    Vector3 rel_pos1 = pointInA - body1-&gt;get_transform().origin;
+	//    Vector3 rel_pos2 = pointInB - body2-&gt;get_transform().origin;
+	Vector3 rel_pos1 = anchorPos - body1-&gt;get_transform().origin;
+	Vector3 rel_pos2 = anchorPos - body2-&gt;get_transform().origin;
+
+	Vector3 vel1 = body1-&gt;get_velocity_in_local_point(rel_pos1);
+	Vector3 vel2 = body2-&gt;get_velocity_in_local_point(rel_pos2);
+	Vector3 vel = vel1 - vel2;
+
+	real_t rel_vel = axis_normal_on_a.dot(vel);
+
+	/// apply displacement correction
+
+	//positional error (zeroth order error)
+	real_t depth = -(pointInA - pointInB).dot(axis_normal_on_a);
+	real_t lo = real_t(-1e30);
+	real_t hi = real_t(1e30);
+
+	real_t minLimit = m_lowerLimit[limit_index];
+	real_t maxLimit = m_upperLimit[limit_index];
+
+	//handle the limits
+	if (minLimit &lt; maxLimit) {
+		{
+			if (depth &gt; maxLimit) {
+				depth -= maxLimit;
+				lo = real_t(0.);
+
+			} else {
+				if (depth &lt; minLimit) {
+					depth -= minLimit;
+					hi = real_t(0.);
+				} else {
+					return 0.0f;
+				}
+			}
+		}
+	}
+
+	real_t normalImpulse = m_limitSoftness[limit_index] * (m_restitution[limit_index] * depth / timeStep - m_damping[limit_index] * rel_vel) * jacDiagABInv;
+
+	real_t oldNormalImpulse = m_accumulatedImpulse[limit_index];
+	real_t sum = oldNormalImpulse + normalImpulse;
+	m_accumulatedImpulse[limit_index] = sum &gt; hi ? real_t(0.) : (sum &lt; lo ? real_t(0.) : sum);
+	normalImpulse = m_accumulatedImpulse[limit_index] - oldNormalImpulse;
+
+	Vector3 impulse_vector = axis_normal_on_a * normalImpulse;
+	if (p_body1_dynamic) {
+		body1-&gt;apply_impulse(impulse_vector, rel_pos1);
+	}
+	if (p_body2_dynamic) {
+		body2-&gt;apply_impulse(-impulse_vector, rel_pos2);
+	}
+	return normalImpulse;
+}</pre></details></section><section><h2 id="f3"><code>GodotGeneric6DOFJoint3D::GodotGeneric6DOFJoint3D(GodotBody3D * rbA,GodotBody3D * rbB,const Transform3D &amp; frameInA,const Transform3D &amp; frameInB,bool useLinearReferenceFrameA)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L221-L230">Строки 221–230</a> · Объявление или определение<p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::GodotGeneric6DOFJoint3D</code>, <code>A-&gt;add_constraint</code>, <code>B-&gt;add_constraint</code></p><details><summary>Текст исходника</summary><pre>GodotGeneric6DOFJoint3D::GodotGeneric6DOFJoint3D(GodotBody3D *rbA, GodotBody3D *rbB, const Transform3D &amp;frameInA, const Transform3D &amp;frameInB, bool useLinearReferenceFrameA) :
+		GodotJoint3D(_arr, 2),
+		m_frameInA(frameInA),
+		m_frameInB(frameInB),
+		m_useLinearReferenceFrameA(useLinearReferenceFrameA) {
+	A = rbA;
+	B = rbB;
+	A-&gt;add_constraint(this, 0);
+	B-&gt;add_constraint(this, 1);
+}</pre></details></section><section><h2 id="f4"><code>void GodotGeneric6DOFJoint3D::calculateAngleInfo()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L232-L270">Строки 232–270</a> · Объявление или определение<p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::calculateAngleInfo</code>, <code>basis.inverse</code>, <code>relative_frame.get_euler</code>, <code>basis.get_column</code>, <code>axis2.cross</code>, <code>axis0.cross</code>, <code>m_debugDrawer-&gt;reportErrorWarning</code></p><details><summary>Текст исходника</summary><pre>void GodotGeneric6DOFJoint3D::calculateAngleInfo() {
+	Basis relative_frame = m_calculatedTransformB.basis.inverse() * m_calculatedTransformA.basis;
+
+	m_calculatedAxisAngleDiff = relative_frame.get_euler(EulerOrder::XYZ);
+
+	// in euler angle mode we do not actually constrain the angular velocity
+	// along the axes axis[0] and axis[2] (although we do use axis[1]) :
+	//
+	//    to get			constrain w2-w1 along		...not
+	//    ------			---------------------		------
+	//    d(angle[0])/dt = 0	ax[1] x ax[2]			ax[0]
+	//    d(angle[1])/dt = 0	ax[1]
+	//    d(angle[2])/dt = 0	ax[0] x ax[1]			ax[2]
+	//
+	// constraining w2-w1 along an axis &#x27;a&#x27; means that a&#x27;*(w2-w1)=0.
+	// to prove the result for angle[0], write the expression for angle[0] from
+	// GetInfo1 then take the derivative. to prove this for angle[2] it is
+	// easier to take the euler rate expression for d(angle[2])/dt with respect
+	// to the components of w and set that to 0.
+
+	Vector3 axis0 = m_calculatedTransformB.basis.get_column(0);
+	Vector3 axis2 = m_calculatedTransformA.basis.get_column(2);
+
+	m_calculatedAxis[1] = axis2.cross(axis0);
+	m_calculatedAxis[0] = m_calculatedAxis[1].cross(axis2);
+	m_calculatedAxis[2] = axis0.cross(m_calculatedAxis[1]);
+
+	/*
+	if(m_debugDrawer)
+	{
+		char buff[300];
+		sprintf(buff,&quot;\n X: %.2f ; Y: %.2f ; Z: %.2f &quot;,
+		m_calculatedAxisAngleDiff[0],
+		m_calculatedAxisAngleDiff[1],
+		m_calculatedAxisAngleDiff[2]);
+		m_debugDrawer-&gt;reportErrorWarning(buff);
+	}
+	*/
+}</pre></details></section><section><h2 id="f5"><code>void GodotGeneric6DOFJoint3D::calculateTransforms()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L272-L277">Строки 272–277</a> · Объявление или определение<p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::calculateTransforms</code>, <code>A-&gt;get_transform</code>, <code>B-&gt;get_transform</code></p><details><summary>Текст исходника</summary><pre>void GodotGeneric6DOFJoint3D::calculateTransforms() {
+	m_calculatedTransformA = A-&gt;get_transform() * m_frameInA;
+	m_calculatedTransformB = B-&gt;get_transform() * m_frameInB;
+
+	calculateAngleInfo();
+}</pre></details></section><section><h2 id="f6"><code>void GodotGeneric6DOFJoint3D::buildLinearJacobian(GodotJacobianEntry3D &amp; jacLinear,const Vector3 &amp; normalWorld,const Vector3 &amp; pivotAInW,const Vector3 &amp; pivotBInW)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L279-L294">Строки 279–294</a> · Объявление или определение<p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::buildLinearJacobian</code>, <code>A-&gt;get_principal_inertia_axes</code>, <code>B-&gt;get_principal_inertia_axes</code>, <code>A-&gt;get_transform</code>, <code>A-&gt;get_center_of_mass</code>, <code>B-&gt;get_transform</code>, <code>B-&gt;get_center_of_mass</code>, <code>A-&gt;get_inv_inertia</code></p><details><summary>Текст исходника</summary><pre>void GodotGeneric6DOFJoint3D::buildLinearJacobian(
+		GodotJacobianEntry3D &amp;jacLinear, const Vector3 &amp;normalWorld,
+		const Vector3 &amp;pivotAInW, const Vector3 &amp;pivotBInW) {
+	memnew_placement(
+			&amp;jacLinear,
+			GodotJacobianEntry3D(
+					A-&gt;get_principal_inertia_axes().transposed(),
+					B-&gt;get_principal_inertia_axes().transposed(),
+					pivotAInW - A-&gt;get_transform().origin - A-&gt;get_center_of_mass(),
+					pivotBInW - B-&gt;get_transform().origin - B-&gt;get_center_of_mass(),
+					normalWorld,
+					A-&gt;get_inv_inertia(),
+					A-&gt;get_inv_mass(),
+					B-&gt;get_inv_inertia(),
+					B-&gt;get_inv_mass()));
+}</pre></details></section><section><h2 id="f7"><code>void GodotGeneric6DOFJoint3D::buildAngularJacobian(GodotJacobianEntry3D &amp; jacAngular,const Vector3 &amp; jointAxisW)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L296-L306">Строки 296–306</a> · Объявление или определение<p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::buildAngularJacobian</code>, <code>A-&gt;get_principal_inertia_axes</code>, <code>B-&gt;get_principal_inertia_axes</code>, <code>A-&gt;get_inv_inertia</code>, <code>B-&gt;get_inv_inertia</code></p><details><summary>Текст исходника</summary><pre>void GodotGeneric6DOFJoint3D::buildAngularJacobian(
+		GodotJacobianEntry3D &amp;jacAngular, const Vector3 &amp;jointAxisW) {
+	memnew_placement(
+			&amp;jacAngular,
+			GodotJacobianEntry3D(
+					jointAxisW,
+					A-&gt;get_principal_inertia_axes().transposed(),
+					B-&gt;get_principal_inertia_axes().transposed(),
+					A-&gt;get_inv_inertia(),
+					B-&gt;get_inv_inertia()));
+}</pre></details></section><section><h2 id="f8"><code>bool GodotGeneric6DOFJoint3D::testAngularLimitMotor(int axis_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L308-L314">Строки 308–314</a> · Объявление или определение<p>Выражения возврата · <code>m_angularLimits[axis_index].needApplyTorques()</code></p><p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::testAngularLimitMotor</code></p><details><summary>Текст исходника</summary><pre>bool GodotGeneric6DOFJoint3D::testAngularLimitMotor(int axis_index) {
+	real_t angle = m_calculatedAxisAngleDiff[axis_index];
+
+	//test limits
+	m_angularLimits[axis_index].testLimitValue(angle);
+	return m_angularLimits[axis_index].needApplyTorques();
+}</pre></details></section><section><h2 id="f9"><code>bool GodotGeneric6DOFJoint3D::setup(real_t p_timestep)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L316-L370">Строки 316–370</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::setup</code>, <code>A-&gt;get_mode</code>, <code>B-&gt;get_mode</code>, <code>A-&gt;get_transform</code>, <code>B-&gt;get_transform</code>, <code>m_linearLimits.isLimited</code>, <code>basis.get_column</code></p><details><summary>Текст исходника</summary><pre>bool GodotGeneric6DOFJoint3D::setup(real_t p_timestep) {
+	dynamic_A = (A-&gt;get_mode() &gt; PhysicsServer3D::BODY_MODE_KINEMATIC);
+	dynamic_B = (B-&gt;get_mode() &gt; PhysicsServer3D::BODY_MODE_KINEMATIC);
+
+	if (!dynamic_A &amp;&amp; !dynamic_B) {
+		return false;
+	}
+
+	// Clear accumulated impulses for the next simulation step
+	m_linearLimits.m_accumulatedImpulse = Vector3(real_t(0.), real_t(0.), real_t(0.));
+	int i;
+	for (i = 0; i &lt; 3; i++) {
+		m_angularLimits[i].m_accumulatedImpulse = real_t(0.);
+	}
+	//calculates transform
+	calculateTransforms();
+
+	//  const Vector3&amp; pivotAInW = m_calculatedTransformA.origin;
+	//  const Vector3&amp; pivotBInW = m_calculatedTransformB.origin;
+	calcAnchorPos();
+	Vector3 pivotAInW = m_AnchorPos;
+	Vector3 pivotBInW = m_AnchorPos;
+
+	// not used here
+	//    Vector3 rel_pos1 = pivotAInW - A-&gt;get_transform().origin;
+	//    Vector3 rel_pos2 = pivotBInW - B-&gt;get_transform().origin;
+
+	Vector3 normalWorld;
+	//linear part
+	for (i = 0; i &lt; 3; i++) {
+		if (m_linearLimits.enable_limit[i] &amp;&amp; m_linearLimits.isLimited(i)) {
+			if (m_useLinearReferenceFrameA) {
+				normalWorld = m_calculatedTransformA.basis.get_column(i);
+			} else {
+				normalWorld = m_calculatedTransformB.basis.get_column(i);
+			}
+
+			buildLinearJacobian(
+					m_jacLinear[i], normalWorld,
+					pivotAInW, pivotBInW);
+		}
+	}
+
+	// angular part
+	for (i = 0; i &lt; 3; i++) {
+		//calculates error angle
+		if (m_angularLimits[i].m_enableLimit &amp;&amp; testAngularLimitMotor(i)) {
+			normalWorld = getAxis(i);
+			// Create angular atom
+			buildAngularJacobian(m_jacAng[i], normalWorld);
+		}
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f10"><code>void GodotGeneric6DOFJoint3D::solve(real_t p_timestep)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L372-L419">Строки 372–419</a> · Объявление или определение<p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::solve</code>, <code>m_linearLimits.isLimited</code>, <code>basis.get_column</code>, <code>m_linearLimits.solveLinearAxis</code></p><details><summary>Текст исходника</summary><pre>void GodotGeneric6DOFJoint3D::solve(real_t p_timestep) {
+	m_timeStep = p_timestep;
+
+	//calculateTransforms();
+
+	int i;
+
+	// linear
+
+	Vector3 pointInA = m_calculatedTransformA.origin;
+	Vector3 pointInB = m_calculatedTransformB.origin;
+
+	real_t jacDiagABInv;
+	Vector3 linear_axis;
+	for (i = 0; i &lt; 3; i++) {
+		if (m_linearLimits.enable_limit[i] &amp;&amp; m_linearLimits.isLimited(i)) {
+			jacDiagABInv = real_t(1.) / m_jacLinear[i].getDiagonal();
+
+			if (m_useLinearReferenceFrameA) {
+				linear_axis = m_calculatedTransformA.basis.get_column(i);
+			} else {
+				linear_axis = m_calculatedTransformB.basis.get_column(i);
+			}
+
+			m_linearLimits.solveLinearAxis(
+					m_timeStep,
+					jacDiagABInv,
+					A, pointInA,
+					B, pointInB,
+					dynamic_A, dynamic_B,
+					i, linear_axis, m_AnchorPos);
+		}
+	}
+
+	// angular
+	Vector3 angular_axis;
+	real_t angularJacDiagABInv;
+	for (i = 0; i &lt; 3; i++) {
+		if (m_angularLimits[i].m_enableLimit &amp;&amp; m_angularLimits[i].needApplyTorques()) {
+			// get axis
+			angular_axis = getAxis(i);
+
+			angularJacDiagABInv = real_t(1.) / m_jacAng[i].getDiagonal();
+
+			m_angularLimits[i].solveAngularLimits(m_timeStep, angular_axis, angularJacDiagABInv, A, B, dynamic_A, dynamic_B);
+		}
+	}
+}</pre></details></section><section><h2 id="f11"><code>void GodotGeneric6DOFJoint3D::updateRHS(real_t timeStep)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L421-L423">Строки 421–423</a> · Объявление или определение<p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::updateRHS</code></p><details><summary>Текст исходника</summary><pre>void GodotGeneric6DOFJoint3D::updateRHS(real_t timeStep) {
+	(void)timeStep;
+}</pre></details></section><section><h2 id="f12"><code>Vector3 GodotGeneric6DOFJoint3D::getAxis(int axis_index) const</code></h2><p>Возвращает <code>m_calculatedAxis[axis_index]</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L425-L427">Строки 425–427</a> · Объявление или определение<p>Выражения возврата · <code>m_calculatedAxis[axis_index]</code></p><p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::getAxis</code></p><details><summary>Текст исходника</summary><pre>Vector3 GodotGeneric6DOFJoint3D::getAxis(int axis_index) const {
+	return m_calculatedAxis[axis_index];
+}</pre></details></section><section><h2 id="f13"><code>real_t GodotGeneric6DOFJoint3D::getAngle(int axis_index) const</code></h2><p>Возвращает <code>m_calculatedAxisAngleDiff[axis_index]</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L429-L431">Строки 429–431</a> · Объявление или определение<p>Выражения возврата · <code>m_calculatedAxisAngleDiff[axis_index]</code></p><p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::getAngle</code></p><details><summary>Текст исходника</summary><pre>real_t GodotGeneric6DOFJoint3D::getAngle(int axis_index) const {
+	return m_calculatedAxisAngleDiff[axis_index];
+}</pre></details></section><section><h2 id="f14"><code>void GodotGeneric6DOFJoint3D::calcAnchorPos()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L433-L445">Строки 433–445</a> · Объявление или определение<p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::calcAnchorPos</code>, <code>A-&gt;get_inv_mass</code>, <code>B-&gt;get_inv_mass</code></p><details><summary>Текст исходника</summary><pre>void GodotGeneric6DOFJoint3D::calcAnchorPos() {
+	real_t imA = A-&gt;get_inv_mass();
+	real_t imB = B-&gt;get_inv_mass();
+	real_t weight;
+	if (imB == real_t(0.0)) {
+		weight = real_t(1.0);
+	} else {
+		weight = imA / (imA + imB);
+	}
+	const Vector3 &amp;pA = m_calculatedTransformA.origin;
+	const Vector3 &amp;pB = m_calculatedTransformB.origin;
+	m_AnchorPos = pA * weight + pB * (real_t(1.0) - weight);
+}</pre></details></section><section><h2 id="f15"><code>void GodotGeneric6DOFJoint3D::set_param(Vector3::Axis p_axis,PhysicsServer3D::G6DOFJointAxisParam p_param,real_t p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L447-L532">Строки 447–532</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_axis, 3);</code></p><p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::set_param</code></p><details><summary>Текст исходника</summary><pre>void GodotGeneric6DOFJoint3D::set_param(Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisParam p_param, real_t p_value) {
+	ERR_FAIL_INDEX(p_axis, 3);
+	switch (p_param) {
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_LOWER_LIMIT: {
+			m_linearLimits.m_lowerLimit[p_axis] = p_value;
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_UPPER_LIMIT: {
+			m_linearLimits.m_upperLimit[p_axis] = p_value;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_LIMIT_SOFTNESS: {
+			m_linearLimits.m_limitSoftness[p_axis] = p_value;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_RESTITUTION: {
+			m_linearLimits.m_restitution[p_axis] = p_value;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_DAMPING: {
+			m_linearLimits.m_damping[p_axis] = p_value;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_LOWER_LIMIT: {
+			m_angularLimits[p_axis].m_loLimit = p_value;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_UPPER_LIMIT: {
+			m_angularLimits[p_axis].m_hiLimit = p_value;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_LIMIT_SOFTNESS: {
+			m_angularLimits[p_axis].m_limitSoftness = p_value;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_DAMPING: {
+			m_angularLimits[p_axis].m_damping = p_value;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_RESTITUTION: {
+			m_angularLimits[p_axis].m_bounce = p_value;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_FORCE_LIMIT: {
+			m_angularLimits[p_axis].m_maxLimitForce = p_value;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_ERP: {
+			m_angularLimits[p_axis].m_ERP = p_value;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_MOTOR_TARGET_VELOCITY: {
+			m_angularLimits[p_axis].m_targetVelocity = p_value;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_MOTOR_FORCE_LIMIT: {
+			m_angularLimits[p_axis].m_maxLimitForce = p_value;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_MOTOR_TARGET_VELOCITY: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_MOTOR_FORCE_LIMIT: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_SPRING_STIFFNESS: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_SPRING_DAMPING: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_SPRING_EQUILIBRIUM_POINT: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_SPRING_STIFFNESS: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_SPRING_DAMPING: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_MAX:
+			break; // Can&#x27;t happen, but silences warning
+	}
+}</pre></details></section><section><h2 id="f16"><code>real_t GodotGeneric6DOFJoint3D::get_param(Vector3::Axis p_axis,PhysicsServer3D::G6DOFJointAxisParam p_param) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L534-L620">Строки 534–620</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_axis, 3, 0);</code></p><p>Выражения возврата · <code>m_linearLimits.m_lowerLimit[p_axis]</code>, <code>m_linearLimits.m_upperLimit[p_axis]</code>, <code>m_linearLimits.m_limitSoftness[p_axis]</code>, <code>m_linearLimits.m_restitution[p_axis]</code></p><p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::get_param</code></p><details><summary>Текст исходника</summary><pre>real_t GodotGeneric6DOFJoint3D::get_param(Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisParam p_param) const {
+	ERR_FAIL_INDEX_V(p_axis, 3, 0);
+	switch (p_param) {
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_LOWER_LIMIT: {
+			return m_linearLimits.m_lowerLimit[p_axis];
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_UPPER_LIMIT: {
+			return m_linearLimits.m_upperLimit[p_axis];
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_LIMIT_SOFTNESS: {
+			return m_linearLimits.m_limitSoftness[p_axis];
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_RESTITUTION: {
+			return m_linearLimits.m_restitution[p_axis];
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_DAMPING: {
+			return m_linearLimits.m_damping[p_axis];
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_LOWER_LIMIT: {
+			return m_angularLimits[p_axis].m_loLimit;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_UPPER_LIMIT: {
+			return m_angularLimits[p_axis].m_hiLimit;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_LIMIT_SOFTNESS: {
+			return m_angularLimits[p_axis].m_limitSoftness;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_DAMPING: {
+			return m_angularLimits[p_axis].m_damping;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_RESTITUTION: {
+			return m_angularLimits[p_axis].m_bounce;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_FORCE_LIMIT: {
+			return m_angularLimits[p_axis].m_maxLimitForce;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_ERP: {
+			return m_angularLimits[p_axis].m_ERP;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_MOTOR_TARGET_VELOCITY: {
+			return m_angularLimits[p_axis].m_targetVelocity;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_MOTOR_FORCE_LIMIT: {
+			return m_angularLimits[p_axis].m_maxMotorForce;
+
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_MOTOR_TARGET_VELOCITY: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_MOTOR_FORCE_LIMIT: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_SPRING_STIFFNESS: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_SPRING_DAMPING: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_LINEAR_SPRING_EQUILIBRIUM_POINT: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_SPRING_STIFFNESS: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_SPRING_DAMPING: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_MAX:
+			break; // Can&#x27;t happen, but silences warning
+	}
+	return 0;
+}</pre></details></section><section><h2 id="f17"><code>void GodotGeneric6DOFJoint3D::set_flag(Vector3::Axis p_axis,PhysicsServer3D::G6DOFJointAxisFlag p_flag,bool p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L622-L647">Строки 622–647</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_axis, 3);</code></p><p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::set_flag</code></p><details><summary>Текст исходника</summary><pre>void GodotGeneric6DOFJoint3D::set_flag(Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisFlag p_flag, bool p_value) {
+	ERR_FAIL_INDEX(p_axis, 3);
+
+	switch (p_flag) {
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_ENABLE_LINEAR_LIMIT: {
+			m_linearLimits.enable_limit[p_axis] = p_value;
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT: {
+			m_angularLimits[p_axis].m_enableLimit = p_value;
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_ENABLE_MOTOR: {
+			m_angularLimits[p_axis].m_enableMotor = p_value;
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_ENABLE_LINEAR_MOTOR: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_ENABLE_LINEAR_SPRING: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_SPRING: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_MAX:
+			break; // Can&#x27;t happen, but silences warning
+	}
+}</pre></details></section><section><h2 id="f18"><code>bool GodotGeneric6DOFJoint3D::get_flag(Vector3::Axis p_axis,PhysicsServer3D::G6DOFJointAxisFlag p_flag) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/godot_physics_3d/joints/godot_generic_6dof_joint_3d.cpp#L649-L675">Строки 649–675</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_axis, 3, false);</code></p><p>Выражения возврата · <code>m_linearLimits.enable_limit[p_axis]</code>, <code>m_angularLimits[p_axis].m_enableLimit</code>, <code>m_angularLimits[p_axis].m_enableMotor</code>, <code>false</code></p><p>Вызовы в исходнике · <code>GodotGeneric6DOFJoint3D::get_flag</code></p><details><summary>Текст исходника</summary><pre>bool GodotGeneric6DOFJoint3D::get_flag(Vector3::Axis p_axis, PhysicsServer3D::G6DOFJointAxisFlag p_flag) const {
+	ERR_FAIL_INDEX_V(p_axis, 3, false);
+	switch (p_flag) {
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_ENABLE_LINEAR_LIMIT: {
+			return m_linearLimits.enable_limit[p_axis];
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT: {
+			return m_angularLimits[p_axis].m_enableLimit;
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_ENABLE_MOTOR: {
+			return m_angularLimits[p_axis].m_enableMotor;
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_ENABLE_LINEAR_MOTOR: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_ENABLE_LINEAR_SPRING: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_SPRING: {
+			// Not implemented in GodotPhysics3D backend
+		} break;
+		case PhysicsServer3D::G6DOF_JOINT_FLAG_MAX:
+			break; // Can&#x27;t happen, but silences warning
+	}
+
+	return false;
+}</pre></details></section></main></html>

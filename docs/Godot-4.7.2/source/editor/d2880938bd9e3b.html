@@ -1,0 +1,612 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/inspector/property_selector.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/inspector/property_selector.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp">Файл в релизе</a><section><h2 id="f0"><code>void PropertySelector::_text_changed(const String &amp; p_newtext)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L44-L46">Строки 44–46</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::_text_changed</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::_text_changed(const String &amp;p_newtext) {
+	_update_search();
+}</pre></details></section><section><h2 id="f1"><code>void PropertySelector::_update_search()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L48-L321">Строки 48–321</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::_update_search</code>, <code>search_options-&gt;clear</code>, <code>help_bit-&gt;set_custom_text</code>, <code>search_options-&gt;create_item</code>, <code>search_box-&gt;get_text</code>, <code>instance-&gt;get_property_list</code>, <code>Variant::construct</code>, <code>v.get_property_list</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::_update_search() {
+	if (properties) {
+		set_title(TTRC(&quot;Select Property&quot;));
+	} else if (virtuals_only) {
+		set_title(TTRC(&quot;Select Virtual Method&quot;));
+	} else {
+		set_title(TTRC(&quot;Select Method&quot;));
+	}
+
+	search_options-&gt;clear();
+	help_bit-&gt;set_custom_text(String(), String(), String());
+
+	TreeItem *root = search_options-&gt;create_item();
+
+	// Allow using spaces in place of underscores in the search string (makes the search more fault-tolerant).
+	const String search_text = search_box-&gt;get_text().replace_char(&#x27; &#x27;, &#x27;_&#x27;);
+
+	// Set up font.
+	bool use_monospace_font = EDITOR_GET(&quot;interface/theme/use_monospace_font_for_editor_symbols&quot;);
+	Ref&lt;Font&gt; monospace_font = get_theme_font(SNAME(&quot;source&quot;), EditorStringName(EditorFonts));
+
+	if (properties) {
+		List&lt;PropertyInfo&gt; props;
+
+		if (instance) {
+			instance-&gt;get_property_list(&amp;props, true);
+		} else if (type != Variant::NIL) {
+			Variant v;
+			Callable::CallError ce;
+			Variant::construct(type, v, nullptr, 0, ce);
+
+			v.get_property_list(&amp;props);
+		} else {
+			Object *obj = ObjectDB::get_instance(script);
+			if (Object::cast_to&lt;Script&gt;(obj)) {
+				props.push_back(PropertyInfo(Variant::NIL, &quot;Script Variables&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_CATEGORY));
+				Object::cast_to&lt;Script&gt;(obj)-&gt;get_script_property_list(&amp;props);
+			}
+
+			StringName base = base_type;
+			while (base) {
+				props.push_back(PropertyInfo(Variant::NIL, base, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_CATEGORY));
+				ClassDB::get_property_list(base, &amp;props, true);
+				base = ClassDB::get_parent_class(base);
+			}
+		}
+
+		TreeItem *category = nullptr;
+
+		bool found = false;
+		for (const PropertyInfo &amp;E : props) {
+			if (E.usage == PROPERTY_USAGE_CATEGORY) {
+				if (category &amp;&amp; category-&gt;get_first_child() == nullptr) {
+					memdelete(category); //old category was unused
+				}
+				category = search_options-&gt;create_item(root);
+				category-&gt;set_text(0, E.name);
+				category-&gt;set_selectable(0, false);
+
+				Ref&lt;Texture2D&gt; icon;
+				if (E.name == &quot;Script Variables&quot;) {
+					icon = search_options-&gt;get_editor_theme_icon(SNAME(&quot;Script&quot;));
+				} else {
+					icon = EditorNode::get_singleton()-&gt;get_class_icon(E.name);
+				}
+				category-&gt;set_icon(0, icon);
+				continue;
+			}
+
+			if (!(E.usage &amp; PROPERTY_USAGE_EDITOR) &amp;&amp; !(E.usage &amp; PROPERTY_USAGE_SCRIPT_VARIABLE)) {
+				continue;
+			}
+
+			if (!search_box-&gt;get_text().is_empty() &amp;&amp; !E.name.containsn(search_text)) {
+				continue;
+			}
+
+			if (!type_filter.is_empty() &amp;&amp; !type_filter.has(E.type)) {
+				continue;
+			}
+
+			TreeItem *item = search_options-&gt;create_item(category ? category : root);
+			item-&gt;set_text(0, E.name);
+			if (use_monospace_font) {
+				item-&gt;set_custom_font(0, monospace_font);
+			}
+			item-&gt;set_metadata(0, E.name);
+			item-&gt;set_icon(0, search_options-&gt;get_editor_theme_icon(Variant::get_type_name(E.type)));
+
+			if (!found &amp;&amp; !search_box-&gt;get_text().is_empty() &amp;&amp; E.name.containsn(search_text)) {
+				item-&gt;select(0);
+				found = true;
+			} else if (!found &amp;&amp; search_box-&gt;get_text().is_empty() &amp;&amp; E.name == selected) {
+				item-&gt;select(0);
+				found = true;
+			}
+
+			item-&gt;set_selectable(0, true);
+
+			_create_subproperties(item, E.type);
+			item-&gt;set_collapsed(true);
+		}
+
+		if (category &amp;&amp; category-&gt;get_first_child() == nullptr) {
+			memdelete(category); //old category was unused
+		}
+
+		if (found) {
+			// As we call this while adding items, defer until list is completely populated.
+			callable_mp(search_options, &amp;Tree::scroll_to_item).call_deferred(search_options-&gt;get_selected(), true);
+		}
+
+	} else {
+		List&lt;MethodInfo&gt; methods;
+
+		if (type != Variant::NIL) {
+			Variant v;
+			Callable::CallError ce;
+			Variant::construct(type, v, nullptr, 0, ce);
+			v.get_method_list(&amp;methods);
+		} else {
+			Ref&lt;Script&gt; script_ref = ObjectDB::get_ref&lt;Script&gt;(script);
+			if (script_ref.is_valid()) {
+				if (script_ref-&gt;is_built_in()) {
+					script_ref-&gt;reload(true);
+				}
+
+				List&lt;MethodInfo&gt; script_methods;
+				script_ref-&gt;get_script_method_list(&amp;script_methods);
+
+				methods.push_back(MethodInfo(&quot;*Script Methods&quot;)); // TODO: Split by inheritance.
+
+				for (const MethodInfo &amp;mi : script_methods) {
+					if (mi.name.begins_with(&quot;@&quot;)) {
+						// GH-92782. GDScript inline setters/getters are historically present in `get_method_list()`
+						// and can be called using `Object.call()`. However, these functions are meant to be internal
+						// and their names are not valid identifiers, so let&#x27;s hide them from the user.
+						continue;
+					}
+					methods.push_back(mi);
+				}
+			}
+
+			StringName base = base_type;
+			while (base) {
+				methods.push_back(MethodInfo(&quot;*&quot; + String(base)));
+				ClassDB::get_method_list(base, &amp;methods, true, true);
+				base = ClassDB::get_parent_class(base);
+			}
+		}
+
+		TreeItem *category = nullptr;
+
+		bool found = false;
+		bool script_methods = false;
+
+		for (MethodInfo &amp;mi : methods) {
+			if (mi.name.begins_with(&quot;*&quot;)) {
+				if (category &amp;&amp; category-&gt;get_first_child() == nullptr) {
+					memdelete(category); //old category was unused
+				}
+				category = search_options-&gt;create_item(root);
+				category-&gt;set_text(0, mi.name.replace_first(&quot;*&quot;, &quot;&quot;));
+				category-&gt;set_selectable(0, false);
+
+				Ref&lt;Texture2D&gt; icon;
+				script_methods = false;
+				String rep = mi.name.remove_char(&#x27;*&#x27;);
+				if (mi.name == &quot;*Script Methods&quot;) {
+					icon = search_options-&gt;get_editor_theme_icon(SNAME(&quot;Script&quot;));
+					script_methods = true;
+				} else {
+					icon = EditorNode::get_singleton()-&gt;get_class_icon(rep);
+				}
+				category-&gt;set_icon(0, icon);
+
+				continue;
+			}
+
+			String name = mi.name.get_slicec(&#x27;:&#x27;, 0);
+			if (!script_methods &amp;&amp; name.begins_with(&quot;_&quot;) &amp;&amp; !(mi.flags &amp; METHOD_FLAG_VIRTUAL)) {
+				continue;
+			}
+
+			if (virtuals_only &amp;&amp; !(mi.flags &amp; METHOD_FLAG_VIRTUAL)) {
+				continue;
+			}
+
+			if (!virtuals_only &amp;&amp; (mi.flags &amp; METHOD_FLAG_VIRTUAL)) {
+				continue;
+			}
+
+			if (!search_box-&gt;get_text().is_empty() &amp;&amp; !name.containsn(search_text)) {
+				continue;
+			}
+
+			TreeItem *item = search_options-&gt;create_item(category ? category : root);
+
+			String desc;
+			if (mi.name.contains_char(&#x27;:&#x27;)) {
+				desc = mi.name.get_slicec(&#x27;:&#x27;, 1) + &quot; &quot;;
+				mi.name = mi.name.get_slicec(&#x27;:&#x27;, 0);
+			} else if (mi.return_val.type != Variant::NIL) {
+				desc = Variant::get_type_name(mi.return_val.type);
+			} else {
+				desc = &quot;void&quot;;
+			}
+
+			desc += vformat(&quot; %s(&quot;, mi.name);
+
+			for (int64_t i = 0; i &lt; mi.arguments.size(); ++i) {
+				PropertyInfo &amp;arg = mi.arguments.write[i];
+				if (i &gt; 0) {
+					desc += &quot;, &quot;;
+				}
+
+				desc += arg.name;
+
+				if (arg.type == Variant::NIL) {
+					desc += &quot;: Variant&quot;;
+				} else if (arg.name.contains_char(&#x27;:&#x27;)) {
+					desc += vformat(&quot;: %s&quot;, arg.name.get_slicec(&#x27;:&#x27;, 1));
+					arg.name = arg.name.get_slicec(&#x27;:&#x27;, 0);
+				} else {
+					desc += vformat(&quot;: %s&quot;, Variant::get_type_name(arg.type));
+				}
+			}
+
+			if (mi.flags &amp; METHOD_FLAG_VARARG) {
+				desc += mi.arguments.is_empty() ? &quot;...&quot; : &quot;, ...&quot;;
+			}
+
+			desc += &quot;)&quot;;
+
+			if (mi.flags &amp; METHOD_FLAG_VARARG) {
+				desc += &quot; vararg&quot;;
+			}
+
+			if (mi.flags &amp; METHOD_FLAG_CONST) {
+				desc += &quot; const&quot;;
+			}
+
+			if (mi.flags &amp; METHOD_FLAG_VIRTUAL) {
+				desc += &quot; virtual&quot;;
+			}
+
+			item-&gt;set_text(0, desc);
+			if (use_monospace_font) {
+				item-&gt;set_custom_font(0, monospace_font);
+			}
+			item-&gt;set_metadata(0, name);
+			item-&gt;set_selectable(0, true);
+
+			if (!found &amp;&amp; !search_box-&gt;get_text().is_empty() &amp;&amp; name.containsn(search_text)) {
+				item-&gt;select(0);
+				found = true;
+			} else if (!found &amp;&amp; search_box-&gt;get_text().is_empty() &amp;&amp; name == selected) {
+				item-&gt;select(0);
+				found = true;
+			}
+		}
+
+		if (category &amp;&amp; category-&gt;get_first_child() == nullptr) {
+			memdelete(category); //old category was unused
+		}
+
+		if (found) {
+			// As we call this while adding items, defer until list is completely populated.
+			callable_mp(search_options, &amp;Tree::scroll_to_item).call_deferred(search_options-&gt;get_selected(), true);
+		}
+	}
+
+	get_ok_button()-&gt;set_disabled(search_options-&gt;get_selected() == nullptr);
+}</pre></details></section><section><h2 id="f2"><code>void PropertySelector::_confirmed()</code></h2><p>Сигналы в теле · <code>selected</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L323-L330">Строки 323–330</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::_confirmed</code>, <code>search_options-&gt;get_selected</code>, <code>ti-&gt;get_metadata</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::_confirmed() {
+	TreeItem *ti = search_options-&gt;get_selected();
+	if (!ti) {
+		return;
+	}
+	emit_signal(SNAME(&quot;selected&quot;), ti-&gt;get_metadata(0));
+	hide();
+}</pre></details></section><section><h2 id="f3"><code>void PropertySelector::_item_selected()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L332-L369">Строки 332–369</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::_item_selected</code>, <code>help_bit-&gt;set_custom_text</code>, <code>search_options-&gt;get_selected</code>, <code>item-&gt;get_metadata</code>, <code>Variant::get_type_name</code>, <code>base_type.is_empty</code>, <code>instance-&gt;get_class</code>, <code>class_type.is_empty</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::_item_selected() {
+	help_bit-&gt;set_custom_text(String(), String(), String());
+
+	TreeItem *item = search_options-&gt;get_selected();
+	get_ok_button()-&gt;set_disabled(item == nullptr);
+
+	if (!item) {
+		return;
+	}
+	String name = item-&gt;get_metadata(0);
+
+	String class_type;
+	if (type != Variant::NIL) {
+		class_type = Variant::get_type_name(type);
+	} else if (!base_type.is_empty()) {
+		class_type = base_type;
+	} else if (instance) {
+		class_type = instance-&gt;get_class();
+	}
+
+	String text;
+	while (!class_type.is_empty()) {
+		if (properties) {
+			if (ClassDB::has_property(class_type, name, true)) {
+				help_bit-&gt;parse_symbol(&quot;property|&quot; + class_type + &quot;|&quot; + name);
+				break;
+			}
+		} else {
+			if (ClassDB::has_method(class_type, name, true)) {
+				help_bit-&gt;parse_symbol(&quot;method|&quot; + class_type + &quot;|&quot; + name);
+				break;
+			}
+		}
+
+		// It may be from a parent class, keep looking.
+		class_type = ClassDB::get_parent_class(class_type);
+	}
+}</pre></details></section><section><h2 id="f4"><code>void PropertySelector::_hide_requested()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L371-L373">Строки 371–373</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::_hide_requested</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::_hide_requested() {
+	_cancel_pressed(); // From AcceptDialog.
+}</pre></details></section><section><h2 id="f5"><code>void PropertySelector::_create_subproperties(TreeItem * p_parent_item,Variant::Type p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L375-L487">Строки 375–487</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::_create_subproperties</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::_create_subproperties(TreeItem *p_parent_item, Variant::Type p_type) {
+	switch (p_type) {
+		case Variant::VECTOR2: {
+			_create_subproperty(p_parent_item, &quot;x&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;y&quot;, Variant::FLOAT);
+		} break;
+
+		case Variant::VECTOR2I: {
+			_create_subproperty(p_parent_item, &quot;x&quot;, Variant::INT);
+			_create_subproperty(p_parent_item, &quot;y&quot;, Variant::INT);
+		} break;
+
+		case Variant::RECT2: {
+			_create_subproperty(p_parent_item, &quot;position&quot;, Variant::VECTOR2);
+			_create_subproperty(p_parent_item, &quot;size&quot;, Variant::VECTOR2);
+			_create_subproperty(p_parent_item, &quot;end&quot;, Variant::VECTOR2);
+		} break;
+
+		case Variant::RECT2I: {
+			_create_subproperty(p_parent_item, &quot;position&quot;, Variant::VECTOR2I);
+			_create_subproperty(p_parent_item, &quot;size&quot;, Variant::VECTOR2I);
+			_create_subproperty(p_parent_item, &quot;end&quot;, Variant::VECTOR2I);
+		} break;
+
+		case Variant::VECTOR3: {
+			_create_subproperty(p_parent_item, &quot;x&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;y&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;z&quot;, Variant::FLOAT);
+		} break;
+
+		case Variant::VECTOR3I: {
+			_create_subproperty(p_parent_item, &quot;x&quot;, Variant::INT);
+			_create_subproperty(p_parent_item, &quot;y&quot;, Variant::INT);
+			_create_subproperty(p_parent_item, &quot;z&quot;, Variant::INT);
+		} break;
+
+		case Variant::TRANSFORM2D: {
+			_create_subproperty(p_parent_item, &quot;origin&quot;, Variant::VECTOR2);
+			_create_subproperty(p_parent_item, &quot;x&quot;, Variant::VECTOR2);
+			_create_subproperty(p_parent_item, &quot;y&quot;, Variant::VECTOR2);
+		} break;
+
+		case Variant::VECTOR4: {
+			_create_subproperty(p_parent_item, &quot;x&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;y&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;z&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;w&quot;, Variant::FLOAT);
+		} break;
+
+		case Variant::VECTOR4I: {
+			_create_subproperty(p_parent_item, &quot;x&quot;, Variant::INT);
+			_create_subproperty(p_parent_item, &quot;y&quot;, Variant::INT);
+			_create_subproperty(p_parent_item, &quot;z&quot;, Variant::INT);
+			_create_subproperty(p_parent_item, &quot;w&quot;, Variant::INT);
+		} break;
+
+		case Variant::PLANE: {
+			_create_subproperty(p_parent_item, &quot;x&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;y&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;z&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;normal&quot;, Variant::VECTOR3);
+			_create_subproperty(p_parent_item, &quot;d&quot;, Variant::FLOAT);
+		} break;
+
+		case Variant::QUATERNION: {
+			_create_subproperty(p_parent_item, &quot;x&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;y&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;z&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;w&quot;, Variant::FLOAT);
+		} break;
+
+		case Variant::AABB: {
+			_create_subproperty(p_parent_item, &quot;position&quot;, Variant::VECTOR3);
+			_create_subproperty(p_parent_item, &quot;size&quot;, Variant::VECTOR3);
+			_create_subproperty(p_parent_item, &quot;end&quot;, Variant::VECTOR3);
+		} break;
+
+		case Variant::BASIS: {
+			_create_subproperty(p_parent_item, &quot;x&quot;, Variant::VECTOR3);
+			_create_subproperty(p_parent_item, &quot;y&quot;, Variant::VECTOR3);
+			_create_subproperty(p_parent_item, &quot;z&quot;, Variant::VECTOR3);
+		} break;
+
+		case Variant::TRANSFORM3D: {
+			_create_subproperty(p_parent_item, &quot;basis&quot;, Variant::BASIS);
+			_create_subproperty(p_parent_item, &quot;origin&quot;, Variant::VECTOR3);
+		} break;
+
+		case Variant::PROJECTION: {
+			_create_subproperty(p_parent_item, &quot;x&quot;, Variant::VECTOR4);
+			_create_subproperty(p_parent_item, &quot;y&quot;, Variant::VECTOR4);
+			_create_subproperty(p_parent_item, &quot;z&quot;, Variant::VECTOR4);
+			_create_subproperty(p_parent_item, &quot;w&quot;, Variant::VECTOR4);
+		} break;
+
+		case Variant::COLOR: {
+			_create_subproperty(p_parent_item, &quot;r&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;g&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;b&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;a&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;r8&quot;, Variant::INT);
+			_create_subproperty(p_parent_item, &quot;g8&quot;, Variant::INT);
+			_create_subproperty(p_parent_item, &quot;b8&quot;, Variant::INT);
+			_create_subproperty(p_parent_item, &quot;a8&quot;, Variant::INT);
+			_create_subproperty(p_parent_item, &quot;h&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;s&quot;, Variant::FLOAT);
+			_create_subproperty(p_parent_item, &quot;v&quot;, Variant::FLOAT);
+		} break;
+
+		default: {
+		}
+	}
+}</pre></details></section><section><h2 id="f6"><code>void PropertySelector::_create_subproperty(TreeItem * p_parent_item,const String &amp; p_name,Variant::Type p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L489-L505">Строки 489–505</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::_create_subproperty</code>, <code>type_filter.is_empty</code>, <code>type_filter.has</code>, <code>search_options-&gt;create_item</code>, <code>item-&gt;set_text</code>, <code>item-&gt;set_custom_font</code>, <code>item-&gt;set_metadata</code>, <code>p_parent_item-&gt;get_metadata</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::_create_subproperty(TreeItem *p_parent_item, const String &amp;p_name, Variant::Type p_type) {
+	if (!type_filter.is_empty() &amp;&amp; !type_filter.has(p_type)) {
+		return;
+	}
+
+	TreeItem *item = search_options-&gt;create_item(p_parent_item);
+	item-&gt;set_text(0, p_name);
+
+	bool use_monospace_font = EDITOR_GET(&quot;interface/theme/use_monospace_font_for_editor_symbols&quot;);
+	if (use_monospace_font) {
+		item-&gt;set_custom_font(0, get_theme_font(SNAME(&quot;source&quot;), EditorStringName(EditorFonts)));
+	}
+	item-&gt;set_metadata(0, String(p_parent_item-&gt;get_metadata(0)) + &quot;:&quot; + p_name);
+	item-&gt;set_icon(0, search_options-&gt;get_editor_theme_icon(Variant::get_type_name(p_type)));
+
+	_create_subproperties(item, p_type);
+}</pre></details></section><section><h2 id="f7"><code>void PropertySelector::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L507-L521">Строки 507–521</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::_notification</code>, <code>search_box-&gt;set_right_icon</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ENTER_TREE: {
+			connect(SceneStringName(confirmed), callable_mp(this, &amp;PropertySelector::_confirmed));
+		} break;
+
+		case NOTIFICATION_EXIT_TREE: {
+			disconnect(SceneStringName(confirmed), callable_mp(this, &amp;PropertySelector::_confirmed));
+		} break;
+
+		case NOTIFICATION_THEME_CHANGED: {
+			search_box-&gt;set_right_icon(get_editor_theme_icon(SNAME(&quot;Search&quot;)));
+		} break;
+	}
+}</pre></details></section><section><h2 id="f8"><code>void PropertySelector::select_method_from_base_type(const String &amp; p_base,const String &amp; p_current,bool p_virtuals_only)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L523-L536">Строки 523–536</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::select_method_from_base_type</code>, <code>search_box-&gt;set_text</code>, <code>search_box-&gt;grab_focus</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::select_method_from_base_type(const String &amp;p_base, const String &amp;p_current, bool p_virtuals_only) {
+	base_type = p_base;
+	selected = p_current;
+	type = Variant::NIL;
+	script = ObjectID();
+	properties = false;
+	instance = nullptr;
+	virtuals_only = p_virtuals_only;
+
+	popup_centered_ratio(0.6);
+	search_box-&gt;set_text(&quot;&quot;);
+	search_box-&gt;grab_focus();
+	_update_search();
+}</pre></details></section><section><h2 id="f9"><code>void PropertySelector::select_method_from_script(const Ref&lt;Script&gt; &amp; p_script,const String &amp; p_current)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L538-L552">Строки 538–552</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_script.is_null());</code></p><p>Вызовы в исходнике · <code>PropertySelector::select_method_from_script</code>, <code>p_script.is_null</code>, <code>p_script-&gt;get_instance_base_type</code>, <code>p_script-&gt;get_instance_id</code>, <code>search_box-&gt;set_text</code>, <code>search_box-&gt;grab_focus</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::select_method_from_script(const Ref&lt;Script&gt; &amp;p_script, const String &amp;p_current) {
+	ERR_FAIL_COND(p_script.is_null());
+	base_type = p_script-&gt;get_instance_base_type();
+	selected = p_current;
+	type = Variant::NIL;
+	script = p_script-&gt;get_instance_id();
+	properties = false;
+	instance = nullptr;
+	virtuals_only = false;
+
+	popup_centered_ratio(0.6);
+	search_box-&gt;set_text(&quot;&quot;);
+	search_box-&gt;grab_focus();
+	_update_search();
+}</pre></details></section><section><h2 id="f10"><code>void PropertySelector::select_method_from_basic_type(Variant::Type p_type,const String &amp; p_current)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L554-L568">Строки 554–568</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_type == Variant::NIL);</code></p><p>Вызовы в исходнике · <code>PropertySelector::select_method_from_basic_type</code>, <code>search_box-&gt;set_text</code>, <code>search_box-&gt;grab_focus</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::select_method_from_basic_type(Variant::Type p_type, const String &amp;p_current) {
+	ERR_FAIL_COND(p_type == Variant::NIL);
+	base_type = &quot;&quot;;
+	selected = p_current;
+	type = p_type;
+	script = ObjectID();
+	properties = false;
+	instance = nullptr;
+	virtuals_only = false;
+
+	popup_centered_ratio(0.6);
+	search_box-&gt;set_text(&quot;&quot;);
+	search_box-&gt;grab_focus();
+	_update_search();
+}</pre></details></section><section><h2 id="f11"><code>void PropertySelector::select_method_from_instance(Object * p_instance,const String &amp; p_current)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L570-L589">Строки 570–589</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::select_method_from_instance</code>, <code>p_instance-&gt;get_class</code>, <code>p_instance-&gt;get_script</code>, <code>scr.is_valid</code>, <code>scr-&gt;get_instance_id</code>, <code>search_box-&gt;set_text</code>, <code>search_box-&gt;grab_focus</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::select_method_from_instance(Object *p_instance, const String &amp;p_current) {
+	base_type = p_instance-&gt;get_class();
+	selected = p_current;
+	type = Variant::NIL;
+	script = ObjectID();
+	{
+		Ref&lt;Script&gt; scr = p_instance-&gt;get_script();
+		if (scr.is_valid()) {
+			script = scr-&gt;get_instance_id();
+		}
+	}
+	properties = false;
+	instance = nullptr;
+	virtuals_only = false;
+
+	popup_centered_ratio(0.6);
+	search_box-&gt;set_text(&quot;&quot;);
+	search_box-&gt;grab_focus();
+	_update_search();
+}</pre></details></section><section><h2 id="f12"><code>void PropertySelector::select_property_from_base_type(const String &amp; p_base,const String &amp; p_current)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L591-L604">Строки 591–604</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::select_property_from_base_type</code>, <code>search_box-&gt;set_text</code>, <code>search_box-&gt;grab_focus</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::select_property_from_base_type(const String &amp;p_base, const String &amp;p_current) {
+	base_type = p_base;
+	selected = p_current;
+	type = Variant::NIL;
+	script = ObjectID();
+	properties = true;
+	instance = nullptr;
+	virtuals_only = false;
+
+	popup_centered_ratio(0.6);
+	search_box-&gt;set_text(&quot;&quot;);
+	search_box-&gt;grab_focus();
+	_update_search();
+}</pre></details></section><section><h2 id="f13"><code>void PropertySelector::select_property_from_script(const Ref&lt;Script&gt; &amp; p_script,const String &amp; p_current)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L606-L621">Строки 606–621</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_script.is_null());</code></p><p>Вызовы в исходнике · <code>PropertySelector::select_property_from_script</code>, <code>p_script.is_null</code>, <code>p_script-&gt;get_instance_base_type</code>, <code>p_script-&gt;get_instance_id</code>, <code>search_box-&gt;set_text</code>, <code>search_box-&gt;grab_focus</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::select_property_from_script(const Ref&lt;Script&gt; &amp;p_script, const String &amp;p_current) {
+	ERR_FAIL_COND(p_script.is_null());
+
+	base_type = p_script-&gt;get_instance_base_type();
+	selected = p_current;
+	type = Variant::NIL;
+	script = p_script-&gt;get_instance_id();
+	properties = true;
+	instance = nullptr;
+	virtuals_only = false;
+
+	popup_centered_ratio(0.6);
+	search_box-&gt;set_text(&quot;&quot;);
+	search_box-&gt;grab_focus();
+	_update_search();
+}</pre></details></section><section><h2 id="f14"><code>void PropertySelector::select_property_from_basic_type(Variant::Type p_type,const String &amp; p_current)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L623-L637">Строки 623–637</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_type == Variant::NIL);</code></p><p>Вызовы в исходнике · <code>PropertySelector::select_property_from_basic_type</code>, <code>search_box-&gt;set_text</code>, <code>search_box-&gt;grab_focus</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::select_property_from_basic_type(Variant::Type p_type, const String &amp;p_current) {
+	ERR_FAIL_COND(p_type == Variant::NIL);
+	base_type = &quot;&quot;;
+	selected = p_current;
+	type = p_type;
+	script = ObjectID();
+	properties = true;
+	instance = nullptr;
+	virtuals_only = false;
+
+	popup_centered_ratio(0.6);
+	search_box-&gt;set_text(&quot;&quot;);
+	search_box-&gt;grab_focus();
+	_update_search();
+}</pre></details></section><section><h2 id="f15"><code>void PropertySelector::select_property_from_instance(Object * p_instance,const String &amp; p_current)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L639-L652">Строки 639–652</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::select_property_from_instance</code>, <code>search_box-&gt;set_text</code>, <code>search_box-&gt;grab_focus</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::select_property_from_instance(Object *p_instance, const String &amp;p_current) {
+	base_type = &quot;&quot;;
+	selected = p_current;
+	type = Variant::NIL;
+	script = ObjectID();
+	properties = true;
+	instance = p_instance;
+	virtuals_only = false;
+
+	popup_centered_ratio(0.6);
+	search_box-&gt;set_text(&quot;&quot;);
+	search_box-&gt;grab_focus();
+	_update_search();
+}</pre></details></section><section><h2 id="f16"><code>void PropertySelector::set_type_filter(const Vector&lt;Variant::Type&gt; &amp; p_type_filter)</code></h2><p>Записывает <code>p_type_filter</code> в <code>type_filter</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L654-L656">Строки 654–656</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::set_type_filter</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::set_type_filter(const Vector&lt;Variant::Type&gt; &amp;p_type_filter) {
+	type_filter = p_type_filter;
+}</pre></details></section><section><h2 id="f17"><code>void PropertySelector::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L658-L660">Строки 658–660</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::_bind_methods</code></p><details><summary>Текст исходника</summary><pre>void PropertySelector::_bind_methods() {
+	ADD_SIGNAL(MethodInfo(&quot;selected&quot;, PropertyInfo(Variant::STRING, &quot;name&quot;)));
+}</pre></details></section><section><h2 id="f18"><code>PropertySelector::PropertySelector()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/inspector/property_selector.cpp#L662-L691">Строки 662–691</a> · Объявление или определение<p>Вызовы в исходнике · <code>PropertySelector::PropertySelector</code>, <code>search_box-&gt;set_accessibility_name</code>, <code>vbc-&gt;add_margin_child</code>, <code>search_box-&gt;connect</code>, <code>search_box-&gt;set_forward_control</code>, <code>search_options-&gt;set_auto_translate_mode</code>, <code>search_options-&gt;set_scroll_hint_mode</code>, <code>mc-&gt;set_theme_type_variation</code></p><details><summary>Текст исходника</summary><pre>PropertySelector::PropertySelector() {
+	VBoxContainer *vbc = memnew(VBoxContainer);
+	add_child(vbc);
+
+	search_box = memnew(FilterLineEdit);
+	search_box-&gt;set_accessibility_name(TTRC(&quot;Search:&quot;));
+	vbc-&gt;add_margin_child(TTRC(&quot;Search:&quot;), search_box);
+	search_box-&gt;connect(SceneStringName(text_changed), callable_mp(this, &amp;PropertySelector::_text_changed));
+
+	search_options = memnew(Tree);
+	search_box-&gt;set_forward_control(search_options);
+	search_options-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	search_options-&gt;set_scroll_hint_mode(Tree::SCROLL_HINT_MODE_BOTH);
+	MarginContainer *mc = vbc-&gt;add_margin_child(TTRC(&quot;Matches:&quot;), search_options, true);
+	mc-&gt;set_theme_type_variation(&quot;NoBorderHorizontalWindow&quot;);
+
+	search_options-&gt;connect(&quot;item_activated&quot;, callable_mp(this, &amp;PropertySelector::_confirmed));
+	search_options-&gt;connect(&quot;cell_selected&quot;, callable_mp(this, &amp;PropertySelector::_item_selected));
+	search_options-&gt;set_hide_root(true);
+
+	help_bit = memnew(EditorHelpBit);
+	help_bit-&gt;set_content_height_limits(80 * EDSCALE, 80 * EDSCALE);
+	help_bit-&gt;connect(&quot;request_hide&quot;, callable_mp(this, &amp;PropertySelector::_hide_requested));
+	vbc-&gt;add_margin_child(TTRC(&quot;Description:&quot;), help_bit);
+
+	set_ok_button_text(TTRC(&quot;Open&quot;));
+	get_ok_button()-&gt;set_disabled(true);
+	register_text_enter(search_box);
+	set_hide_on_ok(false);
+}</pre></details></section></main></html>

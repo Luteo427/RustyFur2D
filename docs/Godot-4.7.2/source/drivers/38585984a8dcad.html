@@ -1,0 +1,156 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/gles3/effects/cubemap_filter.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/gles3/effects/cubemap_filter.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/effects/cubemap_filter.cpp">Файл в релизе</a><section><h2 id="f0"><code>CubemapFilter::CubemapFilter()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/effects/cubemap_filter.cpp#L42-L80">Строки 42–80</a> · Объявление или определение<p>Вызовы в исходнике · <code>CubemapFilter::CubemapFilter</code>, <code>shader.initialize</code>, <code>shader.version_create</code></p><details><summary>Текст исходника</summary><pre>CubemapFilter::CubemapFilter() {
+	singleton = this;
+	// Use a factor 4 larger for the compatibility renderer to make up for the fact
+	// That we don&#x27;t use an array texture. We will reduce samples on low roughness
+	// to compensate.
+	ggx_samples = 4 * uint32_t(GLOBAL_GET(&quot;rendering/reflections/sky_reflections/ggx_samples&quot;));
+
+	{
+		String defines;
+		defines += &quot;\n#define MAX_SAMPLE_COUNT &quot; + itos(ggx_samples) + &quot;\n&quot;;
+		cubemap_filter.shader.initialize(defines);
+		cubemap_filter.shader_version = cubemap_filter.shader.version_create();
+	}
+
+	{ // Screen Triangle.
+		glGenBuffers(1, &amp;screen_triangle);
+		glBindBuffer(GL_ARRAY_BUFFER, screen_triangle);
+
+		const float qv[6] = {
+			-1.0f,
+			-1.0f,
+			-1.0f,
+			3.0f,
+			3.0f,
+			-1.0f,
+		};
+
+		glBufferData(GL_ARRAY_BUFFER, sizeof(float) * 6, qv, GL_STATIC_DRAW);
+		glBindBuffer(GL_ARRAY_BUFFER, 0); //unbind
+
+		glGenVertexArrays(1, &amp;screen_triangle_array);
+		glBindVertexArray(screen_triangle_array);
+		glBindBuffer(GL_ARRAY_BUFFER, screen_triangle);
+		glVertexAttribPointer(RSE::ARRAY_VERTEX, 2, GL_FLOAT, GL_FALSE, sizeof(float) * 2, nullptr);
+		glEnableVertexAttribArray(RSE::ARRAY_VERTEX);
+		glBindVertexArray(0);
+		glBindBuffer(GL_ARRAY_BUFFER, 0); //unbind
+	}
+}</pre></details></section><section><h2 id="f1"><code>CubemapFilter::~CubemapFilter()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/effects/cubemap_filter.cpp#L82-L88">Строки 82–88</a> · Объявление или определение<p>Вызовы в исходнике · <code>shader.version_free</code></p><details><summary>Текст исходника</summary><pre>CubemapFilter::~CubemapFilter() {
+	glDeleteBuffers(1, &amp;screen_triangle);
+	glDeleteVertexArrays(1, &amp;screen_triangle_array);
+
+	cubemap_filter.shader.version_free(cubemap_filter.shader_version);
+	singleton = nullptr;
+}</pre></details></section><section><h2 id="f2"><code>Vector3 importance_sample_GGX(Vector2 xi,float roughness4)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/effects/cubemap_filter.cpp#L92-L105">Строки 92–105</a> · Объявление или определение<p>Выражения возврата · <code>half_vector</code></p><p>Вызовы в исходнике · <code>std::sqrt</code>, <code>std::cos</code>, <code>std::sin</code></p><details><summary>Текст исходника</summary><pre>Vector3 importance_sample_GGX(Vector2 xi, float roughness4) {
+	// Compute distribution direction
+	float phi = 2.0 * Math::PI * xi.x;
+	float cos_theta = std::sqrt((1.0 - xi.y) / (1.0 + (roughness4 - 1.0) * xi.y));
+	float sin_theta = std::sqrt(1.0 - cos_theta * cos_theta);
+
+	// Convert to spherical direction
+	Vector3 half_vector;
+	half_vector.x = sin_theta * std::cos(phi);
+	half_vector.y = sin_theta * std::sin(phi);
+	half_vector.z = cos_theta;
+
+	return half_vector;
+}</pre></details></section><section><h2 id="f3"><code>float distribution_GGX(float NdotH,float roughness4)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/effects/cubemap_filter.cpp#L107-L113">Строки 107–113</a> · Объявление или определение<p>Выражения возврата · <code>roughness4 / denom</code></p><details><summary>Текст исходника</summary><pre>float distribution_GGX(float NdotH, float roughness4) {
+	float NdotH2 = NdotH * NdotH;
+	float denom = (NdotH2 * (roughness4 - 1.0) + 1.0);
+	denom = Math::PI * denom * denom;
+
+	return roughness4 / denom;
+}</pre></details></section><section><h2 id="f4"><code>float radical_inverse_vdC(uint32_t bits)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/effects/cubemap_filter.cpp#L115-L123">Строки 115–123</a> · Объявление или определение<p>Выражения возврата · <code>float(bits) * 2.3283064365386963e-10</code></p><details><summary>Текст исходника</summary><pre>float radical_inverse_vdC(uint32_t bits) {
+	bits = (bits &lt;&lt; 16) | (bits &gt;&gt; 16);
+	bits = ((bits &amp; 0x55555555) &lt;&lt; 1) | ((bits &amp; 0xAAAAAAAA) &gt;&gt; 1);
+	bits = ((bits &amp; 0x33333333) &lt;&lt; 2) | ((bits &amp; 0xCCCCCCCC) &gt;&gt; 2);
+	bits = ((bits &amp; 0x0F0F0F0F) &lt;&lt; 4) | ((bits &amp; 0xF0F0F0F0) &gt;&gt; 4);
+	bits = ((bits &amp; 0x00FF00FF) &lt;&lt; 8) | ((bits &amp; 0xFF00FF00) &gt;&gt; 8);
+
+	return float(bits) * 2.3283064365386963e-10;
+}</pre></details></section><section><h2 id="f5"><code>Vector2 hammersley(uint32_t i,uint32_t N)</code></h2><p>Возвращает <code>Vector2(float(i) / float(N), radical_inverse_vdC(i))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/effects/cubemap_filter.cpp#L125-L127">Строки 125–127</a> · Объявление или определение<p>Выражения возврата · <code>Vector2(float(i) / float(N), radical_inverse_vdC(i))</code></p><details><summary>Текст исходника</summary><pre>Vector2 hammersley(uint32_t i, uint32_t N) {
+	return Vector2(float(i) / float(N), radical_inverse_vdC(i));
+}</pre></details></section><section><h2 id="f6"><code>void CubemapFilter::filter_radiance(GLuint p_source_cubemap,GLuint p_dest_cubemap,GLuint p_dest_framebuffer,int p_source_size,int p_mipmap_count,int p_layer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/effects/cubemap_filter.cpp#L129-L211">Строки 129–211</a> · Объявление или определение<p>Вызовы в исходнике · <code>CubemapFilter::filter_radiance</code>, <code>shader.version_bind_shader</code>, <code>sample_directions.resize</code>, <code>std::log2</code>, <code>shader.version_get_uniform</code>, <code>sample_directions.ptr</code>, <code>shader.version_set_uniform</code>, <code>TextureStorage::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void CubemapFilter::filter_radiance(GLuint p_source_cubemap, GLuint p_dest_cubemap, GLuint p_dest_framebuffer, int p_source_size, int p_mipmap_count, int p_layer) {
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_CUBE_MAP, p_source_cubemap);
+	glBindFramebuffer(GL_FRAMEBUFFER, p_dest_framebuffer);
+
+	CubemapFilterShaderGLES3::ShaderVariant mode = CubemapFilterShaderGLES3::MODE_DEFAULT;
+
+	if (p_layer == 0) {
+		glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
+		// Copy over base layer without filtering.
+		mode = CubemapFilterShaderGLES3::MODE_COPY;
+	}
+
+	int size = p_source_size &gt;&gt; p_layer;
+	glViewport(0, 0, size, size);
+	glBindVertexArray(screen_triangle_array);
+
+	bool success = cubemap_filter.shader.version_bind_shader(cubemap_filter.shader_version, mode);
+	if (!success) {
+		return;
+	}
+
+	if (p_layer &gt; 0) {
+		const uint32_t sample_counts[5] = { 1, ggx_samples / 16, ggx_samples / 8, ggx_samples / 4, ggx_samples };
+		uint32_t sample_count = sample_counts[MIN(4, p_layer)];
+
+		float roughness = float(p_layer) / (p_mipmap_count - 1);
+		roughness *= roughness; // Convert to non-perceptual roughness.
+		float roughness4 = roughness * roughness;
+		roughness4 *= roughness4;
+
+		float solid_angle_texel = 4.0 * Math::PI / float(6 * size * size);
+
+		LocalVector&lt;float&gt; sample_directions;
+		sample_directions.resize(4 * sample_count);
+
+		uint32_t index = 0;
+		float weight = 0.0;
+		for (uint32_t i = 0; i &lt; sample_count; i++) {
+			Vector2 xi = hammersley(i, sample_count);
+			Vector3 dir = importance_sample_GGX(xi, roughness4);
+			Vector3 light_vec = (2.0 * dir.z * dir - Vector3(0.0, 0.0, 1.0));
+
+			if (light_vec.z &lt;= 0.0) {
+				continue;
+			}
+
+			sample_directions[index * 4] = light_vec.x;
+			sample_directions[index * 4 + 1] = light_vec.y;
+			sample_directions[index * 4 + 2] = light_vec.z;
+
+			float D = distribution_GGX(dir.z, roughness4);
+			float pdf = D * dir.z / (4.0 * dir.z) + 0.0001;
+
+			float solid_angle_sample = 1.0 / (float(sample_count) * pdf + 0.0001);
+
+			float mip_level = MAX(0.5 * std::log2(solid_angle_sample / solid_angle_texel) + float(MAX(1, p_layer - 3)), 1.0);
+
+			sample_directions[index * 4 + 3] = mip_level;
+			weight += light_vec.z;
+			index++;
+		}
+
+		glUniform4fv(cubemap_filter.shader.version_get_uniform(CubemapFilterShaderGLES3::SAMPLE_DIRECTIONS_MIP, cubemap_filter.shader_version, mode), sample_count, sample_directions.ptr());
+		cubemap_filter.shader.version_set_uniform(CubemapFilterShaderGLES3::WEIGHT, weight, cubemap_filter.shader_version, mode);
+		cubemap_filter.shader.version_set_uniform(CubemapFilterShaderGLES3::SAMPLE_COUNT, index, cubemap_filter.shader_version, mode);
+	}
+
+	for (int i = 0; i &lt; 6; i++) {
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, p_dest_cubemap, p_layer);
+#ifdef DEBUG_ENABLED
+		GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+		if (status != GL_FRAMEBUFFER_COMPLETE) {
+			WARN_PRINT(&quot;Could not bind sky radiance face: &quot; + itos(i) + &quot;, status: &quot; + GLES3::TextureStorage::get_singleton()-&gt;get_framebuffer_error(status));
+		}
+#endif
+		cubemap_filter.shader.version_set_uniform(CubemapFilterShaderGLES3::FACE_ID, i, cubemap_filter.shader_version, mode);
+
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+	}
+	glBindVertexArray(0);
+	glBindFramebuffer(GL_FRAMEBUFFER, GLES3::TextureStorage::system_fbo);
+}</pre></details></section></main></html>

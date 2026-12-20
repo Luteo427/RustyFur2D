@@ -1,0 +1,923 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/script/script_create_dialog.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/script/script_create_dialog.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp">Файл в релизе</a><section><h2 id="f0"><code>String _get_parent_class_of_script(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L52-L78">Строки 52–78</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(script.is_null(), &quot;Object&quot;);</code></p><p>Выражения возврата · <code>&quot;Object&quot;</code>, <code>class_name</code>, <code>_get_parent_class_of_script(base-&gt;get_path())</code></p><p>Вызовы в исходнике · <code>ResourceLoader::exists</code>, <code>ResourceLoader::load</code>, <code>script.is_null</code>, <code>script-&gt;get_base_script</code>, <code>base.is_null</code>, <code>script-&gt;get_language</code>, <code>script-&gt;get_path</code>, <code>base-&gt;get_path</code></p><details><summary>Текст исходника</summary><pre>static String _get_parent_class_of_script(const String &amp;p_path) {
+	if (!ResourceLoader::exists(p_path, &quot;Script&quot;)) {
+		return &quot;Object&quot;; // A script eventually inherits from Object.
+	}
+
+	Ref&lt;Script&gt; script = ResourceLoader::load(p_path, &quot;Script&quot;);
+	ERR_FAIL_COND_V(script.is_null(), &quot;Object&quot;);
+
+	String class_name;
+	Ref&lt;Script&gt; base = script-&gt;get_base_script();
+
+	// Inherits from a built-in class.
+	if (base.is_null()) {
+		// We only care about the referenced class_name.
+		_ALLOW_DISCARD_ script-&gt;get_language()-&gt;get_global_class_name(script-&gt;get_path(), &amp;class_name);
+		return class_name;
+	}
+
+	// Inherits from a script that has class_name.
+	class_name = script-&gt;get_language()-&gt;get_global_class_name(base-&gt;get_path());
+	if (!class_name.is_empty()) {
+		return class_name;
+	}
+
+	// Inherits from a plain script.
+	return _get_parent_class_of_script(base-&gt;get_path());
+}</pre></details></section><section><h2 id="f1"><code>Vector&lt;String&gt; _get_hierarchy(const String &amp; p_class_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L80-L114">Строки 80–114</a> · Объявление или определение<p>Выражения возврата · <code>hierarchy</code></p><p>Вызовы в исходнике · <code>ClassDB::class_exists</code>, <code>hierarchy.push_back</code>, <code>ClassDB::get_parent_class</code>, <code>ScriptServer::is_global_class</code>, <code>EditorNode::get_editor_data</code>, <code>script.is_null</code>, <code>script-&gt;get_path</code>, <code>hierarchy.is_empty</code></p><details><summary>Текст исходника</summary><pre>static Vector&lt;String&gt; _get_hierarchy(const String &amp;p_class_name) {
+	Vector&lt;String&gt; hierarchy;
+
+	String class_name = p_class_name;
+	while (true) {
+		// A registered class.
+		if (ClassDB::class_exists(class_name)) {
+			hierarchy.push_back(class_name);
+
+			class_name = ClassDB::get_parent_class(class_name);
+			continue;
+		}
+
+		// A class defined in script with class_name.
+		if (ScriptServer::is_global_class(class_name)) {
+			hierarchy.push_back(class_name);
+
+			Ref&lt;Script&gt; script = EditorNode::get_editor_data().script_class_load_script(class_name);
+			ERR_BREAK(script.is_null());
+			class_name = _get_parent_class_of_script(script-&gt;get_path());
+			continue;
+		}
+
+		break;
+	}
+
+	if (hierarchy.is_empty()) {
+		if (p_class_name.is_valid_ascii_identifier()) {
+			hierarchy.push_back(p_class_name);
+		}
+		hierarchy.push_back(&quot;Object&quot;);
+	}
+
+	return hierarchy;
+}</pre></details></section><section><h2 id="f2"><code>void ScriptCreateDialog::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L116-L162">Строки 116–162</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_notification</code>, <code>EditorSettings::get_singleton</code>, <code>last_language.is_empty</code>, <code>language_menu-&gt;get_item_count</code>, <code>language_menu-&gt;get_item_text</code>, <code>language_menu-&gt;select</code>, <code>use_templates-&gt;set_pressed</code>, <code>EditorNode::get_editor_data</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ENTER_TREE: {
+			String last_language = EditorSettings::get_singleton()-&gt;get_project_metadata(&quot;script_setup&quot;, &quot;last_selected_language&quot;, &quot;&quot;);
+			if (!last_language.is_empty()) {
+				for (int i = 0; i &lt; language_menu-&gt;get_item_count(); i++) {
+					if (language_menu-&gt;get_item_text(i) == last_language) {
+						language_menu-&gt;select(i);
+						break;
+					}
+				}
+			} else {
+				language_menu-&gt;select(default_language);
+			}
+			is_using_templates = EDITOR_GET(&quot;_script_setup_use_script_templates&quot;);
+			use_templates-&gt;set_pressed(is_using_templates);
+		} break;
+
+		case NOTIFICATION_THEME_CHANGED: {
+			const int icon_size = get_theme_constant(SNAME(&quot;class_icon_size&quot;), EditorStringName(Editor));
+
+			EditorData &amp;ed = EditorNode::get_editor_data();
+
+			for (int i = 0; i &lt; ScriptServer::get_language_count(); i++) {
+				// Check if the extension has an icon first.
+				String script_type = ScriptServer::get_language(i)-&gt;get_type();
+				Ref&lt;Texture2D&gt; language_icon = get_editor_theme_icon(script_type);
+				if (language_icon.is_null() || language_icon == ThemeDB::get_singleton()-&gt;get_fallback_icon()) {
+					// The theme doesn&#x27;t have an icon for this language, ask the extensions.
+					Ref&lt;Texture2D&gt; extension_language_icon = ed.extension_class_get_icon(script_type);
+					if (extension_language_icon.is_valid()) {
+						language_menu-&gt;get_popup()-&gt;set_item_icon_max_width(i, icon_size);
+						language_icon = extension_language_icon;
+					}
+				}
+
+				if (language_icon.is_valid()) {
+					language_menu-&gt;set_item_icon(i, language_icon);
+				}
+			}
+
+			path_button-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;Folder&quot;)));
+			parent_browse_button-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;Folder&quot;)));
+			parent_search_button-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;ClassList&quot;)));
+		} break;
+	}
+}</pre></details></section><section><h2 id="f3"><code>void ScriptCreateDialog::_path_hbox_sorted()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L164-L180">Строки 164–180</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_path_hbox_sorted</code>, <code>file_path-&gt;get_text</code>, <code>file_path-&gt;select</code>, <code>file_path-&gt;set_caret_column</code>, <code>file_path-&gt;grab_focus</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_path_hbox_sorted() {
+	if (is_visible()) {
+		int filename_start_pos = file_path-&gt;get_text().rfind_char(&#x27;/&#x27;) + 1;
+		int filename_end_pos = file_path-&gt;get_text().get_basename().length();
+
+		if (!is_built_in) {
+			file_path-&gt;select(filename_start_pos, filename_end_pos);
+		}
+
+		// First set cursor to the end of line to scroll LineEdit view
+		// to the right and then set the actual cursor position.
+		file_path-&gt;set_caret_column(file_path-&gt;get_text().length());
+		file_path-&gt;set_caret_column(filename_start_pos);
+
+		file_path-&gt;grab_focus();
+	}
+}</pre></details></section><section><h2 id="f4"><code>bool ScriptCreateDialog::_can_be_built_in()</code></h2><p>Возвращает <code>(supports_built_in &amp;&amp; built_in_enabled)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L182-L184">Строки 182–184</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Выражения возврата · <code>(supports_built_in &amp;&amp; built_in_enabled)</code></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_can_be_built_in</code></p><details><summary>Текст исходника</summary><pre>bool ScriptCreateDialog::_can_be_built_in() {
+	return (supports_built_in &amp;&amp; built_in_enabled);
+}</pre></details></section><section><h2 id="f5"><code>String ScriptCreateDialog::_adjust_file_path(const String &amp; p_base_path) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L186-L196">Строки 186–196</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Выражения возврата · <code>p_base_path</code>, <code>base_dir.path_join(file_name + &quot;.&quot; + extension)</code></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_adjust_file_path</code>, <code>p_base_path.is_empty</code>, <code>p_base_path.get_base_dir</code>, <code>p_base_path.get_file</code>, <code>EditorNode::adjust_script_name_casing</code>, <code>language-&gt;preferred_file_name_casing</code>, <code>language-&gt;get_extension</code>, <code>base_dir.path_join</code></p><details><summary>Текст исходника</summary><pre>String ScriptCreateDialog::_adjust_file_path(const String &amp;p_base_path) const {
+	if (p_base_path.is_empty()) {
+		return p_base_path;
+	}
+
+	String base_dir = p_base_path.get_base_dir();
+	String file_name = p_base_path.get_file().get_basename();
+	file_name = EditorNode::adjust_script_name_casing(file_name, language-&gt;preferred_file_name_casing());
+	String extension = language-&gt;get_extension();
+	return base_dir.path_join(file_name + &quot;.&quot; + extension);
+}</pre></details></section><section><h2 id="f6"><code>void ScriptCreateDialog::config(const String &amp; p_base_name,const String &amp; p_base_path,bool p_built_in_enabled,bool p_load_enabled)</code></h2><p>Публичный контракт · <a href="../../api/type-ScriptCreateDialog.html#entry-0ca14fae631ac7">ScriptCreateDialog.config</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L198-L215">Строки 198–215</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::config</code>, <code>parent_name-&gt;set_text</code>, <code>parent_name-&gt;deselect</code>, <code>built_in_name-&gt;set_text</code>, <code>file_path-&gt;set_text</code>, <code>file_path-&gt;deselect</code>, <code>language_menu-&gt;get_selected</code>, <code>built_in-&gt;set_pressed</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::config(const String &amp;p_base_name, const String &amp;p_base_path, bool p_built_in_enabled, bool p_load_enabled) {
+	parent_name-&gt;set_text(p_base_name);
+	parent_name-&gt;deselect();
+	built_in_name-&gt;set_text(&quot;&quot;);
+
+	file_path-&gt;set_text(p_base_path);
+	file_path-&gt;deselect();
+
+	built_in_enabled = p_built_in_enabled;
+	load_enabled = p_load_enabled;
+
+	_language_changed(language_menu-&gt;get_selected());
+
+	if (_can_be_built_in()) {
+		built_in-&gt;set_pressed(EditorSettings::get_singleton()-&gt;get_project_metadata(&quot;script_setup&quot;, &quot;create_built_in_script&quot;, false));
+		_built_in_pressed();
+	}
+}</pre></details></section><section><h2 id="f7"><code>void ScriptCreateDialog::set_inheritance_base_type(const String &amp; p_base)</code></h2><p>Записывает <code>p_base</code> в <code>base_type</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L217-L219">Строки 217–219</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::set_inheritance_base_type</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::set_inheritance_base_type(const String &amp;p_base) {
+	base_type = p_base;
+}</pre></details></section><section><h2 id="f8"><code>bool ScriptCreateDialog::_validate_parent(const String &amp; p_string)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L221-L234">Строки 221–234</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Выражения возврата · <code>false</code>, <code>true</code>, <code>EditorNode::get_editor_data().is_type_recognized(p_string)</code></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_validate_parent</code>, <code>p_string.length</code>, <code>p_string.is_quoted</code>, <code>p_string.substr</code>, <code>EditorNode::get_editor_data</code></p><details><summary>Текст исходника</summary><pre>bool ScriptCreateDialog::_validate_parent(const String &amp;p_string) {
+	if (p_string.length() == 0) {
+		return false;
+	}
+
+	if (can_inherit_from_file &amp;&amp; p_string.is_quoted()) {
+		String p = p_string.substr(1, p_string.length() - 2);
+		if (_validate_path(p, true).is_empty()) {
+			return true;
+		}
+	}
+
+	return EditorNode::get_editor_data().is_type_recognized(p_string);
+}</pre></details></section><section><h2 id="f9"><code>String ScriptCreateDialog::_validate_path(const String &amp; p_path,bool p_file_must_exist,bool * r_path_valid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L236-L312">Строки 236–312</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Выражения возврата · <code>TTRC(&quot;Path is empty.&quot;)</code>, <code>TTRC(&quot;Filename is empty.&quot;)</code>, <code>TTRC(&quot;Filename is invalid.&quot;)</code>, <code>TTRC(&quot;Name begins with a dot.&quot;)</code></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_validate_path</code>, <code>p_path.strip_edges</code>, <code>p.is_empty</code>, <code>p.get_file</code>, <code>ProjectSettings::get_singleton</code>, <code>p.begins_with</code>, <code>DirAccess::create</code>, <code>da-&gt;change_dir</code></p><details><summary>Текст исходника</summary><pre>String ScriptCreateDialog::_validate_path(const String &amp;p_path, bool p_file_must_exist, bool *r_path_valid) {
+	String p = p_path.strip_edges();
+	if (r_path_valid) {
+		*r_path_valid = false;
+	}
+
+	if (p.is_empty()) {
+		return TTRC(&quot;Path is empty.&quot;);
+	}
+	if (p.get_file().get_basename().is_empty()) {
+		return TTRC(&quot;Filename is empty.&quot;);
+	}
+
+	if (!p.get_file().get_basename().is_valid_filename()) {
+		return TTRC(&quot;Filename is invalid.&quot;);
+	}
+	if (p.get_file().begins_with(&quot;.&quot;)) {
+		return TTRC(&quot;Name begins with a dot.&quot;);
+	}
+
+	p = ProjectSettings::get_singleton()-&gt;localize_path(p);
+	if (!p.begins_with(&quot;res://&quot;)) {
+		return TTRC(&quot;Path is not local.&quot;);
+	}
+
+	{
+		Ref&lt;DirAccess&gt; da = DirAccess::create(DirAccess::ACCESS_RESOURCES);
+		if (da-&gt;change_dir(p.get_base_dir()) != OK) {
+			return TTRC(&quot;Base path is invalid.&quot;);
+		}
+	}
+
+	{
+		// Check if file exists.
+		Ref&lt;DirAccess&gt; da = DirAccess::create(DirAccess::ACCESS_RESOURCES);
+		if (da-&gt;dir_exists(p)) {
+			return TTRC(&quot;A directory with the same name exists.&quot;);
+		} else if (p_file_must_exist &amp;&amp; !da-&gt;file_exists(p)) {
+			return TTRC(&quot;File does not exist.&quot;);
+		}
+	}
+
+	if (r_path_valid) {
+		*r_path_valid = true;
+	}
+
+	// Check file extension.
+	String extension = p.get_extension();
+	List&lt;String&gt; extensions;
+
+	// Get all possible extensions for script.
+	for (int l = 0; l &lt; language_menu-&gt;get_item_count(); l++) {
+		ScriptServer::get_language(l)-&gt;get_recognized_extensions(&amp;extensions);
+	}
+
+	bool found = false;
+	bool match = false;
+	for (const String &amp;E : extensions) {
+		if (E.nocasecmp_to(extension) == 0) {
+			found = true;
+			if (E == ScriptServer::get_language(language_menu-&gt;get_selected())-&gt;get_extension()) {
+				match = true;
+			}
+			break;
+		}
+	}
+
+	if (!found) {
+		return TTRC(&quot;Invalid extension.&quot;);
+	}
+	if (!match) {
+		return TTRC(&quot;Extension doesn&#x27;t match chosen language.&quot;);
+	}
+
+	// Let ScriptLanguage do custom validation.
+	return ScriptServer::get_language(language_menu-&gt;get_selected())-&gt;validate_path(p);
+}</pre></details></section><section><h2 id="f10"><code>void ScriptCreateDialog::_parent_name_changed(const String &amp; p_parent)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L314-L317">Строки 314–317</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_parent_name_changed</code>, <code>parent_name-&gt;get_text</code>, <code>validation_panel-&gt;update</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_parent_name_changed(const String &amp;p_parent) {
+	is_parent_name_valid = _validate_parent(parent_name-&gt;get_text());
+	validation_panel-&gt;update();
+}</pre></details></section><section><h2 id="f11"><code>void ScriptCreateDialog::_template_changed(int p_template)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L319-L350">Строки 319–350</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_template_changed</code>, <code>parent_name-&gt;get_text</code>, <code>EditorSettings::get_singleton</code>, <code>sinfo.get_hash</code>, <code>dic_templates_project.has</code>, <code>dic_templates_project.erase</code>, <code>description.is_empty</code>, <code>validation_panel-&gt;set_message</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_template_changed(int p_template) {
+	const ScriptLanguage::ScriptTemplate &amp;sinfo = _get_current_template();
+	// Update last used dictionaries
+	if (is_using_templates &amp;&amp; !parent_name-&gt;get_text().begins_with(&quot;\&quot;res:&quot;)) {
+		if (sinfo.origin == ScriptLanguage::TemplateLocation::TEMPLATE_PROJECT) {
+			// Save the last used template for this node into the project dictionary.
+			Dictionary dic_templates_project = EditorSettings::get_singleton()-&gt;get_project_metadata(&quot;script_setup&quot;, &quot;templates_dictionary&quot;, Dictionary());
+			dic_templates_project[parent_name-&gt;get_text()] = sinfo.get_hash();
+			EditorSettings::get_singleton()-&gt;set_project_metadata(&quot;script_setup&quot;, &quot;templates_dictionary&quot;, dic_templates_project);
+		} else {
+			// Save template info to editor dictionary (not a project template).
+			Dictionary dic_templates = EDITOR_GET(&quot;_script_setup_templates_dictionary&quot;);
+			dic_templates[parent_name-&gt;get_text()] = sinfo.get_hash();
+			EditorSettings::get_singleton()-&gt;set(&quot;_script_setup_templates_dictionary&quot;, dic_templates);
+			// Remove template from project dictionary as we last used an editor level template.
+			Dictionary dic_templates_project = EditorSettings::get_singleton()-&gt;get_project_metadata(&quot;script_setup&quot;, &quot;templates_dictionary&quot;, Dictionary());
+			if (dic_templates_project.has(parent_name-&gt;get_text())) {
+				dic_templates_project.erase(parent_name-&gt;get_text());
+				EditorSettings::get_singleton()-&gt;set_project_metadata(&quot;script_setup&quot;, &quot;templates_dictionary&quot;, dic_templates_project);
+			}
+		}
+	}
+
+	// Update template label information.
+	String template_info = U&quot;•  &quot;;
+	template_info += TTR(&quot;Template:&quot;);
+	template_info += &quot; &quot; + sinfo.name;
+	if (!sinfo.description.is_empty()) {
+		template_info += &quot; - &quot; + sinfo.description;
+	}
+	validation_panel-&gt;set_message(MSG_ID_TEMPLATE, template_info, EditorValidationPanel::MSG_INFO, false);
+}</pre></details></section><section><h2 id="f12"><code>void ScriptCreateDialog::ok_pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L352-L366">Строки 352–366</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::ok_pressed</code>, <code>EditorSettings::get_singleton</code>, <code>built_in-&gt;is_pressed</code>, <code>validation_panel-&gt;update</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::ok_pressed() {
+	if (is_new_script_created) {
+		_create_new();
+		if (_can_be_built_in()) {
+			// Only save state of built-in checkbox if it&#x27;s enabled.
+			EditorSettings::get_singleton()-&gt;set_project_metadata(&quot;script_setup&quot;, &quot;create_built_in_script&quot;, built_in-&gt;is_pressed());
+		}
+	} else {
+		_load_exist();
+	}
+
+	EditorSettings::get_singleton()-&gt;save();
+	is_new_script_created = true;
+	validation_panel-&gt;update();
+}</pre></details></section><section><h2 id="f13"><code>void ScriptCreateDialog::_create_new()</code></h2><p>Сигналы в теле · <code>script_created</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L368-L401">Строки 368–401</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(type);</code></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_create_new</code>, <code>parent_name-&gt;get_text</code>, <code>ClassDB::class_exists</code>, <code>ScriptServer::is_global_class</code>, <code>EditorNode::get_editor_data</code>, <code>script-&gt;get_path</code>, <code>file_path-&gt;get_text</code>, <code>ScriptServer::get_language</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_create_new() {
+	Ref&lt;Script&gt; scr;
+
+	const ScriptLanguage::ScriptTemplate sinfo = _get_current_template();
+
+	String parent_class = parent_name-&gt;get_text();
+	if (!parent_name-&gt;get_text().is_quoted() &amp;&amp; !ClassDB::class_exists(parent_class) &amp;&amp; !ScriptServer::is_global_class(parent_class)) {
+		// If base is a custom type, replace with script path instead.
+		const EditorData::CustomType *type = EditorNode::get_editor_data().get_custom_type_by_name(parent_class);
+		ERR_FAIL_NULL(type);
+		parent_class = &quot;\&quot;&quot; + type-&gt;script-&gt;get_path() + &quot;\&quot;&quot;;
+	}
+
+	String class_name = file_path-&gt;get_text().get_file().get_basename();
+	scr = ScriptServer::get_language(language_menu-&gt;get_selected())-&gt;make_template(sinfo.content, class_name, parent_class);
+
+	if (is_built_in) {
+		scr-&gt;set_name(built_in_name-&gt;get_text());
+		// Make sure the script is compiled to make its type recognizable.
+		scr-&gt;reload();
+	} else {
+		String lpath = ProjectSettings::get_singleton()-&gt;localize_path(file_path-&gt;get_text());
+		scr-&gt;set_path(lpath);
+		Error err = ResourceSaver::save(scr, lpath, ResourceSaver::FLAG_CHANGE_PATH);
+		if (err != OK) {
+			alert-&gt;set_text(TTR(&quot;Error - Could not create script in filesystem.&quot;));
+			alert-&gt;popup_centered();
+			return;
+		}
+	}
+
+	emit_signal(SNAME(&quot;script_created&quot;), scr);
+	hide();
+}</pre></details></section><section><h2 id="f14"><code>void ScriptCreateDialog::_load_exist()</code></h2><p>Сигналы в теле · <code>script_created</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L403-L414">Строки 403–414</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_load_exist</code>, <code>file_path-&gt;get_text</code>, <code>ResourceLoader::load</code>, <code>p_script.is_null</code>, <code>alert-&gt;set_text</code>, <code>alert-&gt;popup_centered</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_load_exist() {
+	String path = file_path-&gt;get_text();
+	Ref&lt;Resource&gt; p_script = ResourceLoader::load(path, &quot;Script&quot;);
+	if (p_script.is_null()) {
+		alert-&gt;set_text(vformat(TTR(&quot;Error loading script from %s&quot;), path));
+		alert-&gt;popup_centered();
+		return;
+	}
+
+	emit_signal(SNAME(&quot;script_created&quot;), p_script);
+	hide();
+}</pre></details></section><section><h2 id="f15"><code>void ScriptCreateDialog::_language_changed(int l)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L416-L437">Строки 416–437</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_language_changed</code>, <code>ScriptServer::get_language</code>, <code>language-&gt;can_inherit_from_file</code>, <code>language-&gt;supports_builtin_mode</code>, <code>file_path-&gt;get_text</code>, <code>file_path-&gt;set_text</code>, <code>EditorSettings::get_singleton</code>, <code>language_menu-&gt;get_item_text</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_language_changed(int l) {
+	language = ScriptServer::get_language(l);
+	if (language == nullptr) {
+		return;
+	}
+
+	can_inherit_from_file = language-&gt;can_inherit_from_file();
+	supports_built_in = language-&gt;supports_builtin_mode();
+	if (!supports_built_in) {
+		is_built_in = false;
+	}
+
+	String path = file_path-&gt;get_text();
+	path = _adjust_file_path(path);
+	_path_changed(path);
+	file_path-&gt;set_text(path);
+
+	EditorSettings::get_singleton()-&gt;set_project_metadata(&quot;script_setup&quot;, &quot;last_selected_language&quot;, language_menu-&gt;get_item_text(language_menu-&gt;get_selected()));
+
+	_parent_name_changed(parent_name-&gt;get_text());
+	validation_panel-&gt;update();
+}</pre></details></section><section><h2 id="f16"><code>void ScriptCreateDialog::_built_in_pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L439-L448">Строки 439–448</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_built_in_pressed</code>, <code>built_in-&gt;is_pressed</code>, <code>file_path-&gt;get_text</code>, <code>validation_panel-&gt;update</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_built_in_pressed() {
+	if (built_in-&gt;is_pressed()) {
+		is_built_in = true;
+		is_new_script_created = true;
+	} else {
+		is_built_in = false;
+		_path_changed(file_path-&gt;get_text());
+	}
+	validation_panel-&gt;update();
+}</pre></details></section><section><h2 id="f17"><code>void ScriptCreateDialog::_use_template_pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L450-L454">Строки 450–454</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_use_template_pressed</code>, <code>use_templates-&gt;is_pressed</code>, <code>EditorSettings::get_singleton</code>, <code>validation_panel-&gt;update</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_use_template_pressed() {
+	is_using_templates = use_templates-&gt;is_pressed();
+	EditorSettings::get_singleton()-&gt;set(&quot;_script_setup_use_script_templates&quot;, is_using_templates);
+	validation_panel-&gt;update();
+}</pre></details></section><section><h2 id="f18"><code>void ScriptCreateDialog::_browse_path(bool browse_parent,bool p_save)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L456-L481">Строки 456–481</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_browse_path</code>, <code>file_browse-&gt;set_file_mode</code>, <code>file_browse-&gt;set_title</code>, <code>file_browse-&gt;set_ok_button_text</code>, <code>file_browse-&gt;set_customization_flag_enabled</code>, <code>file_browse-&gt;clear_filters</code>, <code>language_menu-&gt;get_selected</code>, <code>ScriptServer::get_language</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_browse_path(bool browse_parent, bool p_save) {
+	is_browsing_parent = browse_parent;
+
+	if (p_save) {
+		file_browse-&gt;set_file_mode(EditorFileDialog::FILE_MODE_SAVE_FILE);
+		file_browse-&gt;set_title(TTR(&quot;Open Script / Choose Location&quot;));
+		file_browse-&gt;set_ok_button_text(TTR(&quot;Open&quot;));
+	} else {
+		file_browse-&gt;set_file_mode(EditorFileDialog::FILE_MODE_OPEN_FILE);
+		file_browse-&gt;set_title(TTR(&quot;Open Script&quot;));
+	}
+
+	file_browse-&gt;set_customization_flag_enabled(FileDialog::CUSTOMIZATION_OVERWRITE_WARNING, false);
+	file_browse-&gt;clear_filters();
+	List&lt;String&gt; extensions;
+
+	int lang = language_menu-&gt;get_selected();
+	ScriptServer::get_language(lang)-&gt;get_recognized_extensions(&amp;extensions);
+
+	for (const String &amp;E : extensions) {
+		file_browse-&gt;add_filter(&quot;*.&quot; + E);
+	}
+
+	file_browse-&gt;set_current_path(file_path-&gt;get_text());
+	file_browse-&gt;popup_file_dialog();
+}</pre></details></section><section><h2 id="f19"><code>void ScriptCreateDialog::_file_selected(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L483-L498">Строки 483–498</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_file_selected</code>, <code>ProjectSettings::get_singleton</code>, <code>parent_name-&gt;set_text</code>, <code>parent_name-&gt;get_text</code>, <code>file_path-&gt;set_text</code>, <code>path.get_file</code>, <code>path.rfind</code>, <code>file_path-&gt;select</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_file_selected(const String &amp;p_file) {
+	String path = ProjectSettings::get_singleton()-&gt;localize_path(p_file);
+	if (is_browsing_parent) {
+		parent_name-&gt;set_text(&quot;\&quot;&quot; + path + &quot;\&quot;&quot;);
+		_parent_name_changed(parent_name-&gt;get_text());
+	} else {
+		file_path-&gt;set_text(path);
+		_path_changed(path);
+
+		String filename = path.get_file().get_basename();
+		int select_start = path.rfind(filename);
+		file_path-&gt;select(select_start, select_start + filename.length());
+		file_path-&gt;set_caret_column(select_start + filename.length());
+		file_path-&gt;grab_focus();
+	}
+}</pre></details></section><section><h2 id="f20"><code>void ScriptCreateDialog::_create()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L500-L503">Строки 500–503</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_create</code>, <code>parent_name-&gt;set_text</code>, <code>select_class-&gt;get_selected_type_name</code>, <code>parent_name-&gt;get_text</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_create() {
+	parent_name-&gt;set_text(select_class-&gt;get_selected_type_name());
+	_parent_name_changed(parent_name-&gt;get_text());
+}</pre></details></section><section><h2 id="f21"><code>void ScriptCreateDialog::_browse_class_in_tree()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L505-L510">Строки 505–510</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_browse_class_in_tree</code>, <code>select_class-&gt;set_base_type</code>, <code>select_class-&gt;popup_create</code>, <code>select_class-&gt;set_title</code>, <code>select_class-&gt;set_ok_button_text</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_browse_class_in_tree() {
+	select_class-&gt;set_base_type(base_type);
+	select_class-&gt;popup_create(true);
+	select_class-&gt;set_title(vformat(TTR(&quot;Inherit %s&quot;), base_type));
+	select_class-&gt;set_ok_button_text(TTR(&quot;Inherit&quot;));
+}</pre></details></section><section><h2 id="f22"><code>void ScriptCreateDialog::_path_changed(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L512-L532">Строки 512–532</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_path_changed</code>, <code>path_error.is_empty</code>, <code>validation_panel-&gt;update</code>, <code>DirAccess::create</code>, <code>ProjectSettings::get_singleton</code>, <code>p_path.strip_edges</code>, <code>da-&gt;file_exists</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_path_changed(const String &amp;p_path) {
+	if (is_built_in) {
+		return;
+	}
+
+	is_new_script_created = true;
+
+	path_error = _validate_path(p_path, false, &amp;is_path_valid);
+	if (!path_error.is_empty()) {
+		validation_panel-&gt;update();
+		return;
+	}
+
+	// Check if file exists.
+	Ref&lt;DirAccess&gt; da = DirAccess::create(DirAccess::ACCESS_RESOURCES);
+	String p = ProjectSettings::get_singleton()-&gt;localize_path(p_path.strip_edges());
+	if (da-&gt;file_exists(p)) {
+		is_new_script_created = false;
+	}
+	validation_panel-&gt;update();
+}</pre></details></section><section><h2 id="f23"><code>void ScriptCreateDialog::_update_template_menu()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L534-L622">Строки 534–622</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_update_template_menu</code>, <code>language-&gt;is_using_templates</code>, <code>template_menu-&gt;set_disabled</code>, <code>template_menu-&gt;clear</code>, <code>template_list.clear</code>, <code>EditorSettings::get_singleton</code>, <code>parent_name-&gt;get_text</code>, <code>inherits_base_type.unquote</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_update_template_menu() {
+	if (language == nullptr) {
+		return;
+	}
+	bool is_language_using_templates = language-&gt;is_using_templates();
+	template_menu-&gt;set_disabled(false);
+	template_menu-&gt;clear();
+	template_list.clear();
+
+	if (is_language_using_templates) {
+		// Get the latest templates used for each type of node from project settings then global settings.
+		Dictionary last_local_templates = EditorSettings::get_singleton()-&gt;get_project_metadata(&quot;script_setup&quot;, &quot;templates_dictionary&quot;, Dictionary());
+		Dictionary last_global_templates = EDITOR_GET(&quot;_script_setup_templates_dictionary&quot;);
+		String inherits_base_type = parent_name-&gt;get_text();
+
+		// If it inherits from a script, get its parent class first.
+		if (inherits_base_type[0] == &#x27;&quot;&#x27;) {
+			inherits_base_type = _get_parent_class_of_script(inherits_base_type.unquote());
+		}
+
+		// Get all ancestor node for selected base node.
+		// There templates will also fit the base node.
+		Vector&lt;String&gt; hierarchy = _get_hierarchy(inherits_base_type);
+		int last_used_template = -1;
+		int preselected_template = -1;
+		int previous_ancestor_level = -1;
+
+		// Templates can be stored in tree different locations.
+		Vector&lt;ScriptLanguage::TemplateLocation&gt; template_locations;
+		template_locations.append(ScriptLanguage::TEMPLATE_PROJECT);
+		template_locations.append(ScriptLanguage::TEMPLATE_EDITOR);
+		template_locations.append(ScriptLanguage::TEMPLATE_BUILT_IN);
+
+		for (const ScriptLanguage::TemplateLocation &amp;template_location : template_locations) {
+			String display_name = _get_script_origin_label(template_location);
+			bool separator = false;
+			int ancestor_level = 0;
+			for (const String &amp;current_node : hierarchy) {
+				Vector&lt;ScriptLanguage::ScriptTemplate&gt; templates_found;
+				if (template_location == ScriptLanguage::TEMPLATE_BUILT_IN) {
+					templates_found = language-&gt;get_built_in_templates(current_node);
+				} else {
+					String template_directory;
+					if (template_location == ScriptLanguage::TEMPLATE_PROJECT) {
+						template_directory = EditorPaths::get_singleton()-&gt;get_project_script_templates_dir();
+					} else {
+						template_directory = EditorPaths::get_singleton()-&gt;get_script_templates_dir();
+					}
+					templates_found = _get_user_templates(language, current_node, template_directory, template_location);
+				}
+				if (!templates_found.is_empty()) {
+					if (!separator) {
+						template_menu-&gt;add_separator();
+						template_menu-&gt;set_item_text(-1, display_name);
+						template_menu-&gt;set_item_auto_translate_mode(-1, AUTO_TRANSLATE_MODE_ALWAYS);
+						separator = true;
+					}
+					for (ScriptLanguage::ScriptTemplate &amp;t : templates_found) {
+						template_menu-&gt;add_item(t.inherit + &quot;: &quot; + t.name);
+						int id = template_menu-&gt;get_item_count() - 1;
+						// Check if this template should be preselected if node isn&#x27;t in the last used dictionary.
+						if (ancestor_level &lt; previous_ancestor_level || previous_ancestor_level == -1) {
+							previous_ancestor_level = ancestor_level;
+							preselected_template = id;
+						}
+						// Check for last used template for this node in project settings then in global settings.
+						if (last_local_templates.has(parent_name-&gt;get_text()) &amp;&amp; t.get_hash() == String(last_local_templates[parent_name-&gt;get_text()])) {
+							last_used_template = id;
+						} else if (last_used_template == -1 &amp;&amp; last_global_templates.has(parent_name-&gt;get_text()) &amp;&amp; t.get_hash() == String(last_global_templates[parent_name-&gt;get_text()])) {
+							last_used_template = id;
+						}
+						t.id = id;
+						template_list.push_back(t);
+						String icon = has_theme_icon(t.inherit, EditorStringName(EditorIcons)) ? t.inherit : &quot;Object&quot;;
+						template_menu-&gt;set_item_icon(id, get_editor_theme_icon(icon));
+					}
+				}
+				ancestor_level++;
+			}
+		}
+
+		if (last_used_template != -1) {
+			template_menu-&gt;select(last_used_template);
+		} else if (preselected_template != -1) {
+			template_menu-&gt;select(preselected_template);
+		}
+	}
+	_template_changed(template_menu-&gt;get_selected());
+}</pre></details></section><section><h2 id="f24"><code>void ScriptCreateDialog::_update_dialog()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L624-L720">Строки 624–720</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_update_dialog</code>, <code>validation_panel-&gt;set_message</code>, <code>validation_panel-&gt;is_valid</code>, <code>path_error.is_empty</code>, <code>file_path-&gt;set_editable</code>, <code>path_button-&gt;set_disabled</code>, <code>file_path-&gt;get_text</code>, <code>built_in-&gt;set_pressed</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_update_dialog() {
+	// &quot;Add Script Dialog&quot; GUI logic and script checks.
+	_update_template_menu();
+
+	// Is script path/name valid (order from top to bottom)?
+
+	if (!is_built_in &amp;&amp; !is_path_valid) {
+		validation_panel-&gt;set_message(MSG_ID_SCRIPT, TTRC(&quot;Invalid path.&quot;), EditorValidationPanel::MSG_ERROR);
+	}
+
+	if (!is_parent_name_valid &amp;&amp; is_new_script_created) {
+		validation_panel-&gt;set_message(MSG_ID_SCRIPT, TTRC(&quot;Invalid inherited parent name or path.&quot;), EditorValidationPanel::MSG_ERROR);
+	}
+
+	if (validation_panel-&gt;is_valid() &amp;&amp; !is_new_script_created) {
+		validation_panel-&gt;set_message(MSG_ID_SCRIPT, TTRC(&quot;File exists, it will be reused.&quot;), EditorValidationPanel::MSG_OK);
+	}
+
+	if (!is_built_in &amp;&amp; !path_error.is_empty()) {
+		validation_panel-&gt;set_message(MSG_ID_PATH, path_error, EditorValidationPanel::MSG_ERROR);
+	}
+
+	// Is script Built-in?
+
+	if (is_built_in) {
+		file_path-&gt;set_editable(false);
+		path_button-&gt;set_disabled(true);
+		re_check_path = true;
+	} else {
+		file_path-&gt;set_editable(true);
+		path_button-&gt;set_disabled(false);
+		if (re_check_path) {
+			re_check_path = false;
+			_path_changed(file_path-&gt;get_text());
+		}
+	}
+
+	if (!_can_be_built_in()) {
+		built_in-&gt;set_pressed(false);
+	}
+	built_in-&gt;set_disabled(!_can_be_built_in());
+
+	// Is Script created or loaded from existing file?
+
+	if (is_built_in) {
+		validation_panel-&gt;set_message(MSG_ID_BUILT_IN, TTRC(&quot;Note: Built-in scripts have some limitations and can&#x27;t be edited using an external editor.&quot;), EditorValidationPanel::MSG_INFO, false);
+	} else if (file_path-&gt;get_text().get_file().get_basename() == parent_name-&gt;get_text()) {
+		validation_panel-&gt;set_message(MSG_ID_BUILT_IN, TTRC(&quot;Warning: Having the script name be the same as a built-in type is usually not desired.&quot;), EditorValidationPanel::MSG_WARNING, false);
+	}
+
+	path_controls[0]-&gt;set_visible(!is_built_in);
+	path_controls[1]-&gt;set_visible(!is_built_in);
+	name_controls[0]-&gt;set_visible(is_built_in);
+	name_controls[1]-&gt;set_visible(is_built_in);
+
+	bool is_new_file = is_built_in || is_new_script_created;
+
+	parent_name-&gt;set_editable(is_new_file);
+	parent_search_button-&gt;set_disabled(!is_new_file);
+	parent_browse_button-&gt;set_disabled(!is_new_file || !can_inherit_from_file);
+	template_inactive_message = &quot;&quot;;
+	String button_text = is_new_file ? TTR(&quot;Create&quot;) : TTR(&quot;Load&quot;);
+	set_ok_button_text(button_text);
+
+	if (is_new_file) {
+		if (is_built_in) {
+			validation_panel-&gt;set_message(MSG_ID_PATH, TTRC(&quot;Built-in script (into scene file).&quot;), EditorValidationPanel::MSG_OK);
+		}
+	} else {
+		template_inactive_message = TTRC(&quot;Using existing script file.&quot;);
+		if (load_enabled) {
+			if (is_path_valid) {
+				validation_panel-&gt;set_message(MSG_ID_PATH, TTRC(&quot;Will load an existing script file.&quot;), EditorValidationPanel::MSG_OK);
+			}
+		} else {
+			validation_panel-&gt;set_message(MSG_ID_PATH, TTRC(&quot;Script file already exists.&quot;), EditorValidationPanel::MSG_ERROR);
+		}
+	}
+
+	// Show templates list if needed.
+	if (is_using_templates) {
+		// Check if at least one suitable template has been found.
+		if (template_menu-&gt;get_item_count() == 0 &amp;&amp; template_inactive_message.is_empty()) {
+			template_inactive_message = TTRC(&quot;No suitable template.&quot;);
+		}
+	} else {
+		template_inactive_message = TTRC(&quot;Empty&quot;);
+	}
+
+	if (!template_inactive_message.is_empty()) {
+		template_menu-&gt;set_disabled(true);
+		template_menu-&gt;clear();
+		template_menu-&gt;add_item(template_inactive_message);
+		template_menu-&gt;set_item_auto_translate_mode(-1, AUTO_TRANSLATE_MODE_ALWAYS);
+		validation_panel-&gt;set_message(MSG_ID_TEMPLATE, &quot;&quot;, EditorValidationPanel::MSG_INFO);
+	}
+}</pre></details></section><section><h2 id="f25"><code>ScriptLanguage::ScriptTemplate ScriptCreateDialog::_get_current_template() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L722-L737">Строки 722–737</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Выражения возврата · <code>t</code>, <code>ScriptLanguage::ScriptTemplate()</code></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_get_current_template</code>, <code>template_menu-&gt;get_selected</code>, <code>ScriptLanguage::ScriptTemplate</code></p><details><summary>Текст исходника</summary><pre>ScriptLanguage::ScriptTemplate ScriptCreateDialog::_get_current_template() const {
+	int selected_index = template_menu-&gt;get_selected();
+	for (const ScriptLanguage::ScriptTemplate &amp;t : template_list) {
+		if (is_using_templates) {
+			if (t.id == selected_index) {
+				return t;
+			}
+		} else {
+			// Using empty built-in template if templates are disabled.
+			if (t.origin == ScriptLanguage::TemplateLocation::TEMPLATE_BUILT_IN &amp;&amp; t.name == &quot;Empty&quot;) {
+				return t;
+			}
+		}
+	}
+	return ScriptLanguage::ScriptTemplate();
+}</pre></details></section><section><h2 id="f26"><code>Vector&lt;ScriptLanguage::ScriptTemplate&gt; ScriptCreateDialog::_get_user_templates(const ScriptLanguage * p_language,const StringName &amp; p_object,const String &amp; p_dir,const ScriptLanguage::TemplateLocation &amp; p_origin) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L739-L758">Строки 739–758</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Выражения возврата · <code>user_templates</code></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_get_user_templates</code>, <code>p_language-&gt;get_extension</code>, <code>p_dir.path_join</code>, <code>DirAccess::open</code>, <code>d.is_valid</code>, <code>d-&gt;list_dir_begin</code>, <code>d-&gt;get_next</code>, <code>file.get_extension</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;ScriptLanguage::ScriptTemplate&gt; ScriptCreateDialog::_get_user_templates(const ScriptLanguage *p_language, const StringName &amp;p_object, const String &amp;p_dir, const ScriptLanguage::TemplateLocation &amp;p_origin) const {
+	Vector&lt;ScriptLanguage::ScriptTemplate&gt; user_templates;
+	String extension = p_language-&gt;get_extension();
+
+	String dir_path = p_dir.path_join(p_object);
+
+	Ref&lt;DirAccess&gt; d = DirAccess::open(dir_path);
+	if (d.is_valid()) {
+		d-&gt;list_dir_begin();
+		String file = d-&gt;get_next();
+		while (file != String()) {
+			if (file.get_extension() == extension) {
+				user_templates.append(_parse_template(p_language, dir_path, file, p_origin, p_object));
+			}
+			file = d-&gt;get_next();
+		}
+		d-&gt;list_dir_end();
+	}
+	return user_templates;
+}</pre></details></section><section><h2 id="f27"><code>ScriptLanguage::ScriptTemplate ScriptCreateDialog::_parse_template(const ScriptLanguage * p_language,const String &amp; p_path,const String &amp; p_filename,const ScriptLanguage::TemplateLocation &amp; p_origin,const String &amp; p_inherits) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L760-L838">Строки 760–838</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Выражения возврата · <code>script_template</code></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_parse_template</code>, <code>ScriptLanguage::ScriptTemplate</code>, <code>p_language-&gt;get_comment_delimiters</code>, <code>script_delimiter.contains_char</code>, <code>FileAccess::open</code>, <code>p_path.path_join</code>, <code>file-&gt;eof_reached</code>, <code>file-&gt;get_line</code></p><details><summary>Текст исходника</summary><pre>ScriptLanguage::ScriptTemplate ScriptCreateDialog::_parse_template(const ScriptLanguage *p_language, const String &amp;p_path, const String &amp;p_filename, const ScriptLanguage::TemplateLocation &amp;p_origin, const String &amp;p_inherits) const {
+	ScriptLanguage::ScriptTemplate script_template = ScriptLanguage::ScriptTemplate();
+	script_template.origin = p_origin;
+	script_template.inherit = p_inherits;
+	int space_indent_size = 4;
+	// Get meta delimiter
+	String meta_delimiter;
+	for (const String &amp;script_delimiter : p_language-&gt;get_comment_delimiters()) {
+		if (!script_delimiter.contains_char(&#x27; &#x27;)) {
+			meta_delimiter = script_delimiter;
+			break;
+		}
+	}
+	String meta_prefix = meta_delimiter + &quot; meta-&quot;;
+
+	// Parse file for meta-information and script content
+	Error err;
+	Ref&lt;FileAccess&gt; file = FileAccess::open(p_path.path_join(p_filename), FileAccess::READ, &amp;err);
+	if (!err) {
+		while (!file-&gt;eof_reached()) {
+			String line = file-&gt;get_line();
+			if (line.begins_with(meta_prefix)) {
+				// Store meta information
+				line = line.substr(meta_prefix.length());
+				if (line.begins_with(&quot;name:&quot;)) {
+					script_template.name = line.substr(5).strip_edges();
+				} else if (line.begins_with(&quot;description:&quot;)) {
+					script_template.description = line.substr(12).strip_edges();
+				} else if (line.begins_with(&quot;space-indent:&quot;)) {
+					String indent_value = line.substr(13).strip_edges();
+					if (indent_value.is_valid_int()) {
+						int indent_size = indent_value.to_int();
+						if (indent_size &gt;= 0) {
+							space_indent_size = indent_size;
+						} else {
+							WARN_PRINT(vformat(&quot;Template meta-space-indent need to be a non-negative integer value. Found %s.&quot;, indent_value));
+						}
+					} else {
+						WARN_PRINT(vformat(&quot;Template meta-space-indent need to be a valid integer value. Found %s.&quot;, indent_value));
+					}
+				}
+			} else {
+				// Replace indentation.
+				int i = 0;
+				int space_count = 0;
+				for (; i &lt; line.length(); i++) {
+					if (line[i] == &#x27;\t&#x27;) {
+						if (space_count) {
+							script_template.content += String(&quot; &quot;).repeat(space_count);
+							space_count = 0;
+						}
+						script_template.content += &quot;_TS_&quot;;
+					} else if (line[i] == &#x27; &#x27;) {
+						space_count++;
+						if (space_count == space_indent_size) {
+							script_template.content += &quot;_TS_&quot;;
+							space_count = 0;
+						}
+					} else {
+						break;
+					}
+				}
+				if (space_count) {
+					script_template.content += String(&quot; &quot;).repeat(space_count);
+				}
+				script_template.content += line.substr(i) + &quot;\n&quot;;
+			}
+		}
+	}
+
+	script_template.content = script_template.content.lstrip(&quot;\n&quot;);
+
+	// Get name from file name if no name in meta information
+	if (script_template.name == String()) {
+		script_template.name = p_filename.get_basename().capitalize();
+	}
+
+	return script_template;
+}</pre></details></section><section><h2 id="f28"><code>String ScriptCreateDialog::_get_script_origin_label(const ScriptLanguage::TemplateLocation &amp; p_origin) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L840-L850">Строки 840–850</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Выражения возврата · <code>TTRC(&quot;Built-in&quot;)</code>, <code>TTRC(&quot;Editor&quot;)</code>, <code>TTRC(&quot;Project&quot;)</code>, <code>&quot;&quot;</code></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_get_script_origin_label</code></p><details><summary>Текст исходника</summary><pre>String ScriptCreateDialog::_get_script_origin_label(const ScriptLanguage::TemplateLocation &amp;p_origin) const {
+	switch (p_origin) {
+		case ScriptLanguage::TEMPLATE_BUILT_IN:
+			return TTRC(&quot;Built-in&quot;);
+		case ScriptLanguage::TEMPLATE_EDITOR:
+			return TTRC(&quot;Editor&quot;);
+		case ScriptLanguage::TEMPLATE_PROJECT:
+			return TTRC(&quot;Project&quot;);
+	}
+	return &quot;&quot;;
+}</pre></details></section><section><h2 id="f29"><code>void ScriptCreateDialog::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L852-L856">Строки 852–856</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::_bind_methods</code>, <code>ClassDB::bind_method</code>, <code>Script::get_class_static</code></p><details><summary>Текст исходника</summary><pre>void ScriptCreateDialog::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;config&quot;, &quot;inherits&quot;, &quot;path&quot;, &quot;built_in_enabled&quot;, &quot;load_enabled&quot;), &amp;ScriptCreateDialog::config, DEFVAL(true), DEFVAL(true));
+
+	ADD_SIGNAL(MethodInfo(&quot;script_created&quot;, PropertyInfo(Variant::OBJECT, &quot;script&quot;, PROPERTY_HINT_RESOURCE_TYPE, Script::get_class_static())));
+}</pre></details></section><section><h2 id="f30"><code>ScriptCreateDialog::ScriptCreateDialog()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/script/script_create_dialog.cpp#L858-L1034">Строки 858–1034</a> · Объявление или определение<p><a href="../../api/type-ScriptCreateDialog.html">Справка ScriptCreateDialog</a></p><p>Вызовы в исходнике · <code>ScriptCreateDialog::ScriptCreateDialog</code>, <code>EditorSettings::get_singleton</code>, <code>gc-&gt;set_columns</code>, <code>validation_panel-&gt;add_line</code>, <code>validation_panel-&gt;set_update_callback</code>, <code>validation_panel-&gt;set_accept_button</code>, <code>spacing-&gt;set_custom_minimum_size</code>, <code>vb-&gt;add_child</code></p><details><summary>Текст исходника</summary><pre>ScriptCreateDialog::ScriptCreateDialog() {
+	if (EditorSettings::get_singleton()) {
+		EDITOR_DEF(&quot;_script_setup_templates_dictionary&quot;, Dictionary());
+		EDITOR_DEF(&quot;_script_setup_use_script_templates&quot;, true);
+	}
+
+	/* Main Controls */
+
+	GridContainer *gc = memnew(GridContainer);
+	gc-&gt;set_columns(2);
+
+	/* Information Messages Field */
+
+	validation_panel = memnew(EditorValidationPanel);
+	validation_panel-&gt;add_line(MSG_ID_SCRIPT, TTRC(&quot;Script path/name is valid.&quot;));
+	validation_panel-&gt;add_line(MSG_ID_PATH, TTRC(&quot;Will create a new script file.&quot;));
+	validation_panel-&gt;add_line(MSG_ID_BUILT_IN);
+	validation_panel-&gt;add_line(MSG_ID_TEMPLATE);
+	validation_panel-&gt;set_update_callback(callable_mp(this, &amp;ScriptCreateDialog::_update_dialog));
+	validation_panel-&gt;set_accept_button(get_ok_button());
+
+	/* Spacing */
+
+	Control *spacing = memnew(Control);
+	spacing-&gt;set_custom_minimum_size(Size2(0, 10 * EDSCALE));
+
+	VBoxContainer *vb = memnew(VBoxContainer);
+	vb-&gt;add_child(gc);
+	vb-&gt;add_child(spacing);
+	vb-&gt;add_child(validation_panel);
+	add_child(vb);
+
+	/* Language */
+
+	language_menu = memnew(OptionButton);
+	language_menu-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	language_menu-&gt;set_custom_minimum_size(Size2(350, 0) * EDSCALE);
+	language_menu-&gt;set_expand_icon(true);
+	language_menu-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	language_menu-&gt;set_accessibility_name(TTRC(&quot;Language:&quot;));
+	gc-&gt;add_child(memnew(Label(TTR(&quot;Language:&quot;))));
+	gc-&gt;add_child(language_menu);
+
+	default_language = -1;
+	for (int i = 0; i &lt; ScriptServer::get_language_count(); i++) {
+		String lang = ScriptServer::get_language(i)-&gt;get_name();
+		language_menu-&gt;add_item(lang);
+		if (lang == &quot;GDScript&quot;) {
+			default_language = i;
+		}
+	}
+	if (ScriptServer::get_language_count() == 0) {
+		// Edge Case 1: No scripting languages exist at all.
+		get_ok_button()-&gt;set_disabled(true); // Explicitly disable the confirmation button to prevent downstream crashes.
+		language_menu-&gt;set_disabled(true);
+		language_menu-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_ALWAYS);
+		language_menu-&gt;add_item(TTR(&quot;No Scripting Languages Available&quot;));
+	} else if (default_language &gt;= 0) {
+		// Normal Case: GDScript is available, select it.
+		language_menu-&gt;select(default_language);
+	} else {
+		// Edge Case 2: Languages exist (like C#), but GDScript is disabled.
+		language_menu-&gt;select(0);
+	}
+
+	language_menu-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;ScriptCreateDialog::_language_changed));
+
+	/* Inherits */
+
+	base_type = &quot;Object&quot;;
+
+	HBoxContainer *hb = memnew(HBoxContainer);
+	hb-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	parent_name = memnew(LineEdit);
+	parent_name-&gt;set_accessibility_name(TTRC(&quot;Parent Name&quot;));
+	parent_name-&gt;connect(SceneStringName(text_changed), callable_mp(this, &amp;ScriptCreateDialog::_parent_name_changed));
+	parent_name-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	hb-&gt;add_child(parent_name);
+	register_text_enter(parent_name);
+	parent_search_button = memnew(Button);
+	parent_search_button-&gt;set_accessibility_name(TTRC(&quot;Search Parent&quot;));
+	parent_search_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;ScriptCreateDialog::_browse_class_in_tree));
+	hb-&gt;add_child(parent_search_button);
+	parent_browse_button = memnew(Button);
+	parent_browse_button-&gt;set_accessibility_name(TTRC(&quot;Select Parent&quot;));
+	parent_browse_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;ScriptCreateDialog::_browse_path).bind(true, false));
+	hb-&gt;add_child(parent_browse_button);
+	gc-&gt;add_child(memnew(Label(TTR(&quot;Inherits:&quot;))));
+	gc-&gt;add_child(hb);
+
+	/* Templates */
+	gc-&gt;add_child(memnew(Label(TTR(&quot;Template:&quot;))));
+	HBoxContainer *template_hb = memnew(HBoxContainer);
+	template_hb-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+
+	use_templates = memnew(CheckBox);
+	use_templates-&gt;set_pressed(is_using_templates);
+	use_templates-&gt;set_accessibility_name(TTRC(&quot;Use Template&quot;));
+	use_templates-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;ScriptCreateDialog::_use_template_pressed));
+	template_hb-&gt;add_child(use_templates);
+
+	template_inactive_message = &quot;&quot;;
+
+	template_menu = memnew(OptionButton);
+	template_menu-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	template_menu-&gt;set_accessibility_name(TTRC(&quot;Template&quot;));
+	template_menu-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	template_menu-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;ScriptCreateDialog::_template_changed));
+	template_hb-&gt;add_child(template_menu);
+
+	gc-&gt;add_child(template_hb);
+
+	/* Built-in Script */
+
+	built_in = memnew(CheckBox);
+	built_in-&gt;set_text(TTR(&quot;On&quot;));
+	built_in-&gt;set_accessibility_name(TTRC(&quot;Built-in Script:&quot;));
+	built_in-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;ScriptCreateDialog::_built_in_pressed));
+	gc-&gt;add_child(memnew(Label(TTR(&quot;Built-in Script:&quot;))));
+	gc-&gt;add_child(built_in);
+
+	/* Path */
+
+	hb = memnew(HBoxContainer);
+	hb-&gt;connect(SceneStringName(sort_children), callable_mp(this, &amp;ScriptCreateDialog::_path_hbox_sorted));
+	file_path = memnew(LineEdit);
+	file_path-&gt;set_accessibility_name(TTRC(&quot;Path:&quot;));
+	file_path-&gt;connect(SceneStringName(text_changed), callable_mp(this, &amp;ScriptCreateDialog::_path_changed));
+	file_path-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	hb-&gt;add_child(file_path);
+	register_text_enter(file_path);
+	path_button = memnew(Button);
+	path_button-&gt;set_accessibility_name(TTRC(&quot;Select File&quot;));
+	path_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;ScriptCreateDialog::_browse_path).bind(false, true));
+	hb-&gt;add_child(path_button);
+	Label *label = memnew(Label(TTR(&quot;Path:&quot;)));
+	gc-&gt;add_child(label);
+	gc-&gt;add_child(hb);
+	path_controls[0] = label;
+	path_controls[1] = hb;
+
+	/* Name */
+
+	built_in_name = memnew(LineEdit);
+	built_in_name-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	built_in_name-&gt;set_accessibility_name(TTRC(&quot;Name:&quot;));
+	register_text_enter(built_in_name);
+	label = memnew(Label(TTR(&quot;Name:&quot;)));
+	gc-&gt;add_child(label);
+	gc-&gt;add_child(built_in_name);
+	name_controls[0] = label;
+	name_controls[1] = built_in_name;
+	label-&gt;hide();
+	built_in_name-&gt;hide();
+
+	/* Dialog Setup */
+
+	select_class = memnew(CreateDialog);
+	select_class-&gt;connect(&quot;create&quot;, callable_mp(this, &amp;ScriptCreateDialog::_create));
+	select_class-&gt;for_inherit();
+	add_child(select_class);
+
+	file_browse = memnew(EditorFileDialog);
+	file_browse-&gt;connect(&quot;file_selected&quot;, callable_mp(this, &amp;ScriptCreateDialog::_file_selected));
+	file_browse-&gt;set_file_mode(EditorFileDialog::FILE_MODE_OPEN_FILE);
+	add_child(file_browse);
+	set_ok_button_text(TTR(&quot;Create&quot;));
+	alert = memnew(AcceptDialog);
+	alert-&gt;get_label()-&gt;set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
+	alert-&gt;get_label()-&gt;set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	alert-&gt;get_label()-&gt;set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
+	alert-&gt;get_label()-&gt;set_custom_minimum_size(Size2(325, 60) * EDSCALE);
+	add_child(alert);
+
+	set_hide_on_ok(false);
+	set_title(TTR(&quot;Attach Node Script&quot;));
+}</pre></details></section></main></html>

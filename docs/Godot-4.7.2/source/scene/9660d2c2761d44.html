@@ -1,0 +1,1452 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/resources/3d/importer_mesh.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/resources/3d/importer_mesh.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp">Файл в релизе</a><section><h2 id="f0"><code>Ref&lt;ImporterMesh&gt; ImporterMesh::merge_importer_meshes(const TypedArray&lt;ImporterMesh&gt; &amp; p_importer_meshes,const TypedArray&lt;Transform3D&gt; &amp; p_relative_transforms,bool p_deduplicate_surfaces)</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-e16f03ad031ec6">ImporterMesh.merge_importer_meshes</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L44-L320">Строки 44–320</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(mesh_count == 0, merged_importer_mesh);</code>, <code>ERR_FAIL_COND_V(mesh_count != p_relative_transforms.size(), merged_importer_mesh);</code>, <code>ERR_FAIL_COND_V(this_surface_arrays.size() != Mesh::ARRAY_MAX, merged_importer_mesh);</code></p><p>Выражения возврата · <code>merged_importer_mesh</code></p><p>Вызовы в исходнике · <code>ImporterMesh::merge_importer_meshes</code>, <code>p_importer_meshes.size</code>, <code>p_relative_transforms.size</code>, <code>importer_mesh-&gt;get_blend_shape_count</code>, <code>basis.determinant</code>, <code>importer_mesh-&gt;get_surface_count</code>, <code>importer_mesh-&gt;get_surface_lod_count</code>, <code>importer_mesh-&gt;get_surface_arrays</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;ImporterMesh&gt; ImporterMesh::merge_importer_meshes(const TypedArray&lt;ImporterMesh&gt; &amp;p_importer_meshes, const TypedArray&lt;Transform3D&gt; &amp;p_relative_transforms, bool p_deduplicate_surfaces) {
+	// Setup and safety checks.
+	const int mesh_count = p_importer_meshes.size();
+	Ref&lt;ImporterMesh&gt; merged_importer_mesh;
+	ERR_FAIL_COND_V(mesh_count == 0, merged_importer_mesh);
+	ERR_FAIL_COND_V(mesh_count != p_relative_transforms.size(), merged_importer_mesh);
+	// Contains more than just the surface arrays, also contains some metadata to help with merging.
+	HashMap&lt;String, Array&gt; names_to_surfaces;
+	for (int mesh_index = 0; mesh_index &lt; mesh_count; mesh_index++) {
+		const Ref&lt;ImporterMesh&gt; importer_mesh = p_importer_meshes[mesh_index];
+		if (importer_mesh-&gt;get_blend_shape_count() &gt; 0) {
+			WARN_PRINT(&quot;ImporterMesh.merge_importer_meshes: Mesh &quot; + itos(mesh_index) + &quot; has blend shapes, which are not supported and will be discarded in the merged mesh.&quot;);
+		}
+		const Transform3D &amp;relative_transform = p_relative_transforms[mesh_index];
+		const bool is_determinant_negative = relative_transform.basis.determinant() &lt; 0;
+		for (int surface_index = 0; surface_index &lt; importer_mesh-&gt;get_surface_count(); surface_index++) {
+			if (importer_mesh-&gt;get_surface_lod_count(surface_index) &gt; 0) {
+				WARN_PRINT(&quot;ImporterMesh.merge_importer_meshes: Mesh &quot; + itos(mesh_index) + &quot; surface &quot; + itos(surface_index) + &quot; has LODs, which are not supported and will be discarded in the merged mesh.&quot;);
+			}
+			// Shallow-duplicate the surface arrays so that writing transformed data back doesn&#x27;t mutate the original mesh.
+			Array this_surface_arrays = importer_mesh-&gt;get_surface_arrays(surface_index).duplicate(false);
+			ERR_FAIL_COND_V(this_surface_arrays.size() != Mesh::ARRAY_MAX, merged_importer_mesh);
+			// Transform the data of the mesh by the instance&#x27;s relative transform.
+			{
+				PackedVector3Array vertices = this_surface_arrays[Mesh::ARRAY_VERTEX];
+				for (int vertex_index = 0; vertex_index &lt; vertices.size(); vertex_index++) {
+					vertices.ptrw()[vertex_index] = relative_transform.xform(vertices[vertex_index]);
+				}
+				PackedVector3Array normals = this_surface_arrays[Mesh::ARRAY_NORMAL];
+				for (int normal_index = 0; normal_index &lt; normals.size(); normal_index++) {
+					normals.ptrw()[normal_index] = relative_transform.basis.xform(normals[normal_index]).normalized();
+				}
+				PackedFloat32Array tangents = this_surface_arrays[Mesh::ARRAY_TANGENT];
+				for (int tangent_index = 0; tangent_index &lt; tangents.size(); tangent_index += 4) {
+					Vector3 tangent = Vector3(tangents[tangent_index], tangents[tangent_index + 1], tangents[tangent_index + 2]);
+					tangent = relative_transform.basis.xform(tangent).normalized();
+					tangents.ptrw()[tangent_index + 0] = tangent.x;
+					tangents.ptrw()[tangent_index + 1] = tangent.y;
+					tangents.ptrw()[tangent_index + 2] = tangent.z;
+					// The tangent&#x27;s W component is not transformed (the binormal direction sign), so we keep it as is.
+				}
+				// If the determinant is negative, we need to swap vertices to fix the winding order.
+				if (is_determinant_negative) {
+					PackedInt32Array this_indices = this_surface_arrays[Mesh::ARRAY_INDEX];
+					if (this_indices.is_empty()) {
+						// For non-indexed meshes, we need to swap the data in the arrays.
+						PackedColorArray colors = this_surface_arrays[Mesh::ARRAY_COLOR];
+						PackedVector2Array tex_uv1 = this_surface_arrays[Mesh::ARRAY_TEX_UV];
+						PackedVector2Array tex_uv2 = this_surface_arrays[Mesh::ARRAY_TEX_UV2];
+						Color temp_color;
+						Vector4 temp_vec4;
+						Vector3 temp_vec3;
+						Vector2 temp_vec2;
+						for (int i = 1; i &lt; vertices.size() - 1; i += 3) {
+							temp_vec3 = vertices[i];
+							vertices.ptrw()[i] = vertices[i + 1];
+							vertices.ptrw()[i + 1] = temp_vec3;
+						}
+						for (int i = 1; i &lt; normals.size() - 1; i += 3) {
+							temp_vec3 = normals[i];
+							normals.ptrw()[i] = normals[i + 1];
+							normals.ptrw()[i + 1] = temp_vec3;
+						}
+						for (int i = 4; i &lt; tangents.size() - 1; i += 12) {
+							temp_vec4 = Vector4(tangents[i + 0], tangents[i + 1], tangents[i + 2], tangents[i + 3]);
+							tangents.ptrw()[i + 0] = tangents[i + 4];
+							tangents.ptrw()[i + 1] = tangents[i + 5];
+							tangents.ptrw()[i + 2] = tangents[i + 6];
+							tangents.ptrw()[i + 3] = tangents[i + 7];
+							tangents.ptrw()[i + 4] = temp_vec4.x;
+							tangents.ptrw()[i + 5] = temp_vec4.y;
+							tangents.ptrw()[i + 6] = temp_vec4.z;
+							tangents.ptrw()[i + 7] = temp_vec4.w;
+						}
+						for (int i = 1; i &lt; colors.size() - 1; i += 3) {
+							temp_color = colors[i];
+							colors.ptrw()[i] = colors[i + 1];
+							colors.ptrw()[i + 1] = temp_color;
+						}
+						for (int i = 1; i &lt; tex_uv1.size() - 1; i += 3) {
+							temp_vec2 = tex_uv1[i];
+							tex_uv1.ptrw()[i] = tex_uv1[i + 1];
+							tex_uv1.ptrw()[i + 1] = temp_vec2;
+						}
+						for (int i = 1; i &lt; tex_uv2.size() - 1; i += 3) {
+							temp_vec2 = tex_uv2[i];
+							tex_uv2.ptrw()[i] = tex_uv2[i + 1];
+							tex_uv2.ptrw()[i + 1] = temp_vec2;
+						}
+						// Swap custom data channels.
+						for (int custom_index = 0; custom_index &lt; 4; custom_index++) {
+							Variant custom_var = this_surface_arrays[Mesh::ARRAY_CUSTOM0 + custom_index];
+							if (custom_var.get_type() == Variant::PACKED_BYTE_ARRAY) {
+								PackedByteArray custom_bytes = custom_var;
+								if (!custom_bytes.is_empty()) {
+									// Each vertex may have multiple bytes associated with it, such as in a half precision float.
+									const int byte_stride = custom_bytes.size() / vertices.size();
+									for (int i = 1; i &lt; vertices.size() - 1; i += 3) {
+										for (int s = 0; s &lt; byte_stride; s++) {
+											const uint8_t temp_byte = custom_bytes[i * byte_stride + s];
+											custom_bytes.ptrw()[i * byte_stride + s] = custom_bytes[(i + 1) * byte_stride + s];
+											custom_bytes.ptrw()[(i + 1) * byte_stride + s] = temp_byte;
+										}
+									}
+									this_surface_arrays[Mesh::ARRAY_CUSTOM0 + custom_index] = custom_bytes;
+								}
+							} else if (custom_var.get_type() == Variant::PACKED_FLOAT32_ARRAY) {
+								PackedFloat32Array custom_floats = custom_var;
+								if (!custom_floats.is_empty()) {
+									// Each vertex may have multiple floats associated with it, such as in a vector or color.
+									const int float_stride = custom_floats.size() / vertices.size();
+									for (int i = 1; i &lt; vertices.size() - 1; i += 3) {
+										for (int s = 0; s &lt; float_stride; s++) {
+											const float temp_float = custom_floats[i * float_stride + s];
+											custom_floats.ptrw()[i * float_stride + s] = custom_floats[(i + 1) * float_stride + s];
+											custom_floats.ptrw()[(i + 1) * float_stride + s] = temp_float;
+										}
+									}
+									this_surface_arrays[Mesh::ARRAY_CUSTOM0 + custom_index] = custom_floats;
+								}
+							} else {
+								ERR_PRINT(&quot;Unsupported custom data format when merging ImporterMesh surfaces.&quot;);
+							}
+						}
+						// Put the data back into the surface arrays.
+						this_surface_arrays[Mesh::ARRAY_COLOR] = colors.is_empty() ? Variant() : Variant(colors);
+						this_surface_arrays[Mesh::ARRAY_TEX_UV] = tex_uv1.is_empty() ? Variant() : Variant(tex_uv1);
+						this_surface_arrays[Mesh::ARRAY_TEX_UV2] = tex_uv2.is_empty() ? Variant() : Variant(tex_uv2);
+					} else {
+						// For indexed meshes, we need to swap the indices.
+						for (int i = 1; i &lt; this_indices.size() - 1; i += 3) {
+							int32_t temp = this_indices[i];
+							this_indices.ptrw()[i] = this_indices[i + 1];
+							this_indices.ptrw()[i + 1] = temp;
+						}
+						this_surface_arrays[Mesh::ARRAY_INDEX] = this_indices;
+					}
+				}
+				// This data always needs to be put back into the surface arrays,
+				// because it gets transformed even if the determinant is positive.
+				this_surface_arrays[Mesh::ARRAY_VERTEX] = vertices;
+				this_surface_arrays[Mesh::ARRAY_NORMAL] = normals.is_empty() ? Variant() : Variant(normals);
+				this_surface_arrays[Mesh::ARRAY_TANGENT] = tangents.is_empty() ? Variant() : Variant(tangents);
+			}
+			// Insert the transformed data into the temporary HashMap.
+			const Mesh::PrimitiveType mesh_prim_type = importer_mesh-&gt;get_surface_primitive_type(surface_index);
+			const uint64_t mesh_flags = importer_mesh-&gt;get_surface_format(surface_index);
+			String surface_name = importer_mesh-&gt;get_surface_name(surface_index);
+			if (surface_name.is_empty()) {
+				surface_name = String(&quot;surface_&quot;) + itos(surface_index);
+			}
+			// Check if the surface has bone data by inspecting the actual arrays.
+			// NOTE: Unlike ArrayMesh, we can&#x27;t use the mesh format flags, because those may not be set by ImporterMesh callers.
+			const bool has_bones = this_surface_arrays[Mesh::ARRAY_BONES].get_type() != Variant::NIL;
+			const bool has_weights = this_surface_arrays[Mesh::ARRAY_WEIGHTS].get_type() != Variant::NIL;
+			const bool name_exists = names_to_surfaces.has(surface_name);
+			if (name_exists) {
+				// Only attempt to deduplicate surfaces if the mesh is not skinned.
+				// Avoid deduplicating surfaces with bone weights.
+				constexpr uint64_t skinning_flags = Mesh::ARRAY_FORMAT_BONES | Mesh::ARRAY_FORMAT_WEIGHTS;
+				const bool is_skinned = has_bones || has_weights;
+				if (p_deduplicate_surfaces &amp;&amp; !is_skinned &amp;&amp; (mesh_flags &amp; skinning_flags) == 0) {
+					Array &amp;existing_surface = names_to_surfaces[surface_name];
+					const Mesh::PrimitiveType existing_prim_type = (Mesh::PrimitiveType)(uint64_t)existing_surface[0];
+					const uint64_t existing_flags = (uint64_t)existing_surface[3];
+					if (existing_prim_type == mesh_prim_type &amp;&amp; existing_flags == mesh_flags) {
+						// Duplicate surface found, insert the data into the existing surface.
+						Array merged_surface_arrays = existing_surface[1];
+						PackedVector3Array merged_vertices = merged_surface_arrays[Mesh::ARRAY_VERTEX];
+						const int32_t existing_vertex_count = merged_vertices.size();
+						// Merge vertices (always present).
+						merged_vertices.append_array(this_surface_arrays[Mesh::ARRAY_VERTEX]);
+						merged_surface_arrays[Mesh::ARRAY_VERTEX] = merged_vertices;
+						// Merge normals.
+						{
+							PackedVector3Array existing_normals = merged_surface_arrays[Mesh::ARRAY_NORMAL];
+							const PackedVector3Array incoming_normals = this_surface_arrays[Mesh::ARRAY_NORMAL];
+							if (!existing_normals.is_empty() || !incoming_normals.is_empty()) {
+								existing_normals.append_array(incoming_normals);
+								merged_surface_arrays[Mesh::ARRAY_NORMAL] = existing_normals;
+							}
+						}
+						// Merge tangents.
+						{
+							PackedFloat32Array existing_tangents = merged_surface_arrays[Mesh::ARRAY_TANGENT];
+							const PackedFloat32Array incoming_tangents = this_surface_arrays[Mesh::ARRAY_TANGENT];
+							if (!existing_tangents.is_empty() || !incoming_tangents.is_empty()) {
+								existing_tangents.append_array(incoming_tangents);
+								merged_surface_arrays[Mesh::ARRAY_TANGENT] = existing_tangents;
+							}
+						}
+						// Merge colors.
+						{
+							PackedColorArray existing_colors = merged_surface_arrays[Mesh::ARRAY_COLOR];
+							const PackedColorArray incoming_colors = this_surface_arrays[Mesh::ARRAY_COLOR];
+							if (!existing_colors.is_empty() || !incoming_colors.is_empty()) {
+								existing_colors.append_array(incoming_colors);
+								merged_surface_arrays[Mesh::ARRAY_COLOR] = existing_colors;
+							}
+						}
+						// Merge UV1.
+						{
+							PackedVector2Array existing_uv = merged_surface_arrays[Mesh::ARRAY_TEX_UV];
+							const PackedVector2Array incoming_uv = this_surface_arrays[Mesh::ARRAY_TEX_UV];
+							if (!existing_uv.is_empty() || !incoming_uv.is_empty()) {
+								existing_uv.append_array(incoming_uv);
+								merged_surface_arrays[Mesh::ARRAY_TEX_UV] = existing_uv;
+							}
+						}
+						// Merge UV2.
+						{
+							PackedVector2Array existing_uv2 = merged_surface_arrays[Mesh::ARRAY_TEX_UV2];
+							const PackedVector2Array incoming_uv2 = this_surface_arrays[Mesh::ARRAY_TEX_UV2];
+							if (!existing_uv2.is_empty() || !incoming_uv2.is_empty()) {
+								existing_uv2.append_array(incoming_uv2);
+								merged_surface_arrays[Mesh::ARRAY_TEX_UV2] = existing_uv2;
+							}
+						}
+						// Merge custom data channels.
+						for (int custom_index = 0; custom_index &lt; 4; custom_index++) {
+							const Variant existing_custom = merged_surface_arrays[Mesh::ARRAY_CUSTOM0 + custom_index];
+							const Variant incoming_custom = this_surface_arrays[Mesh::ARRAY_CUSTOM0 + custom_index];
+							if (existing_custom.get_type() == Variant::PACKED_BYTE_ARRAY || incoming_custom.get_type() == Variant::PACKED_BYTE_ARRAY) {
+								PackedByteArray merged_custom = existing_custom;
+								merged_custom.append_array(PackedByteArray(incoming_custom));
+								merged_surface_arrays[Mesh::ARRAY_CUSTOM0 + custom_index] = merged_custom;
+							} else if (existing_custom.get_type() == Variant::PACKED_FLOAT32_ARRAY || incoming_custom.get_type() == Variant::PACKED_FLOAT32_ARRAY) {
+								PackedFloat32Array merged_custom = existing_custom;
+								merged_custom.append_array(PackedFloat32Array(incoming_custom));
+								merged_surface_arrays[Mesh::ARRAY_CUSTOM0 + custom_index] = merged_custom;
+							}
+						}
+						// Merge indices and remap to account for the new vertex count.
+						{
+							PackedInt32Array existing_indices = merged_surface_arrays[Mesh::ARRAY_INDEX];
+							PackedInt32Array incoming_indices = this_surface_arrays[Mesh::ARRAY_INDEX];
+							if (!existing_indices.is_empty() || !incoming_indices.is_empty()) {
+								for (int i = 0; i &lt; incoming_indices.size(); i++) {
+									incoming_indices.ptrw()[i] = incoming_indices[i] + existing_vertex_count;
+								}
+								existing_indices.append_array(incoming_indices);
+								merged_surface_arrays[Mesh::ARRAY_INDEX] = existing_indices;
+							}
+						}
+						existing_surface.set(1, merged_surface_arrays);
+						continue; // Next surface.
+					}
+				}
+				// If the name already exists but isn&#x27;t a duplicate, we need a new name for the surface.
+				const String original_name = surface_name;
+				int64_t discriminator = 2;
+				do {
+					surface_name = original_name + &quot;_&quot; + itos(discriminator);
+					discriminator++;
+				} while (names_to_surfaces.has(surface_name));
+			}
+			// Add a new entry to the temporary HashMap. The indices are based on the arguments to add_surface.
+			Array new_surface;
+			new_surface.resize(4);
+			new_surface[0] = mesh_prim_type;
+			new_surface[1] = this_surface_arrays;
+			new_surface[2] = importer_mesh-&gt;get_surface_material(surface_index);
+			new_surface[3] = mesh_flags;
+			names_to_surfaces[surface_name] = new_surface;
+		}
+	}
+	// Actually put the merged surfaces into the merged ImporterMesh.
+	merged_importer_mesh.instantiate();
+	for (const KeyValue&lt;String, Array&gt; &amp;surface_name_kvp : names_to_surfaces) {
+		const Array surface = surface_name_kvp.value;
+		const Mesh::PrimitiveType mesh_prim_type = (Mesh::PrimitiveType)(uint64_t)surface[0];
+		const Ref&lt;Material&gt; material = surface[2];
+		const uint64_t mesh_flags = (uint64_t)surface[3];
+		merged_importer_mesh-&gt;add_surface(mesh_prim_type, surface[1], TypedArray&lt;Array&gt;(), Dictionary(), material, surface_name_kvp.key, mesh_flags);
+	}
+	return merged_importer_mesh;
+}</pre></details></section><section><h2 id="f1"><code>String ImporterMesh::validate_blend_shape_name(const String &amp; p_name)</code></h2><p>Возвращает <code>p_name.replace_char(&#x27;:&#x27;, &#x27;_&#x27;)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L322-L324">Строки 322–324</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Выражения возврата · <code>p_name.replace_char(&#x27;:&#x27;, &#x27;_&#x27;)</code></p><p>Вызовы в исходнике · <code>ImporterMesh::validate_blend_shape_name</code>, <code>p_name.replace_char</code></p><details><summary>Текст исходника</summary><pre>String ImporterMesh::validate_blend_shape_name(const String &amp;p_name) {
+	return p_name.replace_char(&#x27;:&#x27;, &#x27;_&#x27;);
+}</pre></details></section><section><h2 id="f2"><code>void ImporterMesh::add_blend_shape(const String &amp; p_name)</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-9de75a5a51ed28">ImporterMesh.add_blend_shape</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L326-L329">Строки 326–329</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(surfaces.size() &gt; 0);</code></p><p>Вызовы в исходнике · <code>ImporterMesh::add_blend_shape</code>, <code>surfaces.size</code>, <code>blend_shapes.push_back</code></p><details><summary>Текст исходника</summary><pre>void ImporterMesh::add_blend_shape(const String &amp;p_name) {
+	ERR_FAIL_COND(surfaces.size() &gt; 0);
+	blend_shapes.push_back(validate_blend_shape_name(p_name));
+}</pre></details></section><section><h2 id="f3"><code>int ImporterMesh::get_blend_shape_count() const</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-13ede6acbf93f8">ImporterMesh.get_blend_shape_count</a></p><p>Возвращает <code>blend_shapes.size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L331-L333">Строки 331–333</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Выражения возврата · <code>blend_shapes.size()</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_blend_shape_count</code>, <code>blend_shapes.size</code></p><details><summary>Текст исходника</summary><pre>int ImporterMesh::get_blend_shape_count() const {
+	return blend_shapes.size();
+}</pre></details></section><section><h2 id="f4"><code>String ImporterMesh::get_blend_shape_name(int p_blend_shape) const</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-b5e9ca6e07d421">ImporterMesh.get_blend_shape_name</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L335-L338">Строки 335–338</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_blend_shape, blend_shapes.size(), String());</code></p><p>Выражения возврата · <code>blend_shapes[p_blend_shape]</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_blend_shape_name</code>, <code>blend_shapes.size</code></p><details><summary>Текст исходника</summary><pre>String ImporterMesh::get_blend_shape_name(int p_blend_shape) const {
+	ERR_FAIL_INDEX_V(p_blend_shape, blend_shapes.size(), String());
+	return blend_shapes[p_blend_shape];
+}</pre></details></section><section><h2 id="f5"><code>void ImporterMesh::set_blend_shape_mode(Mesh::BlendShapeMode p_blend_shape_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-9a50e0990638cb">ImporterMesh.set_blend_shape_mode</a></p><p>Записывает <code>p_blend_shape_mode</code> в <code>blend_shape_mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L340-L342">Строки 340–342</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Вызовы в исходнике · <code>ImporterMesh::set_blend_shape_mode</code></p><details><summary>Текст исходника</summary><pre>void ImporterMesh::set_blend_shape_mode(Mesh::BlendShapeMode p_blend_shape_mode) {
+	blend_shape_mode = p_blend_shape_mode;
+}</pre></details></section><section><h2 id="f6"><code>Mesh::BlendShapeMode ImporterMesh::get_blend_shape_mode() const</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-c839602c0b1ccd">ImporterMesh.get_blend_shape_mode</a></p><p>Возвращает <code>blend_shape_mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L344-L346">Строки 344–346</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Выражения возврата · <code>blend_shape_mode</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_blend_shape_mode</code></p><details><summary>Текст исходника</summary><pre>Mesh::BlendShapeMode ImporterMesh::get_blend_shape_mode() const {
+	return blend_shape_mode;
+}</pre></details></section><section><h2 id="f7"><code>void ImporterMesh::add_surface(Mesh::PrimitiveType p_primitive,const Array &amp; p_arrays,const TypedArray&lt;Array&gt; &amp; p_blend_shapes,const Dictionary &amp; p_lods,const Ref&lt;Material&gt; &amp; p_material,const String &amp; p_surface_name,const uint64_t p_flags)</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-ad3f61a18104a5">ImporterMesh.add_surface</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L348-L384">Строки 348–384</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_blend_shapes.size() != blend_shapes.size());</code>, <code>ERR_FAIL_COND(p_arrays.size() != Mesh::ARRAY_MAX);</code>, <code>ERR_FAIL_COND(vertex_count == 0);</code>, <code>ERR_FAIL_COND(bsdata.size() != Mesh::ARRAY_MAX);</code></p><p>Вызовы в исходнике · <code>ImporterMesh::add_surface</code>, <code>p_blend_shapes.size</code>, <code>blend_shapes.size</code>, <code>p_arrays.size</code>, <code>vertex_array.size</code>, <code>bsdata.size</code>, <code>vertex_data.size</code>, <code>blend_shape_data.push_back</code></p><details><summary>Текст исходника</summary><pre>void ImporterMesh::add_surface(Mesh::PrimitiveType p_primitive, const Array &amp;p_arrays, const TypedArray&lt;Array&gt; &amp;p_blend_shapes, const Dictionary &amp;p_lods, const Ref&lt;Material&gt; &amp;p_material, const String &amp;p_surface_name, const uint64_t p_flags) {
+	ERR_FAIL_COND(p_blend_shapes.size() != blend_shapes.size());
+	ERR_FAIL_COND(p_arrays.size() != Mesh::ARRAY_MAX);
+	Surface s;
+	s.primitive = p_primitive;
+	s.arrays = p_arrays;
+	s.name = p_surface_name;
+	s.flags = p_flags;
+
+	Vector&lt;Vector3&gt; vertex_array = p_arrays[Mesh::ARRAY_VERTEX];
+	int vertex_count = vertex_array.size();
+	ERR_FAIL_COND(vertex_count == 0);
+
+	for (int i = 0; i &lt; blend_shapes.size(); i++) {
+		Array bsdata = p_blend_shapes[i];
+		ERR_FAIL_COND(bsdata.size() != Mesh::ARRAY_MAX);
+		Vector&lt;Vector3&gt; vertex_data = bsdata[Mesh::ARRAY_VERTEX];
+		ERR_FAIL_COND(vertex_data.size() != vertex_count);
+		Surface::BlendShape bs;
+		bs.arrays = bsdata;
+		s.blend_shape_data.push_back(bs);
+	}
+
+	for (const KeyValue&lt;Variant, Variant&gt; &amp;kv : p_lods) {
+		ERR_CONTINUE(!kv.key.is_num());
+		Surface::LOD lod;
+		lod.distance = kv.key;
+		lod.indices = kv.value;
+		ERR_CONTINUE(lod.indices.is_empty());
+		s.lods.push_back(lod);
+	}
+
+	s.material = p_material;
+
+	surfaces.push_back(s);
+	mesh.unref();
+}</pre></details></section><section><h2 id="f8"><code>int ImporterMesh::get_surface_count() const</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-6de463dd80c439">ImporterMesh.get_surface_count</a></p><p>Возвращает <code>surfaces.size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L386-L388">Строки 386–388</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Выражения возврата · <code>surfaces.size()</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_surface_count</code>, <code>surfaces.size</code></p><details><summary>Текст исходника</summary><pre>int ImporterMesh::get_surface_count() const {
+	return surfaces.size();
+}</pre></details></section><section><h2 id="f9"><code>Mesh::PrimitiveType ImporterMesh::get_surface_primitive_type(int p_surface)</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-79068146e1c97f">ImporterMesh.get_surface_primitive_type</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L390-L393">Строки 390–393</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_surface, surfaces.size(), Mesh::PRIMITIVE_MAX);</code></p><p>Выражения возврата · <code>surfaces[p_surface].primitive</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_surface_primitive_type</code>, <code>surfaces.size</code></p><details><summary>Текст исходника</summary><pre>Mesh::PrimitiveType ImporterMesh::get_surface_primitive_type(int p_surface) {
+	ERR_FAIL_INDEX_V(p_surface, surfaces.size(), Mesh::PRIMITIVE_MAX);
+	return surfaces[p_surface].primitive;
+}</pre></details></section><section><h2 id="f10"><code>Array ImporterMesh::get_surface_arrays(int p_surface) const</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-c1066a440d09a5">ImporterMesh.get_surface_arrays</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L394-L397">Строки 394–397</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_surface, surfaces.size(), Array());</code></p><p>Выражения возврата · <code>surfaces[p_surface].arrays</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_surface_arrays</code>, <code>surfaces.size</code></p><details><summary>Текст исходника</summary><pre>Array ImporterMesh::get_surface_arrays(int p_surface) const {
+	ERR_FAIL_INDEX_V(p_surface, surfaces.size(), Array());
+	return surfaces[p_surface].arrays;
+}</pre></details></section><section><h2 id="f11"><code>String ImporterMesh::get_surface_name(int p_surface) const</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-bc0da6ad106a0f">ImporterMesh.get_surface_name</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L398-L401">Строки 398–401</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_surface, surfaces.size(), String());</code></p><p>Выражения возврата · <code>surfaces[p_surface].name</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_surface_name</code>, <code>surfaces.size</code></p><details><summary>Текст исходника</summary><pre>String ImporterMesh::get_surface_name(int p_surface) const {
+	ERR_FAIL_INDEX_V(p_surface, surfaces.size(), String());
+	return surfaces[p_surface].name;
+}</pre></details></section><section><h2 id="f12"><code>void ImporterMesh::set_surface_name(int p_surface,const String &amp; p_name)</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-4cc1a1a5b577db">ImporterMesh.set_surface_name</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L402-L406">Строки 402–406</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_surface, surfaces.size());</code></p><p>Вызовы в исходнике · <code>ImporterMesh::set_surface_name</code>, <code>surfaces.size</code>, <code>mesh.unref</code></p><details><summary>Текст исходника</summary><pre>void ImporterMesh::set_surface_name(int p_surface, const String &amp;p_name) {
+	ERR_FAIL_INDEX(p_surface, surfaces.size());
+	surfaces.write[p_surface].name = p_name;
+	mesh.unref();
+}</pre></details></section><section><h2 id="f13"><code>Array ImporterMesh::get_surface_blend_shape_arrays(int p_surface,int p_blend_shape) const</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-58a5b0d64c45b4">ImporterMesh.get_surface_blend_shape_arrays</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L408-L412">Строки 408–412</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_surface, surfaces.size(), Array());</code>, <code>ERR_FAIL_INDEX_V(p_blend_shape, surfaces[p_surface].blend_shape_data.size(), Array());</code></p><p>Выражения возврата · <code>surfaces[p_surface].blend_shape_data[p_blend_shape].arrays</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_surface_blend_shape_arrays</code>, <code>surfaces.size</code>, <code>blend_shape_data.size</code></p><details><summary>Текст исходника</summary><pre>Array ImporterMesh::get_surface_blend_shape_arrays(int p_surface, int p_blend_shape) const {
+	ERR_FAIL_INDEX_V(p_surface, surfaces.size(), Array());
+	ERR_FAIL_INDEX_V(p_blend_shape, surfaces[p_surface].blend_shape_data.size(), Array());
+	return surfaces[p_surface].blend_shape_data[p_blend_shape].arrays;
+}</pre></details></section><section><h2 id="f14"><code>int ImporterMesh::get_surface_lod_count(int p_surface) const</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-3f95a2a7893d1b">ImporterMesh.get_surface_lod_count</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L413-L416">Строки 413–416</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_surface, surfaces.size(), 0);</code></p><p>Выражения возврата · <code>surfaces[p_surface].lods.size()</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_surface_lod_count</code>, <code>surfaces.size</code>, <code>lods.size</code></p><details><summary>Текст исходника</summary><pre>int ImporterMesh::get_surface_lod_count(int p_surface) const {
+	ERR_FAIL_INDEX_V(p_surface, surfaces.size(), 0);
+	return surfaces[p_surface].lods.size();
+}</pre></details></section><section><h2 id="f15"><code>Vector&lt;int&gt; ImporterMesh::get_surface_lod_indices(int p_surface,int p_lod) const</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-35f7e84fe1b4cb">ImporterMesh.get_surface_lod_indices</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L417-L422">Строки 417–422</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_surface, surfaces.size(), Vector&lt;int&gt;());</code>, <code>ERR_FAIL_INDEX_V(p_lod, surfaces[p_surface].lods.size(), Vector&lt;int&gt;());</code></p><p>Выражения возврата · <code>surfaces[p_surface].lods[p_lod].indices</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_surface_lod_indices</code>, <code>surfaces.size</code>, <code>lods.size</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;int&gt; ImporterMesh::get_surface_lod_indices(int p_surface, int p_lod) const {
+	ERR_FAIL_INDEX_V(p_surface, surfaces.size(), Vector&lt;int&gt;());
+	ERR_FAIL_INDEX_V(p_lod, surfaces[p_surface].lods.size(), Vector&lt;int&gt;());
+
+	return surfaces[p_surface].lods[p_lod].indices;
+}</pre></details></section><section><h2 id="f16"><code>float ImporterMesh::get_surface_lod_size(int p_surface,int p_lod) const</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-ed80cb81c0b063">ImporterMesh.get_surface_lod_size</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L424-L428">Строки 424–428</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_surface, surfaces.size(), 0);</code>, <code>ERR_FAIL_INDEX_V(p_lod, surfaces[p_surface].lods.size(), 0);</code></p><p>Выражения возврата · <code>surfaces[p_surface].lods[p_lod].distance</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_surface_lod_size</code>, <code>surfaces.size</code>, <code>lods.size</code></p><details><summary>Текст исходника</summary><pre>float ImporterMesh::get_surface_lod_size(int p_surface, int p_lod) const {
+	ERR_FAIL_INDEX_V(p_surface, surfaces.size(), 0);
+	ERR_FAIL_INDEX_V(p_lod, surfaces[p_surface].lods.size(), 0);
+	return surfaces[p_surface].lods[p_lod].distance;
+}</pre></details></section><section><h2 id="f17"><code>uint64_t ImporterMesh::get_surface_format(int p_surface) const</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-2c995f30e8a77f">ImporterMesh.get_surface_format</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L430-L433">Строки 430–433</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_surface, surfaces.size(), 0);</code></p><p>Выражения возврата · <code>surfaces[p_surface].flags</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_surface_format</code>, <code>surfaces.size</code></p><details><summary>Текст исходника</summary><pre>uint64_t ImporterMesh::get_surface_format(int p_surface) const {
+	ERR_FAIL_INDEX_V(p_surface, surfaces.size(), 0);
+	return surfaces[p_surface].flags;
+}</pre></details></section><section><h2 id="f18"><code>Ref&lt;Material&gt; ImporterMesh::get_surface_material(int p_surface) const</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-6e7e94211df9f1">ImporterMesh.get_surface_material</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L435-L438">Строки 435–438</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_surface, surfaces.size(), Ref&lt;Material&gt;());</code></p><p>Выражения возврата · <code>surfaces[p_surface].material</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_surface_material</code>, <code>surfaces.size</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Material&gt; ImporterMesh::get_surface_material(int p_surface) const {
+	ERR_FAIL_INDEX_V(p_surface, surfaces.size(), Ref&lt;Material&gt;());
+	return surfaces[p_surface].material;
+}</pre></details></section><section><h2 id="f19"><code>void ImporterMesh::set_surface_material(int p_surface,const Ref&lt;Material&gt; &amp; p_material)</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-76f7781ed5f3ab">ImporterMesh.set_surface_material</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L440-L444">Строки 440–444</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_surface, surfaces.size());</code></p><p>Вызовы в исходнике · <code>ImporterMesh::set_surface_material</code>, <code>surfaces.size</code>, <code>mesh.unref</code></p><details><summary>Текст исходника</summary><pre>void ImporterMesh::set_surface_material(int p_surface, const Ref&lt;Material&gt; &amp;p_material) {
+	ERR_FAIL_INDEX(p_surface, surfaces.size());
+	surfaces.write[p_surface].material = p_material;
+	mesh.unref();
+}</pre></details></section><section><h2 id="f20"><code>Vector&lt;T&gt; _remap_array(Vector&lt;T&gt; p_array,const Vector&lt;uint32_t&gt; &amp; p_remap,uint32_t p_vertex_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L447-L454">Строки 447–454</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(p_array.size() % p_remap.size() != 0, p_array);</code></p><p>Выражения возврата · <code>p_array</code></p><p>Вызовы в исходнике · <code>p_array.size</code>, <code>p_remap.size</code>, <code>p_array.ptrw</code>, <code>SurfaceTool::remap_vertex_func</code>, <code>p_remap.ptr</code>, <code>p_array.resize</code></p><details><summary>Текст исходника</summary><pre>static Vector&lt;T&gt; _remap_array(Vector&lt;T&gt; p_array, const Vector&lt;uint32_t&gt; &amp;p_remap, uint32_t p_vertex_count) {
+	ERR_FAIL_COND_V(p_array.size() % p_remap.size() != 0, p_array);
+	int num_elements = p_array.size() / p_remap.size();
+	T *data = p_array.ptrw();
+	SurfaceTool::remap_vertex_func(data, data, p_remap.size(), sizeof(T) * num_elements, p_remap.ptr());
+	p_array.resize(p_vertex_count * num_elements);
+	return p_array;
+}</pre></details></section><section><h2 id="f21"><code>void _remap_arrays(Array &amp; r_arrays,const Vector&lt;uint32_t&gt; &amp; p_remap,uint32_t p_vertex_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L456-L487">Строки 456–487</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_MSG(&quot;Unhandled array type.&quot;);</code></p><p>Вызовы в исходнике · <code>r_arrays.size</code></p><details><summary>Текст исходника</summary><pre>static void _remap_arrays(Array &amp;r_arrays, const Vector&lt;uint32_t&gt; &amp;p_remap, uint32_t p_vertex_count) {
+	for (int i = 0; i &lt; r_arrays.size(); i++) {
+		if (i == RSE::ARRAY_INDEX) {
+			continue;
+		}
+
+		switch (r_arrays[i].get_type()) {
+			case Variant::NIL:
+				break;
+			case Variant::PACKED_VECTOR3_ARRAY:
+				r_arrays[i] = _remap_array&lt;Vector3&gt;(r_arrays[i], p_remap, p_vertex_count);
+				break;
+			case Variant::PACKED_VECTOR2_ARRAY:
+				r_arrays[i] = _remap_array&lt;Vector2&gt;(r_arrays[i], p_remap, p_vertex_count);
+				break;
+			case Variant::PACKED_FLOAT32_ARRAY:
+				r_arrays[i] = _remap_array&lt;float&gt;(r_arrays[i], p_remap, p_vertex_count);
+				break;
+			case Variant::PACKED_INT32_ARRAY:
+				r_arrays[i] = _remap_array&lt;int32_t&gt;(r_arrays[i], p_remap, p_vertex_count);
+				break;
+			case Variant::PACKED_BYTE_ARRAY:
+				r_arrays[i] = _remap_array&lt;uint8_t&gt;(r_arrays[i], p_remap, p_vertex_count);
+				break;
+			case Variant::PACKED_COLOR_ARRAY:
+				r_arrays[i] = _remap_array&lt;Color&gt;(r_arrays[i], p_remap, p_vertex_count);
+				break;
+			default:
+				ERR_FAIL_MSG(&quot;Unhandled array type.&quot;);
+		}
+	}
+}</pre></details></section><section><h2 id="f22"><code>void ImporterMesh::optimize_indices()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L489-L555">Строки 489–555</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Вызовы в исходнике · <code>ImporterMesh::optimize_indices</code>, <code>surfaces.size</code>, <code>indices.size</code>, <code>vertices.size</code>, <code>indices.ptrw</code>, <code>SurfaceTool::optimize_vertex_cache_func</code>, <code>lods.size</code>, <code>merged_indices.append_array</code></p><details><summary>Текст исходника</summary><pre>void ImporterMesh::optimize_indices() {
+	if (!SurfaceTool::optimize_vertex_cache_func) {
+		return;
+	}
+	if (!SurfaceTool::optimize_vertex_fetch_remap_func || !SurfaceTool::remap_vertex_func || !SurfaceTool::remap_index_func) {
+		return;
+	}
+
+	for (int i = 0; i &lt; surfaces.size(); i++) {
+		if (surfaces[i].primitive != Mesh::PRIMITIVE_TRIANGLES) {
+			continue;
+		}
+
+		Vector&lt;Vector3&gt; vertices = surfaces[i].arrays[RSE::ARRAY_VERTEX];
+		PackedInt32Array indices = surfaces[i].arrays[RSE::ARRAY_INDEX];
+
+		unsigned int index_count = indices.size();
+		unsigned int vertex_count = vertices.size();
+
+		if (index_count == 0) {
+			continue;
+		}
+
+		// Optimize indices for vertex cache to establish final triangle order.
+		int *indices_ptr = indices.ptrw();
+		SurfaceTool::optimize_vertex_cache_func((unsigned int *)indices_ptr, (const unsigned int *)indices_ptr, index_count, vertex_count);
+		surfaces.write[i].arrays[RSE::ARRAY_INDEX] = indices;
+
+		for (int j = 0; j &lt; surfaces[i].lods.size(); ++j) {
+			Surface::LOD &amp;lod = surfaces.write[i].lods.write[j];
+			int *lod_indices_ptr = lod.indices.ptrw();
+			SurfaceTool::optimize_vertex_cache_func((unsigned int *)lod_indices_ptr, (const unsigned int *)lod_indices_ptr, lod.indices.size(), vertex_count);
+		}
+
+		// Concatenate indices for all LODs in the order of coarse-&gt;fine; this establishes the effective order of vertices,
+		// and is important to optimize for vertex fetch (all GPUs) and shading (Mali GPUs)
+		PackedInt32Array merged_indices;
+		for (int j = surfaces[i].lods.size() - 1; j &gt;= 0; --j) {
+			merged_indices.append_array(surfaces[i].lods[j].indices);
+		}
+		merged_indices.append_array(indices);
+
+		// Generate remap array that establishes optimal vertex order according to the order of indices above.
+		Vector&lt;uint32_t&gt; remap;
+		remap.resize(vertex_count);
+		unsigned int new_vertex_count = SurfaceTool::optimize_vertex_fetch_remap_func(remap.ptrw(), (const unsigned int *)merged_indices.ptr(), merged_indices.size(), vertex_count);
+
+		// We need to remap all vertex and index arrays in lockstep according to the remap.
+		SurfaceTool::remap_index_func((unsigned int *)indices_ptr, (const unsigned int *)indices_ptr, index_count, remap.ptr());
+		surfaces.write[i].arrays[RSE::ARRAY_INDEX] = indices;
+
+		for (int j = 0; j &lt; surfaces[i].lods.size(); ++j) {
+			Surface::LOD &amp;lod = surfaces.write[i].lods.write[j];
+			int *lod_indices_ptr = lod.indices.ptrw();
+			SurfaceTool::remap_index_func((unsigned int *)lod_indices_ptr, (const unsigned int *)lod_indices_ptr, lod.indices.size(), remap.ptr());
+		}
+
+		_remap_arrays(surfaces.write[i].arrays, remap, new_vertex_count);
+		for (int j = 0; j &lt; surfaces[i].blend_shape_data.size(); j++) {
+			_remap_arrays(surfaces.write[i].blend_shape_data.write[j].arrays, remap, new_vertex_count);
+		}
+	}
+
+	if (shadow_mesh.is_valid()) {
+		shadow_mesh-&gt;optimize_indices();
+	}
+}</pre></details></section><section><h2 id="f23"><code>VERTEX_SKIN_FUNC(bone_count,vert_idx,read_array,write_array,transform_array,bone_array,weight_array)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L557-L568">Строки 557–568</a> · Функциональный макрос<p>Проверки в теле · <code>ERR_FAIL_INDEX(bone_idx, static_cast&lt;int&gt;(transform_array.size()));</code></p><p>Вызовы в исходнике · <code>transform_array.size</code></p><details><summary>Текст исходника</summary><pre>#define VERTEX_SKIN_FUNC(bone_count, vert_idx, read_array, write_array, transform_array, bone_array, weight_array) \
+	Vector3 transformed_vert; \
+	for (unsigned int weight_idx = 0; weight_idx &lt; bone_count; weight_idx++) { \
+		int bone_idx = bone_array[vert_idx * bone_count + weight_idx]; \
+		float w = weight_array[vert_idx * bone_count + weight_idx]; \
+		if (w &lt; FLT_EPSILON) { \
+			continue; \
+		} \
+		ERR_FAIL_INDEX(bone_idx, static_cast&lt;int&gt;(transform_array.size())); \
+		transformed_vert += transform_array[bone_idx].xform(read_array[vert_idx]) * w; \
+	} \
+	write_array[vert_idx] = transformed_vert;</pre></details></section><section><h2 id="f24"><code>void ImporterMesh::generate_lods(float p_normal_merge_angle,Array p_bone_transform_array)</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-90b2b4590e5310">ImporterMesh.generate_lods</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L570-L848">Строки 570–848</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_bone_transform_array[i].get_type() != Variant::TRANSFORM3D);</code>, <code>ERR_FAIL_COND_MSG(index_count % 3 != 0, &quot;ImporterMesh::generate_lods: Indexed triangle meshes MUST have an index array with a size that is a multiple of 3, but got &quot; + itos(index_count) + &quot; indices. Cannot generate LODs for this invalid mesh.&quot;);</code>, <code>ERR_FAIL_INDEX(idx.second, normals.size());</code></p><p>Вызовы в исходнике · <code>ImporterMesh::generate_lods</code>, <code>p_bone_transform_array.size</code>, <code>bone_transform_vector.push_back</code>, <code>surfaces.size</code>, <code>lods.clear</code>, <code>indices.size</code>, <code>vertices.size</code>, <code>vertices.ptr</code></p><details><summary>Текст исходника</summary><pre>void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transform_array) {
+	if (!SurfaceTool::simplify_scale_func) {
+		return;
+	}
+	if (!SurfaceTool::simplify_with_attrib_func) {
+		return;
+	}
+
+	LocalVector&lt;Transform3D&gt; bone_transform_vector;
+	for (int i = 0; i &lt; p_bone_transform_array.size(); i++) {
+		ERR_FAIL_COND(p_bone_transform_array[i].get_type() != Variant::TRANSFORM3D);
+		bone_transform_vector.push_back(p_bone_transform_array[i]);
+	}
+
+	for (int i = 0; i &lt; surfaces.size(); i++) {
+		if (surfaces[i].primitive != Mesh::PRIMITIVE_TRIANGLES) {
+			continue;
+		}
+
+		surfaces.write[i].lods.clear();
+		Vector&lt;Vector3&gt; vertices = surfaces[i].arrays[RSE::ARRAY_VERTEX];
+		PackedInt32Array indices = surfaces[i].arrays[RSE::ARRAY_INDEX];
+		Vector&lt;Vector3&gt; normals = surfaces[i].arrays[RSE::ARRAY_NORMAL];
+		Vector&lt;float&gt; tangents = surfaces[i].arrays[RSE::ARRAY_TANGENT];
+		Vector&lt;Vector2&gt; uvs = surfaces[i].arrays[RSE::ARRAY_TEX_UV];
+		Vector&lt;Vector2&gt; uv2s = surfaces[i].arrays[RSE::ARRAY_TEX_UV2];
+		Vector&lt;int&gt; bones = surfaces[i].arrays[RSE::ARRAY_BONES];
+		Vector&lt;float&gt; weights = surfaces[i].arrays[RSE::ARRAY_WEIGHTS];
+		Vector&lt;Color&gt; colors = surfaces[i].arrays[RSE::ARRAY_COLOR];
+
+		unsigned int index_count = indices.size();
+		unsigned int vertex_count = vertices.size();
+
+		if (index_count == 0) {
+			continue; //no lods if no indices
+		}
+		ERR_FAIL_COND_MSG(index_count % 3 != 0, &quot;ImporterMesh::generate_lods: Indexed triangle meshes MUST have an index array with a size that is a multiple of 3, but got &quot; + itos(index_count) + &quot; indices. Cannot generate LODs for this invalid mesh.&quot;);
+
+		const Vector3 *vertices_ptr = vertices.ptr();
+		const int *indices_ptr = indices.ptr();
+
+		if (normals.is_empty()) {
+			normals.resize(index_count);
+			Vector3 *n_ptr = normals.ptrw();
+			for (unsigned int j = 0; j &lt; index_count; j += 3) {
+				const Vector3 &amp;v0 = vertices_ptr[indices_ptr[j + 0]];
+				const Vector3 &amp;v1 = vertices_ptr[indices_ptr[j + 1]];
+				const Vector3 &amp;v2 = vertices_ptr[indices_ptr[j + 2]];
+				Vector3 n = vec3_cross(v0 - v2, v0 - v1).normalized();
+				n_ptr[j + 0] = n;
+				n_ptr[j + 1] = n;
+				n_ptr[j + 2] = n;
+			}
+		}
+
+		bool deformable = bones.size() &gt; 0 || blend_shapes.size() &gt; 0;
+
+		if (bones.size() &gt; 0 &amp;&amp; weights.size() &amp;&amp; bone_transform_vector.size() &gt; 0) {
+			Vector3 *vertices_ptrw = vertices.ptrw();
+
+			// Apply bone transforms to regular surface.
+			unsigned int bone_weight_length = surfaces[i].flags &amp; Mesh::ARRAY_FLAG_USE_8_BONE_WEIGHTS ? 8 : 4;
+
+			const int *bo = bones.ptr();
+			const float *we = weights.ptr();
+
+			for (unsigned int j = 0; j &lt; vertex_count; j++) {
+				VERTEX_SKIN_FUNC(bone_weight_length, j, vertices_ptr, vertices_ptrw, bone_transform_vector, bo, we)
+			}
+
+			vertices_ptr = vertices.ptr();
+		}
+
+		float normal_merge_threshold = Math::cos(Math::deg_to_rad(p_normal_merge_angle));
+		const Vector3 *normals_ptr = normals.ptr();
+
+		HashMap&lt;Vector3, LocalVector&lt;Pair&lt;int, int&gt;&gt;&gt; unique_vertices;
+
+		LocalVector&lt;int&gt; vertex_remap;
+		LocalVector&lt;int&gt; vertex_inverse_remap;
+		LocalVector&lt;Vector3&gt; merged_vertices;
+		LocalVector&lt;Vector3&gt; merged_normals;
+		LocalVector&lt;int&gt; merged_normals_counts;
+		const Vector2 *uvs_ptr = uvs.ptr();
+		const Vector2 *uv2s_ptr = uv2s.ptr();
+		const float *tangents_ptr = tangents.ptr();
+		const Color *colors_ptr = colors.ptr();
+
+		for (unsigned int j = 0; j &lt; vertex_count; j++) {
+			const Vector3 &amp;v = vertices_ptr[j];
+			const Vector3 &amp;n = normals_ptr[j];
+
+			HashMap&lt;Vector3, LocalVector&lt;Pair&lt;int, int&gt;&gt;&gt;::Iterator E = unique_vertices.find(v);
+
+			if (E) {
+				const LocalVector&lt;Pair&lt;int, int&gt;&gt; &amp;close_verts = E-&gt;value;
+
+				bool found = false;
+				for (const Pair&lt;int, int&gt; &amp;idx : close_verts) {
+					bool is_uvs_close = (!uvs_ptr || uvs_ptr[j].distance_squared_to(uvs_ptr[idx.second]) &lt; CMP_EPSILON2);
+					bool is_uv2s_close = (!uv2s_ptr || uv2s_ptr[j].distance_squared_to(uv2s_ptr[idx.second]) &lt; CMP_EPSILON2);
+					bool is_tang_aligned = !tangents_ptr || (tangents_ptr[j * 4 + 3] &lt; 0) == (tangents_ptr[idx.second * 4 + 3] &lt; 0);
+					ERR_FAIL_INDEX(idx.second, normals.size());
+					bool is_normals_close = normals[idx.second].dot(n) &gt; normal_merge_threshold;
+					bool is_col_close = (!colors_ptr || colors_ptr[j].is_equal_approx(colors_ptr[idx.second]));
+					if (is_uvs_close &amp;&amp; is_uv2s_close &amp;&amp; is_normals_close &amp;&amp; is_tang_aligned &amp;&amp; is_col_close) {
+						vertex_remap.push_back(idx.first);
+						merged_normals[idx.first] += normals[idx.second];
+						merged_normals_counts[idx.first]++;
+						found = true;
+						break;
+					}
+				}
+
+				if (!found) {
+					int vcount = merged_vertices.size();
+					unique_vertices[v].push_back(Pair&lt;int, int&gt;(vcount, j));
+					vertex_inverse_remap.push_back(j);
+					merged_vertices.push_back(v);
+					vertex_remap.push_back(vcount);
+					merged_normals.push_back(normals_ptr[j]);
+					merged_normals_counts.push_back(1);
+				}
+			} else {
+				int vcount = merged_vertices.size();
+				unique_vertices[v] = LocalVector&lt;Pair&lt;int, int&gt;&gt;();
+				unique_vertices[v].push_back(Pair&lt;int, int&gt;(vcount, j));
+				vertex_inverse_remap.push_back(j);
+				merged_vertices.push_back(v);
+				vertex_remap.push_back(vcount);
+				merged_normals.push_back(normals_ptr[j]);
+				merged_normals_counts.push_back(1);
+			}
+		}
+
+		LocalVector&lt;int&gt; merged_indices;
+		merged_indices.resize(index_count);
+		for (unsigned int j = 0; j &lt; index_count; j++) {
+			merged_indices[j] = vertex_remap[indices[j]];
+		}
+
+		unsigned int merged_vertex_count = merged_vertices.size();
+		const Vector3 *merged_vertices_ptr = merged_vertices.ptr();
+		Vector3 *merged_normals_ptr = merged_normals.ptr();
+
+		{
+			const int *counts_ptr = merged_normals_counts.ptr();
+			for (unsigned int j = 0; j &lt; merged_vertex_count; j++) {
+				merged_normals_ptr[j] /= counts_ptr[j];
+			}
+		}
+
+		Vector&lt;float&gt; merged_vertices_f32 = vector3_to_float32_array(merged_vertices_ptr, merged_vertex_count);
+		float scale = SurfaceTool::simplify_scale_func(merged_vertices_f32.ptr(), merged_vertex_count, sizeof(float) * 3);
+
+		const size_t attrib_count = 6; // 3 for normal + 3 for color (if present)
+
+		float attrib_weights[attrib_count] = {};
+
+		// Give some weight to normal preservation
+		attrib_weights[0] = attrib_weights[1] = attrib_weights[2] = 1.0f;
+
+		// Give some weight to colors but only if present to avoid redundant computations during simplification
+		if (colors_ptr) {
+			attrib_weights[3] = attrib_weights[4] = attrib_weights[5] = 1.0f;
+		}
+
+		LocalVector&lt;float&gt; merged_attribs;
+		merged_attribs.resize(merged_vertex_count * attrib_count);
+		float *merged_attribs_ptr = merged_attribs.ptr();
+
+		memset(merged_attribs_ptr, 0, merged_attribs.size() * sizeof(float));
+
+		for (unsigned int j = 0; j &lt; merged_vertex_count; ++j) {
+			merged_attribs_ptr[j * attrib_count + 0] = merged_normals_ptr[j].x;
+			merged_attribs_ptr[j * attrib_count + 1] = merged_normals_ptr[j].y;
+			merged_attribs_ptr[j * attrib_count + 2] = merged_normals_ptr[j].z;
+
+			if (colors_ptr) {
+				unsigned int rj = vertex_inverse_remap[j];
+
+				merged_attribs_ptr[j * attrib_count + 3] = colors_ptr[rj].r;
+				merged_attribs_ptr[j * attrib_count + 4] = colors_ptr[rj].g;
+				merged_attribs_ptr[j * attrib_count + 5] = colors_ptr[rj].b;
+			}
+		}
+
+		print_verbose(&quot;LOD Generation: Triangles &quot; + itos(index_count / 3) + &quot;, vertices &quot; + itos(vertex_count) + &quot; (merged &quot; + itos(merged_vertex_count) + &quot;)&quot; + (deformable ? &quot;, deformable&quot; : &quot;&quot;));
+
+		const float max_mesh_error = 1.0f; // We only need LODs that can be selected by error threshold.
+		const unsigned min_target_indices = 12;
+
+		LocalVector&lt;int&gt; current_indices(merged_indices);
+		float current_error = 0.0f;
+		bool allow_prune = true;
+
+		while (current_indices.size() &gt; min_target_indices * 2) {
+			unsigned int current_index_count = current_indices.size();
+			unsigned int target_index_count = MAX(((current_index_count / 3) / 2) * 3, min_target_indices);
+
+			PackedInt32Array new_indices;
+			new_indices.resize(current_index_count);
+
+			int simplify_options = SurfaceTool::SIMPLIFY_SPARSE; // Does not change appearance, but speeds up subsequent iterations.
+
+			// Lock geometric boundary in case the mesh is composed of multiple material subsets.
+			simplify_options |= SurfaceTool::SIMPLIFY_LOCK_BORDER;
+
+			if (allow_prune) {
+				// Remove small disconnected components.
+				simplify_options |= SurfaceTool::SIMPLIFY_PRUNE;
+			}
+
+			if (deformable) {
+				// Improves appearance of deformable objects after deformation by using more regular tessellation.
+				simplify_options |= SurfaceTool::SIMPLIFY_REGULARIZE;
+			}
+
+			float step_error = 0.0f;
+			size_t new_index_count = SurfaceTool::simplify_with_attrib_func(
+					(unsigned int *)new_indices.ptrw(),
+					(const uint32_t *)current_indices.ptr(), current_index_count,
+					merged_vertices_f32.ptr(), merged_vertex_count,
+					sizeof(float) * 3, // Vertex stride
+					merged_attribs_ptr,
+					sizeof(float) * attrib_count, // Attribute stride
+					attrib_weights, attrib_count,
+					nullptr, // Vertex lock
+					target_index_count,
+					max_mesh_error,
+					simplify_options,
+					&amp;step_error);
+
+			if (new_index_count == 0 &amp;&amp; allow_prune) {
+				// If the best result the simplifier could arrive at with pruning enabled is 0 triangles, there might still be an opportunity
+				// to reduce the number of triangles further *without* completely decimating the mesh. It will be impossible to reach the target
+				// this way - if the target was reachable without going down to 0, the simplifier would have done it! - but we might still be able
+				// to get one more slightly lower level if we retry without pruning.
+				allow_prune = false;
+				continue;
+			}
+
+			// Accumulate error over iterations. Usually, it&#x27;s correct to use step_error as is; however, on coarse LODs, we may start
+			// getting *smaller* relative error compared to the previous LOD. To make sure the error is monotonic and strictly increasing,
+			// and to limit the switching (pop) distance, we ensure the error grows by an arbitrary factor each iteration.
+			current_error = MAX(current_error * 1.5f, step_error);
+
+			new_indices.resize(new_index_count);
+			current_indices = new_indices;
+
+			if (new_index_count == 0 || (new_index_count &gt;= current_index_count * 0.75f)) {
+				print_verbose(&quot;  LOD stop: got &quot; + itos(new_index_count / 3) + &quot; triangles when asking for &quot; + itos(target_index_count / 3));
+				break;
+			}
+
+			if (current_error &gt; max_mesh_error) {
+				print_verbose(&quot;  LOD stop: reached &quot; + rtos(current_error) + &quot; cumulative error (step error &quot; + rtos(step_error) + &quot;)&quot;);
+				break;
+			}
+
+			// We need to remap the LOD indices back to the original vertex array; note that we already copied new_indices into current_indices for subsequent iteration.
+			{
+				int *ptrw = new_indices.ptrw();
+				for (unsigned int j = 0; j &lt; new_index_count; j++) {
+					ptrw[j] = vertex_inverse_remap[ptrw[j]];
+				}
+			}
+
+			Surface::LOD lod;
+			lod.distance = MAX(current_error * scale, CMP_EPSILON2);
+			lod.indices = new_indices;
+			surfaces.write[i].lods.push_back(lod);
+
+			print_verbose(&quot;  LOD &quot; + itos(surfaces.write[i].lods.size()) + &quot;: &quot; + itos(new_index_count / 3) + &quot; triangles, error &quot; + rtos(current_error) + &quot; (step error &quot; + rtos(step_error) + &quot;)&quot;);
+		}
+
+		surfaces.write[i].lods.sort_custom&lt;Surface::LODComparator&gt;();
+	}
+}</pre></details></section><section><h2 id="f25"><code>void ImporterMesh::_generate_lods_bind(float p_normal_merge_angle,float p_normal_split_angle,Array p_skin_pose_transform_array)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L850-L853">Строки 850–853</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Вызовы в исходнике · <code>ImporterMesh::_generate_lods_bind</code></p><details><summary>Текст исходника</summary><pre>void ImporterMesh::_generate_lods_bind(float p_normal_merge_angle, float p_normal_split_angle, Array p_skin_pose_transform_array) {
+	// p_normal_split_angle is unused, but kept for compatibility
+	generate_lods(p_normal_merge_angle, p_skin_pose_transform_array);
+}</pre></details></section><section><h2 id="f26"><code>bool ImporterMesh::has_mesh() const</code></h2><p>Возвращает <code>mesh.is_valid()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L855-L857">Строки 855–857</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Выражения возврата · <code>mesh.is_valid()</code></p><p>Вызовы в исходнике · <code>ImporterMesh::has_mesh</code>, <code>mesh.is_valid</code></p><details><summary>Текст исходника</summary><pre>bool ImporterMesh::has_mesh() const {
+	return mesh.is_valid();
+}</pre></details></section><section><h2 id="f27"><code>Ref&lt;ArrayMesh&gt; ImporterMesh::get_mesh(const Ref&lt;ArrayMesh&gt; &amp; p_base)</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-add0cf12d6a026">ImporterMesh.get_mesh</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L859-L909">Строки 859–909</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(surfaces.is_empty(), Ref&lt;ArrayMesh&gt;());</code></p><p>Выражения возврата · <code>mesh</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_mesh</code>, <code>surfaces.is_empty</code>, <code>mesh.is_null</code>, <code>p_base.is_valid</code>, <code>mesh.instantiate</code>, <code>mesh-&gt;set_name</code>, <code>mesh-&gt;set_meta</code>, <code>blend_shapes.size</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;ArrayMesh&gt; ImporterMesh::get_mesh(const Ref&lt;ArrayMesh&gt; &amp;p_base) {
+	ERR_FAIL_COND_V(surfaces.is_empty(), Ref&lt;ArrayMesh&gt;());
+
+	if (mesh.is_null()) {
+		if (p_base.is_valid()) {
+			mesh = p_base;
+		}
+		if (mesh.is_null()) {
+			mesh.instantiate();
+		}
+		mesh-&gt;set_name(get_name());
+		if (has_meta(&quot;import_id&quot;)) {
+			mesh-&gt;set_meta(&quot;import_id&quot;, get_meta(&quot;import_id&quot;));
+		}
+		for (int i = 0; i &lt; blend_shapes.size(); i++) {
+			mesh-&gt;add_blend_shape(blend_shapes[i]);
+		}
+		mesh-&gt;set_blend_shape_mode(blend_shape_mode);
+		for (int i = 0; i &lt; surfaces.size(); i++) {
+			Array bs_data;
+			if (surfaces[i].blend_shape_data.size()) {
+				for (int j = 0; j &lt; surfaces[i].blend_shape_data.size(); j++) {
+					bs_data.push_back(surfaces[i].blend_shape_data[j].arrays);
+				}
+			}
+			Dictionary lods;
+			if (surfaces[i].lods.size()) {
+				for (int j = 0; j &lt; surfaces[i].lods.size(); j++) {
+					lods[surfaces[i].lods[j].distance] = surfaces[i].lods[j].indices;
+				}
+			}
+
+			mesh-&gt;add_surface_from_arrays(surfaces[i].primitive, surfaces[i].arrays, bs_data, lods, surfaces[i].flags);
+			if (surfaces[i].material.is_valid()) {
+				mesh-&gt;surface_set_material(mesh-&gt;get_surface_count() - 1, surfaces[i].material);
+			}
+			if (!surfaces[i].name.is_empty()) {
+				mesh-&gt;surface_set_name(mesh-&gt;get_surface_count() - 1, surfaces[i].name);
+			}
+		}
+
+		mesh-&gt;set_lightmap_size_hint(lightmap_size_hint);
+
+		if (shadow_mesh.is_valid()) {
+			Ref&lt;ArrayMesh&gt; shadow = shadow_mesh-&gt;get_mesh();
+			mesh-&gt;set_shadow_mesh(shadow);
+		}
+	}
+
+	return mesh;
+}</pre></details></section><section><h2 id="f28"><code>Ref&lt;ImporterMesh&gt; ImporterMesh::from_mesh(const Ref&lt;Mesh&gt; &amp; p_mesh)</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-7070d5537b2d38">ImporterMesh.from_mesh</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L911-L947">Строки 911–947</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Выражения возврата · <code>importer_mesh</code></p><p>Вызовы в исходнике · <code>ImporterMesh::from_mesh</code>, <code>importer_mesh.instantiate</code>, <code>p_mesh.is_null</code>, <code>p_mesh-&gt;get_blend_shape_count</code>, <code>array_mesh.is_valid</code>, <code>array_mesh-&gt;get_blend_shape_mode</code>, <code>importer_mesh-&gt;set_blend_shape_mode</code>, <code>importer_mesh-&gt;add_blend_shape</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;ImporterMesh&gt; ImporterMesh::from_mesh(const Ref&lt;Mesh&gt; &amp;p_mesh) {
+	Ref&lt;ImporterMesh&gt; importer_mesh;
+	importer_mesh.instantiate();
+	if (p_mesh.is_null()) {
+		return importer_mesh;
+	}
+	Ref&lt;ArrayMesh&gt; array_mesh = p_mesh;
+	// Convert blend shape mode and names if any.
+	if (p_mesh-&gt;get_blend_shape_count() &gt; 0) {
+		ArrayMesh::BlendShapeMode shape_mode = ArrayMesh::BLEND_SHAPE_MODE_NORMALIZED;
+		if (array_mesh.is_valid()) {
+			shape_mode = array_mesh-&gt;get_blend_shape_mode();
+		}
+		importer_mesh-&gt;set_blend_shape_mode(shape_mode);
+		for (int morph_i = 0; morph_i &lt; p_mesh-&gt;get_blend_shape_count(); morph_i++) {
+			importer_mesh-&gt;add_blend_shape(p_mesh-&gt;get_blend_shape_name(morph_i));
+		}
+	}
+	// Add surfaces one by one.
+	for (int32_t surface_i = 0; surface_i &lt; p_mesh-&gt;get_surface_count(); surface_i++) {
+		Ref&lt;Material&gt; mat = p_mesh-&gt;surface_get_material(surface_i);
+		String surface_name;
+		if (array_mesh.is_valid()) {
+			surface_name = array_mesh-&gt;surface_get_name(surface_i);
+		}
+		if (surface_name.is_empty() &amp;&amp; mat.is_valid()) {
+			surface_name = mat-&gt;get_name();
+		}
+		importer_mesh-&gt;add_surface(p_mesh-&gt;surface_get_primitive_type(surface_i), p_mesh-&gt;surface_get_arrays(surface_i),
+				p_mesh-&gt;surface_get_blend_shape_arrays(surface_i), p_mesh-&gt;surface_get_lods(surface_i),
+				mat, surface_name, p_mesh-&gt;surface_get_format(surface_i));
+	}
+	// Merge metadata.
+	importer_mesh-&gt;merge_meta_from(*p_mesh);
+	importer_mesh-&gt;set_name(p_mesh-&gt;get_name());
+	return importer_mesh;
+}</pre></details></section><section><h2 id="f29"><code>void ImporterMesh::clear()</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-4a6242806daaea">ImporterMesh.clear</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L949-L953">Строки 949–953</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Вызовы в исходнике · <code>ImporterMesh::clear</code>, <code>surfaces.clear</code>, <code>blend_shapes.clear</code>, <code>mesh.unref</code></p><details><summary>Текст исходника</summary><pre>void ImporterMesh::clear() {
+	surfaces.clear();
+	blend_shapes.clear();
+	mesh.unref();
+}</pre></details></section><section><h2 id="f30"><code>void ImporterMesh::create_shadow_mesh()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L955-L1046">Строки 955–1046</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(index, vertex_count);</code></p><p>Вызовы в исходнике · <code>ImporterMesh::create_shadow_mesh</code>, <code>shadow_mesh.is_valid</code>, <code>shadow_mesh.unref</code>, <code>blend_shapes.size</code>, <code>surfaces.size</code>, <code>shadow_mesh.instantiate</code>, <code>vertices.size</code>, <code>vertices.ptr</code></p><details><summary>Текст исходника</summary><pre>void ImporterMesh::create_shadow_mesh() {
+	if (shadow_mesh.is_valid()) {
+		shadow_mesh.unref();
+	}
+
+	//no shadow mesh for blendshapes
+	if (blend_shapes.size() &gt; 0) {
+		return;
+	}
+	//no shadow mesh for skeletons
+	for (int i = 0; i &lt; surfaces.size(); i++) {
+		if (surfaces[i].arrays[RSE::ARRAY_BONES].get_type() != Variant::NIL) {
+			return;
+		}
+		if (surfaces[i].arrays[RSE::ARRAY_WEIGHTS].get_type() != Variant::NIL) {
+			return;
+		}
+	}
+
+	shadow_mesh.instantiate();
+
+	for (int i = 0; i &lt; surfaces.size(); i++) {
+		LocalVector&lt;int&gt; vertex_remap;
+		Vector&lt;Vector3&gt; new_vertices;
+		Vector&lt;Vector3&gt; vertices = surfaces[i].arrays[RSE::ARRAY_VERTEX];
+		int vertex_count = vertices.size();
+		{
+			HashMap&lt;Vector3, int&gt; unique_vertices;
+			const Vector3 *vptr = vertices.ptr();
+			for (int j = 0; j &lt; vertex_count; j++) {
+				const Vector3 &amp;v = vptr[j];
+
+				HashMap&lt;Vector3, int&gt;::Iterator E = unique_vertices.find(v);
+
+				if (E) {
+					vertex_remap.push_back(E-&gt;value);
+				} else {
+					int vcount = unique_vertices.size();
+					unique_vertices[v] = vcount;
+					vertex_remap.push_back(vcount);
+					new_vertices.push_back(v);
+				}
+			}
+		}
+
+		Array new_surface;
+		new_surface.resize(RSE::ARRAY_MAX);
+		Dictionary lods;
+
+		//		print_line(&quot;original vertex count: &quot; + itos(vertices.size()) + &quot; new vertex count: &quot; + itos(new_vertices.size()));
+
+		new_surface[RSE::ARRAY_VERTEX] = new_vertices;
+
+		Vector&lt;int&gt; indices = surfaces[i].arrays[RSE::ARRAY_INDEX];
+		if (indices.size()) {
+			int index_count = indices.size();
+			const int *index_rptr = indices.ptr();
+			Vector&lt;int&gt; new_indices;
+			new_indices.resize(indices.size());
+			int *index_wptr = new_indices.ptrw();
+
+			for (int j = 0; j &lt; index_count; j++) {
+				int index = index_rptr[j];
+				ERR_FAIL_INDEX(index, vertex_count);
+				index_wptr[j] = vertex_remap[index];
+			}
+
+			new_surface[RSE::ARRAY_INDEX] = new_indices;
+
+			// Make sure the same LODs as the full version are used.
+			// This makes it more coherent between rendered model and its shadows.
+			for (int j = 0; j &lt; surfaces[i].lods.size(); j++) {
+				indices = surfaces[i].lods[j].indices;
+
+				index_count = indices.size();
+				index_rptr = indices.ptr();
+				new_indices.resize(indices.size());
+				index_wptr = new_indices.ptrw();
+
+				for (int k = 0; k &lt; index_count; k++) {
+					int index = index_rptr[k];
+					ERR_FAIL_INDEX(index, vertex_count);
+					index_wptr[k] = vertex_remap[index];
+				}
+
+				lods[surfaces[i].lods[j].distance] = new_indices;
+			}
+		}
+
+		shadow_mesh-&gt;add_surface(surfaces[i].primitive, new_surface, Array(), lods, Ref&lt;Material&gt;(), surfaces[i].name, surfaces[i].flags);
+	}
+}</pre></details></section><section><h2 id="f31"><code>Ref&lt;ImporterMesh&gt; ImporterMesh::get_shadow_mesh() const</code></h2><p>Возвращает <code>shadow_mesh</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L1048-L1050">Строки 1048–1050</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Выражения возврата · <code>shadow_mesh</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_shadow_mesh</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;ImporterMesh&gt; ImporterMesh::get_shadow_mesh() const {
+	return shadow_mesh;
+}</pre></details></section><section><h2 id="f32"><code>void ImporterMesh::_set_data(const Dictionary &amp; p_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L1052-L1089">Строки 1052–1089</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Вызовы в исходнике · <code>ImporterMesh::_set_data</code>, <code>p_data.has</code>, <code>surface_arr.size</code>, <code>s.has</code>, <code>Mesh::PrimitiveType</code></p><details><summary>Текст исходника</summary><pre>void ImporterMesh::_set_data(const Dictionary &amp;p_data) {
+	clear();
+	if (p_data.has(&quot;blend_shape_names&quot;)) {
+		blend_shapes = p_data[&quot;blend_shape_names&quot;];
+	}
+	if (p_data.has(&quot;surfaces&quot;)) {
+		Array surface_arr = p_data[&quot;surfaces&quot;];
+		for (int i = 0; i &lt; surface_arr.size(); i++) {
+			Dictionary s = surface_arr[i];
+			ERR_CONTINUE(!s.has(&quot;primitive&quot;));
+			ERR_CONTINUE(!s.has(&quot;arrays&quot;));
+			Mesh::PrimitiveType prim = Mesh::PrimitiveType(int(s[&quot;primitive&quot;]));
+			ERR_CONTINUE(prim &gt;= Mesh::PRIMITIVE_MAX);
+			Array arr = s[&quot;arrays&quot;];
+			Dictionary lods;
+			String surf_name;
+			if (s.has(&quot;name&quot;)) {
+				surf_name = s[&quot;name&quot;];
+			}
+			if (s.has(&quot;lods&quot;)) {
+				lods = s[&quot;lods&quot;];
+			}
+			Array b_shapes;
+			if (s.has(&quot;b_shapes&quot;)) {
+				b_shapes = s[&quot;b_shapes&quot;];
+			}
+			Ref&lt;Material&gt; material;
+			if (s.has(&quot;material&quot;)) {
+				material = s[&quot;material&quot;];
+			}
+			uint64_t flags = 0;
+			if (s.has(&quot;flags&quot;)) {
+				flags = s[&quot;flags&quot;];
+			}
+			add_surface(prim, arr, b_shapes, lods, material, surf_name, flags);
+		}
+	}
+}</pre></details></section><section><h2 id="f33"><code>Dictionary ImporterMesh::_get_data() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L1090-L1129">Строки 1090–1129</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Выражения возврата · <code>data</code></p><p>Вызовы в исходнике · <code>ImporterMesh::_get_data</code>, <code>blend_shapes.size</code>, <code>surfaces.size</code>, <code>blend_shape_data.size</code>, <code>bs_data.push_back</code>, <code>lods.size</code>, <code>material.is_valid</code>, <code>name.is_empty</code></p><details><summary>Текст исходника</summary><pre>Dictionary ImporterMesh::_get_data() const {
+	Dictionary data;
+	if (blend_shapes.size()) {
+		data[&quot;blend_shape_names&quot;] = blend_shapes;
+	}
+	Array surface_arr;
+	for (int i = 0; i &lt; surfaces.size(); i++) {
+		Dictionary d;
+		d[&quot;primitive&quot;] = surfaces[i].primitive;
+		d[&quot;arrays&quot;] = surfaces[i].arrays;
+		if (surfaces[i].blend_shape_data.size()) {
+			Array bs_data;
+			for (int j = 0; j &lt; surfaces[i].blend_shape_data.size(); j++) {
+				bs_data.push_back(surfaces[i].blend_shape_data[j].arrays);
+			}
+			d[&quot;blend_shapes&quot;] = bs_data;
+		}
+		if (surfaces[i].lods.size()) {
+			Dictionary lods;
+			for (int j = 0; j &lt; surfaces[i].lods.size(); j++) {
+				lods[surfaces[i].lods[j].distance] = surfaces[i].lods[j].indices;
+			}
+			d[&quot;lods&quot;] = lods;
+		}
+
+		if (surfaces[i].material.is_valid()) {
+			d[&quot;material&quot;] = surfaces[i].material;
+		}
+
+		if (!surfaces[i].name.is_empty()) {
+			d[&quot;name&quot;] = surfaces[i].name;
+		}
+
+		d[&quot;flags&quot;] = surfaces[i].flags;
+
+		surface_arr.push_back(d);
+	}
+	data[&quot;surfaces&quot;] = surface_arr;
+	return data;
+}</pre></details></section><section><h2 id="f34"><code>Vector&lt;Face3&gt; ImporterMesh::get_faces() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L1131-L1158">Строки 1131–1158</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Выражения возврата · <code>faces</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_faces</code>, <code>surfaces.size</code>, <code>indices.size</code>, <code>faces.push_back</code>, <code>vertices.size</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;Face3&gt; ImporterMesh::get_faces() const {
+	Vector&lt;Face3&gt; faces;
+	for (int i = 0; i &lt; surfaces.size(); i++) {
+		if (surfaces[i].primitive == Mesh::PRIMITIVE_TRIANGLES) {
+			Vector&lt;Vector3&gt; vertices = surfaces[i].arrays[Mesh::ARRAY_VERTEX];
+			Vector&lt;int&gt; indices = surfaces[i].arrays[Mesh::ARRAY_INDEX];
+			if (indices.size()) {
+				for (int j = 0; j &lt; indices.size(); j += 3) {
+					Face3 f;
+					f.vertex[0] = vertices[indices[j + 0]];
+					f.vertex[1] = vertices[indices[j + 1]];
+					f.vertex[2] = vertices[indices[j + 2]];
+					faces.push_back(f);
+				}
+			} else {
+				for (int j = 0; j &lt; vertices.size(); j += 3) {
+					Face3 f;
+					f.vertex[0] = vertices[j + 0];
+					f.vertex[1] = vertices[j + 1];
+					f.vertex[2] = vertices[j + 2];
+					faces.push_back(f);
+				}
+			}
+		}
+	}
+
+	return faces;
+}</pre></details></section><section><h2 id="f35"><code>Vector&lt;Ref&lt;Shape3D&gt;&gt; ImporterMesh::convex_decompose(const Ref&lt;MeshConvexDecompositionSettings&gt; &amp; p_settings) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L1161-L1206">Строки 1161–1206</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(Mesh::convex_decomposition_function, Vector&lt;Ref&lt;Shape3D&gt;&gt;());</code></p><p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>ImporterMesh::convex_decompose</code>, <code>faces.size</code>, <code>vertices.resize</code>, <code>indices.resize</code>, <code>vertices.ptrw</code>, <code>indices.ptrw</code>, <code>vertex_map.find</code>, <code>Mesh::convex_decomposition_function</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;Ref&lt;Shape3D&gt;&gt; ImporterMesh::convex_decompose(const Ref&lt;MeshConvexDecompositionSettings&gt; &amp;p_settings) const {
+	ERR_FAIL_NULL_V(Mesh::convex_decomposition_function, Vector&lt;Ref&lt;Shape3D&gt;&gt;());
+
+	const Vector&lt;Face3&gt; faces = get_faces();
+	int face_count = faces.size();
+
+	Vector&lt;Vector3&gt; vertices;
+	uint32_t vertex_count = 0;
+	vertices.resize(face_count * 3);
+	Vector&lt;uint32_t&gt; indices;
+	indices.resize(face_count * 3);
+	{
+		HashMap&lt;Vector3, uint32_t&gt; vertex_map;
+		Vector3 *vertex_w = vertices.ptrw();
+		uint32_t *index_w = indices.ptrw();
+		for (int i = 0; i &lt; face_count; i++) {
+			for (int j = 0; j &lt; 3; j++) {
+				const Vector3 &amp;vertex = faces[i].vertex[j];
+				HashMap&lt;Vector3, uint32_t&gt;::Iterator found_vertex = vertex_map.find(vertex);
+				uint32_t index;
+				if (found_vertex) {
+					index = found_vertex-&gt;value;
+				} else {
+					index = vertex_count++;
+					vertex_map[vertex] = index;
+					vertex_w[index] = vertex;
+				}
+				index_w[i * 3 + j] = index;
+			}
+		}
+	}
+	vertices.resize(vertex_count);
+
+	Vector&lt;Vector&lt;Vector3&gt;&gt; decomposed = Mesh::convex_decomposition_function((real_t *)vertices.ptr(), vertex_count, indices.ptr(), face_count, p_settings, nullptr);
+
+	Vector&lt;Ref&lt;Shape3D&gt;&gt; ret;
+
+	for (int i = 0; i &lt; decomposed.size(); i++) {
+		Ref&lt;ConvexPolygonShape3D&gt; shape;
+		shape.instantiate();
+		shape-&gt;set_points(decomposed[i]);
+		ret.push_back(shape);
+	}
+
+	return ret;
+}</pre></details></section><section><h2 id="f36"><code>Ref&lt;ConvexPolygonShape3D&gt; ImporterMesh::create_convex_shape(bool p_clean,bool p_simplify) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L1208-L1244">Строки 1208–1244</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(a.is_empty(), Ref&lt;ConvexPolygonShape3D&gt;());</code></p><p>Выражения возврата · <code>decomposed[0]</code>, <code>shape</code></p><p>Вызовы в исходнике · <code>ImporterMesh::create_convex_shape</code>, <code>settings.instantiate</code>, <code>settings-&gt;set_max_convex_hulls</code>, <code>decomposed.size</code>, <code>a.is_empty</code>, <code>vertices.append_array</code>, <code>ConvexHullComputer::convex_hull</code>, <code>shape-&gt;set_points</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;ConvexPolygonShape3D&gt; ImporterMesh::create_convex_shape(bool p_clean, bool p_simplify) const {
+	if (p_simplify) {
+		Ref&lt;MeshConvexDecompositionSettings&gt; settings;
+		settings.instantiate();
+		settings-&gt;set_max_convex_hulls(1);
+		Vector&lt;Ref&lt;Shape3D&gt;&gt; decomposed = convex_decompose(settings);
+		if (decomposed.size() == 1) {
+			return decomposed[0];
+		} else {
+			ERR_PRINT(&quot;Convex shape simplification failed, falling back to simpler process.&quot;);
+		}
+	}
+
+	Vector&lt;Vector3&gt; vertices;
+	for (int i = 0; i &lt; get_surface_count(); i++) {
+		Array a = get_surface_arrays(i);
+		ERR_FAIL_COND_V(a.is_empty(), Ref&lt;ConvexPolygonShape3D&gt;());
+		Vector&lt;Vector3&gt; v = a[Mesh::ARRAY_VERTEX];
+		vertices.append_array(v);
+	}
+
+	Ref&lt;ConvexPolygonShape3D&gt; shape = memnew(ConvexPolygonShape3D);
+
+	if (p_clean) {
+		Geometry3D::MeshData md;
+		Error err = ConvexHullComputer::convex_hull(vertices, md);
+		if (err == OK) {
+			shape-&gt;set_points(Vector&lt;Vector3&gt;(md.vertices));
+			return shape;
+		} else {
+			ERR_PRINT(&quot;Convex shape cleaning failed, falling back to simpler process.&quot;);
+		}
+	}
+
+	shape-&gt;set_points(vertices);
+	return shape;
+}</pre></details></section><section><h2 id="f37"><code>Ref&lt;ConcavePolygonShape3D&gt; ImporterMesh::create_trimesh_shape() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L1246-L1265">Строки 1246–1265</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Выражения возврата · <code>Ref&lt;ConcavePolygonShape3D&gt;()</code>, <code>shape</code></p><p>Вызовы в исходнике · <code>ImporterMesh::create_trimesh_shape</code>, <code>faces.is_empty</code>, <code>face_points.resize</code>, <code>faces.size</code>, <code>face_points.size</code>, <code>faces.get</code>, <code>face_points.set</code>, <code>shape-&gt;set_faces</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;ConcavePolygonShape3D&gt; ImporterMesh::create_trimesh_shape() const {
+	Vector&lt;Face3&gt; faces = get_faces();
+	if (faces.is_empty()) {
+		return Ref&lt;ConcavePolygonShape3D&gt;();
+	}
+
+	Vector&lt;Vector3&gt; face_points;
+	face_points.resize(faces.size() * 3);
+
+	for (int i = 0; i &lt; face_points.size(); i += 3) {
+		Face3 f = faces.get(i / 3);
+		face_points.set(i, f.vertex[0]);
+		face_points.set(i + 1, f.vertex[1]);
+		face_points.set(i + 2, f.vertex[2]);
+	}
+
+	Ref&lt;ConcavePolygonShape3D&gt; shape = memnew(ConcavePolygonShape3D);
+	shape-&gt;set_faces(face_points);
+	return shape;
+}</pre></details></section><section><h2 id="f38"><code>Ref&lt;NavigationMesh&gt; ImporterMesh::create_navigation_mesh()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L1268-L1306">Строки 1268–1306</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Выражения возврата · <code>Ref&lt;NavigationMesh&gt;()</code>, <code>nm</code></p><p>Вызовы в исходнике · <code>ImporterMesh::create_navigation_mesh</code>, <code>faces.is_empty</code>, <code>face_polygons.resize</code>, <code>faces.size</code>, <code>face_indices.resize</code>, <code>unique_vertices.has</code>, <code>unique_vertices.size</code>, <code>vertices.resize</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;NavigationMesh&gt; ImporterMesh::create_navigation_mesh() {
+	Vector&lt;Face3&gt; faces = get_faces();
+	if (faces.is_empty()) {
+		return Ref&lt;NavigationMesh&gt;();
+	}
+
+	HashMap&lt;Vector3, int&gt; unique_vertices;
+	Vector&lt;Vector&lt;int&gt;&gt; face_polygons;
+	face_polygons.resize(faces.size());
+
+	for (int i = 0; i &lt; faces.size(); i++) {
+		Vector&lt;int&gt; face_indices;
+		face_indices.resize(3);
+		for (int j = 0; j &lt; 3; j++) {
+			Vector3 v = faces[i].vertex[j];
+			int idx;
+			if (unique_vertices.has(v)) {
+				idx = unique_vertices[v];
+			} else {
+				idx = unique_vertices.size();
+				unique_vertices[v] = idx;
+			}
+			face_indices.write[j] = idx;
+		}
+		face_polygons.write[i] = face_indices;
+	}
+
+	Vector&lt;Vector3&gt; vertices;
+	vertices.resize(unique_vertices.size());
+	for (const KeyValue&lt;Vector3, int&gt; &amp;E : unique_vertices) {
+		vertices.write[E.value] = E.key;
+	}
+
+	Ref&lt;NavigationMesh&gt; nm;
+	nm.instantiate();
+	nm-&gt;set_data(vertices, face_polygons);
+
+	return nm;
+}</pre></details></section><section><h2 id="f39"><code>Error ImporterMesh::lightmap_unwrap_cached(const Transform3D &amp; p_base_transform,float p_texel_size,const Vector&lt;uint8_t&gt; &amp; p_src_cache,Vector&lt;uint8_t&gt; &amp; r_dst_cache)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L1320-L1541">Строки 1320–1541</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(array_mesh_lightmap_unwrap_callback, ERR_UNCONFIGURED);</code>, <code>ERR_FAIL_COND_V_MSG(blend_shapes.size() != 0, ERR_UNAVAILABLE, &quot;Can&#x27;t unwrap mesh with blend shapes.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(s.primitive != Mesh::PRIMITIVE_TRIANGLES, ERR_UNAVAILABLE, &quot;Only triangles are supported for lightmap unwrap.&quot;);</code>, <code>ERR_FAIL_INDEX_V(rindices[j * 3 + 0], rvertices.size(), ERR_INVALID_DATA);</code></p><p>Выражения возврата · <code>ERR_CANT_CREATE</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>ImporterMesh::lightmap_unwrap_cached</code>, <code>blend_shapes.size</code>, <code>p_base_transform.get_basis</code>, <code>basis.get_column</code>, <code>transform.scale</code>, <code>basis.inverse</code>, <code>SurfaceTool::create_vertex_array_from_arrays</code>, <code>rvertices.size</code></p><details><summary>Текст исходника</summary><pre>Error ImporterMesh::lightmap_unwrap_cached(const Transform3D &amp;p_base_transform, float p_texel_size, const Vector&lt;uint8_t&gt; &amp;p_src_cache, Vector&lt;uint8_t&gt; &amp;r_dst_cache) {
+	ERR_FAIL_NULL_V(array_mesh_lightmap_unwrap_callback, ERR_UNCONFIGURED);
+	ERR_FAIL_COND_V_MSG(blend_shapes.size() != 0, ERR_UNAVAILABLE, &quot;Can&#x27;t unwrap mesh with blend shapes.&quot;);
+
+	LocalVector&lt;float&gt; vertices;
+	LocalVector&lt;float&gt; normals;
+	LocalVector&lt;int&gt; indices;
+	LocalVector&lt;float&gt; uv;
+	LocalVector&lt;Pair&lt;int, int&gt;&gt; uv_indices;
+
+	Vector&lt;EditorSceneFormatImporterMeshLightmapSurface&gt; lightmap_surfaces;
+
+	// Keep only the scale
+	Basis basis = p_base_transform.get_basis();
+	Vector3 scale = Vector3(basis.get_column(0).length(), basis.get_column(1).length(), basis.get_column(2).length());
+
+	Transform3D transform;
+	transform.scale(scale);
+
+	Basis normal_basis = transform.basis.inverse().transposed();
+
+	for (int i = 0; i &lt; get_surface_count(); i++) {
+		EditorSceneFormatImporterMeshLightmapSurface s;
+		s.primitive = get_surface_primitive_type(i);
+
+		ERR_FAIL_COND_V_MSG(s.primitive != Mesh::PRIMITIVE_TRIANGLES, ERR_UNAVAILABLE, &quot;Only triangles are supported for lightmap unwrap.&quot;);
+		Array arrays = get_surface_arrays(i);
+		s.material = get_surface_material(i);
+		s.name = get_surface_name(i);
+
+		SurfaceTool::create_vertex_array_from_arrays(arrays, s.vertices, &amp;s.format);
+
+		PackedVector3Array rvertices = arrays[Mesh::ARRAY_VERTEX];
+		int vc = rvertices.size();
+
+		PackedVector3Array rnormals = arrays[Mesh::ARRAY_NORMAL];
+
+		if (!rnormals.size()) {
+			continue;
+		}
+
+		int vertex_ofs = vertices.size() / 3;
+
+		vertices.resize((vertex_ofs + vc) * 3);
+		normals.resize((vertex_ofs + vc) * 3);
+		uv_indices.resize(vertex_ofs + vc);
+
+		for (int j = 0; j &lt; vc; j++) {
+			Vector3 v = transform.xform(rvertices[j]);
+			Vector3 n = normal_basis.xform(rnormals[j]).normalized();
+
+			vertices[(j + vertex_ofs) * 3 + 0] = v.x;
+			vertices[(j + vertex_ofs) * 3 + 1] = v.y;
+			vertices[(j + vertex_ofs) * 3 + 2] = v.z;
+			normals[(j + vertex_ofs) * 3 + 0] = n.x;
+			normals[(j + vertex_ofs) * 3 + 1] = n.y;
+			normals[(j + vertex_ofs) * 3 + 2] = n.z;
+			uv_indices[j + vertex_ofs] = Pair&lt;int, int&gt;(i, j);
+		}
+
+		PackedInt32Array rindices = arrays[Mesh::ARRAY_INDEX];
+		int ic = rindices.size();
+
+		float eps = 1.19209290e-7F; // Taken from xatlas.h
+		if (ic == 0) {
+			for (int j = 0; j &lt; vc / 3; j++) {
+				Vector3 p0 = transform.xform(rvertices[j * 3 + 0]);
+				Vector3 p1 = transform.xform(rvertices[j * 3 + 1]);
+				Vector3 p2 = transform.xform(rvertices[j * 3 + 2]);
+
+				if ((p0 - p1).length_squared() &lt; eps || (p1 - p2).length_squared() &lt; eps || (p2 - p0).length_squared() &lt; eps) {
+					continue;
+				}
+
+				indices.push_back(vertex_ofs + j * 3 + 0);
+				indices.push_back(vertex_ofs + j * 3 + 1);
+				indices.push_back(vertex_ofs + j * 3 + 2);
+			}
+
+		} else {
+			for (int j = 0; j &lt; ic / 3; j++) {
+				ERR_FAIL_INDEX_V(rindices[j * 3 + 0], rvertices.size(), ERR_INVALID_DATA);
+				ERR_FAIL_INDEX_V(rindices[j * 3 + 1], rvertices.size(), ERR_INVALID_DATA);
+				ERR_FAIL_INDEX_V(rindices[j * 3 + 2], rvertices.size(), ERR_INVALID_DATA);
+				Vector3 p0 = transform.xform(rvertices[rindices[j * 3 + 0]]);
+				Vector3 p1 = transform.xform(rvertices[rindices[j * 3 + 1]]);
+				Vector3 p2 = transform.xform(rvertices[rindices[j * 3 + 2]]);
+
+				if ((p0 - p1).length_squared() &lt; eps || (p1 - p2).length_squared() &lt; eps || (p2 - p0).length_squared() &lt; eps) {
+					continue;
+				}
+
+				indices.push_back(vertex_ofs + rindices[j * 3 + 0]);
+				indices.push_back(vertex_ofs + rindices[j * 3 + 1]);
+				indices.push_back(vertex_ofs + rindices[j * 3 + 2]);
+			}
+		}
+
+		lightmap_surfaces.push_back(s);
+	}
+
+	//unwrap
+
+	bool use_cache = true; // Used to request cache generation and to know if cache was used
+	uint8_t *gen_cache;
+	int gen_cache_size;
+	float *gen_uvs;
+	int *gen_vertices;
+	int *gen_indices;
+	int gen_vertex_count;
+	int gen_index_count;
+	int size_x;
+	int size_y;
+
+	bool ok = array_mesh_lightmap_unwrap_callback(p_texel_size, vertices.ptr(), normals.ptr(), vertices.size() / 3, indices.ptr(), indices.size(), p_src_cache.ptr(), &amp;use_cache, &amp;gen_cache, &amp;gen_cache_size, &amp;gen_uvs, &amp;gen_vertices, &amp;gen_vertex_count, &amp;gen_indices, &amp;gen_index_count, &amp;size_x, &amp;size_y);
+
+	if (!ok) {
+		return ERR_CANT_CREATE;
+	}
+
+	//create surfacetools for each surface..
+	LocalVector&lt;Ref&lt;SurfaceTool&gt;&gt; surfaces_tools;
+
+	for (int i = 0; i &lt; lightmap_surfaces.size(); i++) {
+		Ref&lt;SurfaceTool&gt; st;
+		st.instantiate();
+		st-&gt;set_skin_weight_count((lightmap_surfaces[i].format &amp; Mesh::ARRAY_FLAG_USE_8_BONE_WEIGHTS) ? SurfaceTool::SKIN_8_WEIGHTS : SurfaceTool::SKIN_4_WEIGHTS);
+		st-&gt;begin(Mesh::PRIMITIVE_TRIANGLES);
+		st-&gt;set_material(lightmap_surfaces[i].material);
+		st-&gt;set_meta(&quot;name&quot;, lightmap_surfaces[i].name);
+
+		for (int custom_i = 0; custom_i &lt; RSE::ARRAY_CUSTOM_COUNT; custom_i++) {
+			st-&gt;set_custom_format(custom_i, (SurfaceTool::CustomFormat)((lightmap_surfaces[i].format &gt;&gt; custom_shift[custom_i]) &amp; RSE::ARRAY_FORMAT_CUSTOM_MASK));
+		}
+		surfaces_tools.push_back(st); //stay there
+	}
+
+	//remove surfaces
+	clear();
+
+	print_verbose(&quot;Mesh: Gen indices: &quot; + itos(gen_index_count));
+
+	//go through all indices
+	for (int i = 0; i &lt; gen_index_count; i += 3) {
+		ERR_FAIL_INDEX_V(gen_vertices[gen_indices[i + 0]], (int)uv_indices.size(), ERR_BUG);
+		ERR_FAIL_INDEX_V(gen_vertices[gen_indices[i + 1]], (int)uv_indices.size(), ERR_BUG);
+		ERR_FAIL_INDEX_V(gen_vertices[gen_indices[i + 2]], (int)uv_indices.size(), ERR_BUG);
+
+		ERR_FAIL_COND_V(uv_indices[gen_vertices[gen_indices[i + 0]]].first != uv_indices[gen_vertices[gen_indices[i + 1]]].first || uv_indices[gen_vertices[gen_indices[i + 0]]].first != uv_indices[gen_vertices[gen_indices[i + 2]]].first, ERR_BUG);
+
+		int surface = uv_indices[gen_vertices[gen_indices[i + 0]]].first;
+
+		for (int j = 0; j &lt; 3; j++) {
+			SurfaceTool::Vertex v = lightmap_surfaces[surface].vertices[uv_indices[gen_vertices[gen_indices[i + j]]].second];
+
+			if (lightmap_surfaces[surface].format &amp; Mesh::ARRAY_FORMAT_COLOR) {
+				surfaces_tools[surface]-&gt;set_color(v.color);
+			}
+			if (lightmap_surfaces[surface].format &amp; Mesh::ARRAY_FORMAT_TEX_UV) {
+				surfaces_tools[surface]-&gt;set_uv(v.uv);
+			}
+			if (lightmap_surfaces[surface].format &amp; Mesh::ARRAY_FORMAT_NORMAL) {
+				surfaces_tools[surface]-&gt;set_normal(v.normal);
+			}
+			if (lightmap_surfaces[surface].format &amp; Mesh::ARRAY_FORMAT_TANGENT) {
+				Plane t;
+				t.normal = v.tangent;
+				t.d = v.binormal.dot(v.normal.cross(v.tangent)) &lt; 0 ? -1 : 1;
+				surfaces_tools[surface]-&gt;set_tangent(t);
+			}
+			if (lightmap_surfaces[surface].format &amp; Mesh::ARRAY_FORMAT_BONES) {
+				surfaces_tools[surface]-&gt;set_bones(v.bones);
+			}
+			if (lightmap_surfaces[surface].format &amp; Mesh::ARRAY_FORMAT_WEIGHTS) {
+				surfaces_tools[surface]-&gt;set_weights(v.weights);
+			}
+			for (int custom_i = 0; custom_i &lt; RSE::ARRAY_CUSTOM_COUNT; custom_i++) {
+				if ((lightmap_surfaces[surface].format &gt;&gt; custom_shift[custom_i]) &amp; RSE::ARRAY_FORMAT_CUSTOM_MASK) {
+					surfaces_tools[surface]-&gt;set_custom(custom_i, v.custom[custom_i]);
+				}
+			}
+
+			Vector2 uv2(gen_uvs[gen_indices[i + j] * 2 + 0], gen_uvs[gen_indices[i + j] * 2 + 1]);
+			surfaces_tools[surface]-&gt;set_uv2(uv2);
+
+			surfaces_tools[surface]-&gt;add_vertex(v.vertex);
+		}
+	}
+
+	//generate surfaces
+	for (int i = 0; i &lt; lightmap_surfaces.size(); i++) {
+		Ref&lt;SurfaceTool&gt; &amp;tool = surfaces_tools[i];
+		tool-&gt;index();
+		Array arrays = tool-&gt;commit_to_arrays();
+
+		uint64_t format = lightmap_surfaces[i].format;
+		if (tool-&gt;get_skin_weight_count() == SurfaceTool::SKIN_8_WEIGHTS) {
+			format |= RSE::ARRAY_FLAG_USE_8_BONE_WEIGHTS;
+		} else {
+			format &amp;= ~RSE::ARRAY_FLAG_USE_8_BONE_WEIGHTS;
+		}
+
+		add_surface(tool-&gt;get_primitive_type(), arrays, Array(), Dictionary(), tool-&gt;get_material(), tool-&gt;get_meta(&quot;name&quot;), format);
+	}
+
+	set_lightmap_size_hint(Size2(size_x, size_y));
+
+	if (gen_cache_size &gt; 0) {
+		r_dst_cache.resize(gen_cache_size);
+		memcpy(r_dst_cache.ptrw(), gen_cache, gen_cache_size);
+		memfree(gen_cache);
+	}
+
+	if (!use_cache) {
+		// Cache was not used, free the buffers
+		memfree(gen_vertices);
+		memfree(gen_indices);
+		memfree(gen_uvs);
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f40"><code>void ImporterMesh::set_lightmap_size_hint(const Size2i &amp; p_size)</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-cab89d0299e4ee">ImporterMesh.set_lightmap_size_hint</a></p><p>Записывает <code>p_size</code> в <code>lightmap_size_hint</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L1543-L1545">Строки 1543–1545</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Вызовы в исходнике · <code>ImporterMesh::set_lightmap_size_hint</code></p><details><summary>Текст исходника</summary><pre>void ImporterMesh::set_lightmap_size_hint(const Size2i &amp;p_size) {
+	lightmap_size_hint = p_size;
+}</pre></details></section><section><h2 id="f41"><code>Size2i ImporterMesh::get_lightmap_size_hint() const</code></h2><p>Публичный контракт · <a href="../../api/type-ImporterMesh.html#entry-42892c5a8323a2">ImporterMesh.get_lightmap_size_hint</a></p><p>Возвращает <code>lightmap_size_hint</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L1547-L1549">Строки 1547–1549</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Выражения возврата · <code>lightmap_size_hint</code></p><p>Вызовы в исходнике · <code>ImporterMesh::get_lightmap_size_hint</code></p><details><summary>Текст исходника</summary><pre>Size2i ImporterMesh::get_lightmap_size_hint() const {
+	return lightmap_size_hint;
+}</pre></details></section><section><h2 id="f42"><code>void ImporterMesh::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/resources/3d/importer_mesh.cpp#L1551-L1588">Строки 1551–1588</a> · Объявление или определение<p><a href="../../api/type-ImporterMesh.html">Справка ImporterMesh</a></p><p>Вызовы в исходнике · <code>ImporterMesh::_bind_methods</code>, <code>ClassDB::bind_static_method</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void ImporterMesh::_bind_methods() {
+	ClassDB::bind_static_method(&quot;ImporterMesh&quot;, D_METHOD(&quot;merge_importer_meshes&quot;, &quot;importer_meshes&quot;, &quot;relative_transforms&quot;, &quot;deduplicate_surfaces&quot;), &amp;ImporterMesh::merge_importer_meshes, DEFVAL(true));
+	ClassDB::bind_method(D_METHOD(&quot;add_blend_shape&quot;, &quot;name&quot;), &amp;ImporterMesh::add_blend_shape);
+	ClassDB::bind_method(D_METHOD(&quot;get_blend_shape_count&quot;), &amp;ImporterMesh::get_blend_shape_count);
+	ClassDB::bind_method(D_METHOD(&quot;get_blend_shape_name&quot;, &quot;blend_shape_idx&quot;), &amp;ImporterMesh::get_blend_shape_name);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_blend_shape_mode&quot;, &quot;mode&quot;), &amp;ImporterMesh::set_blend_shape_mode);
+	ClassDB::bind_method(D_METHOD(&quot;get_blend_shape_mode&quot;), &amp;ImporterMesh::get_blend_shape_mode);
+
+	ClassDB::bind_method(D_METHOD(&quot;add_surface&quot;, &quot;primitive&quot;, &quot;arrays&quot;, &quot;blend_shapes&quot;, &quot;lods&quot;, &quot;material&quot;, &quot;name&quot;, &quot;flags&quot;), &amp;ImporterMesh::add_surface, DEFVAL(TypedArray&lt;Array&gt;()), DEFVAL(Dictionary()), DEFVAL(Ref&lt;Material&gt;()), DEFVAL(String()), DEFVAL(0));
+
+	ClassDB::bind_method(D_METHOD(&quot;get_surface_count&quot;), &amp;ImporterMesh::get_surface_count);
+	ClassDB::bind_method(D_METHOD(&quot;get_surface_primitive_type&quot;, &quot;surface_idx&quot;), &amp;ImporterMesh::get_surface_primitive_type);
+	ClassDB::bind_method(D_METHOD(&quot;get_surface_name&quot;, &quot;surface_idx&quot;), &amp;ImporterMesh::get_surface_name);
+	ClassDB::bind_method(D_METHOD(&quot;get_surface_arrays&quot;, &quot;surface_idx&quot;), &amp;ImporterMesh::get_surface_arrays);
+	ClassDB::bind_method(D_METHOD(&quot;get_surface_blend_shape_arrays&quot;, &quot;surface_idx&quot;, &quot;blend_shape_idx&quot;), &amp;ImporterMesh::get_surface_blend_shape_arrays);
+	ClassDB::bind_method(D_METHOD(&quot;get_surface_lod_count&quot;, &quot;surface_idx&quot;), &amp;ImporterMesh::get_surface_lod_count);
+	ClassDB::bind_method(D_METHOD(&quot;get_surface_lod_size&quot;, &quot;surface_idx&quot;, &quot;lod_idx&quot;), &amp;ImporterMesh::get_surface_lod_size);
+	ClassDB::bind_method(D_METHOD(&quot;get_surface_lod_indices&quot;, &quot;surface_idx&quot;, &quot;lod_idx&quot;), &amp;ImporterMesh::get_surface_lod_indices);
+	ClassDB::bind_method(D_METHOD(&quot;get_surface_material&quot;, &quot;surface_idx&quot;), &amp;ImporterMesh::get_surface_material);
+	ClassDB::bind_method(D_METHOD(&quot;get_surface_format&quot;, &quot;surface_idx&quot;), &amp;ImporterMesh::get_surface_format);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_surface_name&quot;, &quot;surface_idx&quot;, &quot;name&quot;), &amp;ImporterMesh::set_surface_name);
+	ClassDB::bind_method(D_METHOD(&quot;set_surface_material&quot;, &quot;surface_idx&quot;, &quot;material&quot;), &amp;ImporterMesh::set_surface_material);
+
+	ClassDB::bind_method(D_METHOD(&quot;generate_lods&quot;, &quot;normal_merge_angle&quot;, &quot;normal_split_angle&quot;, &quot;bone_transform_array&quot;), &amp;ImporterMesh::_generate_lods_bind);
+	ClassDB::bind_method(D_METHOD(&quot;get_mesh&quot;, &quot;base_mesh&quot;), &amp;ImporterMesh::get_mesh, DEFVAL(Ref&lt;ArrayMesh&gt;()));
+	ClassDB::bind_static_method(&quot;ImporterMesh&quot;, D_METHOD(&quot;from_mesh&quot;, &quot;mesh&quot;), &amp;ImporterMesh::from_mesh);
+	ClassDB::bind_method(D_METHOD(&quot;clear&quot;), &amp;ImporterMesh::clear);
+
+	ClassDB::bind_method(D_METHOD(&quot;_set_data&quot;, &quot;data&quot;), &amp;ImporterMesh::_set_data);
+	ClassDB::bind_method(D_METHOD(&quot;_get_data&quot;), &amp;ImporterMesh::_get_data);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_lightmap_size_hint&quot;, &quot;size&quot;), &amp;ImporterMesh::set_lightmap_size_hint);
+	ClassDB::bind_method(D_METHOD(&quot;get_lightmap_size_hint&quot;), &amp;ImporterMesh::get_lightmap_size_hint);
+
+	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, &quot;_data&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_INTERNAL), &quot;_set_data&quot;, &quot;_get_data&quot;);
+}</pre></details></section></main></html>

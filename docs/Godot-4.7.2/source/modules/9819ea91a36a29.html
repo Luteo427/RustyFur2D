@@ -1,0 +1,124 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/hdr/image_loader_hdr.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/hdr/image_loader_hdr.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/hdr/image_loader_hdr.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error ImageLoaderHDR::load_image(Ref&lt;Image&gt; p_image,Ref&lt;FileAccess&gt; f,BitField&lt;ImageFormatLoader::LoaderFlags&gt; p_flags,float p_scale)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/hdr/image_loader_hdr.cpp#L33-L153">Строки 33–153</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(header != &quot;#?RADIANCE&quot; &amp;&amp; header != &quot;#?RGBE&quot;, ERR_FILE_UNRECOGNIZED, &quot;Unsupported header information in HDR: &quot; + header + &quot;.&quot;);</code>, <code>ERR_FAIL_COND_V(f-&gt;eof_reached(), ERR_FILE_UNRECOGNIZED);</code>, <code>ERR_FAIL_COND_V_MSG(line != &quot;FORMAT=32-bit_rle_rgbe&quot;, ERR_FILE_UNRECOGNIZED, &quot;Only 32-bit_rle_rgbe is supported for HDR files.&quot;);</code>, <code>ERR_FAIL_COND_V(token != &quot;-Y&quot;, ERR_FILE_CORRUPT);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>ImageLoaderHDR::load_image</code>, <code>f-&gt;get_token</code>, <code>f-&gt;get_line</code>, <code>f-&gt;eof_reached</code>, <code>line.is_empty</code>, <code>line.begins_with</code>, <code>imgdata.resize</code>, <code>imgdata.ptrw</code></p><details><summary>Текст исходника</summary><pre>Error ImageLoaderHDR::load_image(Ref&lt;Image&gt; p_image, Ref&lt;FileAccess&gt; f, BitField&lt;ImageFormatLoader::LoaderFlags&gt; p_flags, float p_scale) {
+	String header = f-&gt;get_token();
+
+	ERR_FAIL_COND_V_MSG(header != &quot;#?RADIANCE&quot; &amp;&amp; header != &quot;#?RGBE&quot;, ERR_FILE_UNRECOGNIZED, &quot;Unsupported header information in HDR: &quot; + header + &quot;.&quot;);
+
+	while (true) {
+		String line = f-&gt;get_line();
+		ERR_FAIL_COND_V(f-&gt;eof_reached(), ERR_FILE_UNRECOGNIZED);
+		if (line.is_empty()) { // empty line indicates end of header
+			break;
+		}
+		if (line.begins_with(&quot;FORMAT=&quot;)) { // leave option to implement other commands
+			ERR_FAIL_COND_V_MSG(line != &quot;FORMAT=32-bit_rle_rgbe&quot;, ERR_FILE_UNRECOGNIZED, &quot;Only 32-bit_rle_rgbe is supported for HDR files.&quot;);
+		} else if (!line.begins_with(&quot;#&quot;)) { // not comment
+			WARN_PRINT(&quot;Ignoring unsupported header information in HDR: &quot; + line + &quot;.&quot;);
+		}
+	}
+
+	String token = f-&gt;get_token();
+
+	ERR_FAIL_COND_V(token != &quot;-Y&quot;, ERR_FILE_CORRUPT);
+
+	int height = f-&gt;get_token().to_int();
+
+	token = f-&gt;get_token();
+
+	ERR_FAIL_COND_V(token != &quot;+X&quot;, ERR_FILE_CORRUPT);
+
+	int width = f-&gt;get_line().to_int();
+
+	Vector&lt;uint8_t&gt; imgdata;
+
+	imgdata.resize(height * width * (int)sizeof(uint32_t));
+
+	{
+		uint8_t *ptr = imgdata.ptrw();
+
+		Vector&lt;uint8_t&gt; temp_read_data;
+		temp_read_data.resize(128);
+		uint8_t *temp_read_ptr = temp_read_data.ptrw();
+
+		if (width &lt; 8 || width &gt;= 32768) {
+			// Read flat data
+
+			f-&gt;get_buffer(ptr, (uint64_t)width * height * 4);
+		} else {
+			// Read RLE-encoded data
+
+			for (int j = 0; j &lt; height; ++j) {
+				int c1 = f-&gt;get_8();
+				int c2 = f-&gt;get_8();
+				int len = f-&gt;get_8();
+				if (c1 != 2 || c2 != 2 || (len &amp; 0x80)) {
+					// not run-length encoded, so we have to actually use THIS data as a decoded
+					// pixel (note this can&#x27;t be a valid pixel--one of RGB must be &gt;= 128)
+
+					ptr[(j * width) * 4 + 0] = uint8_t(c1);
+					ptr[(j * width) * 4 + 1] = uint8_t(c2);
+					ptr[(j * width) * 4 + 2] = uint8_t(len);
+					ptr[(j * width) * 4 + 3] = f-&gt;get_8();
+
+					f-&gt;get_buffer(&amp;ptr[(j * width + 1) * 4], (width - 1) * 4);
+					continue;
+				}
+				len &lt;&lt;= 8;
+				len |= f-&gt;get_8();
+
+				ERR_FAIL_COND_V_MSG(len != width, ERR_FILE_CORRUPT, &quot;Invalid decoded scanline length, corrupt HDR.&quot;);
+
+				for (int k = 0; k &lt; 4; ++k) {
+					int i = 0;
+					while (i &lt; width) {
+						int count = f-&gt;get_8();
+						if (count &gt; 128) {
+							// Run
+							int value = f-&gt;get_8();
+							count -= 128;
+							for (int z = 0; z &lt; count; ++z) {
+								ptr[(j * width + i++) * 4 + k] = uint8_t(value);
+							}
+						} else {
+							// Dump
+							f-&gt;get_buffer(temp_read_ptr, count);
+							for (int z = 0; z &lt; count; ++z) {
+								ptr[(j * width + i++) * 4 + k] = temp_read_ptr[z];
+							}
+						}
+					}
+				}
+			}
+		}
+
+		const bool force_linear = p_flags &amp; FLAG_FORCE_LINEAR;
+
+		//convert
+		for (int i = 0; i &lt; width * height; i++) {
+			int e = ptr[3] - 128;
+
+			if (force_linear || (e &lt; -15 || e &gt; 15)) {
+				float exp = std::pow(2.0f, e);
+				Color c(ptr[0] * exp / 255.0, ptr[1] * exp / 255.0, ptr[2] * exp / 255.0);
+
+				if (force_linear) {
+					c = c.srgb_to_linear();
+				}
+
+				*(uint32_t *)ptr = c.to_rgbe9995();
+			} else {
+				// https://github.com/george-steel/rgbe-rs/blob/e7cc33b7f42b4eb3272c166dac75385e48687c92/src/types.rs#L123-L129
+				uint32_t e5 = (uint32_t)(e + 15);
+				*(uint32_t *)ptr = ((e5 &lt;&lt; 27) | ((uint32_t)ptr[2] &lt;&lt; 19) | ((uint32_t)ptr[1] &lt;&lt; 10) | ((uint32_t)ptr[0] &lt;&lt; 1));
+			}
+
+			ptr += 4;
+		}
+	}
+
+	p_image-&gt;set_data(width, height, false, Image::FORMAT_RGBE9995, imgdata);
+
+	return OK;
+}</pre></details></section><section><h2 id="f1"><code>void ImageLoaderHDR::get_recognized_extensions(List&lt;String&gt; * p_extensions) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/hdr/image_loader_hdr.cpp#L155-L157">Строки 155–157</a> · Объявление или определение<p>Вызовы в исходнике · <code>ImageLoaderHDR::get_recognized_extensions</code>, <code>p_extensions-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void ImageLoaderHDR::get_recognized_extensions(List&lt;String&gt; *p_extensions) const {
+	p_extensions-&gt;push_back(&quot;hdr&quot;);
+}</pre></details></section><section><h2 id="f2"><code>ImageLoaderHDR::ImageLoaderHDR()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/hdr/image_loader_hdr.cpp#L159-L160">Строки 159–160</a> · Объявление или определение<p>Вызовы в исходнике · <code>ImageLoaderHDR::ImageLoaderHDR</code></p><details><summary>Текст исходника</summary><pre>ImageLoaderHDR::ImageLoaderHDR() {
+}</pre></details></section></main></html>

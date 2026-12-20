@@ -1,0 +1,619 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/vorbis/audio_stream_ogg_vorbis.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/vorbis/audio_stream_ogg_vorbis.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp">Файл в релизе</a><section><h2 id="f0"><code>int AudioStreamPlaybackOggVorbis::_mix_internal(AudioFrame * p_buffer,int p_frames)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L39-L145">Строки 39–145</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(!ready, 0);</code>, <code>ERR_FAIL_COND_V(mixed &lt; 0, 0);</code></p><p>Выражения возврата · <code>0</code>, <code>p_frames - todo</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::_mix_internal</code>, <code>vorbis_stream-&gt;get_bpm</code>, <code>vorbis_stream-&gt;get_beat_count</code>, <code>vorbis_data-&gt;get_sampling_rate</code>, <code>vorbis_stream-&gt;get_length</code></p><details><summary>Текст исходника</summary><pre>int AudioStreamPlaybackOggVorbis::_mix_internal(AudioFrame *p_buffer, int p_frames) {
+	ERR_FAIL_COND_V(!ready, 0);
+
+	if (!active) {
+		return 0;
+	}
+
+	int todo = p_frames;
+
+	int beat_length_frames = -1;
+	bool use_loop = looping_override ? looping : vorbis_stream-&gt;loop;
+
+	if (use_loop &amp;&amp; vorbis_stream-&gt;get_bpm() &gt; 0 &amp;&amp; vorbis_stream-&gt;get_beat_count() &gt; 0) {
+		beat_length_frames = vorbis_stream-&gt;get_beat_count() * vorbis_data-&gt;get_sampling_rate() * 60 / vorbis_stream-&gt;get_bpm();
+	}
+
+	while (todo &gt; 0 &amp;&amp; active) {
+		AudioFrame *buffer = p_buffer;
+		buffer += p_frames - todo;
+
+		int to_mix = todo;
+		if (beat_length_frames &gt;= 0 &amp;&amp; (beat_length_frames - (int)frames_mixed) &lt; to_mix) {
+			to_mix = MAX(0, beat_length_frames - (int)frames_mixed);
+		}
+
+		int mixed = _mix_frames_vorbis(buffer, to_mix);
+		ERR_FAIL_COND_V(mixed &lt; 0, 0);
+		todo -= mixed;
+		frames_mixed += mixed;
+
+		if (loop_fade_remaining &lt; FADE_SIZE) {
+			int to_fade = loop_fade_remaining + MIN(FADE_SIZE - loop_fade_remaining, mixed);
+			for (int i = loop_fade_remaining; i &lt; to_fade; i++) {
+				buffer[i - loop_fade_remaining] += loop_fade[i] * (float(FADE_SIZE - i) / float(FADE_SIZE));
+			}
+			loop_fade_remaining = to_fade;
+		}
+
+		if (beat_length_frames &gt;= 0) {
+			/**
+			 * Length determined by beat length
+			 * This code is commented out because, in practice, it is preferred that the fade
+			 * is done by the transitioner and this stream just goes on until it ends while fading out.
+			 *
+			 * End fade implementation is left here for reference in case at some point this feature
+			 * is desired.
+
+			if (!beat_loop &amp;&amp; (int)frames_mixed &gt; beat_length_frames - FADE_SIZE) {
+				print_line(&quot;beat length fade/after mix?&quot;);
+				//No loop, just fade and finish
+				for (int i = 0; i &lt; mixed; i++) {
+					int idx = frames_mixed + i - mixed;
+					buffer[i] *= 1.0 - float(MAX(0, (idx - (beat_length_frames - FADE_SIZE)))) / float(FADE_SIZE);
+				}
+				if ((int)frames_mixed == beat_length_frames) {
+					for (int i = p_frames - todo; i &lt; p_frames; i++) {
+						p_buffer[i] = AudioFrame(0, 0);
+					}
+					active = false;
+					break;
+				}
+			} else
+			**/
+
+			if (use_loop &amp;&amp; beat_length_frames &lt;= (int)frames_mixed) {
+				// End of file when doing beat-based looping. &lt;= used instead of == because importer editing
+				if (!have_packets_left &amp;&amp; !have_samples_left) {
+					//Nothing remaining, so do nothing.
+					loop_fade_remaining = FADE_SIZE;
+				} else {
+					// Add some loop fade;
+					int faded_mix = _mix_frames_vorbis(loop_fade, FADE_SIZE);
+
+					for (int i = faded_mix; i &lt; FADE_SIZE; i++) {
+						// In case lesss was mixed, pad with zeros
+						loop_fade[i] = AudioFrame(0, 0);
+					}
+					loop_fade_remaining = 0;
+				}
+
+				seek(vorbis_stream-&gt;loop_offset);
+				loops++;
+				// We still have buffer to fill, start from this element in the next iteration.
+				continue;
+			}
+		}
+
+		if (!have_packets_left &amp;&amp; !have_samples_left) {
+			// Actual end of file!
+			bool is_not_empty = mixed &gt; 0 || vorbis_stream-&gt;get_length() &gt; 0;
+			if (use_loop &amp;&amp; is_not_empty) {
+				//loop
+
+				seek(vorbis_stream-&gt;loop_offset);
+				loops++;
+				// We still have buffer to fill, start from this element in the next iteration.
+
+			} else {
+				for (int i = p_frames - todo; i &lt; p_frames; i++) {
+					p_buffer[i] = AudioFrame(0, 0);
+				}
+				active = false;
+			}
+		}
+	}
+	return p_frames - todo;
+}</pre></details></section><section><h2 id="f1"><code>int AudioStreamPlaybackOggVorbis::_mix_frames_vorbis(AudioFrame * p_buffer,int p_frames)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L147-L191">Строки 147–191</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(!ready, p_frames);</code>, <code>ERR_FAIL_COND_V_MSG(err != 0, p_frames, &quot;Error during vorbis synthesis &quot; + itos(err));</code>, <code>ERR_FAIL_COND_V_MSG(err != 0, p_frames, &quot;Error during vorbis block processing &quot; + itos(err));</code></p><p>Выражения возврата · <code>-1</code>, <code>frames</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::_mix_frames_vorbis</code>, <code>vorbis_data_playback-&gt;next_ogg_packet</code></p><details><summary>Текст исходника</summary><pre>int AudioStreamPlaybackOggVorbis::_mix_frames_vorbis(AudioFrame *p_buffer, int p_frames) {
+	ERR_FAIL_COND_V(!ready, p_frames);
+	if (!have_samples_left) {
+		ogg_packet *packet = nullptr;
+		int err;
+
+		if (!vorbis_data_playback-&gt;next_ogg_packet(&amp;packet)) {
+			have_packets_left = false;
+			WARN_PRINT(&quot;ran out of packets in stream&quot;);
+			return -1;
+		}
+
+		err = vorbis_synthesis(&amp;block, packet);
+		ERR_FAIL_COND_V_MSG(err != 0, p_frames, &quot;Error during vorbis synthesis &quot; + itos(err));
+
+		err = vorbis_synthesis_blockin(&amp;dsp_state, &amp;block);
+		ERR_FAIL_COND_V_MSG(err != 0, p_frames, &quot;Error during vorbis block processing &quot; + itos(err));
+
+		have_packets_left = !packet-&gt;e_o_s;
+	}
+
+	float **pcm; // Accessed with pcm[channel_idx][sample_idx].
+
+	int frames = vorbis_synthesis_pcmout(&amp;dsp_state, &amp;pcm);
+	if (frames &gt; p_frames) {
+		frames = p_frames;
+		have_samples_left = true;
+	} else {
+		have_samples_left = false;
+	}
+
+	if (info.channels &gt; 1) {
+		for (int frame = 0; frame &lt; frames; frame++) {
+			p_buffer[frame].left = pcm[0][frame];
+			p_buffer[frame].right = pcm[1][frame];
+		}
+	} else {
+		for (int frame = 0; frame &lt; frames; frame++) {
+			p_buffer[frame].left = pcm[0][frame];
+			p_buffer[frame].right = pcm[0][frame];
+		}
+	}
+	vorbis_synthesis_read(&amp;dsp_state, frames);
+	return frames;
+}</pre></details></section><section><h2 id="f2"><code>float AudioStreamPlaybackOggVorbis::get_stream_sampling_rate()</code></h2><p>Возвращает <code>vorbis_data-&gt;get_sampling_rate()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L193-L195">Строки 193–195</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Выражения возврата · <code>vorbis_data-&gt;get_sampling_rate()</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::get_stream_sampling_rate</code>, <code>vorbis_data-&gt;get_sampling_rate</code></p><details><summary>Текст исходника</summary><pre>float AudioStreamPlaybackOggVorbis::get_stream_sampling_rate() {
+	return vorbis_data-&gt;get_sampling_rate();
+}</pre></details></section><section><h2 id="f3"><code>bool AudioStreamPlaybackOggVorbis::_alloc_vorbis()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L197-L230">Строки 197–230</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(vorbis_data.is_null(), false);</code>, <code>ERR_FAIL_COND_V_MSG(err != 0, false, &quot;Error parsing header&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(err != 0, false, &quot;Error initializing dsp state&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(err != 0, false, &quot;Error initializing block&quot;);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::_alloc_vorbis</code>, <code>vorbis_data.is_null</code>, <code>vorbis_data-&gt;instantiate_playback</code>, <code>vorbis_data_playback-&gt;next_ogg_packet</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamPlaybackOggVorbis::_alloc_vorbis() {
+	vorbis_info_init(&amp;info);
+	info_is_allocated = true;
+	vorbis_comment_init(&amp;comment);
+	comment_is_allocated = true;
+
+	ERR_FAIL_COND_V(vorbis_data.is_null(), false);
+	vorbis_data_playback = vorbis_data-&gt;instantiate_playback();
+
+	ogg_packet *packet;
+	int err;
+
+	for (int i = 0; i &lt; 3; i++) {
+		if (!vorbis_data_playback-&gt;next_ogg_packet(&amp;packet)) {
+			WARN_PRINT(&quot;Not enough packets to parse header&quot;);
+			return false;
+		}
+
+		err = vorbis_synthesis_headerin(&amp;info, &amp;comment, packet);
+		ERR_FAIL_COND_V_MSG(err != 0, false, &quot;Error parsing header&quot;);
+	}
+
+	err = vorbis_synthesis_init(&amp;dsp_state, &amp;info);
+	ERR_FAIL_COND_V_MSG(err != 0, false, &quot;Error initializing dsp state&quot;);
+	dsp_state_is_allocated = true;
+
+	err = vorbis_block_init(&amp;dsp_state, &amp;block);
+	ERR_FAIL_COND_V_MSG(err != 0, false, &quot;Error initializing block&quot;);
+	block_is_allocated = true;
+
+	ready = true;
+
+	return true;
+}</pre></details></section><section><h2 id="f4"><code>void AudioStreamPlaybackOggVorbis::start(double p_from_pos)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L232-L239">Строки 232–239</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!ready);</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::start</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackOggVorbis::start(double p_from_pos) {
+	ERR_FAIL_COND(!ready);
+	loop_fade_remaining = FADE_SIZE;
+	active = true;
+	seek(p_from_pos);
+	loops = 0;
+	begin_resample();
+}</pre></details></section><section><h2 id="f5"><code>void AudioStreamPlaybackOggVorbis::stop()</code></h2><p>Записывает <code>false</code> в <code>active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L241-L243">Строки 241–243</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::stop</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackOggVorbis::stop() {
+	active = false;
+}</pre></details></section><section><h2 id="f6"><code>bool AudioStreamPlaybackOggVorbis::is_playing() const</code></h2><p>Возвращает <code>active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L245-L247">Строки 245–247</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Выражения возврата · <code>active</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::is_playing</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamPlaybackOggVorbis::is_playing() const {
+	return active;
+}</pre></details></section><section><h2 id="f7"><code>int AudioStreamPlaybackOggVorbis::get_loop_count() const</code></h2><p>Возвращает <code>loops</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L249-L251">Строки 249–251</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Выражения возврата · <code>loops</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::get_loop_count</code></p><details><summary>Текст исходника</summary><pre>int AudioStreamPlaybackOggVorbis::get_loop_count() const {
+	return loops;
+}</pre></details></section><section><h2 id="f8"><code>double AudioStreamPlaybackOggVorbis::get_playback_position() const</code></h2><p>Возвращает <code>double(frames_mixed) / (double)vorbis_data-&gt;get_sampling_rate()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L253-L255">Строки 253–255</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Выражения возврата · <code>double(frames_mixed) / (double)vorbis_data-&gt;get_sampling_rate()</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::get_playback_position</code>, <code>vorbis_data-&gt;get_sampling_rate</code></p><details><summary>Текст исходника</summary><pre>double AudioStreamPlaybackOggVorbis::get_playback_position() const {
+	return double(frames_mixed) / (double)vorbis_data-&gt;get_sampling_rate();
+}</pre></details></section><section><h2 id="f9"><code>void AudioStreamPlaybackOggVorbis::tag_used_streams()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L257-L259">Строки 257–259</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::tag_used_streams</code>, <code>vorbis_stream-&gt;tag_used</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackOggVorbis::tag_used_streams() {
+	vorbis_stream-&gt;tag_used(get_playback_position());
+}</pre></details></section><section><h2 id="f10"><code>void AudioStreamPlaybackOggVorbis::set_parameter(const StringName &amp; p_name,const Variant &amp; p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L261-L271">Строки 261–271</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::set_parameter</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackOggVorbis::set_parameter(const StringName &amp;p_name, const Variant &amp;p_value) {
+	if (p_name == SNAME(&quot;looping&quot;)) {
+		if (p_value == Variant()) {
+			looping_override = false;
+			looping = false;
+		} else {
+			looping_override = true;
+			looping = p_value;
+		}
+	}
+}</pre></details></section><section><h2 id="f11"><code>Variant AudioStreamPlaybackOggVorbis::get_parameter(const StringName &amp; p_name) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L273-L278">Строки 273–278</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Выражения возврата · <code>looping</code>, <code>Variant()</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::get_parameter</code></p><details><summary>Текст исходника</summary><pre>Variant AudioStreamPlaybackOggVorbis::get_parameter(const StringName &amp;p_name) const {
+	if (looping_override &amp;&amp; p_name == SNAME(&quot;looping&quot;)) {
+		return looping;
+	}
+	return Variant();
+}</pre></details></section><section><h2 id="f12"><code>void AudioStreamPlaybackOggVorbis::seek(double p_time)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L280-L377">Строки 280–377</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!ready);</code>, <code>ERR_FAIL_COND(vorbis_stream.is_null());</code>, <code>ERR_FAIL_COND_MSG(err != 0, &quot;Error during vorbis synthesis &quot; + itos(err) + &quot;.&quot;);</code>, <code>ERR_FAIL_COND_MSG(err != 0, &quot;Error during vorbis block processing &quot; + itos(err) + &quot;.&quot;);</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::seek</code>, <code>vorbis_stream.is_null</code>, <code>vorbis_stream-&gt;get_length</code>, <code>vorbis_data-&gt;get_sampling_rate</code>, <code>vorbis_data_playback-&gt;seek_page</code>, <code>vorbis_data_playback-&gt;get_page_number</code>, <code>vorbis_data_playback-&gt;set_page_number</code>, <code>vorbis_data_playback-&gt;next_ogg_packet</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackOggVorbis::seek(double p_time) {
+	ERR_FAIL_COND(!ready);
+	ERR_FAIL_COND(vorbis_stream.is_null());
+	if (!active) {
+		return;
+	}
+
+	if (p_time &gt;= vorbis_stream-&gt;get_length()) {
+		p_time = 0;
+	}
+
+	frames_mixed = uint32_t(vorbis_data-&gt;get_sampling_rate() * p_time);
+
+	const int64_t desired_sample = p_time * get_stream_sampling_rate();
+
+	if (!vorbis_data_playback-&gt;seek_page(desired_sample)) {
+		WARN_PRINT(&quot;seek failed&quot;);
+		return;
+	}
+
+	// We want to start decoding before the page that we expect the sample to be in (the sample may
+	// be part of a partial packet across page boundaries). Otherwise, the decoder may not have
+	// synchronized before reaching the sample.
+	int64_t start_page_number = vorbis_data_playback-&gt;get_page_number() - 1;
+	if (start_page_number &lt; 0) {
+		start_page_number = 0;
+	}
+
+	while (true) {
+		ogg_packet *packet;
+		int err;
+
+		// We start at an unknown granule position.
+		int64_t granule_pos = -1;
+
+		// Decode data until we get to the desired sample or notice that we have read past it.
+		vorbis_data_playback-&gt;set_page_number(start_page_number);
+		vorbis_synthesis_restart(&amp;dsp_state);
+
+		while (true) {
+			if (!vorbis_data_playback-&gt;next_ogg_packet(&amp;packet)) {
+				WARN_PRINT_ONCE(&quot;Seeking beyond limits&quot;);
+				return;
+			}
+
+			err = vorbis_synthesis(&amp;block, packet);
+			if (err != OV_ENOTAUDIO) {
+				ERR_FAIL_COND_MSG(err != 0, &quot;Error during vorbis synthesis &quot; + itos(err) + &quot;.&quot;);
+
+				err = vorbis_synthesis_blockin(&amp;dsp_state, &amp;block);
+				ERR_FAIL_COND_MSG(err != 0, &quot;Error during vorbis block processing &quot; + itos(err) + &quot;.&quot;);
+
+				int samples_out = vorbis_synthesis_pcmout(&amp;dsp_state, nullptr);
+
+				if (granule_pos &lt; 0) {
+					// We don&#x27;t know where we are yet, so just keep on decoding.
+					err = vorbis_synthesis_read(&amp;dsp_state, samples_out);
+					ERR_FAIL_COND_MSG(err != 0, &quot;Error during vorbis read updating &quot; + itos(err) + &quot;.&quot;);
+				} else if (granule_pos + samples_out &gt;= desired_sample) {
+					// Our sample is in this block. Skip the beginning of the block up to the sample, then
+					// return.
+					int skip_samples = (int)(desired_sample - granule_pos);
+					err = vorbis_synthesis_read(&amp;dsp_state, skip_samples);
+					ERR_FAIL_COND_MSG(err != 0, &quot;Error during vorbis read updating &quot; + itos(err) + &quot;.&quot;);
+					have_samples_left = skip_samples &lt; samples_out;
+					have_packets_left = !packet-&gt;e_o_s;
+					return;
+				} else {
+					// Our sample is not in this block. Skip it.
+					err = vorbis_synthesis_read(&amp;dsp_state, samples_out);
+					ERR_FAIL_COND_MSG(err != 0, &quot;Error during vorbis read updating &quot; + itos(err) + &quot;.&quot;);
+					granule_pos += samples_out;
+				}
+			}
+			if (packet-&gt;granulepos != -1) {
+				// We found an update to our granule position.
+				granule_pos = packet-&gt;granulepos;
+				if (granule_pos &gt; desired_sample) {
+					// We&#x27;ve read past our sample. We need to start on an earlier page.
+					if (start_page_number == 0) {
+						// We didn&#x27;t find the sample even reading from the beginning.
+						have_samples_left = false;
+						have_packets_left = !packet-&gt;e_o_s;
+						return;
+					}
+					start_page_number--;
+					break;
+				}
+			}
+			if (packet-&gt;e_o_s) {
+				// We&#x27;ve reached the end of the stream and didn&#x27;t find our sample.
+				have_samples_left = false;
+				have_packets_left = false;
+				return;
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f13"><code>void AudioStreamPlaybackOggVorbis::set_is_sample(bool p_is_sample)</code></h2><p>Записывает <code>p_is_sample</code> в <code>_is_sample</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L379-L381">Строки 379–381</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::set_is_sample</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackOggVorbis::set_is_sample(bool p_is_sample) {
+	_is_sample = p_is_sample;
+}</pre></details></section><section><h2 id="f14"><code>bool AudioStreamPlaybackOggVorbis::get_is_sample() const</code></h2><p>Возвращает <code>_is_sample</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L383-L385">Строки 383–385</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Выражения возврата · <code>_is_sample</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::get_is_sample</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamPlaybackOggVorbis::get_is_sample() const {
+	return _is_sample;
+}</pre></details></section><section><h2 id="f15"><code>Ref&lt;AudioSamplePlayback&gt; AudioStreamPlaybackOggVorbis::get_sample_playback() const</code></h2><p>Возвращает <code>sample_playback</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L387-L389">Строки 387–389</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Выражения возврата · <code>sample_playback</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::get_sample_playback</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioSamplePlayback&gt; AudioStreamPlaybackOggVorbis::get_sample_playback() const {
+	return sample_playback;
+}</pre></details></section><section><h2 id="f16"><code>void AudioStreamPlaybackOggVorbis::set_sample_playback(const Ref&lt;AudioSamplePlayback&gt; &amp; p_playback)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L391-L396">Строки 391–396</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackOggVorbis::set_sample_playback</code>, <code>sample_playback.is_valid</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackOggVorbis::set_sample_playback(const Ref&lt;AudioSamplePlayback&gt; &amp;p_playback) {
+	sample_playback = p_playback;
+	if (sample_playback.is_valid()) {
+		sample_playback-&gt;stream_playback = Ref&lt;AudioStreamPlayback&gt;(this);
+	}
+}</pre></details></section><section><h2 id="f17"><code>AudioStreamPlaybackOggVorbis::~AudioStreamPlaybackOggVorbis()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L398-L411">Строки 398–411</a> · Объявление или определение<p><a href="../../api/type-AudioStreamPlaybackOggVorbis.html">Справка AudioStreamPlaybackOggVorbis</a></p><details><summary>Текст исходника</summary><pre>AudioStreamPlaybackOggVorbis::~AudioStreamPlaybackOggVorbis() {
+	if (block_is_allocated) {
+		vorbis_block_clear(&amp;block);
+	}
+	if (dsp_state_is_allocated) {
+		vorbis_dsp_clear(&amp;dsp_state);
+	}
+	if (comment_is_allocated) {
+		vorbis_comment_clear(&amp;comment);
+	}
+	if (info_is_allocated) {
+		vorbis_info_clear(&amp;info);
+	}
+}</pre></details></section><section><h2 id="f18"><code>Ref&lt;AudioStreamPlayback&gt; AudioStreamOggVorbis::instantiate_playback()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L413-L429">Строки 413–429</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(packet_sequence.is_null(), nullptr);</code></p><p>Выражения возврата · <code>ovs</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::instantiate_playback</code>, <code>packet_sequence.is_null</code>, <code>ovs.instantiate</code>, <code>ovs-&gt;_alloc_vorbis</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioStreamPlayback&gt; AudioStreamOggVorbis::instantiate_playback() {
+	Ref&lt;AudioStreamPlaybackOggVorbis&gt; ovs;
+
+	ERR_FAIL_COND_V(packet_sequence.is_null(), nullptr);
+
+	ovs.instantiate();
+	ovs-&gt;vorbis_stream = Ref&lt;AudioStreamOggVorbis&gt;(this);
+	ovs-&gt;vorbis_data = packet_sequence;
+	ovs-&gt;frames_mixed = 0;
+	ovs-&gt;active = false;
+	ovs-&gt;loops = 0;
+	if (ovs-&gt;_alloc_vorbis()) {
+		return ovs;
+	}
+	// Failed to allocate data structures.
+	return nullptr;
+}</pre></details></section><section><h2 id="f19"><code>String AudioStreamOggVorbis::get_stream_name() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L431-L433">Строки 431–433</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Выражения возврата · <code>&quot;&quot;</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::get_stream_name</code></p><details><summary>Текст исходника</summary><pre>String AudioStreamOggVorbis::get_stream_name() const {
+	return &quot;&quot;; //return stream_name;
+}</pre></details></section><section><h2 id="f20"><code>void AudioStreamOggVorbis::maybe_update_info()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L435-L489">Строки 435–489</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(packet_sequence.is_null());</code>, <code>ERR_FAIL_COND(!vorbis_synthesis_idheader(packet));</code>, <code>ERR_FAIL_COND_MSG(err != 0, &quot;Error parsing header packet &quot; + itos(i) + &quot;: &quot; + itos(err));</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::maybe_update_info</code>, <code>packet_sequence.is_null</code>, <code>packet_sequence-&gt;instantiate_playback</code>, <code>packet_sequence_playback-&gt;next_ogg_packet</code>, <code>String::utf8</code>, <code>c.find_char</code>, <code>c.substr</code>, <code>tag.to_lower</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamOggVorbis::maybe_update_info() {
+	ERR_FAIL_COND(packet_sequence.is_null());
+
+	vorbis_info info;
+	vorbis_comment comment;
+	int err;
+
+	vorbis_info_init(&amp;info);
+	vorbis_comment_init(&amp;comment);
+
+	Ref&lt;OggPacketSequencePlayback&gt; packet_sequence_playback = packet_sequence-&gt;instantiate_playback();
+
+	for (int i = 0; i &lt; 3; i++) {
+		ogg_packet *packet;
+		if (!packet_sequence_playback-&gt;next_ogg_packet(&amp;packet)) {
+			WARN_PRINT(&quot;Failed to get header packet&quot;);
+			break;
+		}
+		if (i == 0) {
+			packet-&gt;b_o_s = 1;
+
+			ERR_FAIL_COND(!vorbis_synthesis_idheader(packet));
+		}
+
+		err = vorbis_synthesis_headerin(&amp;info, &amp;comment, packet);
+		ERR_FAIL_COND_MSG(err != 0, &quot;Error parsing header packet &quot; + itos(i) + &quot;: &quot; + itos(err));
+	}
+
+	Dictionary dictionary;
+	// Comments are required by the Vorbis spec to be structured like env vars, i.e. VAR=VALUE.
+	// This is how tags are stored (artist, album, etc.), and we parse them out for display.
+	// See https://xiph.org/vorbis/doc/v-comment.html
+	for (int i = 0; i &lt; comment.comments; i++) {
+		String c = String::utf8(comment.user_comments[i]);
+		int equals = c.find_char(&#x27;=&#x27;);
+
+#ifdef TOOLS_ENABLED
+		if (equals == -1) {
+			WARN_PRINT(vformat(R&quot;(Invalid comment in Ogg Vorbis file &quot;%s&quot;, should contain &#x27;=&#x27;: &quot;%s&quot;.)&quot;, get_path(), c));
+			continue;
+		}
+#endif
+
+		String tag = c.substr(0, equals);
+		String tag_value = c.substr(equals + 1);
+
+		dictionary[tag.to_lower()] = tag_value;
+	}
+	tags = dictionary;
+
+	packet_sequence-&gt;set_sampling_rate(info.rate);
+
+	vorbis_comment_clear(&amp;comment);
+	vorbis_info_clear(&amp;info);
+}</pre></details></section><section><h2 id="f21"><code>void AudioStreamOggVorbis::set_packet_sequence(Ref&lt;OggPacketSequence&gt; p_packet_sequence)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-541740552633c2">AudioStreamOggVorbis.set_packet_sequence</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L491-L496">Строки 491–496</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::set_packet_sequence</code>, <code>packet_sequence.is_valid</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamOggVorbis::set_packet_sequence(Ref&lt;OggPacketSequence&gt; p_packet_sequence) {
+	packet_sequence = p_packet_sequence;
+	if (packet_sequence.is_valid()) {
+		maybe_update_info();
+	}
+}</pre></details></section><section><h2 id="f22"><code>Ref&lt;OggPacketSequence&gt; AudioStreamOggVorbis::get_packet_sequence() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-321e1d7a2f019d">AudioStreamOggVorbis.get_packet_sequence</a></p><p>Возвращает <code>packet_sequence</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L498-L500">Строки 498–500</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Выражения возврата · <code>packet_sequence</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::get_packet_sequence</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;OggPacketSequence&gt; AudioStreamOggVorbis::get_packet_sequence() const {
+	return packet_sequence;
+}</pre></details></section><section><h2 id="f23"><code>void AudioStreamOggVorbis::set_loop(bool p_enable)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-fef7c8ce93d9f9">AudioStreamOggVorbis.set_loop</a></p><p>Записывает <code>p_enable</code> в <code>loop</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L502-L504">Строки 502–504</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::set_loop</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamOggVorbis::set_loop(bool p_enable) {
+	loop = p_enable;
+}</pre></details></section><section><h2 id="f24"><code>bool AudioStreamOggVorbis::has_loop() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-e30f3d5a154846">AudioStreamOggVorbis.has_loop</a></p><p>Возвращает <code>loop</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L506-L508">Строки 506–508</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Выражения возврата · <code>loop</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::has_loop</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamOggVorbis::has_loop() const {
+	return loop;
+}</pre></details></section><section><h2 id="f25"><code>void AudioStreamOggVorbis::set_loop_offset(double p_seconds)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-88b7ad2bf60f1c">AudioStreamOggVorbis.set_loop_offset</a></p><p>Записывает <code>p_seconds</code> в <code>loop_offset</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L510-L512">Строки 510–512</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::set_loop_offset</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamOggVorbis::set_loop_offset(double p_seconds) {
+	loop_offset = p_seconds;
+}</pre></details></section><section><h2 id="f26"><code>double AudioStreamOggVorbis::get_loop_offset() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-2c4a4eb4b2389c">AudioStreamOggVorbis.get_loop_offset</a></p><p>Возвращает <code>loop_offset</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L514-L516">Строки 514–516</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Выражения возврата · <code>loop_offset</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::get_loop_offset</code></p><details><summary>Текст исходника</summary><pre>double AudioStreamOggVorbis::get_loop_offset() const {
+	return loop_offset;
+}</pre></details></section><section><h2 id="f27"><code>double AudioStreamOggVorbis::get_length() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L518-L521">Строки 518–521</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(packet_sequence.is_null(), 0);</code></p><p>Выражения возврата · <code>packet_sequence-&gt;get_length()</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::get_length</code>, <code>packet_sequence.is_null</code>, <code>packet_sequence-&gt;get_length</code></p><details><summary>Текст исходника</summary><pre>double AudioStreamOggVorbis::get_length() const {
+	ERR_FAIL_COND_V(packet_sequence.is_null(), 0);
+	return packet_sequence-&gt;get_length();
+}</pre></details></section><section><h2 id="f28"><code>void AudioStreamOggVorbis::set_bpm(double p_bpm)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-f4bed7cbb62834">AudioStreamOggVorbis.set_bpm</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L523-L527">Строки 523–527</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_bpm &lt; 0);</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::set_bpm</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamOggVorbis::set_bpm(double p_bpm) {
+	ERR_FAIL_COND(p_bpm &lt; 0);
+	bpm = p_bpm;
+	emit_changed();
+}</pre></details></section><section><h2 id="f29"><code>double AudioStreamOggVorbis::get_bpm() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-6839bbab55ff53">AudioStreamOggVorbis.get_bpm</a></p><p>Возвращает <code>bpm</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L529-L531">Строки 529–531</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Выражения возврата · <code>bpm</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::get_bpm</code></p><details><summary>Текст исходника</summary><pre>double AudioStreamOggVorbis::get_bpm() const {
+	return bpm;
+}</pre></details></section><section><h2 id="f30"><code>void AudioStreamOggVorbis::set_beat_count(int p_beat_count)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-db108a58aa2608">AudioStreamOggVorbis.set_beat_count</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L533-L537">Строки 533–537</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_beat_count &lt; 0);</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::set_beat_count</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamOggVorbis::set_beat_count(int p_beat_count) {
+	ERR_FAIL_COND(p_beat_count &lt; 0);
+	beat_count = p_beat_count;
+	emit_changed();
+}</pre></details></section><section><h2 id="f31"><code>int AudioStreamOggVorbis::get_beat_count() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-a9baa224f944ab">AudioStreamOggVorbis.get_beat_count</a></p><p>Возвращает <code>beat_count</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L539-L541">Строки 539–541</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Выражения возврата · <code>beat_count</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::get_beat_count</code></p><details><summary>Текст исходника</summary><pre>int AudioStreamOggVorbis::get_beat_count() const {
+	return beat_count;
+}</pre></details></section><section><h2 id="f32"><code>void AudioStreamOggVorbis::set_bar_beats(int p_bar_beats)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-f2f41fabe43aad">AudioStreamOggVorbis.set_bar_beats</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L543-L547">Строки 543–547</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_bar_beats &lt; 2);</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::set_bar_beats</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamOggVorbis::set_bar_beats(int p_bar_beats) {
+	ERR_FAIL_COND(p_bar_beats &lt; 2);
+	bar_beats = p_bar_beats;
+	emit_changed();
+}</pre></details></section><section><h2 id="f33"><code>int AudioStreamOggVorbis::get_bar_beats() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-a2c52df9e9821d">AudioStreamOggVorbis.get_bar_beats</a></p><p>Возвращает <code>bar_beats</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L549-L551">Строки 549–551</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Выражения возврата · <code>bar_beats</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::get_bar_beats</code></p><details><summary>Текст исходника</summary><pre>int AudioStreamOggVorbis::get_bar_beats() const {
+	return bar_beats;
+}</pre></details></section><section><h2 id="f34"><code>void AudioStreamOggVorbis::set_tags(const Dictionary &amp; p_tags)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-5c1b1db719fd8c">AudioStreamOggVorbis.set_tags</a></p><p>Записывает <code>p_tags</code> в <code>tags</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L553-L555">Строки 553–555</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::set_tags</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamOggVorbis::set_tags(const Dictionary &amp;p_tags) {
+	tags = p_tags;
+}</pre></details></section><section><h2 id="f35"><code>Dictionary AudioStreamOggVorbis::get_tags() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-3a6a60e432e0cb">AudioStreamOggVorbis.get_tags</a></p><p>Возвращает <code>tags</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L557-L559">Строки 557–559</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Выражения возврата · <code>tags</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::get_tags</code></p><details><summary>Текст исходника</summary><pre>Dictionary AudioStreamOggVorbis::get_tags() const {
+	return tags;
+}</pre></details></section><section><h2 id="f36"><code>bool AudioStreamOggVorbis::is_monophonic() const</code></h2><p>Возвращает <code>false</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L561-L563">Строки 561–563</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Выражения возврата · <code>false</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::is_monophonic</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamOggVorbis::is_monophonic() const {
+	return false;
+}</pre></details></section><section><h2 id="f37"><code>void AudioStreamOggVorbis::get_parameter_list(List&lt;Parameter&gt; * r_parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L565-L567">Строки 565–567</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::get_parameter_list</code>, <code>r_parameters-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamOggVorbis::get_parameter_list(List&lt;Parameter&gt; *r_parameters) {
+	r_parameters-&gt;push_back(Parameter(PropertyInfo(Variant::BOOL, &quot;looping&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_CHECKABLE), Variant()));
+}</pre></details></section><section><h2 id="f38"><code>Ref&lt;AudioSample&gt; AudioStreamOggVorbis::generate_sample() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L569-L579">Строки 569–579</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Выражения возврата · <code>sample</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::generate_sample</code>, <code>sample.instantiate</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioSample&gt; AudioStreamOggVorbis::generate_sample() const {
+	Ref&lt;AudioSample&gt; sample;
+	sample.instantiate();
+	sample-&gt;stream = this;
+	sample-&gt;loop_mode = loop
+			? AudioSample::LoopMode::LOOP_FORWARD
+			: AudioSample::LoopMode::LOOP_DISABLED;
+	sample-&gt;loop_begin = loop_offset;
+	sample-&gt;loop_end = 0;
+	return sample;
+}</pre></details></section><section><h2 id="f39"><code>Ref&lt;AudioStreamOggVorbis&gt; AudioStreamOggVorbis::load_from_buffer(const Vector&lt;uint8_t&gt; &amp; p_stream_data)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-324eae2715f4f7">AudioStreamOggVorbis.load_from_buffer</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L581-L699">Строки 581–699</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(err != 0, Ref&lt;AudioStreamOggVorbis&gt;(), &quot;Ogg sync error &quot; + itos(err));</code>, <code>ERR_FAIL_V_MSG(Ref&lt;AudioStreamOggVorbis&gt;(), &quot;Failed allocating memory for Ogg Vorbis stream.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(err != 0, Ref&lt;AudioStreamOggVorbis&gt;(), &quot;Ogg stream error &quot; + itos(err));</code>, <code>ERR_FAIL_COND_V_MSG(desync_iters &gt; 100, Ref&lt;AudioStreamOggVorbis&gt;(), &quot;Packet sync issue during Ogg import&quot;);</code></p><p>Выражения возврата · <code>ogg_vorbis_stream</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::load_from_buffer</code>, <code>ogg_vorbis_stream.instantiate</code>, <code>ogg_packet_sequence.instantiate</code>, <code>p_stream_data.size</code>, <code>data.resize</code>, <code>data.ptrw</code>, <code>packet_data.push_back</code>, <code>packet_data.size</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioStreamOggVorbis&gt; AudioStreamOggVorbis::load_from_buffer(const Vector&lt;uint8_t&gt; &amp;p_stream_data) {
+	Ref&lt;AudioStreamOggVorbis&gt; ogg_vorbis_stream;
+	ogg_vorbis_stream.instantiate();
+
+	Ref&lt;OggPacketSequence&gt; ogg_packet_sequence;
+	ogg_packet_sequence.instantiate();
+
+	ogg_stream_state stream_state;
+	ogg_sync_state sync_state;
+	ogg_page page;
+	ogg_packet packet;
+	bool initialized_stream = false;
+
+	ogg_sync_init(&amp;sync_state);
+	const long OGG_SYNC_BUFFER_SIZE = 8192;
+	int err;
+	size_t cursor = 0;
+	size_t packet_count = 0;
+	bool done = false;
+	while (!done) {
+		err = ogg_sync_check(&amp;sync_state);
+		ERR_FAIL_COND_V_MSG(err != 0, Ref&lt;AudioStreamOggVorbis&gt;(), &quot;Ogg sync error &quot; + itos(err));
+		while (ogg_sync_pageout(&amp;sync_state, &amp;page) != 1) {
+			if (cursor &gt;= size_t(p_stream_data.size())) {
+				done = true;
+				break;
+			}
+			err = ogg_sync_check(&amp;sync_state);
+			ERR_FAIL_COND_V_MSG(err != 0, Ref&lt;AudioStreamOggVorbis&gt;(), &quot;Ogg sync error &quot; + itos(err));
+			char *sync_buf = ogg_sync_buffer(&amp;sync_state, OGG_SYNC_BUFFER_SIZE);
+			err = ogg_sync_check(&amp;sync_state);
+			ERR_FAIL_COND_V_MSG(err != 0, Ref&lt;AudioStreamOggVorbis&gt;(), &quot;Ogg sync error &quot; + itos(err));
+			size_t copy_size = p_stream_data.size() - cursor;
+			if (copy_size &gt; OGG_SYNC_BUFFER_SIZE) {
+				copy_size = OGG_SYNC_BUFFER_SIZE;
+			}
+			memcpy(sync_buf, &amp;p_stream_data[cursor], copy_size);
+			ogg_sync_wrote(&amp;sync_state, copy_size);
+			cursor += copy_size;
+			err = ogg_sync_check(&amp;sync_state);
+			ERR_FAIL_COND_V_MSG(err != 0, Ref&lt;AudioStreamOggVorbis&gt;(), &quot;Ogg sync error &quot; + itos(err));
+		}
+		if (done) {
+			break;
+		}
+		err = ogg_sync_check(&amp;sync_state);
+		ERR_FAIL_COND_V_MSG(err != 0, Ref&lt;AudioStreamOggVorbis&gt;(), &quot;Ogg sync error &quot; + itos(err));
+
+		// Have a page now.
+		if (!initialized_stream) {
+			if (ogg_stream_init(&amp;stream_state, ogg_page_serialno(&amp;page))) {
+				ERR_FAIL_V_MSG(Ref&lt;AudioStreamOggVorbis&gt;(), &quot;Failed allocating memory for Ogg Vorbis stream.&quot;);
+			}
+			initialized_stream = true;
+		}
+		ogg_stream_pagein(&amp;stream_state, &amp;page);
+		err = ogg_stream_check(&amp;stream_state);
+		ERR_FAIL_COND_V_MSG(err != 0, Ref&lt;AudioStreamOggVorbis&gt;(), &quot;Ogg stream error &quot; + itos(err));
+		int desync_iters = 0;
+
+		RBMap&lt;uint64_t, Vector&lt;Vector&lt;uint8_t&gt;&gt;&gt; sorted_packets;
+		int64_t granule_pos = 0;
+
+		while (true) {
+			err = ogg_stream_packetout(&amp;stream_state, &amp;packet);
+			if (err == -1) {
+				// According to the docs this is usually recoverable, but don&#x27;t sit here spinning forever.
+				desync_iters++;
+				WARN_PRINT_ONCE(&quot;Desync during ogg import.&quot;);
+				ERR_FAIL_COND_V_MSG(desync_iters &gt; 100, Ref&lt;AudioStreamOggVorbis&gt;(), &quot;Packet sync issue during Ogg import&quot;);
+				continue;
+			} else if (err == 0) {
+				// Not enough data to fully reconstruct a packet. Go on to the next page.
+				break;
+			}
+			if (packet_count == 0 &amp;&amp; vorbis_synthesis_idheader(&amp;packet) == 0) {
+				print_verbose(&quot;Found a non-vorbis-header packet in a header position&quot;);
+				// Clearly this logical stream is not a vorbis stream, so destroy it and try again with the next page.
+				if (initialized_stream) {
+					ogg_stream_clear(&amp;stream_state);
+					initialized_stream = false;
+				}
+				break;
+			}
+			if (packet.granulepos &gt; granule_pos) {
+				granule_pos = packet.granulepos;
+			}
+
+			if (packet.bytes &gt; 0) {
+				PackedByteArray data;
+				data.resize(packet.bytes);
+				memcpy(data.ptrw(), packet.packet, packet.bytes);
+				sorted_packets[granule_pos].push_back(data);
+				packet_count++;
+			}
+		}
+		Vector&lt;Vector&lt;uint8_t&gt;&gt; packet_data;
+		for (const KeyValue&lt;uint64_t, Vector&lt;Vector&lt;uint8_t&gt;&gt;&gt; &amp;pair : sorted_packets) {
+			for (const Vector&lt;uint8_t&gt; &amp;packets : pair.value) {
+				packet_data.push_back(packets);
+			}
+		}
+		if (initialized_stream &amp;&amp; packet_data.size() &gt; 0) {
+			ogg_packet_sequence-&gt;push_page(ogg_page_granulepos(&amp;page), packet_data);
+		}
+	}
+	if (initialized_stream) {
+		ogg_stream_clear(&amp;stream_state);
+	}
+	ogg_sync_clear(&amp;sync_state);
+
+	if (ogg_packet_sequence-&gt;get_packet_granule_positions().is_empty()) {
+		ERR_FAIL_V_MSG(Ref&lt;AudioStreamOggVorbis&gt;(), &quot;Ogg Vorbis decoding failed. Check that your data is a valid Ogg Vorbis audio stream.&quot;);
+	}
+
+	ogg_vorbis_stream-&gt;set_packet_sequence(ogg_packet_sequence);
+
+	return ogg_vorbis_stream;
+}</pre></details></section><section><h2 id="f40"><code>Ref&lt;AudioStreamOggVorbis&gt; AudioStreamOggVorbis::load_from_file(const String &amp; p_path)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamOggVorbis.html#entry-72d1f5da519cb6">AudioStreamOggVorbis.load_from_file</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L701-L705">Строки 701–705</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(stream_data.is_empty(), Ref&lt;AudioStreamOggVorbis&gt;(), vformat(&quot;Cannot open file &#x27;%s&#x27;.&quot;, p_path));</code></p><p>Выражения возврата · <code>load_from_buffer(stream_data)</code></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::load_from_file</code>, <code>FileAccess::get_file_as_bytes</code>, <code>stream_data.is_empty</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioStreamOggVorbis&gt; AudioStreamOggVorbis::load_from_file(const String &amp;p_path) {
+	const Vector&lt;uint8_t&gt; stream_data = FileAccess::get_file_as_bytes(p_path);
+	ERR_FAIL_COND_V_MSG(stream_data.is_empty(), Ref&lt;AudioStreamOggVorbis&gt;(), vformat(&quot;Cannot open file &#x27;%s&#x27;.&quot;, p_path));
+	return load_from_buffer(stream_data);
+}</pre></details></section><section><h2 id="f41"><code>void AudioStreamOggVorbis::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L707-L739">Строки 707–739</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::_bind_methods</code>, <code>ClassDB::bind_static_method</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamOggVorbis::_bind_methods() {
+	ClassDB::bind_static_method(&quot;AudioStreamOggVorbis&quot;, D_METHOD(&quot;load_from_buffer&quot;, &quot;stream_data&quot;), &amp;AudioStreamOggVorbis::load_from_buffer);
+	ClassDB::bind_static_method(&quot;AudioStreamOggVorbis&quot;, D_METHOD(&quot;load_from_file&quot;, &quot;path&quot;), &amp;AudioStreamOggVorbis::load_from_file);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_packet_sequence&quot;, &quot;packet_sequence&quot;), &amp;AudioStreamOggVorbis::set_packet_sequence);
+	ClassDB::bind_method(D_METHOD(&quot;get_packet_sequence&quot;), &amp;AudioStreamOggVorbis::get_packet_sequence);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_loop&quot;, &quot;enable&quot;), &amp;AudioStreamOggVorbis::set_loop);
+	ClassDB::bind_method(D_METHOD(&quot;has_loop&quot;), &amp;AudioStreamOggVorbis::has_loop);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_loop_offset&quot;, &quot;seconds&quot;), &amp;AudioStreamOggVorbis::set_loop_offset);
+	ClassDB::bind_method(D_METHOD(&quot;get_loop_offset&quot;), &amp;AudioStreamOggVorbis::get_loop_offset);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_bpm&quot;, &quot;bpm&quot;), &amp;AudioStreamOggVorbis::set_bpm);
+	ClassDB::bind_method(D_METHOD(&quot;get_bpm&quot;), &amp;AudioStreamOggVorbis::get_bpm);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_beat_count&quot;, &quot;count&quot;), &amp;AudioStreamOggVorbis::set_beat_count);
+	ClassDB::bind_method(D_METHOD(&quot;get_beat_count&quot;), &amp;AudioStreamOggVorbis::get_beat_count);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_bar_beats&quot;, &quot;count&quot;), &amp;AudioStreamOggVorbis::set_bar_beats);
+	ClassDB::bind_method(D_METHOD(&quot;get_bar_beats&quot;), &amp;AudioStreamOggVorbis::get_bar_beats);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_tags&quot;, &quot;tags&quot;), &amp;AudioStreamOggVorbis::set_tags);
+	ClassDB::bind_method(D_METHOD(&quot;get_tags&quot;), &amp;AudioStreamOggVorbis::get_tags);
+
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, &quot;packet_sequence&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR), &quot;set_packet_sequence&quot;, &quot;get_packet_sequence&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;bpm&quot;, PROPERTY_HINT_RANGE, &quot;0,400,0.01,or_greater&quot;), &quot;set_bpm&quot;, &quot;get_bpm&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;beat_count&quot;, PROPERTY_HINT_RANGE, &quot;0,512,1,or_greater&quot;), &quot;set_beat_count&quot;, &quot;get_beat_count&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;bar_beats&quot;, PROPERTY_HINT_RANGE, &quot;2,32,1,or_greater&quot;), &quot;set_bar_beats&quot;, &quot;get_bar_beats&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, &quot;tags&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR), &quot;set_tags&quot;, &quot;get_tags&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;loop&quot;), &quot;set_loop&quot;, &quot;has_loop&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;loop_offset&quot;), &quot;set_loop_offset&quot;, &quot;get_loop_offset&quot;);
+}</pre></details></section><section><h2 id="f42"><code>AudioStreamOggVorbis::AudioStreamOggVorbis()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L741">Строки 741–741</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><p>Вызовы в исходнике · <code>AudioStreamOggVorbis::AudioStreamOggVorbis</code></p><details><summary>Текст исходника</summary><pre>AudioStreamOggVorbis::AudioStreamOggVorbis() {}</pre></details></section><section><h2 id="f43"><code>AudioStreamOggVorbis::~AudioStreamOggVorbis()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/vorbis/audio_stream_ogg_vorbis.cpp#L743">Строки 743–743</a> · Объявление или определение<p><a href="../../api/type-AudioStreamOggVorbis.html">Справка AudioStreamOggVorbis</a></p><details><summary>Текст исходника</summary><pre>AudioStreamOggVorbis::~AudioStreamOggVorbis() {}</pre></details></section></main></html>

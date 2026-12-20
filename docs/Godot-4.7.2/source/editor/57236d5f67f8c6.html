@@ -1,0 +1,631 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/import/3d/resource_importer_obj.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/import/3d/resource_importer_obj.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error _parse_material_library(const String &amp; p_path,HashMap&lt;String,Ref&lt;StandardMaterial3D&gt;&gt; &amp; material_map,List&lt;String&gt; * r_missing_deps)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L42-L219">Строки 42–219</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(f.is_null(), ERR_CANT_OPEN, vformat(&quot;Couldn&#x27;t open MTL file &#x27;%s&#x27;, it may not exist or not be readable.&quot;, p_path));</code>, <code>ERR_FAIL_COND_V(current.is_null(), ERR_FILE_CORRUPT);</code>, <code>ERR_FAIL_COND_V(v.size() &lt; 4, ERR_INVALID_DATA);</code>, <code>ERR_FAIL_COND_V(v.size() != 2, ERR_INVALID_DATA);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>FileAccess::open</code>, <code>f.is_null</code>, <code>p_path.get_base_dir</code>, <code>f-&gt;get_line</code>, <code>l.begins_with</code>, <code>l.replace</code>, <code>current.instantiate</code>, <code>current-&gt;set_name</code></p><details><summary>Текст исходника</summary><pre>static Error _parse_material_library(const String &amp;p_path, HashMap&lt;String, Ref&lt;StandardMaterial3D&gt;&gt; &amp;material_map, List&lt;String&gt; *r_missing_deps) {
+	Ref&lt;FileAccess&gt; f = FileAccess::open(p_path, FileAccess::READ);
+	ERR_FAIL_COND_V_MSG(f.is_null(), ERR_CANT_OPEN, vformat(&quot;Couldn&#x27;t open MTL file &#x27;%s&#x27;, it may not exist or not be readable.&quot;, p_path));
+
+	Ref&lt;StandardMaterial3D&gt; current;
+	String current_name;
+	String base_path = p_path.get_base_dir();
+	while (true) {
+		String l = f-&gt;get_line().strip_edges();
+
+		if (l.begins_with(&quot;newmtl &quot;)) {
+			// Start of a new material.
+			current_name = l.replace(&quot;newmtl&quot;, &quot;&quot;).strip_edges();
+			current.instantiate();
+			current-&gt;set_name(current_name);
+			material_map[current_name] = current;
+		} else if (l.begins_with(&quot;Ka &quot;)) {
+			// Ambient color.
+			WARN_PRINT(&quot;OBJ: Ambient light for material &#x27;&quot; + current_name + &quot;&#x27; is ignored in PBR&quot;);
+
+		} else if (l.begins_with(&quot;Kd &quot;)) {
+			// Diffuse color.
+			ERR_FAIL_COND_V(current.is_null(), ERR_FILE_CORRUPT);
+			Vector&lt;String&gt; v = l.split(&quot; &quot;, false);
+			ERR_FAIL_COND_V(v.size() &lt; 4, ERR_INVALID_DATA);
+			Color c = current-&gt;get_albedo();
+			c.r = v[1].to_float();
+			c.g = v[2].to_float();
+			c.b = v[3].to_float();
+			current-&gt;set_albedo(c);
+		} else if (l.begins_with(&quot;Ks &quot;)) {
+			// Specular color.
+			ERR_FAIL_COND_V(current.is_null(), ERR_FILE_CORRUPT);
+			Vector&lt;String&gt; v = l.split(&quot; &quot;, false);
+			ERR_FAIL_COND_V(v.size() &lt; 4, ERR_INVALID_DATA);
+			float r = v[1].to_float();
+			float g = v[2].to_float();
+			float b = v[3].to_float();
+			float metalness = MAX(r, MAX(g, b));
+			current-&gt;set_metallic(metalness);
+		} else if (l.begins_with(&quot;Ns &quot;)) {
+			// Specular exponent.
+			ERR_FAIL_COND_V(current.is_null(), ERR_FILE_CORRUPT);
+			Vector&lt;String&gt; v = l.split(&quot; &quot;, false);
+			ERR_FAIL_COND_V(v.size() != 2, ERR_INVALID_DATA);
+			float s = v[1].to_float();
+			current-&gt;set_metallic((1000.0 - s) / 1000.0);
+		} else if (l.begins_with(&quot;d &quot;)) {
+			// Dissolve (1.0 is fully opaque, 0.0 is completely transparent).
+			ERR_FAIL_COND_V(current.is_null(), ERR_FILE_CORRUPT);
+			Vector&lt;String&gt; v = l.split(&quot; &quot;, false);
+			ERR_FAIL_COND_V(v.size() != 2, ERR_INVALID_DATA);
+			float d = v[1].to_float();
+			Color c = current-&gt;get_albedo();
+			c.a = d;
+			current-&gt;set_albedo(c);
+			if (c.a &lt; 0.99) {
+				current-&gt;set_transparency(StandardMaterial3D::TRANSPARENCY_ALPHA);
+			}
+		} else if (l.begins_with(&quot;Tr &quot;)) {
+			// Transparency (1.0 is completely transparent, 0.0 is fully opaque).
+			ERR_FAIL_COND_V(current.is_null(), ERR_FILE_CORRUPT);
+			Vector&lt;String&gt; v = l.split(&quot; &quot;, false);
+			ERR_FAIL_COND_V(v.size() != 2, ERR_INVALID_DATA);
+			float d = v[1].to_float();
+			Color c = current-&gt;get_albedo();
+			c.a = 1.0 - d;
+			current-&gt;set_albedo(c);
+			if (c.a &lt; 0.99) {
+				current-&gt;set_transparency(StandardMaterial3D::TRANSPARENCY_ALPHA);
+			}
+
+		} else if (l.begins_with(&quot;map_Ka &quot;)) {
+			// Ambient texture map.
+			WARN_PRINT(&quot;OBJ: Ambient light texture for material &#x27;&quot; + current_name + &quot;&#x27; is ignored in PBR&quot;);
+
+		} else if (l.begins_with(&quot;map_Kd &quot;)) {
+			// Diffuse texture map.
+			ERR_FAIL_COND_V(current.is_null(), ERR_FILE_CORRUPT);
+
+			String p = l.replace(&quot;map_Kd&quot;, &quot;&quot;).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;).strip_edges();
+			String path;
+			if (p.is_absolute_path()) {
+				path = p;
+			} else {
+				path = base_path.path_join(p);
+			}
+
+			Ref&lt;Texture2D&gt; texture = ResourceLoader::load(path);
+
+			if (texture.is_valid()) {
+				current-&gt;set_texture(StandardMaterial3D::TEXTURE_ALBEDO, texture);
+			} else if (r_missing_deps) {
+				r_missing_deps-&gt;push_back(path);
+			}
+
+		} else if (l.begins_with(&quot;map_Ks &quot;)) {
+			// Specular color texture map.
+			ERR_FAIL_COND_V(current.is_null(), ERR_FILE_CORRUPT);
+
+			String p = l.replace(&quot;map_Ks&quot;, &quot;&quot;).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;).strip_edges();
+			String path;
+			if (p.is_absolute_path()) {
+				path = p;
+			} else {
+				path = base_path.path_join(p);
+			}
+
+			Ref&lt;Texture2D&gt; texture = ResourceLoader::load(path);
+
+			if (texture.is_valid()) {
+				current-&gt;set_texture(StandardMaterial3D::TEXTURE_METALLIC, texture);
+			} else if (r_missing_deps) {
+				r_missing_deps-&gt;push_back(path);
+			}
+
+		} else if (l.begins_with(&quot;map_Ns &quot;)) {
+			// Specular exponent texture map.
+			ERR_FAIL_COND_V(current.is_null(), ERR_FILE_CORRUPT);
+
+			String p = l.replace(&quot;map_Ns&quot;, &quot;&quot;).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;).strip_edges();
+			String path;
+			if (p.is_absolute_path()) {
+				path = p;
+			} else {
+				path = base_path.path_join(p);
+			}
+
+			Ref&lt;Texture2D&gt; texture = ResourceLoader::load(path);
+
+			if (texture.is_valid()) {
+				current-&gt;set_texture(StandardMaterial3D::TEXTURE_ROUGHNESS, texture);
+			} else if (r_missing_deps) {
+				r_missing_deps-&gt;push_back(path);
+			}
+		} else if (l.begins_with(&quot;map_bump &quot;) || l.begins_with(&quot;map_Bump &quot;)) {
+			// Bump texture map.
+			ERR_FAIL_COND_V(current.is_null(), ERR_FILE_CORRUPT);
+
+			l = l.begins_with(&quot;map_bump &quot;) ? l.trim_prefix(&quot;map_bump &quot;) : l.trim_prefix(&quot;map_Bump &quot;);
+			l = l.strip_edges();
+
+			// Read path and optional bump multiplier.
+			String p;
+			float bm = 1.0;
+			int bm_pos = l.find(&quot;-bm &quot;);
+			if (bm_pos &gt;= 0) {
+				int bm_start = bm_pos + 4;
+				int bm_end = l.find_char(&#x27; &#x27;, bm_start);
+				if (bm_end &gt;= 0) {
+					bm = l.substr(bm_start, bm_end - bm_start).to_float();
+					p = l.substr(bm_end + 1);
+				} else { // Bump multiplier ends at end of line.
+					bm = l.substr(bm_start).to_float();
+					p = l.substr(0, bm_pos);
+				}
+			} else {
+				p = l;
+			}
+
+			String path = base_path.path_join(p.replace_char(&#x27;\\&#x27;, &#x27;/&#x27;).strip_edges());
+
+			Ref&lt;Texture2D&gt; texture = ResourceLoader::load(path);
+
+			if (texture.is_valid()) {
+				current-&gt;set_feature(StandardMaterial3D::FEATURE_NORMAL_MAPPING, true);
+				current-&gt;set_texture(StandardMaterial3D::TEXTURE_NORMAL, texture);
+				current-&gt;set_normal_scale(bm);
+			} else if (r_missing_deps) {
+				r_missing_deps-&gt;push_back(path);
+			}
+		} else if (f-&gt;eof_reached()) {
+			break;
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f1"><code>Error _parse_obj(const String &amp; p_path,List&lt;Ref&lt;ImporterMesh&gt;&gt; &amp; r_meshes,bool p_single_mesh,bool p_generate_tangents,bool p_generate_lods,bool p_generate_shadow_mesh,bool p_generate_lightmap_uv2,float p_generate_lightmap_uv2_texel_size,const PackedByteArray &amp; p_src_lightmap_cache,Vector3 p_scale_mesh,Vector3 p_offset_mesh,bool p_disable_compression,Vector&lt;Vector&lt;uint8_t&gt;&gt; &amp; r_lightmap_caches,List&lt;String&gt; * r_missing_deps)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L221-L570">Строки 221–570</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(f.is_null(), ERR_CANT_OPEN, vformat(&quot;Couldn&#x27;t open OBJ file &#x27;%s&#x27;, it may not exist or not be readable.&quot;, p_path));</code>, <code>ERR_FAIL_COND_V_MSG(coff_header_machines.has(first_bytes), ERR_FILE_CORRUPT, vformat(&quot;Couldn&#x27;t read OBJ file &#x27;%s&#x27;, it seems to be binary, corrupted, or empty.&quot;, p_path));</code>, <code>ERR_FAIL_COND_V(v.size() &lt; 4, ERR_FILE_CORRUPT);</code>, <code>ERR_FAIL_COND_V(v.size() &lt; 3, ERR_FILE_CORRUPT);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>FileAccess::open</code>, <code>f.is_null</code>, <code>f-&gt;get_16</code>, <code>coff_header_machines.has</code>, <code>f-&gt;seek</code>, <code>mesh.instantiate</code>, <code>surf_tool-&gt;begin</code>, <code>f-&gt;get_line</code></p><details><summary>Текст исходника</summary><pre>static Error _parse_obj(const String &amp;p_path, List&lt;Ref&lt;ImporterMesh&gt;&gt; &amp;r_meshes, bool p_single_mesh, bool p_generate_tangents, bool p_generate_lods, bool p_generate_shadow_mesh, bool p_generate_lightmap_uv2, float p_generate_lightmap_uv2_texel_size, const PackedByteArray &amp;p_src_lightmap_cache, Vector3 p_scale_mesh, Vector3 p_offset_mesh, bool p_disable_compression, Vector&lt;Vector&lt;uint8_t&gt;&gt; &amp;r_lightmap_caches, List&lt;String&gt; *r_missing_deps) {
+	Ref&lt;FileAccess&gt; f = FileAccess::open(p_path, FileAccess::READ);
+	ERR_FAIL_COND_V_MSG(f.is_null(), ERR_CANT_OPEN, vformat(&quot;Couldn&#x27;t open OBJ file &#x27;%s&#x27;, it may not exist or not be readable.&quot;, p_path));
+
+	// Avoid trying to load/interpret potential build artifacts from Visual Studio (e.g. when compiling native plugins inside the project tree).
+	// This should only match if it&#x27;s indeed a COFF file header.
+	// https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#machine-types
+	const int first_bytes = f-&gt;get_16();
+	static const Vector&lt;int&gt; coff_header_machines{
+		0x0, // IMAGE_FILE_MACHINE_UNKNOWN
+		0x8664, // IMAGE_FILE_MACHINE_AMD64
+		0x1c0, // IMAGE_FILE_MACHINE_ARM
+		0x14c, // IMAGE_FILE_MACHINE_I386
+		0x200, // IMAGE_FILE_MACHINE_IA64
+	};
+	ERR_FAIL_COND_V_MSG(coff_header_machines.has(first_bytes), ERR_FILE_CORRUPT, vformat(&quot;Couldn&#x27;t read OBJ file &#x27;%s&#x27;, it seems to be binary, corrupted, or empty.&quot;, p_path));
+	f-&gt;seek(0);
+
+	Ref&lt;ImporterMesh&gt; mesh;
+	mesh.instantiate();
+
+	bool generate_tangents = p_generate_tangents;
+	Vector3 scale_mesh = p_scale_mesh;
+	Vector3 offset_mesh = p_offset_mesh;
+
+	Vector&lt;Vector3&gt; vertices;
+	Vector&lt;Vector3&gt; normals;
+	Vector&lt;Vector2&gt; uvs;
+	Vector&lt;Color&gt; colors;
+	const String default_name = &quot;Mesh&quot;;
+	String name = default_name;
+
+	HashMap&lt;String, HashMap&lt;String, Ref&lt;StandardMaterial3D&gt;&gt;&gt; material_map;
+
+	Ref&lt;SurfaceTool&gt; surf_tool = memnew(SurfaceTool);
+	surf_tool-&gt;begin(Mesh::PRIMITIVE_TRIANGLES);
+
+	String current_material_library;
+	String current_material;
+	String current_group;
+	uint32_t smooth_group = 0;
+	bool smoothing = true;
+	const uint32_t no_smoothing_smooth_group = (uint32_t)-1;
+
+	bool uses_uvs = false;
+
+	while (true) {
+		String l = f-&gt;get_line().strip_edges();
+		while (l.length() &amp;&amp; l[l.length() - 1] == &#x27;\\&#x27;) {
+			String add = f-&gt;get_line().strip_edges();
+			l += add;
+			if (add.is_empty()) {
+				break;
+			}
+		}
+
+		if (l.begins_with(&quot;v &quot;)) {
+			//vertex
+			Vector&lt;String&gt; v = l.split(&quot; &quot;, false);
+			ERR_FAIL_COND_V(v.size() &lt; 4, ERR_FILE_CORRUPT);
+			Vector3 vtx;
+			vtx.x = v[1].to_float() * scale_mesh.x + offset_mesh.x;
+			vtx.y = v[2].to_float() * scale_mesh.y + offset_mesh.y;
+			vtx.z = v[3].to_float() * scale_mesh.z + offset_mesh.z;
+			vertices.push_back(vtx);
+			//vertex color
+			if (v.size() &gt;= 7) {
+				while (colors.size() &lt; vertices.size() - 1) {
+					colors.push_back(Color(1.0, 1.0, 1.0));
+				}
+				Color c;
+				c.r = v[4].to_float();
+				c.g = v[5].to_float();
+				c.b = v[6].to_float();
+				colors.push_back(c);
+			} else if (!colors.is_empty()) {
+				colors.push_back(Color(1.0, 1.0, 1.0));
+			}
+		} else if (l.begins_with(&quot;vt &quot;)) {
+			//uv
+			Vector&lt;String&gt; v = l.split(&quot; &quot;, false);
+			ERR_FAIL_COND_V(v.size() &lt; 3, ERR_FILE_CORRUPT);
+			Vector2 uv;
+			uv.x = v[1].to_float();
+			uv.y = 1.0 - v[2].to_float();
+			uvs.push_back(uv);
+		} else if (l.begins_with(&quot;vn &quot;)) {
+			//normal
+			Vector&lt;String&gt; v = l.split(&quot; &quot;, false);
+			ERR_FAIL_COND_V(v.size() &lt; 4, ERR_FILE_CORRUPT);
+			Vector3 nrm;
+			nrm.x = v[1].to_float();
+			nrm.y = v[2].to_float();
+			nrm.z = v[3].to_float();
+			normals.push_back(nrm);
+		} else if (l.begins_with(&quot;f &quot;)) {
+			//vertex
+
+			Vector&lt;String&gt; v = l.split(&quot; &quot;, false);
+			ERR_FAIL_COND_V(v.size() &lt; 4, ERR_FILE_CORRUPT);
+
+			//not very fast, could be sped up
+
+			Vector&lt;String&gt; face[3];
+			face[0] = v[1].split(&quot;/&quot;);
+			face[1] = v[2].split(&quot;/&quot;);
+			ERR_FAIL_COND_V(face[0].is_empty(), ERR_FILE_CORRUPT);
+
+			ERR_FAIL_COND_V(face[0].size() != face[1].size(), ERR_FILE_CORRUPT);
+			for (int i = 2; i &lt; v.size() - 1; i++) {
+				face[2] = v[i + 1].split(&quot;/&quot;);
+
+				ERR_FAIL_COND_V(face[0].size() != face[2].size(), ERR_FILE_CORRUPT);
+				for (int j = 0; j &lt; 3; j++) {
+					int idx = j;
+
+					if (idx &lt; 2) {
+						idx = 1 ^ idx;
+					}
+
+					// Check UVs before faces as we may need to generate dummy tangents if there are no UVs.
+					if (face[idx].size() &gt;= 2 &amp;&amp; !face[idx][1].is_empty()) {
+						int uv = face[idx][1].to_int() - 1;
+						if (uv &lt; 0) {
+							uv += uvs.size() + 1;
+						}
+						ERR_FAIL_INDEX_V(uv, uvs.size(), ERR_FILE_CORRUPT);
+						surf_tool-&gt;set_uv(uvs[uv]);
+						uses_uvs = true;
+					}
+
+					if (face[idx].size() == 3) {
+						int norm = face[idx][2].to_int() - 1;
+						if (norm &lt; 0) {
+							norm += normals.size() + 1;
+						}
+						ERR_FAIL_INDEX_V(norm, normals.size(), ERR_FILE_CORRUPT);
+						surf_tool-&gt;set_normal(normals[norm]);
+						if (generate_tangents &amp;&amp; !uses_uvs) {
+							// We can&#x27;t generate tangents without UVs, so create dummy tangents.
+							Vector3 tan = Vector3(normals[norm].z, -normals[norm].x, normals[norm].y).cross(normals[norm].normalized()).normalized();
+							surf_tool-&gt;set_tangent(Plane(tan.x, tan.y, tan.z, 1.0));
+						}
+					} else {
+						// No normals, use a dummy tangent since normals and tangents will be generated.
+						if (generate_tangents &amp;&amp; !uses_uvs) {
+							// We can&#x27;t generate tangents without UVs, so create dummy tangents.
+							surf_tool-&gt;set_tangent(Plane(1.0, 0.0, 0.0, 1.0));
+						}
+					}
+
+					int vtx = face[idx][0].to_int() - 1;
+					if (vtx &lt; 0) {
+						vtx += vertices.size() + 1;
+					}
+					ERR_FAIL_INDEX_V(vtx, vertices.size(), ERR_FILE_CORRUPT);
+
+					Vector3 vertex = vertices[vtx];
+					if (!colors.is_empty()) {
+						surf_tool-&gt;set_color(colors[vtx]);
+					}
+					surf_tool-&gt;set_smooth_group(smoothing ? smooth_group : no_smoothing_smooth_group);
+					surf_tool-&gt;add_vertex(vertex);
+				}
+
+				face[1] = face[2];
+			}
+		} else if (l.begins_with(&quot;s &quot;)) { //smoothing
+			String what = l.substr(2).strip_edges();
+			bool do_smooth;
+			if (what == &quot;off&quot;) {
+				do_smooth = false;
+			} else {
+				do_smooth = true;
+			}
+			if (do_smooth != smoothing) {
+				smoothing = do_smooth;
+				if (smoothing) {
+					smooth_group++;
+				}
+			}
+		} else if (/*l.begins_with(&quot;g &quot;) ||*/ l.begins_with(&quot;usemtl &quot;) || (l.begins_with(&quot;o &quot;) || f-&gt;eof_reached())) { //commit group to mesh
+			uint64_t mesh_flags = RSE::ARRAY_FLAG_COMPRESS_ATTRIBUTES;
+
+			if (p_disable_compression) {
+				mesh_flags = 0;
+			} else {
+				bool is_mesh_2d = true;
+
+				// Disable compression if all z equals 0 (the mesh is 2D).
+				for (int i = 0; i &lt; vertices.size(); i++) {
+					if (!Math::is_zero_approx(vertices[i].z)) {
+						is_mesh_2d = false;
+						break;
+					}
+				}
+
+				if (is_mesh_2d) {
+					mesh_flags = 0;
+				}
+			}
+
+			//groups are too annoying
+			if (surf_tool-&gt;get_vertex_array().size()) {
+				//another group going on, commit it
+				if (normals.is_empty()) {
+					surf_tool-&gt;generate_normals();
+				}
+
+				if (generate_tangents &amp;&amp; uses_uvs) {
+					surf_tool-&gt;generate_tangents();
+				}
+
+				surf_tool-&gt;index();
+
+				print_verbose(&quot;OBJ: Current material library &quot; + current_material_library + &quot; has &quot; + itos(material_map.has(current_material_library)));
+				print_verbose(&quot;OBJ: Current material &quot; + current_material + &quot; has &quot; + itos(material_map.has(current_material_library) &amp;&amp; material_map[current_material_library].has(current_material)));
+				Ref&lt;StandardMaterial3D&gt; material;
+				if (material_map.has(current_material_library) &amp;&amp; material_map[current_material_library].has(current_material)) {
+					material = material_map[current_material_library][current_material];
+					if (!colors.is_empty()) {
+						material-&gt;set_flag(StandardMaterial3D::FLAG_SRGB_VERTEX_COLOR, true);
+					}
+					surf_tool-&gt;set_material(material);
+				}
+
+				Array array = surf_tool-&gt;commit_to_arrays();
+
+				if (mesh_flags &amp; RSE::ARRAY_FLAG_COMPRESS_ATTRIBUTES &amp;&amp; generate_tangents &amp;&amp; uses_uvs) {
+					// Compression is enabled, so let&#x27;s validate that the normals and generated tangents are correct.
+					Vector&lt;Vector3&gt; norms = array[Mesh::ARRAY_NORMAL];
+					Vector&lt;float&gt; tangents = array[Mesh::ARRAY_TANGENT];
+					ERR_FAIL_COND_V(tangents.is_empty(), ERR_FILE_CORRUPT);
+					for (int vert = 0; vert &lt; norms.size(); vert++) {
+						Vector3 tan = Vector3(tangents[vert * 4 + 0], tangents[vert * 4 + 1], tangents[vert * 4 + 2]);
+						if (std::abs(tan.dot(norms[vert])) &gt; 0.0001) {
+							// Tangent is not perpendicular to the normal, so we can&#x27;t use compression.
+							mesh_flags &amp;= ~RSE::ARRAY_FLAG_COMPRESS_ATTRIBUTES;
+						}
+					}
+				}
+
+				mesh-&gt;add_surface(Mesh::PRIMITIVE_TRIANGLES, array, TypedArray&lt;Array&gt;(), Dictionary(), material, name, mesh_flags);
+
+				print_verbose(&quot;OBJ: Added surface :&quot; + mesh-&gt;get_surface_name(mesh-&gt;get_surface_count() - 1));
+
+				if (!current_material.is_empty()) {
+					if (mesh-&gt;get_surface_count() &gt;= 1) {
+						mesh-&gt;set_surface_name(mesh-&gt;get_surface_count() - 1, current_material.get_basename());
+					}
+				} else if (!current_group.is_empty()) {
+					if (mesh-&gt;get_surface_count() &gt;= 1) {
+						mesh-&gt;set_surface_name(mesh-&gt;get_surface_count() - 1, current_group);
+					}
+				}
+
+				surf_tool-&gt;clear();
+				surf_tool-&gt;begin(Mesh::PRIMITIVE_TRIANGLES);
+				uses_uvs = false;
+			}
+
+			if (l.begins_with(&quot;o &quot;) || f-&gt;eof_reached()) {
+				if (!p_single_mesh) {
+					if (mesh-&gt;get_surface_count() &gt; 0) {
+						mesh-&gt;set_name(name);
+						r_meshes.push_back(mesh);
+						mesh.instantiate();
+					}
+					name = default_name;
+					current_group = &quot;&quot;;
+					current_material = &quot;&quot;;
+				}
+			}
+
+			if (f-&gt;eof_reached()) {
+				break;
+			}
+
+			if (l.begins_with(&quot;o &quot;)) {
+				name = l.substr(2).strip_edges();
+			}
+
+			if (l.begins_with(&quot;usemtl &quot;)) {
+				current_material = l.replace(&quot;usemtl&quot;, &quot;&quot;).strip_edges();
+			}
+
+			if (l.begins_with(&quot;g &quot;)) {
+				current_group = l.substr(2).strip_edges();
+			}
+
+		} else if (l.begins_with(&quot;mtllib &quot;)) { //parse material
+
+			current_material_library = l.replace(&quot;mtllib&quot;, &quot;&quot;).strip_edges();
+			if (!material_map.has(current_material_library)) {
+				HashMap&lt;String, Ref&lt;StandardMaterial3D&gt;&gt; lib;
+				String lib_path = current_material_library;
+				if (lib_path.is_relative_path()) {
+					lib_path = p_path.get_base_dir().path_join(current_material_library);
+				}
+				Error err = _parse_material_library(lib_path, lib, r_missing_deps);
+				if (err == OK) {
+					material_map[current_material_library] = lib;
+				}
+			}
+		}
+	}
+
+	if (p_generate_lightmap_uv2) {
+		Vector&lt;uint8_t&gt; lightmap_cache;
+		mesh-&gt;lightmap_unwrap_cached(Transform3D(), p_generate_lightmap_uv2_texel_size, p_src_lightmap_cache, lightmap_cache);
+
+		if (!lightmap_cache.is_empty()) {
+			if (r_lightmap_caches.is_empty()) {
+				r_lightmap_caches.push_back(lightmap_cache);
+			} else {
+				// MD5 is stored at the beginning of the cache data.
+				const String new_md5 = String::md5(lightmap_cache.ptr());
+
+				for (int i = 0; i &lt; r_lightmap_caches.size(); i++) {
+					const String md5 = String::md5(r_lightmap_caches[i].ptr());
+					if (new_md5 &lt; md5) {
+						r_lightmap_caches.insert(i, lightmap_cache);
+						break;
+					}
+
+					if (new_md5 == md5) {
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	if (p_generate_lods) {
+		// Use normal merge/split angles that match the defaults used for 3D scene importing.
+		mesh-&gt;generate_lods(60.0f, {});
+	}
+
+	if (p_generate_shadow_mesh) {
+		mesh-&gt;create_shadow_mesh();
+	}
+
+	mesh-&gt;optimize_indices();
+
+	if (p_single_mesh &amp;&amp; mesh-&gt;get_surface_count() &gt; 0) {
+		r_meshes.push_back(mesh);
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f2"><code>Node * EditorOBJImporter::import_scene(const String &amp; p_path,uint32_t p_flags,const HashMap&lt;StringName,Variant&gt; &amp; p_options,List&lt;String&gt; * r_missing_deps,Error * r_err)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L572-L602">Строки 572–602</a> · Объявление или определение<p>Выражения возврата · <code>nullptr</code>, <code>scene</code></p><p>Вызовы в исходнике · <code>EditorOBJImporter::import_scene</code>, <code>mi-&gt;set_mesh</code>, <code>mi-&gt;set_name</code>, <code>m-&gt;get_name</code>, <code>scene-&gt;add_child</code>, <code>mi-&gt;set_owner</code></p><details><summary>Текст исходника</summary><pre>Node *EditorOBJImporter::import_scene(const String &amp;p_path, uint32_t p_flags, const HashMap&lt;StringName, Variant&gt; &amp;p_options, List&lt;String&gt; *r_missing_deps, Error *r_err) {
+	List&lt;Ref&lt;ImporterMesh&gt;&gt; meshes;
+
+	// LOD, shadow mesh and lightmap UV2 generation are handled by ResourceImporterScene in this case,
+	// so disable it within the OBJ mesh import.
+	Vector&lt;Vector&lt;uint8_t&gt;&gt; mesh_lightmap_caches;
+	Error err = _parse_obj(p_path, meshes, false, p_flags &amp; IMPORT_GENERATE_TANGENT_ARRAYS, false, false, false, 0.2, PackedByteArray(), Vector3(1, 1, 1), Vector3(0, 0, 0), p_flags &amp; IMPORT_FORCE_DISABLE_MESH_COMPRESSION, mesh_lightmap_caches, r_missing_deps);
+
+	if (err != OK) {
+		if (r_err) {
+			*r_err = err;
+		}
+		return nullptr;
+	}
+
+	Node3D *scene = memnew(Node3D);
+
+	for (Ref&lt;ImporterMesh&gt; m : meshes) {
+		ImporterMeshInstance3D *mi = memnew(ImporterMeshInstance3D);
+		mi-&gt;set_mesh(m);
+		mi-&gt;set_name(m-&gt;get_name());
+		scene-&gt;add_child(mi, true);
+		mi-&gt;set_owner(scene);
+	}
+
+	if (r_err) {
+		*r_err = OK;
+	}
+
+	return scene;
+}</pre></details></section><section><h2 id="f3"><code>void EditorOBJImporter::get_extensions(List&lt;String&gt; * r_extensions) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L604-L606">Строки 604–606</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorOBJImporter::get_extensions</code>, <code>r_extensions-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorOBJImporter::get_extensions(List&lt;String&gt; *r_extensions) const {
+	r_extensions-&gt;push_back(&quot;obj&quot;);
+}</pre></details></section><section><h2 id="f4"><code>String ResourceImporterOBJ::get_importer_name() const</code></h2><p>Возвращает <code>&quot;wavefront_obj&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L610-L612">Строки 610–612</a> · Объявление или определение<p><a href="../../api/type-ResourceImporterOBJ.html">Справка ResourceImporterOBJ</a></p><p>Выражения возврата · <code>&quot;wavefront_obj&quot;</code></p><p>Вызовы в исходнике · <code>ResourceImporterOBJ::get_importer_name</code></p><details><summary>Текст исходника</summary><pre>String ResourceImporterOBJ::get_importer_name() const {
+	return &quot;wavefront_obj&quot;;
+}</pre></details></section><section><h2 id="f5"><code>String ResourceImporterOBJ::get_visible_name() const</code></h2><p>Возвращает <code>&quot;OBJ as Mesh&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L614-L616">Строки 614–616</a> · Объявление или определение<p><a href="../../api/type-ResourceImporterOBJ.html">Справка ResourceImporterOBJ</a></p><p>Выражения возврата · <code>&quot;OBJ as Mesh&quot;</code></p><p>Вызовы в исходнике · <code>ResourceImporterOBJ::get_visible_name</code></p><details><summary>Текст исходника</summary><pre>String ResourceImporterOBJ::get_visible_name() const {
+	return &quot;OBJ as Mesh&quot;;
+}</pre></details></section><section><h2 id="f6"><code>void ResourceImporterOBJ::get_recognized_extensions(List&lt;String&gt; * p_extensions) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L618-L620">Строки 618–620</a> · Объявление или определение<p><a href="../../api/type-ResourceImporterOBJ.html">Справка ResourceImporterOBJ</a></p><p>Вызовы в исходнике · <code>ResourceImporterOBJ::get_recognized_extensions</code>, <code>p_extensions-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void ResourceImporterOBJ::get_recognized_extensions(List&lt;String&gt; *p_extensions) const {
+	p_extensions-&gt;push_back(&quot;obj&quot;);
+}</pre></details></section><section><h2 id="f7"><code>String ResourceImporterOBJ::get_save_extension() const</code></h2><p>Возвращает <code>&quot;mesh&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L622-L624">Строки 622–624</a> · Объявление или определение<p><a href="../../api/type-ResourceImporterOBJ.html">Справка ResourceImporterOBJ</a></p><p>Выражения возврата · <code>&quot;mesh&quot;</code></p><p>Вызовы в исходнике · <code>ResourceImporterOBJ::get_save_extension</code></p><details><summary>Текст исходника</summary><pre>String ResourceImporterOBJ::get_save_extension() const {
+	return &quot;mesh&quot;;
+}</pre></details></section><section><h2 id="f8"><code>String ResourceImporterOBJ::get_resource_type() const</code></h2><p>Возвращает <code>&quot;Mesh&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L626-L628">Строки 626–628</a> · Объявление или определение<p><a href="../../api/type-ResourceImporterOBJ.html">Справка ResourceImporterOBJ</a></p><p>Выражения возврата · <code>&quot;Mesh&quot;</code></p><p>Вызовы в исходнике · <code>ResourceImporterOBJ::get_resource_type</code></p><details><summary>Текст исходника</summary><pre>String ResourceImporterOBJ::get_resource_type() const {
+	return &quot;Mesh&quot;;
+}</pre></details></section><section><h2 id="f9"><code>int ResourceImporterOBJ::get_format_version() const</code></h2><p>Возвращает <code>1</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L630-L632">Строки 630–632</a> · Объявление или определение<p><a href="../../api/type-ResourceImporterOBJ.html">Справка ResourceImporterOBJ</a></p><p>Выражения возврата · <code>1</code></p><p>Вызовы в исходнике · <code>ResourceImporterOBJ::get_format_version</code></p><details><summary>Текст исходника</summary><pre>int ResourceImporterOBJ::get_format_version() const {
+	return 1;
+}</pre></details></section><section><h2 id="f10"><code>int ResourceImporterOBJ::get_preset_count() const</code></h2><p>Возвращает <code>0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L634-L636">Строки 634–636</a> · Объявление или определение<p><a href="../../api/type-ResourceImporterOBJ.html">Справка ResourceImporterOBJ</a></p><p>Выражения возврата · <code>0</code></p><p>Вызовы в исходнике · <code>ResourceImporterOBJ::get_preset_count</code></p><details><summary>Текст исходника</summary><pre>int ResourceImporterOBJ::get_preset_count() const {
+	return 0;
+}</pre></details></section><section><h2 id="f11"><code>String ResourceImporterOBJ::get_preset_name(int p_idx) const</code></h2><p>Возвращает <code>&quot;&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L638-L640">Строки 638–640</a> · Объявление или определение<p><a href="../../api/type-ResourceImporterOBJ.html">Справка ResourceImporterOBJ</a></p><p>Выражения возврата · <code>&quot;&quot;</code></p><p>Вызовы в исходнике · <code>ResourceImporterOBJ::get_preset_name</code></p><details><summary>Текст исходника</summary><pre>String ResourceImporterOBJ::get_preset_name(int p_idx) const {
+	return &quot;&quot;;
+}</pre></details></section><section><h2 id="f12"><code>void ResourceImporterOBJ::get_import_options(const String &amp; p_path,List&lt;ImportOption&gt; * r_options,int p_preset) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L642-L651">Строки 642–651</a> · Объявление или определение<p><a href="../../api/type-ResourceImporterOBJ.html">Справка ResourceImporterOBJ</a></p><p>Вызовы в исходнике · <code>ResourceImporterOBJ::get_import_options</code>, <code>r_options-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void ResourceImporterOBJ::get_import_options(const String &amp;p_path, List&lt;ImportOption&gt; *r_options, int p_preset) const {
+	r_options-&gt;push_back(ImportOption(PropertyInfo(Variant::BOOL, &quot;generate_tangents&quot;), true));
+	r_options-&gt;push_back(ImportOption(PropertyInfo(Variant::BOOL, &quot;generate_lods&quot;), true));
+	r_options-&gt;push_back(ImportOption(PropertyInfo(Variant::BOOL, &quot;generate_shadow_mesh&quot;), true));
+	r_options-&gt;push_back(ImportOption(PropertyInfo(Variant::BOOL, &quot;generate_lightmap_uv2&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED), false));
+	r_options-&gt;push_back(ImportOption(PropertyInfo(Variant::FLOAT, &quot;generate_lightmap_uv2_texel_size&quot;, PROPERTY_HINT_RANGE, &quot;0.001,100,0.001&quot;), 0.2));
+	r_options-&gt;push_back(ImportOption(PropertyInfo(Variant::VECTOR3, &quot;scale_mesh&quot;), Vector3(1, 1, 1)));
+	r_options-&gt;push_back(ImportOption(PropertyInfo(Variant::VECTOR3, &quot;offset_mesh&quot;), Vector3(0, 0, 0)));
+	r_options-&gt;push_back(ImportOption(PropertyInfo(Variant::BOOL, &quot;force_disable_mesh_compression&quot;), false));
+}</pre></details></section><section><h2 id="f13"><code>bool ResourceImporterOBJ::get_option_visibility(const String &amp; p_path,const String &amp; p_option,const HashMap&lt;StringName,Variant&gt; &amp; p_options) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L653-L660">Строки 653–660</a> · Объявление или определение<p><a href="../../api/type-ResourceImporterOBJ.html">Справка ResourceImporterOBJ</a></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>ResourceImporterOBJ::get_option_visibility</code></p><details><summary>Текст исходника</summary><pre>bool ResourceImporterOBJ::get_option_visibility(const String &amp;p_path, const String &amp;p_option, const HashMap&lt;StringName, Variant&gt; &amp;p_options) const {
+	if (p_option == &quot;generate_lightmap_uv2_texel_size&quot; &amp;&amp; !p_options[&quot;generate_lightmap_uv2&quot;]) {
+		// Only display the lightmap texel size import option when lightmap UV2 generation is enabled.
+		return false;
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f14"><code>Error ResourceImporterOBJ::import(ResourceUID::ID p_source_id,const String &amp; p_source_file,const String &amp; p_save_path,const HashMap&lt;StringName,Variant&gt; &amp; p_options,List&lt;String&gt; * r_platform_variants,List&lt;String&gt; * r_gen_files,Variant * r_metadata)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/resource_importer_obj.cpp#L662-L702">Строки 662–702</a> · Объявление или определение<p><a href="../../api/type-ResourceImporterOBJ.html">Справка ResourceImporterOBJ</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(err != OK, err);</code>, <code>ERR_FAIL_COND_V(meshes.size() != 1, ERR_BUG);</code>, <code>ERR_FAIL_COND_V_MSG(err != OK, err, &quot;Cannot save Mesh to file &#x27;&quot; + save_path + &quot;&#x27;.&quot;);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>ResourceImporterOBJ::import</code>, <code>FileAccess::get_file_as_bytes</code>, <code>src_lightmap_cache.clear</code>, <code>mesh_lightmap_caches.size</code>, <code>FileAccess::open</code>, <code>f.is_valid</code>, <code>f-&gt;store_32</code>, <code>String::md5</code></p><details><summary>Текст исходника</summary><pre>Error ResourceImporterOBJ::import(ResourceUID::ID p_source_id, const String &amp;p_source_file, const String &amp;p_save_path, const HashMap&lt;StringName, Variant&gt; &amp;p_options, List&lt;String&gt; *r_platform_variants, List&lt;String&gt; *r_gen_files, Variant *r_metadata) {
+	List&lt;Ref&lt;ImporterMesh&gt;&gt; meshes;
+
+	Vector&lt;uint8_t&gt; src_lightmap_cache;
+	Vector&lt;Vector&lt;uint8_t&gt;&gt; mesh_lightmap_caches;
+
+	Error err;
+	{
+		src_lightmap_cache = FileAccess::get_file_as_bytes(p_source_file + &quot;.unwrap_cache&quot;, &amp;err);
+		if (err != OK) {
+			src_lightmap_cache.clear();
+		}
+	}
+
+	err = _parse_obj(p_source_file, meshes, true, p_options[&quot;generate_tangents&quot;], p_options[&quot;generate_lods&quot;], p_options[&quot;generate_shadow_mesh&quot;], p_options[&quot;generate_lightmap_uv2&quot;], p_options[&quot;generate_lightmap_uv2_texel_size&quot;], src_lightmap_cache, p_options[&quot;scale_mesh&quot;], p_options[&quot;offset_mesh&quot;], p_options[&quot;force_disable_mesh_compression&quot;], mesh_lightmap_caches, nullptr);
+
+	if (mesh_lightmap_caches.size()) {
+		Ref&lt;FileAccess&gt; f = FileAccess::open(p_source_file + &quot;.unwrap_cache&quot;, FileAccess::WRITE);
+		if (f.is_valid()) {
+			f-&gt;store_32(mesh_lightmap_caches.size());
+			for (int i = 0; i &lt; mesh_lightmap_caches.size(); i++) {
+				String md5 = String::md5(mesh_lightmap_caches[i].ptr());
+				f-&gt;store_buffer(mesh_lightmap_caches[i].ptr(), mesh_lightmap_caches[i].size());
+			}
+		}
+	}
+	err = OK;
+
+	ERR_FAIL_COND_V(err != OK, err);
+	ERR_FAIL_COND_V(meshes.size() != 1, ERR_BUG);
+
+	String save_path = p_save_path + &quot;.mesh&quot;;
+
+	err = ResourceSaver::save(meshes.front()-&gt;get()-&gt;get_mesh(), save_path);
+
+	ERR_FAIL_COND_V_MSG(err != OK, err, &quot;Cannot save Mesh to file &#x27;&quot; + save_path + &quot;&#x27;.&quot;);
+
+	r_gen_files-&gt;push_back(save_path);
+
+	return OK;
+}</pre></details></section></main></html>

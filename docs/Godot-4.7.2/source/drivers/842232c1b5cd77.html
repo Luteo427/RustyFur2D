@@ -1,0 +1,159 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/png/png_driver_common.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/png/png_driver_common.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/png/png_driver_common.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool PNGDriverCommon::check_error(const png_image &amp; image)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/png/png_driver_common.cpp#L44-L60">Строки 44–60</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>Engine::get_singleton</code>, <code>eng-&gt;is_editor_hint</code></p><details><summary>Текст исходника</summary><pre>static bool check_error(const png_image &amp;image) {
+	const png_uint_32 failed = PNG_IMAGE_FAILED(image);
+	if (failed &amp; PNG_IMAGE_ERROR) {
+		return true;
+	} else if (failed) {
+#ifdef TOOLS_ENABLED
+		// suppress this warning, to avoid log spam when opening assetlib
+		const static char *const noisy = &quot;iCCP: known incorrect sRGB profile&quot;;
+		const Engine *const eng = Engine::get_singleton();
+		if (eng &amp;&amp; eng-&gt;is_editor_hint() &amp;&amp; !strcmp(image.message, noisy)) {
+			return false;
+		}
+#endif
+		WARN_PRINT(image.message);
+	}
+	return false;
+}</pre></details></section><section><h2 id="f1"><code>Error PNGDriverCommon::png_to_image(const uint8_t * p_source,size_t p_size,bool p_force_linear,Ref&lt;Image&gt; p_image)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/png/png_driver_common.cpp#L62-L126">Строки 62–126</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(check_error(png_img), ERR_FILE_CORRUPT, png_img.message);</code>, <code>ERR_FAIL_COND_V(!success, ERR_FILE_CORRUPT);</code></p><p>Выражения возврата · <code>ERR_UNAVAILABLE</code>, <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>buffer.resize</code>, <code>buffer.ptrw</code>, <code>p_image-&gt;set_data</code></p><details><summary>Текст исходника</summary><pre>Error png_to_image(const uint8_t *p_source, size_t p_size, bool p_force_linear, Ref&lt;Image&gt; p_image) {
+	png_image png_img;
+	memset(&amp;png_img, 0, sizeof(png_img));
+	png_img.version = PNG_IMAGE_VERSION;
+
+	// fetch image properties
+	int success = png_image_begin_read_from_memory(&amp;png_img, p_source, p_size);
+	ERR_FAIL_COND_V_MSG(check_error(png_img), ERR_FILE_CORRUPT, png_img.message);
+	ERR_FAIL_COND_V(!success, ERR_FILE_CORRUPT);
+
+	// flags to be masked out of input format to give target format
+	const png_uint_32 format_mask = ~(
+			// convert component order to RGBA
+			PNG_FORMAT_FLAG_BGR | PNG_FORMAT_FLAG_AFIRST
+			// convert 16 bit components to 8 bit
+			| PNG_FORMAT_FLAG_LINEAR
+			// convert indexed image to direct color
+			| PNG_FORMAT_FLAG_COLORMAP);
+
+	png_img.format &amp;= format_mask;
+
+	Image::Format dest_format;
+	switch (png_img.format) {
+		case PNG_FORMAT_GRAY:
+			dest_format = Image::FORMAT_L8;
+			break;
+		case PNG_FORMAT_GA:
+			dest_format = Image::FORMAT_LA8;
+			break;
+		case PNG_FORMAT_RGB:
+			dest_format = Image::FORMAT_RGB8;
+			break;
+		case PNG_FORMAT_RGBA:
+			dest_format = Image::FORMAT_RGBA8;
+			break;
+		default:
+			png_image_free(&amp;png_img); // only required when we return before finish_read
+			ERR_PRINT(&quot;Unsupported png format.&quot;);
+			return ERR_UNAVAILABLE;
+	}
+
+	if (!p_force_linear) {
+		// assume 16 bit pngs without sRGB or gAMA chunks are in sRGB format
+		png_img.flags |= PNG_IMAGE_FLAG_16BIT_sRGB;
+	}
+
+	const png_uint_32 stride = PNG_IMAGE_ROW_STRIDE(png_img);
+	Vector&lt;uint8_t&gt; buffer;
+	Error err = buffer.resize(PNG_IMAGE_BUFFER_SIZE(png_img, stride));
+	if (err) {
+		png_image_free(&amp;png_img); // only required when we return before finish_read
+		return err;
+	}
+	uint8_t *writer = buffer.ptrw();
+
+	// read image data to buffer and release libpng resources
+	success = png_image_finish_read(&amp;png_img, nullptr, writer, stride, nullptr);
+	ERR_FAIL_COND_V_MSG(check_error(png_img), ERR_FILE_CORRUPT, png_img.message);
+	ERR_FAIL_COND_V(!success, ERR_FILE_CORRUPT);
+
+	//print_line(&quot;png width: &quot;+itos(png_img.width)+&quot; height: &quot;+itos(png_img.height));
+	p_image-&gt;set_data(png_img.width, png_img.height, false, dest_format, buffer);
+
+	return OK;
+}</pre></details></section><section><h2 id="f2"><code>Error PNGDriverCommon::image_to_png(const Ref&lt;Image&gt; &amp; p_image,Vector&lt;uint8_t&gt; &amp; p_buffer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/png/png_driver_common.cpp#L128-L206">Строки 128–206</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(source_image-&gt;is_compressed(), FAILED);</code>, <code>ERR_FAIL_COND_V(err, err);</code>, <code>ERR_FAIL_COND_V_MSG(check_error(png_img), FAILED, png_img.message);</code>, <code>ERR_FAIL_COND_V(compressed_size &lt;= png_size_estimate, FAILED);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>p_image-&gt;duplicate</code>, <code>source_image-&gt;is_compressed</code>, <code>source_image-&gt;decompress</code>, <code>source_image-&gt;get_width</code>, <code>source_image-&gt;get_height</code>, <code>source_image-&gt;get_format</code>, <code>source_image-&gt;detect_alpha</code>, <code>source_image-&gt;convert</code></p><details><summary>Текст исходника</summary><pre>Error image_to_png(const Ref&lt;Image&gt; &amp;p_image, Vector&lt;uint8_t&gt; &amp;p_buffer) {
+	Ref&lt;Image&gt; source_image = p_image-&gt;duplicate();
+
+	if (source_image-&gt;is_compressed()) {
+		source_image-&gt;decompress();
+	}
+
+	ERR_FAIL_COND_V(source_image-&gt;is_compressed(), FAILED);
+
+	png_image png_img;
+	memset(&amp;png_img, 0, sizeof(png_img));
+	png_img.version = PNG_IMAGE_VERSION;
+	png_img.width = source_image-&gt;get_width();
+	png_img.height = source_image-&gt;get_height();
+
+	switch (source_image-&gt;get_format()) {
+		case Image::FORMAT_L8:
+			png_img.format = PNG_FORMAT_GRAY;
+			break;
+		case Image::FORMAT_LA8:
+			png_img.format = PNG_FORMAT_GA;
+			break;
+		case Image::FORMAT_RGB8:
+			png_img.format = PNG_FORMAT_RGB;
+			break;
+		case Image::FORMAT_RGBA8:
+			png_img.format = PNG_FORMAT_RGBA;
+			break;
+		default:
+			if (source_image-&gt;detect_alpha() != Image::ALPHA_NONE) {
+				source_image-&gt;convert(Image::FORMAT_RGBA8);
+				png_img.format = PNG_FORMAT_RGBA;
+			} else {
+				source_image-&gt;convert(Image::FORMAT_RGB8);
+				png_img.format = PNG_FORMAT_RGB;
+			}
+	}
+
+	const Vector&lt;uint8_t&gt; image_data = source_image-&gt;get_data();
+	const uint8_t *reader = image_data.ptr();
+
+	// we may be passed a buffer with existing content we&#x27;re expected to append to
+	const int buffer_offset = p_buffer.size();
+
+	const size_t png_size_estimate = PNG_IMAGE_PNG_SIZE_MAX(png_img);
+
+	// try with estimated size
+	size_t compressed_size = png_size_estimate;
+	int success = 0;
+	{ // scope writer lifetime
+		Error err = p_buffer.resize(buffer_offset + png_size_estimate);
+		ERR_FAIL_COND_V(err, err);
+
+		uint8_t *writer = p_buffer.ptrw();
+		success = png_image_write_to_memory(&amp;png_img, &amp;writer[buffer_offset],
+				&amp;compressed_size, 0, reader, 0, nullptr);
+		ERR_FAIL_COND_V_MSG(check_error(png_img), FAILED, png_img.message);
+	}
+	if (!success) {
+		// buffer was big enough, must be some other error
+		ERR_FAIL_COND_V(compressed_size &lt;= png_size_estimate, FAILED);
+
+		// write failed due to buffer size, resize and retry
+		Error err = p_buffer.resize(buffer_offset + compressed_size);
+		ERR_FAIL_COND_V(err, err);
+
+		uint8_t *writer = p_buffer.ptrw();
+		success = png_image_write_to_memory(&amp;png_img, &amp;writer[buffer_offset],
+				&amp;compressed_size, 0, reader, 0, nullptr);
+		ERR_FAIL_COND_V_MSG(check_error(png_img), FAILED, png_img.message);
+		ERR_FAIL_COND_V(!success, FAILED);
+	}
+
+	// trim buffer size to content
+	Error err = p_buffer.resize(buffer_offset + compressed_size);
+	ERR_FAIL_COND_V(err, err);
+
+	return OK;
+}</pre></details></section></main></html>

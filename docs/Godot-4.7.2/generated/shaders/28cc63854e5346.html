@@ -1,0 +1,1956 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/gles3/shaders/scene.glsl</title><link rel="stylesheet" href="../../reader/docs.css"><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30rem;overflow:auto}article{border-top:1px solid #888}</style><main><nav><a href="../../index.html">Общий поиск</a> · <a href="../index.html">Нативные функции</a> · <a href="index.html">Шейдеры</a></nav><h1>drivers/gles3/shaders/scene.glsl</h1><p>Требуется выбор соответствующего шейдера или включение этого файла в компилируемую стадию. Ветви внутри тела остаются видны в исходном коде.</p><article id="L143"><h2><code>oct_to_vec3</code></h2><pre>vec3 oct_to_vec3(vec2 e)</pre><p>Вспомогательная функция. Тип результата — vec3.</p><p>Стадия · vertex. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L143">drivers/gles3/shaders/scene.glsl · 143</a><details><summary>Тело функции</summary><pre>{
+	vec3 v = vec3(e.xy, 1.0 - abs(e.x) - abs(e.y));
+	float t = max(-v.z, 0.0);
+	v.xy += t * -sign(v.xy);
+	return normalize(v);
+}</pre></details></article><article id="L150"><h2><code>axis_angle_to_tbn</code></h2><pre>void axis_angle_to_tbn(vec3 axis, float angle, out vec3 tangent, out vec3 binormal, out vec3 normal)</pre><p>Вспомогательная функция. Тип результата — void.</p><p>Стадия · vertex. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L150">drivers/gles3/shaders/scene.glsl · 150</a><details><summary>Тело функции</summary><pre>{
+	float c = cos(angle);
+	float s = sin(angle);
+	vec3 omc_axis = (1.0 - c) * axis;
+	vec3 s_axis = s * axis;
+	tangent = omc_axis.xxx * axis + vec3(c, -s_axis.z, s_axis.y);
+	binormal = omc_axis.yyy * axis + vec3(s_axis.z, c, -s_axis.x);
+	normal = omc_axis.zzz * axis + vec3(-s_axis.y, s_axis.x, c);
+}</pre></details></article><article id="L394"><h2><code>roughness_to_shininess</code></h2><pre>mediump float roughness_to_shininess(mediump float roughness)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · vertex. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(MODE_RENDER_DEPTH) &amp;&amp; !defined(MODE_UNSHADED) &amp;&amp; defined(USE_VERTEX_LIGHTING))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L394">drivers/gles3/shaders/scene.glsl · 394</a><details><summary>Тело функции</summary><pre>{
+	mediump float r = 1.2 - roughness;
+	mediump float r2 = r * r;
+	return r * r2 * r2 * 2000.0;
+}</pre></details></article><article id="L400"><h2><code>light_compute</code></h2><pre>void light_compute(vec3 N, vec3 L, vec3 V, vec3 light_color, bool is_directional, float roughness, inout vec3 diffuse_light, inout vec3 specular_light)</pre><p>Вспомогательная функция. Тип результата — void.</p><p>Стадия · vertex. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(MODE_RENDER_DEPTH) &amp;&amp; !defined(MODE_UNSHADED) &amp;&amp; defined(USE_VERTEX_LIGHTING))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L400">drivers/gles3/shaders/scene.glsl · 400</a><details><summary>Тело функции</summary><pre>{
+	float NdotL = min(dot(N, L), 1.0);
+	float cNdotL = max(NdotL, 0.0); // clamped NdotL
+
+#if defined(DIFFUSE_LAMBERT_WRAP)
+	// Energy conserving lambert wrap shader.
+	// https://web.archive.org/web/20210228210901/http://blog.stevemcauley.com/2011/12/03/energy-conserving-wrapped-diffuse/
+	float diffuse_brdf_NL = max(0.0, (cNdotL + roughness) / ((1.0 + roughness) * (1.0 + roughness))) * (1.0 / M_PI);
+#else
+	// lambert
+	float diffuse_brdf_NL = cNdotL * (1.0 / M_PI);
+#endif
+
+	diffuse_light += light_color * diffuse_brdf_NL;
+
+#if !defined(SPECULAR_DISABLED)
+	float specular_brdf_NL = 0.0;
+	// Normalized blinn always unless disabled.
+	vec3 H = normalize(V + L);
+	float cNdotH = clamp(dot(N, H), 0.0, 1.0);
+	float shininess = roughness_to_shininess(roughness);
+	float blinn = pow(cNdotH, shininess);
+	blinn *= (shininess + 2.0) * (1.0 / (8.0 * M_PI)) * cNdotL;
+	specular_brdf_NL = blinn;
+	specular_light += specular_brdf_NL * light_color;
+#endif
+}</pre></details></article><article id="L429"><h2><code>get_omni_spot_attenuation</code></h2><pre>float get_omni_spot_attenuation(float distance, float inv_range, float decay)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · vertex. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(MODE_RENDER_DEPTH) &amp;&amp; !defined(MODE_UNSHADED) &amp;&amp; defined(USE_VERTEX_LIGHTING))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L429">drivers/gles3/shaders/scene.glsl · 429</a><details><summary>Тело функции</summary><pre>{
+	float nd = distance * inv_range;
+	nd *= nd;
+	nd *= nd; // nd^4
+	nd = max(1.0 - nd, 0.0);
+	nd *= nd; // nd^2
+	return nd * pow(max(distance, 0.0001), -decay);
+}</pre></details></article><article id="L439"><h2><code>light_process_omni</code></h2><pre>void light_process_omni(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, float roughness, inout vec3 diffuse_light, inout vec3 specular_light)</pre><p>Вспомогательная функция. Тип результата — void.</p><p>Стадия · vertex. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(MODE_RENDER_DEPTH) &amp;&amp; !defined(MODE_UNSHADED) &amp;&amp; defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_OMNI) || (defined(ADDITIVE_OMNI) &amp;&amp; defined(USE_ADDITIVE_LIGHTING)))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L439">drivers/gles3/shaders/scene.glsl · 439</a><details><summary>Тело функции</summary><pre>{
+	vec3 light_rel_vec = omni_lights[idx].position - vertex;
+	float light_length = length(light_rel_vec);
+	float omni_attenuation = get_omni_spot_attenuation(light_length, omni_lights[idx].inv_radius, omni_lights[idx].attenuation);
+	vec3 color = omni_lights[idx].color * omni_attenuation; // No light shaders here, so combine.
+
+	light_compute(normal, normalize(light_rel_vec), eye_vec, color, false, roughness,
+			diffuse_light,
+			specular_light);
+}</pre></details></article><article id="L453"><h2><code>light_process_spot</code></h2><pre>void light_process_spot(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, float roughness, inout vec3 diffuse_light, inout vec3 specular_light)</pre><p>Вспомогательная функция. Тип результата — void.</p><p>Стадия · vertex. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(MODE_RENDER_DEPTH) &amp;&amp; !defined(MODE_UNSHADED) &amp;&amp; defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_SPOT) || (defined(ADDITIVE_SPOT) &amp;&amp; defined(USE_ADDITIVE_LIGHTING)))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L453">drivers/gles3/shaders/scene.glsl · 453</a><details><summary>Тело функции</summary><pre>{
+	vec3 light_rel_vec = spot_lights[idx].position - vertex;
+	float light_length = length(light_rel_vec);
+	float spot_attenuation = get_omni_spot_attenuation(light_length, spot_lights[idx].inv_radius, spot_lights[idx].attenuation);
+	vec3 spot_dir = spot_lights[idx].direction;
+	float scos = max(dot(-normalize(light_rel_vec), spot_dir), spot_lights[idx].cone_angle);
+	float spot_rim = max(0.0001, (1.0 - scos) / (1.0 - spot_lights[idx].cone_angle));
+
+	mediump float cone_attenuation = spot_lights[idx].cone_attenuation;
+	spot_attenuation *= 1.0 - pow(spot_rim, cone_attenuation);
+
+	vec3 color = spot_lights[idx].color * spot_attenuation;
+
+	light_compute(normal, normalize(light_rel_vec), eye_vec, color, false, roughness,
+			diffuse_light, specular_light);
+}</pre></details></article><article id="L579"><h2><code>vertex_shader</code></h2><pre>void vertex_shader(vec4 vertex_angle_attrib_input, vec3 compressed_aabb_size_input, vec3 compressed_aabb_position_input, mat4 world_transform_input, uint model_flags_input, SceneData scene_data_input, #ifdef USE_INSTANCING vec4 instance_xform0_input, vec4 instance_xform1_input, vec4 instance_xform2_input, uvec4 instance_color_custom_data_input, #endif #ifdef NORMAL_USED vec4 axis_tangent_attrib_input, #endif #if defined(COLOR_USED) vec4 color_attrib_input, #endif #if defined(UV_USED) vec2 uv_attrib_input, #endif #if defined(UV2_USED) || defined(USE_LIGHTMAP) || defined(RENDER_MATERIAL) vec2 uv2_attrib_input, #endif #ifdef USE_MULTIVIEW mat4 projection_matrix, mat4 inv_projection_matrix, vec3 eye_offset, #endif vec4 uv_scale_input, out vec4 clip_position_output)</pre><p>Вспомогательная функция. Тип результата — void. Среди записываемых величин: instance_color.xy, instance_color.zw, instance_custom.xy, instance_custom.zw, gl_PointSize, clip_position_output.z, clip_position_output.xy.</p><p>Стадия · vertex. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L579">drivers/gles3/shaders/scene.glsl · 579</a><details><summary>Тело функции</summary><pre>{
+	highp vec3 vertex = vertex_angle_attrib_input.xyz * compressed_aabb_size_input + compressed_aabb_position_input;
+
+	highp mat4 model_matrix = world_transform_input;
+#ifdef USE_INSTANCING
+	highp mat4 m = mat4(instance_xform0_input, instance_xform1_input, instance_xform2_input, vec4(0.0, 0.0, 0.0, 1.0));
+	model_matrix = model_matrix * transpose(m);
+#endif
+
+#ifdef NORMAL_USED
+	vec3 normal = oct_to_vec3(axis_tangent_attrib_input.xy * 2.0 - 1.0);
+#endif
+
+	highp mat3 model_normal_matrix;
+
+	if (bool(model_flags_input &amp; uint(FLAGS_NON_UNIFORM_SCALE))) {
+		model_normal_matrix = transpose(inverse(mat3(model_matrix)));
+	} else {
+		model_normal_matrix = mat3(model_matrix);
+	}
+
+#if defined(NORMAL_USED) || defined(TANGENT_USED) || defined(NORMAL_MAP_USED) || defined(BENT_NORMAL_MAP_USED) || defined(LIGHT_ANISOTROPY_USED)
+
+	vec3 binormal;
+	float binormal_sign;
+	vec3 tangent;
+	if (axis_tangent_attrib.z &gt; 0.0 || axis_tangent_attrib.w &lt; 1.0) {
+		// Uncompressed format.
+		vec2 signed_tangent_attrib = axis_tangent_attrib.zw * 2.0 - 1.0;
+		tangent = oct_to_vec3(vec2(signed_tangent_attrib.x, abs(signed_tangent_attrib.y) * 2.0 - 1.0));
+		binormal_sign = sign(signed_tangent_attrib.y);
+		binormal = normalize(cross(normal, tangent) * binormal_sign);
+	} else {
+		// Compressed format.
+		float angle = vertex_angle_attrib_input.w;
+		binormal_sign = angle &gt; 0.5 ? 1.0 : -1.0; // 0.5 does not exist in UNORM16, so values are either greater or smaller.
+		angle = abs(angle * 2.0 - 1.0) * M_PI; // 0.5 is basically zero, allowing to encode both signs reliably.
+		vec3 axis = normal;
+		axis_angle_to_tbn(axis, angle, tangent, binormal, normal);
+		binormal *= binormal_sign;
+	}
+#endif
+
+#if defined(COLOR_USED)
+	color_interp = color_attrib_input;
+#ifdef USE_INSTANCING
+	vec4 instance_color;
+	instance_color.xy = unpackHalf2x16(instance_color_custom_data_input.x);
+	instance_color.zw = unpackHalf2x16(instance_color_custom_data_input.y);
+	color_interp *= instance_color;
+#endif
+#endif
+
+#if defined(UV_USED)
+	uv_interp = uv_attrib_input;
+#endif
+
+#if defined(UV2_USED) || defined(USE_LIGHTMAP)
+	uv2_interp = uv2_attrib_input;
+#endif
+
+	if (uv_scale_input != vec4(0.0)) { // Compression enabled
+#ifdef UV_USED
+		uv_interp = (uv_interp - 0.5) * uv_scale_input.xy;
+#endif
+#if defined(UV2_USED) || defined(USE_LIGHTMAP)
+		uv2_interp = (uv2_interp - 0.5) * uv_scale_input.zw;
+#endif
+	}
+
+#if defined(OVERRIDE_POSITION)
+	highp vec4 position;
+#endif
+
+#ifndef USE_MULTIVIEW
+	mat4 projection_matrix = scene_data_input.projection_matrix;
+	mat4 inv_projection_matrix = scene_data_input.inv_projection_matrix;
+	vec3 eye_offset = vec3(0.0, 0.0, 0.0);
+#endif //!USE_MULTIVIEW
+
+#ifdef USE_INSTANCING
+	vec4 instance_custom;
+	instance_custom.xy = unpackHalf2x16(instance_color_custom_data_input.z);
+	instance_custom.zw = unpackHalf2x16(instance_color_custom_data_input.w);
+#else
+	vec4 instance_custom = vec4(0.0);
+#endif
+
+	// Using world coordinates
+#if !defined(SKIP_TRANSFORM_USED) &amp;&amp; defined(VERTEX_WORLD_COORDS_USED)
+
+	vertex = (model_matrix * vec4(vertex, 1.0)).xyz;
+
+#ifdef NORMAL_USED
+	normal = model_normal_matrix * normal;
+#endif
+
+#if defined(TANGENT_USED) || defined(NORMAL_MAP_USED) || defined(BENT_NORMAL_MAP_USED) || defined(LIGHT_ANISOTROPY_USED)
+
+	tangent = model_normal_matrix * tangent;
+	binormal = model_normal_matrix * binormal;
+
+#endif
+#endif
+
+#ifdef Z_CLIP_SCALE_USED
+	float z_clip_scale = 1.0;
+#endif
+
+	float roughness = 1.0;
+
+	highp mat4 modelview = scene_data_input.view_matrix * model_matrix;
+	highp mat3 modelview_normal = mat3(scene_data_input.view_matrix) * model_normal_matrix;
+
+	float point_size = 1.0;
+
+	{
+#CODE : VERTEX
+	}
+
+	gl_PointSize = point_size;
+
+	// Using local coordinates (default)
+#if !defined(SKIP_TRANSFORM_USED) &amp;&amp; !defined(VERTEX_WORLD_COORDS_USED)
+
+	vertex = (modelview * vec4(vertex, 1.0)).xyz;
+#ifdef NORMAL_USED
+	normal = modelview_normal * normal;
+#endif
+
+#if defined(TANGENT_USED) || defined(NORMAL_MAP_USED) || defined(BENT_NORMAL_MAP_USED) || defined(LIGHT_ANISOTROPY_USED)
+
+	binormal = modelview_normal * binormal;
+	tangent = modelview_normal * tangent;
+#endif
+#endif // !defined(SKIP_TRANSFORM_USED) &amp;&amp; !defined(VERTEX_WORLD_COORDS_USED)
+
+	// Using world coordinates
+#if !defined(SKIP_TRANSFORM_USED) &amp;&amp; defined(VERTEX_WORLD_COORDS_USED)
+
+	vertex = (scene_data_input.view_matrix * vec4(vertex, 1.0)).xyz;
+#ifdef NORMAL_USED
+	normal = (scene_data_input.view_matrix * vec4(normal, 0.0)).xyz;
+#endif
+
+#if defined(TANGENT_USED) || defined(NORMAL_MAP_USED) || defined(BENT_NORMAL_MAP_USED) || defined(LIGHT_ANISOTROPY_USED)
+	binormal = (scene_data_input.view_matrix * vec4(binormal, 0.0)).xyz;
+	tangent = (scene_data_input.view_matrix * vec4(tangent, 0.0)).xyz;
+#endif
+#endif
+
+	vertex_interp = vertex;
+
+	// Normalize TBN vectors before interpolation, per MikkTSpace.
+	// See: http://www.mikktspace.com/
+#ifdef NORMAL_USED
+	normal_interp = normalize(normal);
+#endif
+
+#if defined(TANGENT_USED) || defined(NORMAL_MAP_USED) || defined(BENT_NORMAL_MAP_USED) || defined(LIGHT_ANISOTROPY_USED)
+	tangent_interp = normalize(tangent);
+	binormal_interp = normalize(binormal);
+#endif
+
+#ifndef RENDER_MOTION_VECTORS
+	// Calculate shadows.
+#ifdef USE_ADDITIVE_LIGHTING
+#if defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT)
+	// Apply normal bias at draw time to avoid issues with scaling non-fused geometry.
+	vec3 light_rel_vec = positional_shadows[positional_shadow_index].light_position - vertex_interp;
+	float light_length = length(light_rel_vec);
+	float aNdotL = abs(dot(normalize(normal_interp), normalize(light_rel_vec)));
+	vec3 normal_offset = (1.0 - aNdotL) * positional_shadows[positional_shadow_index].shadow_normal_bias * light_length * normal_interp;
+
+#ifdef ADDITIVE_SPOT
+	// Calculate coord here so we can take advantage of prefetch.
+	shadow_coord = positional_shadows[positional_shadow_index].shadow_matrix * vec4(vertex_interp + normal_offset, 1.0);
+#endif
+
+#ifdef ADDITIVE_OMNI
+	// Can&#x27;t interpolate unit direction nicely, so forget about prefetch.
+	shadow_coord = vec4(vertex_interp + normal_offset, 1.0);
+#endif
+#else // ADDITIVE_DIRECTIONAL
+	vec3 base_normal_bias = normalize(normal_interp) * (1.0 - max(0.0, dot(directional_shadows[directional_shadow_index].direction, -normalize(normal_interp))));
+	vec3 normal_offset = base_normal_bias * directional_shadows[directional_shadow_index].shadow_normal_bias.x;
+	shadow_coord = directional_shadows[directional_shadow_index].shadow_matrix1 * vec4(vertex_interp + normal_offset, 1.0);
+
+#if defined(LIGHT_USE_PSSM2) || defined(LIGHT_USE_PSSM4)
+	normal_offset = base_normal_bias * directional_shadows[directional_shadow_index].shadow_normal_bias.y;
+	shadow_coord2 = directional_shadows[directional_shadow_index].shadow_matrix2 * vec4(vertex_interp + normal_offset, 1.0);
+#endif
+
+#ifdef LIGHT_USE_PSSM4
+	normal_offset = base_normal_bias * directional_shadows[directional_shadow_index].shadow_normal_bias.z;
+	shadow_coord3 = directional_shadows[directional_shadow_index].shadow_matrix3 * vec4(vertex_interp + normal_offset, 1.0);
+	normal_offset = base_normal_bias * directional_shadows[directional_shadow_index].shadow_normal_bias.w;
+	shadow_coord4 = directional_shadows[directional_shadow_index].shadow_matrix4 * vec4(vertex_interp + normal_offset, 1.0);
+#endif //LIGHT_USE_PSSM4
+
+#endif // !(defined(ADDITIVE_OMNI) || defined(ADDITIVE_SPOT))
+#endif // USE_ADDITIVE_LIGHTING
+
+#if defined(RENDER_SHADOWS) &amp;&amp; !defined(RENDER_SHADOWS_LINEAR)
+	// This is an optimized version of normalize(vertex_interp) * scene_data_input.shadow_bias / length(vertex_interp).
+	float light_length_sq = dot(vertex_interp, vertex_interp);
+	vertex_interp += vertex_interp * scene_data_input.shadow_bias / light_length_sq;
+#endif
+#endif // RENDER_MOTION_VECTORS
+
+#if defined(OVERRIDE_POSITION)
+	clip_position_output = position;
+#else
+	clip_position_output = projection_matrix * vec4(vertex_interp, 1.0);
+#endif
+
+#if !defined(RENDER_SHADOWS) &amp;&amp; !defined(RENDER_SHADOWS_LINEAR)
+#ifdef Z_CLIP_SCALE_USED
+	clip_position_output.z = mix(clip_position_output.w, clip_position_output.z, z_clip_scale);
+#endif
+#endif
+
+#ifdef RENDER_MATERIAL
+	vec2 uv_dest_attrib;
+	if (uv_scale_input != vec4(0.0)) {
+		uv_dest_attrib = (uv2_attrib_input.xy - 0.5) * uv_scale_input.zw;
+	} else {
+		uv_dest_attrib = uv2_attrib_input.xy;
+	}
+
+	clip_position_output.xy = (uv_dest_attrib + uv_offset) * 2.0 - 1.0;
+	clip_position_output.z = 0.00001;
+	clip_position_output.w = 1.0;
+#endif
+
+#ifndef RENDER_MOTION_VECTORS
+#ifdef USE_VERTEX_LIGHTING
+#if !defined(MODE_RENDER_DEPTH) &amp;&amp; !defined(MODE_UNSHADED)
+#ifdef USE_MULTIVIEW
+	vec3 view = -normalize(vertex_interp - eye_offset);
+#else
+	vec3 view = -normalize(vertex_interp);
+#endif
+	diffuse_light_interp = vec3(0.0);
+	specular_light_interp = vec3(0.0);
+#ifdef BASE_PASS
+#ifndef DISABLE_LIGHT_DIRECTIONAL
+	for (uint i = uint(0); i &lt; scene_data_input.directional_light_count; i++) {
+		if (!bool(directional_lights[i].mask &amp; layer_mask)) {
+			continue;
+		}
+#if defined(USE_LIGHTMAP) &amp;&amp; !defined(DISABLE_LIGHTMAP)
+		if (bool(directional_lights[i].enabled_bake_mode &amp; DIRECTIONAL_LIGHT_BAKE_STATIC)) {
+			continue;
+		}
+#endif
+		light_compute(normal_interp, normalize(directional_lights[i].direction), normalize(view), directional_lights[i].color * directional_lights[i].energy, true, roughness,
+				diffuse_light_interp.rgb,
+				specular_light_interp.rgb);
+	}
+#endif // !DISABLE_LIGHT_DIRECTIONAL
+
+#ifndef DISABLE_LIGHT_OMNI
+	for (uint i = 0u; i &lt; omni_light_count; i++) {
+		light_process_omni(omni_light_indices[i], vertex_interp, view, normal_interp, roughness,
+				diffuse_light_interp.rgb, specular_light_interp.rgb);
+	}
+#endif // !DISABLE_LIGHT_OMNI
+
+#ifndef DISABLE_LIGHT_SPOT
+	for (uint i = 0u; i &lt; spot_light_count; i++) {
+		light_process_spot(spot_light_indices[i], vertex_interp, view, normal_interp, roughness,
+				diffuse_light_interp.rgb, specular_light_interp.rgb);
+	}
+#endif // !DISABLE_LIGHT_SPOT
+#endif // BASE_PASS
+
+/* ADDITIVE LIGHTING PASS */
+#ifdef USE_ADDITIVE_LIGHTING
+	additive_diffuse_light_interp = vec3(0.0);
+	additive_specular_light_interp = vec3(0.0);
+#if !defined(ADDITIVE_OMNI) &amp;&amp; !defined(ADDITIVE_SPOT)
+
+	if (bool(directional_lights[directional_shadow_index].mask &amp; layer_mask)) {
+		light_compute(normal_interp, normalize(directional_lights[directional_shadow_index].direction), normalize(view), directional_lights[directional_shadow_index].color * directional_lights[directional_shadow_index].energy, true, roughness,
+				additive_diffuse_light_interp.rgb,
+				additive_specular_light_interp.rgb);
+	}
+#endif // !defined(ADDITIVE_OMNI) &amp;&amp; !defined(ADDITIVE_SPOT)
+
+#ifdef ADDITIVE_OMNI
+	light_process_omni(omni_light_index, vertex_interp, view, normal_interp, roughness,
+			additive_diffuse_light_interp.rgb, additive_specular_light_interp.rgb);
+#endif // ADDITIVE_OMNI
+
+#ifdef ADDITIVE_SPOT
+	light_process_spot(spot_light_index, vertex_interp, view, normal_interp, roughness,
+			additive_diffuse_light_interp.rgb, additive_specular_light_interp.rgb);
+#endif // ADDITIVE_SPOT
+
+#endif // USE_ADDITIVE_LIGHTING
+#endif // !defined(MODE_RENDER_DEPTH) &amp;&amp; !defined(MODE_UNSHADED)
+#endif // USE_VERTEX_LIGHTING
+#endif // RENDER_MOTION_VECTORS
+}</pre></details></article><article id="L913"><h2><code>main</code></h2><pre>void main()</pre><p>Точка входа стадии vertex. Среди записываемых величин: gl_Position.</p><p>Стадия · vertex. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L913">drivers/gles3/shaders/scene.glsl · 913</a><details><summary>Тело функции</summary><pre>{
+#if defined(RENDER_MOTION_VECTORS)
+
+#ifdef USE_INSTANCING
+	// Check for inactive particle instances.
+	highp vec4 input_instance_xform0;
+	highp vec4 input_instance_xform1;
+	highp vec4 input_instance_xform2;
+	highp uvec4 input_instance_color_custom_data;
+	if (prev_instance_xform0.xyz == vec3(0.0, 0.0, 0.0)) {
+		input_instance_xform0 = instance_xform0;
+		input_instance_xform1 = instance_xform1;
+		input_instance_xform2 = instance_xform2;
+		input_instance_color_custom_data = instance_color_custom_data;
+	} else {
+		input_instance_xform0 = prev_instance_xform0;
+		input_instance_xform1 = prev_instance_xform1;
+		input_instance_xform2 = prev_instance_xform2;
+		input_instance_color_custom_data = prev_instance_color_custom_data;
+	}
+#endif
+
+	vertex_shader(prev_vertex_attrib,
+			compressed_aabb_size,
+			compressed_aabb_position,
+			prev_world_transform,
+			model_flags,
+			prev_scene_data_block.data,
+#ifdef USE_INSTANCING
+			input_instance_xform0, input_instance_xform1, input_instance_xform2,
+			input_instance_color_custom_data,
+#endif
+#ifdef NORMAL_USED
+			prev_normal_attrib,
+#endif
+#if defined(COLOR_USED)
+			color_attrib,
+#endif
+#if defined(UV_USED)
+			uv_attrib,
+#endif
+#if defined(UV2_USED) || defined(USE_LIGHTMAP) || defined(RENDER_MATERIAL)
+			uv2_attrib,
+#endif
+#ifdef USE_MULTIVIEW
+			prev_multiview_data_block.data.projection_matrix_view[ViewIndex],
+			prev_multiview_data_block.data.inv_projection_matrix_view[ViewIndex],
+			prev_multiview_data_block.data.eye_offset[ViewIndex].xyz,
+#endif
+			uv_scale,
+			prev_clip_position);
+#else
+	vec4 clip_position;
+#endif // defined(RENDER_MOTION_VECTORS)
+
+	vertex_shader(vertex_angle_attrib,
+			compressed_aabb_size,
+			compressed_aabb_position,
+			world_transform,
+			model_flags,
+			scene_data_block.data,
+#ifdef USE_INSTANCING
+			instance_xform0, instance_xform1, instance_xform2,
+			instance_color_custom_data,
+#endif
+#ifdef NORMAL_USED
+			axis_tangent_attrib,
+#endif
+#if defined(COLOR_USED)
+			color_attrib,
+#endif
+#if defined(UV_USED)
+			uv_attrib,
+#endif
+#if defined(UV2_USED) || defined(USE_LIGHTMAP) || defined(RENDER_MATERIAL)
+			uv2_attrib,
+#endif
+#ifdef USE_MULTIVIEW
+			multiview_data_block.data.projection_matrix_view[ViewIndex],
+			multiview_data_block.data.inv_projection_matrix_view[ViewIndex],
+			multiview_data_block.data.eye_offset[ViewIndex].xyz,
+#endif
+			uv_scale,
+			clip_position);
+
+	gl_Position = clip_position;
+}</pre></details></article><article id="L1389"><h2><code>sample_shadow</code></h2><pre>float sample_shadow(highp sampler2DShadow shadow, float shadow_pixel_size, vec4 pos)</pre><p>Вспомогательная функция. Тип результата — float. Обращения к ресурсам или синхронизации: textureProjLod.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH)) &amp;&amp; (defined(USE_ADDITIVE_LIGHTING)) &amp;&amp; (!defined(ADDITIVE_OMNI))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1389">drivers/gles3/shaders/scene.glsl · 1389</a><details><summary>Тело функции</summary><pre>{
+	// Use textureProjLod with LOD set to 0.0 over textureProj, as textureProj not working correctly on ANGLE with Metal backend.
+	// https://github.com/godotengine/godot/issues/93537
+	float avg = textureProjLod(shadow, pos, 0.0);
+#ifdef SHADOW_MODE_PCF_13
+	pos /= pos.w;
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(shadow_pixel_size * 2.0, 0.0), pos.zw), 0.0);
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(-shadow_pixel_size * 2.0, 0.0), pos.zw), 0.0);
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(0.0, shadow_pixel_size * 2.0), pos.zw), 0.0);
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(0.0, -shadow_pixel_size * 2.0), pos.zw), 0.0);
+
+	// Early bail if distant samples are fully shaded (or none are shaded) to improve performance.
+	if (avg &lt;= 0.000001) {
+		// None shaded at all.
+		return 0.0;
+	} else if (avg &gt;= 4.999999) {
+		// All fully shaded.
+		return 1.0;
+	}
+
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(shadow_pixel_size, 0.0), pos.zw), 0.0);
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(-shadow_pixel_size, 0.0), pos.zw), 0.0);
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(0.0, shadow_pixel_size), pos.zw), 0.0);
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(0.0, -shadow_pixel_size), pos.zw), 0.0);
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(shadow_pixel_size, shadow_pixel_size), pos.zw), 0.0);
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(-shadow_pixel_size, shadow_pixel_size), pos.zw), 0.0);
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(shadow_pixel_size, -shadow_pixel_size), pos.zw), 0.0);
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(-shadow_pixel_size, -shadow_pixel_size), pos.zw), 0.0);
+	return avg * (1.0 / 13.0);
+#endif
+
+#ifdef SHADOW_MODE_PCF_5
+	pos /= pos.w;
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(shadow_pixel_size, 0.0), pos.zw), 0.0);
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(-shadow_pixel_size, 0.0), pos.zw), 0.0);
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(0.0, shadow_pixel_size), pos.zw), 0.0);
+	avg += textureProjLod(shadow, vec4(pos.xy + vec2(0.0, -shadow_pixel_size), pos.zw), 0.0);
+	return avg * (1.0 / 5.0);
+
+#endif
+
+	return avg;
+}</pre></details></article><article id="L1468"><h2><code>multiview_uv</code></h2><pre>vec3 multiview_uv(vec2 uv)</pre><p>Вспомогательная функция. Тип результата — vec3.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(USE_MULTIVIEW))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1468">drivers/gles3/shaders/scene.glsl · 1468</a><details><summary>Тело функции</summary><pre>{
+	return vec3(uv, ViewIndex);
+}</pre></details></article><article id="L1471"><h2><code>multiview_uv</code></h2><pre>ivec3 multiview_uv(ivec2 uv)</pre><p>Вспомогательная функция. Тип результата — ivec3.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(USE_MULTIVIEW))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1471">drivers/gles3/shaders/scene.glsl · 1471</a><details><summary>Тело функции</summary><pre>{
+	return ivec3(uv, int(ViewIndex));
+}</pre></details></article><article id="L1477"><h2><code>multiview_uv</code></h2><pre>vec2 multiview_uv(vec2 uv)</pre><p>Вспомогательная функция. Тип результата — vec2.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!((defined(USE_MULTIVIEW))))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1477">drivers/gles3/shaders/scene.glsl · 1477</a><details><summary>Тело функции</summary><pre>{
+	return uv;
+}</pre></details></article><article id="L1480"><h2><code>multiview_uv</code></h2><pre>ivec2 multiview_uv(ivec2 uv)</pre><p>Вспомогательная функция. Тип результата — ivec2.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!((defined(USE_MULTIVIEW))))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1480">drivers/gles3/shaders/scene.glsl · 1480</a><details><summary>Тело функции</summary><pre>{
+	return uv;
+}</pre></details></article><article id="L1512"><h2><code>F0</code></h2><pre>vec3 F0(float metallic, float specular, vec3 albedo)</pre><p>Вспомогательная функция. Тип результата — vec3.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1512">drivers/gles3/shaders/scene.glsl · 1512</a><details><summary>Тело функции</summary><pre>{
+	float dielectric = 0.16 * specular * specular;
+	// use albedo * metallic as colored specular reflectance at 0 angle for metallic materials;
+	// see https://google.github.io/filament/Filament.md.html
+	return mix(vec3(dielectric), albedo, vec3(metallic));
+}</pre></details></article><article id="L1523"><h2><code>D_GGX</code></h2><pre>float D_GGX(float cos_theta_m, float alpha)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH)) &amp;&amp; (!defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_DIRECTIONAL) || !defined(DISABLE_LIGHT_OMNI) || !defined(DISABLE_LIGHT_SPOT) || !defined(DISABLE_LIGHT_AREA) || defined(USE_ADDITIVE_LIGHTING))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1523">drivers/gles3/shaders/scene.glsl · 1523</a><details><summary>Тело функции</summary><pre>{
+	float a = cos_theta_m * alpha;
+	float k = alpha / (1.0 - cos_theta_m * cos_theta_m + a * a);
+	return k * k * (1.0 / M_PI);
+}</pre></details></article><article id="L1530"><h2><code>V_GGX</code></h2><pre>float V_GGX(float NdotL, float NdotV, float alpha)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH)) &amp;&amp; (!defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_DIRECTIONAL) || !defined(DISABLE_LIGHT_OMNI) || !defined(DISABLE_LIGHT_SPOT) || !defined(DISABLE_LIGHT_AREA) || defined(USE_ADDITIVE_LIGHTING))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1530">drivers/gles3/shaders/scene.glsl · 1530</a><details><summary>Тело функции</summary><pre>{
+	return 0.5 / mix(2.0 * NdotL * NdotV, NdotL + NdotV, alpha);
+}</pre></details></article><article id="L1534"><h2><code>D_GGX_anisotropic</code></h2><pre>float D_GGX_anisotropic(float cos_theta_m, float alpha_x, float alpha_y, float cos_phi, float sin_phi)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH)) &amp;&amp; (!defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_DIRECTIONAL) || !defined(DISABLE_LIGHT_OMNI) || !defined(DISABLE_LIGHT_SPOT) || !defined(DISABLE_LIGHT_AREA) || defined(USE_ADDITIVE_LIGHTING))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1534">drivers/gles3/shaders/scene.glsl · 1534</a><details><summary>Тело функции</summary><pre>{
+	float alpha2 = alpha_x * alpha_y;
+	highp vec3 v = vec3(alpha_y * cos_phi, alpha_x * sin_phi, alpha2 * cos_theta_m);
+	highp float v2 = dot(v, v);
+	float w2 = alpha2 / v2;
+	float D = alpha2 * w2 * w2 * (1.0 / M_PI);
+	return D;
+}</pre></details></article><article id="L1543"><h2><code>V_GGX_anisotropic</code></h2><pre>float V_GGX_anisotropic(float alpha_x, float alpha_y, float TdotV, float TdotL, float BdotV, float BdotL, float NdotV, float NdotL)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH)) &amp;&amp; (!defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_DIRECTIONAL) || !defined(DISABLE_LIGHT_OMNI) || !defined(DISABLE_LIGHT_SPOT) || !defined(DISABLE_LIGHT_AREA) || defined(USE_ADDITIVE_LIGHTING))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1543">drivers/gles3/shaders/scene.glsl · 1543</a><details><summary>Тело функции</summary><pre>{
+	float Lambda_V = NdotL * length(vec3(alpha_x * TdotV, alpha_y * BdotV, NdotV));
+	float Lambda_L = NdotV * length(vec3(alpha_x * TdotL, alpha_y * BdotL, NdotL));
+	return 0.5 / (Lambda_V + Lambda_L);
+}</pre></details></article><article id="L1549"><h2><code>SchlickFresnel</code></h2><pre>float SchlickFresnel(float u)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH)) &amp;&amp; (!defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_DIRECTIONAL) || !defined(DISABLE_LIGHT_OMNI) || !defined(DISABLE_LIGHT_SPOT) || !defined(DISABLE_LIGHT_AREA) || defined(USE_ADDITIVE_LIGHTING))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1549">drivers/gles3/shaders/scene.glsl · 1549</a><details><summary>Тело функции</summary><pre>{
+	float m = 1.0 - u;
+	float m2 = m * m;
+	return m2 * m2 * m; // pow(m,5)
+}</pre></details></article><article id="L1555"><h2><code>V_Kelemen</code></h2><pre>float V_Kelemen(float LdotH)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH)) &amp;&amp; (!defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_DIRECTIONAL) || !defined(DISABLE_LIGHT_OMNI) || !defined(DISABLE_LIGHT_SPOT) || !defined(DISABLE_LIGHT_AREA) || defined(USE_ADDITIVE_LIGHTING))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1555">drivers/gles3/shaders/scene.glsl · 1555</a><details><summary>Тело функции</summary><pre>{
+	// Kelemen 2001, &quot;A Microfacet Based Coupled Specular-Matte BRDF Model with Importance Sampling&quot;
+	return 0.25 / (LdotH * LdotH + 1e-4);
+}</pre></details></article><article id="L1560"><h2><code>light_compute</code></h2><pre>void light_compute(vec3 N, vec3 L, vec3 V, float A, vec3 light_color, bool is_directional, float attenuation, vec3 f0, float roughness, float metallic, float specular_amount, vec3 albedo, inout float alpha, vec2 screen_uv, #ifdef LIGHT_BACKLIGHT_USED vec3 backlight, #endif #ifdef LIGHT_RIM_USED float rim, float rim_tint, #endif #ifdef LIGHT_CLEARCOAT_USED float clearcoat, float clearcoat_roughness, vec3 vertex_normal, #endif #ifdef LIGHT_ANISOTROPY_USED vec3 B, vec3 T, float anisotropy, #endif inout vec3 diffuse_light, inout vec3 specular_light)</pre><p>Вспомогательная функция. Тип результата — void.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH)) &amp;&amp; (!defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_DIRECTIONAL) || !defined(DISABLE_LIGHT_OMNI) || !defined(DISABLE_LIGHT_SPOT) || !defined(DISABLE_LIGHT_AREA) || defined(USE_ADDITIVE_LIGHTING))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1560">drivers/gles3/shaders/scene.glsl · 1560</a><details><summary>Тело функции</summary><pre>{
+
+#if defined(LIGHT_CODE_USED)
+	// light is written by the light shader
+
+	highp mat4 model_matrix = world_transform;
+	mat4 projection_matrix = scene_data_block.data.projection_matrix;
+	mat4 inv_projection_matrix = scene_data_block.data.inv_projection_matrix;
+
+	vec3 normal = N;
+	vec3 light = L;
+	vec3 view = V;
+	bool is_area = false;
+	float area_diffuse = 1.0;
+	float area_specular = 1.0;
+	vec3 area_diffuse_tex_color = vec3(1.0);
+	vec3 area_specular_tex_color = vec3(1.0);
+
+	/* clang-format off */
+
+#CODE : LIGHT
+
+	/* clang-format on */
+
+#else
+	float NdotL = min(A + dot(N, L), 1.0);
+	float cNdotL = max(NdotL, 0.0); // clamped NdotL
+	float NdotV = dot(N, V);
+	float cNdotV = max(NdotV, 1e-4);
+
+	float cc_attenuation = 1.0;
+
+#if defined(DIFFUSE_BURLEY) || defined(SPECULAR_SCHLICK_GGX) || defined(LIGHT_CLEARCOAT_USED)
+	vec3 H = normalize(V + L);
+#endif
+
+#if defined(SPECULAR_SCHLICK_GGX)
+	float cNdotH = clamp(A + dot(N, H), 0.0, 1.0);
+#endif
+
+#if defined(DIFFUSE_BURLEY) || defined(SPECULAR_SCHLICK_GGX) || defined(LIGHT_CLEARCOAT_USED)
+	float cLdotH = clamp(A + dot(L, H), 0.0, 1.0);
+#endif
+
+#if defined(LIGHT_CLEARCOAT_USED)
+	// Clearcoat ignores normal_map, use vertex normal instead
+	float ccNdotL = clamp(A + dot(vertex_normal, L), 0.0, 1.0);
+	float ccNdotH = clamp(A + dot(vertex_normal, H), 0.0, 1.0);
+	float cLdotH5 = SchlickFresnel(cLdotH);
+
+	float Dr = D_GGX(ccNdotH, mix(0.001, 0.1, clearcoat_roughness));
+	float Gr = V_Kelemen(cLdotH);
+	float Fr = mix(0.04, 1.0, cLdotH5) * clearcoat;
+	cc_attenuation = 1.0 - Fr;
+	float clearcoat_specular_brdf_NL = Dr * Gr * Fr * ccNdotL;
+
+	specular_light += clearcoat_specular_brdf_NL * light_color * attenuation * specular_amount;
+#endif // LIGHT_CLEARCOAT_USED
+
+	if (metallic &lt; 1.0) {
+		float diffuse_brdf_NL; // BRDF times N.L for calculating diffuse radiance
+
+#if defined(DIFFUSE_LAMBERT_WRAP)
+		// Energy conserving lambert wrap shader.
+		// https://web.archive.org/web/20210228210901/http://blog.stevemcauley.com/2011/12/03/energy-conserving-wrapped-diffuse/
+		diffuse_brdf_NL = max(0.0, (NdotL + roughness) / ((1.0 + roughness) * (1.0 + roughness))) * (1.0 / M_PI);
+#elif defined(DIFFUSE_TOON)
+		diffuse_brdf_NL = smoothstep(-roughness, max(roughness, 0.01), NdotL) * (1.0 / M_PI);
+#elif defined(DIFFUSE_BURLEY)
+		{
+			float FD90_minus_1 = 2.0 * cLdotH * cLdotH * roughness - 0.5;
+			float FdV = 1.0 + FD90_minus_1 * SchlickFresnel(cNdotV);
+			float FdL = 1.0 + FD90_minus_1 * SchlickFresnel(cNdotL);
+			diffuse_brdf_NL = (1.0 / M_PI) * FdV * FdL * cNdotL;
+		}
+#else
+		// Lambert
+		diffuse_brdf_NL = cNdotL * (1.0 / M_PI);
+#endif
+
+		diffuse_light += light_color * diffuse_brdf_NL * attenuation * cc_attenuation;
+
+#if defined(LIGHT_BACKLIGHT_USED)
+		diffuse_light += light_color * (vec3(1.0 / M_PI) - diffuse_brdf_NL) * backlight * attenuation * cc_attenuation;
+#endif
+
+#if defined(LIGHT_RIM_USED)
+		// Epsilon min to prevent pow(0, 0) singularity which results in undefined behavior.
+		float rim_light = pow(max(1e-4, 1.0 - cNdotV), max(0.0, (1.0 - roughness) * 16.0));
+		diffuse_light += rim_light * rim * mix(vec3(1.0), albedo, rim_tint) * light_color;
+#endif
+	}
+
+	if (roughness &gt; 0.0) { // FIXME: roughness == 0 should not disable specular light entirely
+
+		// D
+
+#if defined(SPECULAR_TOON)
+
+		vec3 R = normalize(-reflect(L, N));
+		float RdotV = dot(R, V);
+		float mid = 1.0 - roughness;
+		mid *= mid;
+		float intensity = smoothstep(mid - roughness * 0.5, mid + roughness * 0.5, RdotV) * mid;
+		diffuse_light += light_color * intensity * attenuation * specular_amount; // write to diffuse_light, as in toon shading you generally want no reflection
+
+#elif defined(SPECULAR_DISABLED)
+		// none..
+
+#elif defined(SPECULAR_SCHLICK_GGX)
+		// shlick+ggx as default
+		float alpha_ggx = roughness * roughness;
+#if defined(LIGHT_ANISOTROPY_USED)
+		float aspect = sqrt(1.0 - anisotropy * 0.9);
+		float ax = alpha_ggx / aspect;
+		float ay = alpha_ggx * aspect;
+		float XdotH = dot(T, H);
+		float YdotH = dot(B, H);
+		float D = D_GGX_anisotropic(cNdotH, ax, ay, XdotH, YdotH);
+		float G = V_GGX_anisotropic(ax, ay, dot(T, V), dot(T, L), dot(B, V), dot(B, L), cNdotV, cNdotL);
+#else
+		float D = D_GGX(cNdotH, alpha_ggx);
+		float G = V_GGX(cNdotL, cNdotV, alpha_ggx);
+#endif // LIGHT_ANISOTROPY_USED
+	   // F
+#if !defined(LIGHT_CLEARCOAT_USED)
+		float cLdotH5 = SchlickFresnel(cLdotH);
+#endif
+		// Calculate Fresnel using cheap approximate specular occlusion term from Filament:
+		// https://google.github.io/filament/Filament.html#lighting/occlusion/specularocclusion
+		float f90 = clamp(50.0 * f0.g, 0.0, 1.0);
+		vec3 F = f0 + (f90 - f0) * cLdotH5;
+
+		vec3 specular_brdf_NL = cNdotL * D * F * G;
+
+		specular_light += specular_brdf_NL * light_color * attenuation * cc_attenuation * specular_amount;
+#endif
+	}
+
+#ifdef USE_SHADOW_TO_OPACITY
+	alpha = min(alpha, clamp(1.0 - attenuation, 0.0, 1.0));
+#endif
+
+#endif // LIGHT_CODE_USED
+}</pre></details></article><article id="L1719"><h2><code>get_omni_spot_attenuation</code></h2><pre>float get_omni_spot_attenuation(float distance, float inv_range, float decay)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH)) &amp;&amp; (!defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_DIRECTIONAL) || !defined(DISABLE_LIGHT_OMNI) || !defined(DISABLE_LIGHT_SPOT) || !defined(DISABLE_LIGHT_AREA) || defined(USE_ADDITIVE_LIGHTING))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1719">drivers/gles3/shaders/scene.glsl · 1719</a><details><summary>Тело функции</summary><pre>{
+	float nd = distance * inv_range;
+	nd *= nd;
+	nd *= nd; // nd^4
+	nd = max(1.0 - nd, 0.0);
+	nd *= nd; // nd^2
+	return nd * pow(max(distance, 0.0001), -decay);
+}</pre></details></article><article id="L1729"><h2><code>light_process_omni</code></h2><pre>void light_process_omni(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f0, float roughness, float metallic, float shadow, vec3 albedo, inout float alpha, vec2 screen_uv, #ifdef LIGHT_BACKLIGHT_USED vec3 backlight, #endif #ifdef LIGHT_RIM_USED float rim, float rim_tint, #endif #ifdef LIGHT_CLEARCOAT_USED float clearcoat, float clearcoat_roughness, vec3 vertex_normal, #endif #ifdef LIGHT_ANISOTROPY_USED vec3 binormal, vec3 tangent, float anisotropy, #endif inout vec3 diffuse_light, inout vec3 specular_light)</pre><p>Вспомогательная функция. Тип результата — void.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH)) &amp;&amp; (!defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_DIRECTIONAL) || !defined(DISABLE_LIGHT_OMNI) || !defined(DISABLE_LIGHT_SPOT) || !defined(DISABLE_LIGHT_AREA) || defined(USE_ADDITIVE_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_OMNI) || defined(ADDITIVE_OMNI))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1729">drivers/gles3/shaders/scene.glsl · 1729</a><details><summary>Тело функции</summary><pre>{
+	vec3 light_rel_vec = omni_lights[idx].position - vertex;
+	float light_length = length(light_rel_vec);
+	float omni_attenuation = get_omni_spot_attenuation(light_length, omni_lights[idx].inv_radius, omni_lights[idx].attenuation);
+	vec3 color = omni_lights[idx].color;
+	float size_A = 0.0;
+
+	if (omni_lights[idx].size &gt; 0.0) {
+		float t = omni_lights[idx].size / max(0.001, light_length);
+		size_A = max(0.0, 1.0 - 1.0 / sqrt(1.0 + t * t));
+	}
+
+	omni_attenuation *= shadow;
+
+	light_compute(normal, normalize(light_rel_vec), eye_vec, size_A, color, false, omni_attenuation, f0, roughness, metallic, omni_lights[idx].specular_amount, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+			backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+			rim * omni_attenuation, rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+			clearcoat, clearcoat_roughness, vertex_normal,
+#endif
+#ifdef LIGHT_ANISOTROPY_USED
+			binormal, tangent, anisotropy,
+#endif
+			diffuse_light,
+			specular_light);
+}</pre></details></article><article id="L1779"><h2><code>light_process_area</code></h2><pre>void light_process_area(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f0, float roughness, float metallic, float shadow, vec3 albedo, inout float alpha, vec2 screen_uv, #ifdef LIGHT_BACKLIGHT_USED vec3 backlight, #endif #ifdef LIGHT_RIM_USED float rim, float rim_tint, #endif #ifdef LIGHT_CLEARCOAT_USED float clearcoat, float clearcoat_roughness, vec3 vertex_normal, #endif #ifdef LIGHT_ANISOTROPY_USED vec3 binormal, vec3 tangent, float anisotropy, #endif inout vec3 diffuse_light, inout vec3 specular_light)</pre><p>Вспомогательная функция. Тип результата — void.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH)) &amp;&amp; (!defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_DIRECTIONAL) || !defined(DISABLE_LIGHT_OMNI) || !defined(DISABLE_LIGHT_SPOT) || !defined(DISABLE_LIGHT_AREA) || defined(USE_ADDITIVE_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_AREA))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1779">drivers/gles3/shaders/scene.glsl · 1779</a><details><summary>Тело функции</summary><pre>{
+	float EPSILON = 1e-7f;
+	vec3 area_width = area_lights[idx].area_width.xyz;
+	vec3 area_height = area_lights[idx].area_height.xyz;
+	vec3 area_direction = area_lights[idx].direction;
+
+	if (dot(area_width, area_width) &lt; EPSILON || dot(area_height, area_height) &lt; EPSILON) { // area is 0
+		return;
+	}
+	if (dot(area_direction, vertex - area_lights[idx].position) &lt;= 0.0) {
+		return; // vertex is behind light
+	}
+
+	float a_len = length(area_width);
+	float b_len = length(area_height);
+	float a_half_len = a_len / 2.0;
+	float b_half_len = b_len / 2.0;
+	vec3 light_center = area_lights[idx].position;
+	vec3 light_to_vert = vertex - light_center;
+	vec3 pos_local_to_light = vec3(dot(light_to_vert, normalize(area_width)), dot(light_to_vert, normalize(area_height)), dot(light_to_vert, -area_direction));
+
+	vec3 closest_point_local_to_light = vec3(clamp(pos_local_to_light.x, -a_half_len, a_half_len), clamp(pos_local_to_light.y, -b_half_len, b_half_len), 0);
+	float dist = length(closest_point_local_to_light - pos_local_to_light);
+
+	vec3 points[4];
+	vec3 h_area_width = area_width / 2.0;
+	vec3 h_area_height = area_height / 2.0;
+	points[0] = area_lights[idx].position - h_area_width - h_area_height - vertex;
+	points[1] = area_lights[idx].position + h_area_width - h_area_height - vertex;
+	points[2] = area_lights[idx].position + h_area_width + h_area_height - vertex;
+	points[3] = area_lights[idx].position - h_area_width + h_area_height - vertex;
+
+	float ltc_diffuse = 0.0;
+	float ltc_specular = 0.0;
+	vec2 ltc_fresnel = vec2(0.0);
+	ltc_evaluate(normal, eye_vec, mat3(1), points, ltc_diffuse);
+	ltc_evaluate_specular(normal, eye_vec, roughness, points, ltc_lut1, ltc_lut2, ltc_specular, ltc_fresnel);
+
+	float f90 = clamp(dot(f0, vec3(50.0 * 0.33)), metallic, 1.0);
+	vec3 fresnel_color = f0 * max(ltc_fresnel.x, 0.0) + (f90 - f0) * max(ltc_fresnel.y, 0.0);
+
+	float light_length = max(0.0, dist);
+	float light_attenuation_raw = get_omni_spot_attenuation(light_length, area_lights[idx].inv_radius, area_lights[idx].attenuation);
+	float light_attenuation_ltc = light_attenuation_raw * light_length * light_length; // solid angle already decreases by inverse square, so attenuation power is 2.0 by default -&gt; subtract 2.0
+
+	vec3 light_color = area_lights[idx].color;
+	light_attenuation_ltc = light_attenuation_ltc * shadow;
+	float light_attenuation = light_attenuation_raw * shadow;
+	float specular_amount = area_lights[idx].specular_amount;
+
+#if defined(LIGHT_CODE_USED) &amp;&amp; defined(AREA_LIGHT_CODE_USED)
+	// light is written by the light shader
+
+	highp mat4 model_matrix = world_transform;
+	mat4 projection_matrix = scene_data_block.data.projection_matrix;
+	mat4 inv_projection_matrix = scene_data_block.data.inv_projection_matrix;
+
+	vec3 light = (light_center - vertex) / light_length;
+	vec3 view = eye_vec;
+
+	bool is_area = true;
+	vec3 area_diffuse = vec3(ltc_diffuse);
+	vec3 area_specular = ltc_specular * fresnel_color;
+	float attenuation = light_attenuation_ltc;
+
+	/* clang-format off */
+
+#CODE : LIGHT
+
+	/* clang-format on */
+
+#else
+	float area = a_len * b_len;
+	float cc_attenuation = 1.0;
+
+#if defined(LIGHT_BACKLIGHT_USED) || defined(LIGHT_RIM_USED) || defined(DIFFUSE_TOON) || defined(SPECULAR_TOON)
+	float solid_angle = quad_solid_angle(points);
+#endif
+
+#if defined(LIGHT_CLEARCOAT_USED)
+	float cc_specular_ltc = 0.0;
+	vec2 cc_fresnel = vec2(0.0);
+	ltc_evaluate_specular(vertex_normal, eye_vec, sqrt(mix(0.001, 0.1, float(clearcoat_roughness))), points, ltc_lut1, ltc_lut2, cc_specular_ltc, cc_fresnel);
+	float Fr = (0.04 * max(cc_fresnel.x, 0.0) + (1.0 - 0.04) * max(cc_fresnel.y, 0.0)) * clearcoat;
+	cc_attenuation = 1.0 - Fr;
+	specular_light += cc_specular_ltc * Fr * light_color * light_attenuation_ltc * specular_amount;
+#endif // LIGHT_CLEARCOAT_USED
+
+	if (metallic &lt; 1.0) {
+#if defined(DIFFUSE_TOON)
+		float backface_ltc_diffuse = 0.0;
+		ltc_evaluate(vec3(-normal), vec3(eye_vec), mat3(1), points, backface_ltc_diffuse);
+		float NdotL = (ltc_diffuse - backface_ltc_diffuse) / (max(solid_angle, 0.001) / M_PI);
+		float diffuse_brdf_NL = smoothstep(-roughness, max(roughness, 0.01), NdotL) * (1.0 / M_PI);
+		diffuse_light += diffuse_brdf_NL * light_color * area * light_attenuation * cc_attenuation;
+#else
+		diffuse_light += ltc_diffuse * light_color * light_attenuation_ltc * cc_attenuation;
+#endif // DIFFUSE_TOON
+
+#if defined(LIGHT_BACKLIGHT_USED)
+		diffuse_light += light_color * max((solid_angle / M_PI) - ltc_diffuse, 0.0) * backlight * light_attenuation_ltc;
+#endif
+	}
+
+#if defined(LIGHT_RIM_USED) // same as for point lights
+	float cNdotV = max(dot(normal, eye_vec), 1e-4);
+	float rim_light = pow(max(1e-4, 1.0 - cNdotV), max(0.0, (1.0 - roughness) * 16.0));
+	diffuse_light += rim_light * rim * mix(vec3(1.0), albedo, rim_tint) * light_color * solid_angle * light_attenuation_ltc;
+#endif
+
+#if defined(SPECULAR_TOON)
+	// If ltc_specular turns out to be not similar enough to RdotV, since its based on GGX, toon shading would need its own lookup-table.
+	float mid = 1.0 - roughness;
+	mid *= mid;
+
+	float RdotV = ltc_specular / (max(solid_angle, 0.001) / (M_PI));
+	float intensity = smoothstep(mid - roughness * 0.5, mid + roughness * 0.5, RdotV) * mid; // should we use specular tex color here?? or diffuse? or white?
+	diffuse_light += intensity * light_color * area * light_attenuation * specular_amount; // write to diffuse_light, as in toon shading you generally want no reflection
+#elif defined(SPECULAR_DISABLED)
+	// do nothing
+#else
+	vec3 spec = ltc_specular * light_color * fresnel_color;
+	specular_light += spec * specular_amount * light_attenuation_ltc * cc_attenuation;
+#endif // SPECULAR_TOON
+#endif // LIGHT_CODE_USED
+}</pre></details></article><article id="L1921"><h2><code>light_process_spot</code></h2><pre>void light_process_spot(uint idx, vec3 vertex, vec3 eye_vec, vec3 normal, vec3 f0, float roughness, float metallic, float shadow, vec3 albedo, inout float alpha, vec2 screen_uv, #ifdef LIGHT_BACKLIGHT_USED vec3 backlight, #endif #ifdef LIGHT_RIM_USED float rim, float rim_tint, #endif #ifdef LIGHT_CLEARCOAT_USED float clearcoat, float clearcoat_roughness, vec3 vertex_normal, #endif #ifdef LIGHT_ANISOTROPY_USED vec3 binormal, vec3 tangent, float anisotropy, #endif inout vec3 diffuse_light, inout vec3 specular_light)</pre><p>Вспомогательная функция. Тип результата — void.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH)) &amp;&amp; (!defined(USE_VERTEX_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_DIRECTIONAL) || !defined(DISABLE_LIGHT_OMNI) || !defined(DISABLE_LIGHT_SPOT) || !defined(DISABLE_LIGHT_AREA) || defined(USE_ADDITIVE_LIGHTING)) &amp;&amp; (!defined(DISABLE_LIGHT_SPOT) || defined(ADDITIVE_SPOT))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1921">drivers/gles3/shaders/scene.glsl · 1921</a><details><summary>Тело функции</summary><pre>{
+
+	vec3 light_rel_vec = spot_lights[idx].position - vertex;
+	float light_length = length(light_rel_vec);
+	float spot_attenuation = get_omni_spot_attenuation(light_length, spot_lights[idx].inv_radius, spot_lights[idx].attenuation);
+	vec3 spot_dir = spot_lights[idx].direction;
+	float scos = max(dot(-normalize(light_rel_vec), spot_dir), spot_lights[idx].cone_angle);
+	float spot_rim = max(0.0001, (1.0 - scos) / (1.0 - spot_lights[idx].cone_angle));
+
+	mediump float cone_attenuation = spot_lights[idx].cone_attenuation;
+	spot_attenuation *= 1.0 - pow(spot_rim, cone_attenuation);
+
+	vec3 color = spot_lights[idx].color;
+
+	float size_A = 0.0;
+
+	if (spot_lights[idx].size &gt; 0.0) {
+		float t = spot_lights[idx].size / max(0.001, light_length);
+		size_A = max(0.0, 1.0 - 1.0 / sqrt(1.0 + t * t));
+	}
+
+	spot_attenuation *= shadow;
+
+	light_compute(normal, normalize(light_rel_vec), eye_vec, size_A, color, false, spot_attenuation, f0, roughness, metallic, spot_lights[idx].specular_amount, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+			backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+			rim * spot_attenuation, rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+			clearcoat, clearcoat_roughness, vertex_normal,
+#endif
+#ifdef LIGHT_ANISOTROPY_USED
+			binormal, tangent, anisotropy,
+#endif
+			diffuse_light, specular_light);
+}</pre></details></article><article id="L1978"><h2><code>fog_process</code></h2><pre>vec4 fog_process(vec3 vertex)</pre><p>Вспомогательная функция. Тип результата — vec4.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L1978">drivers/gles3/shaders/scene.glsl · 1978</a><details><summary>Тело функции</summary><pre>{
+	vec3 fog_color = scene_data_block.data.fog_light_color;
+
+#ifdef USE_RADIANCE_MAP
+/*
+		if (scene_data_block.data.fog_aerial_perspective &gt; 0.0) {
+		vec3 sky_fog_color = vec3(0.0);
+		vec3 cube_view = scene_data_block.data.radiance_inverse_xform * vertex;
+		// mip_level always reads from the second mipmap and higher so the fog is always slightly blurred
+		float mip_level = mix(1.0 / MAX_ROUGHNESS_LOD, 1.0, 1.0 - (abs(vertex.z) - scene_data_block.data.z_near) / (scene_data_block.data.z_far - scene_data_block.data.z_near));
+
+		sky_fog_color = textureLod(radiance_map, cube_view, mip_level * RADIANCE_MAX_LOD).rgb;
+
+		fog_color = mix(fog_color, sky_fog_color, scene_data_block.data.fog_aerial_perspective);
+	}
+	*/
+#endif
+
+#ifdef USE_SUN_SCATTER
+	vec4 sun_scatter = vec4(0.0);
+	float sun_total = 0.0;
+	vec3 view = normalize(vertex);
+	for (uint i = uint(0); i &lt; scene_data_block.data.directional_light_count; i++) {
+		vec3 light_color = directional_lights[i].color * directional_lights[i].energy;
+		float light_amount = pow(max(dot(view, directional_lights[i].direction), 0.0), 8.0);
+		fog_color += light_color * light_amount * scene_data_block.data.fog_sun_scatter;
+	}
+	for (uint i = uint(MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS) - uint(scene_data_block.data.directional_shadow_count); i &lt; uint(MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS); i++) {
+		vec3 light_color = directional_lights[i].color * directional_lights[i].energy;
+		float light_amount = pow(max(dot(view, directional_lights[i].direction), 0.0), 8.0);
+		fog_color += light_color * light_amount * scene_data_block.data.fog_sun_scatter;
+	}
+#endif // USE_SUN_SCATTER
+
+	float fog_amount = 0.0;
+
+#ifdef USE_DEPTH_FOG
+	float fog_z = smoothstep(scene_data_block.data.fog_depth_begin, scene_data_block.data.fog_depth_end, length(vertex));
+	fog_amount = pow(fog_z, scene_data_block.data.fog_depth_curve) * scene_data_block.data.fog_density;
+#else
+	fog_amount = 1.0 - exp(min(0.0, -length(vertex) * scene_data_block.data.fog_density));
+#endif // USE_DEPTH_FOG
+
+	if (abs(scene_data_block.data.fog_height_density) &gt;= 0.0001) {
+		float y = (scene_data_block.data.inv_view_matrix * vec4(vertex, 1.0)).y;
+
+		float y_dist = y - scene_data_block.data.fog_height;
+
+		float vfog_amount = 1.0 - exp(min(0.0, y_dist * scene_data_block.data.fog_height_density));
+
+		fog_amount = max(vfog_amount, fog_amount);
+	}
+
+	return vec4(fog_color, fog_amount);
+}</pre></details></article><article id="L2040"><h2><code>reflection_process</code></h2><pre>void reflection_process(samplerCube reflection_map, vec3 normal, vec3 vertex, mat4 local_matrix, bool use_box_project, vec3 box_extents, vec3 box_offset, bool exterior, float intensity, float blend_distance, int ref_ambient_mode, vec4 ref_ambient_color, float roughness, vec3 ambient, vec3 skybox, inout highp vec4 reflection_accum, inout highp vec4 ambient_accum)</pre><p>Вспомогательная функция. Тип результата — void. Среди записываемых величин: reflection.rgb, reflection.a, ambient_out.rgb, ambient_out.a. Обращения к ресурсам или синхронизации: textureLod.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (!defined(MODE_RENDER_DEPTH)) &amp;&amp; (!defined(DISABLE_REFLECTION_PROBE))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L2040">drivers/gles3/shaders/scene.glsl · 2040</a><details><summary>Тело функции</summary><pre>{
+	vec4 reflection;
+
+	vec3 local_pos = (local_matrix * vec4(vertex, 1.0)).xyz;
+
+	if (any(greaterThan(abs(local_pos), box_extents))) { //out of the reflection box
+		return;
+	}
+
+	float blend = 1.0;
+	if (blend_distance != 0.0) {
+		vec3 axis_blend_distance = min(vec3(blend_distance), box_extents);
+		vec3 blend_axes = abs(local_pos) - box_extents + axis_blend_distance;
+		blend_axes /= axis_blend_distance;
+		blend_axes = clamp(1.0 - blend_axes, vec3(0.0), vec3(1.0));
+
+		blend = pow(blend_axes.x * blend_axes.y * blend_axes.z, 2.0);
+	}
+
+	//reflect and make local
+	vec3 ref_normal = normalize(reflect(vertex, normal));
+	ref_normal = (local_matrix * vec4(ref_normal, 0.0)).xyz;
+
+	if (use_box_project) { //box project
+
+		vec3 nrdir = normalize(ref_normal);
+		vec3 rbmax = (box_extents - local_pos) / nrdir;
+		vec3 rbmin = (-box_extents - local_pos) / nrdir;
+
+		vec3 rbminmax = mix(rbmin, rbmax, vec3(greaterThan(nrdir, vec3(0.0, 0.0, 0.0))));
+
+		float fa = min(min(rbminmax.x, rbminmax.y), rbminmax.z);
+		vec3 posonbox = local_pos + nrdir * fa;
+		ref_normal = posonbox - box_offset.xyz;
+	}
+
+	reflection.rgb = srgb_to_linear(textureLod(reflection_map, ref_normal, roughness * MAX_ROUGHNESS_LOD).rgb);
+
+	if (exterior) {
+		reflection.rgb = mix(skybox, reflection.rgb, blend);
+	}
+	reflection.rgb *= intensity;
+	reflection.a = blend;
+	reflection.rgb *= blend;
+
+	reflection_accum += reflection;
+
+#ifndef USE_LIGHTMAP
+	if (ref_ambient_mode == REFLECTION_AMBIENT_ENVIRONMENT) {
+		vec4 ambient_out;
+		vec3 amb_normal = (local_matrix * vec4(normal, 0.0)).xyz;
+
+		ambient_out.rgb = srgb_to_linear(textureLod(reflection_map, amb_normal, MAX_ROUGHNESS_LOD).rgb);
+		if (exterior) {
+			ambient_out.rgb = mix(ambient, ambient_out.rgb, blend);
+		}
+
+		ambient_out.a = blend;
+		ambient_out.rgb *= blend;
+		ambient_accum += ambient_out;
+	} else if (ref_ambient_mode == REFLECTION_AMBIENT_COLOR) {
+		vec4 ambient_out;
+		ambient_out.rgb = ref_ambient_color.rgb;
+		if (exterior) {
+			ambient_out.rgb = mix(ambient, ambient_out.rgb, blend);
+		}
+
+		ambient_out.a = blend;
+		ambient_out.rgb *= blend;
+		ambient_accum += ambient_out;
+	}
+#endif // USE_LIGHTMAP
+}</pre></details></article><article id="L2126"><h2><code>w0</code></h2><pre>float w0(float a)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(LIGHTMAP_BICUBIC_FILTER))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L2126">drivers/gles3/shaders/scene.glsl · 2126</a><details><summary>Тело функции</summary><pre>{
+	return (1.0 / 6.0) * (a * (a * (-a + 3.0) - 3.0) + 1.0);
+}</pre></details></article><article id="L2130"><h2><code>w1</code></h2><pre>float w1(float a)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(LIGHTMAP_BICUBIC_FILTER))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L2130">drivers/gles3/shaders/scene.glsl · 2130</a><details><summary>Тело функции</summary><pre>{
+	return (1.0 / 6.0) * (a * a * (3.0 * a - 6.0) + 4.0);
+}</pre></details></article><article id="L2134"><h2><code>w2</code></h2><pre>float w2(float a)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(LIGHTMAP_BICUBIC_FILTER))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L2134">drivers/gles3/shaders/scene.glsl · 2134</a><details><summary>Тело функции</summary><pre>{
+	return (1.0 / 6.0) * (a * (a * (-3.0 * a + 3.0) + 3.0) + 1.0);
+}</pre></details></article><article id="L2138"><h2><code>w3</code></h2><pre>float w3(float a)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(LIGHTMAP_BICUBIC_FILTER))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L2138">drivers/gles3/shaders/scene.glsl · 2138</a><details><summary>Тело функции</summary><pre>{
+	return (1.0 / 6.0) * (a * a * a);
+}</pre></details></article><article id="L2143"><h2><code>g0</code></h2><pre>float g0(float a)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(LIGHTMAP_BICUBIC_FILTER))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L2143">drivers/gles3/shaders/scene.glsl · 2143</a><details><summary>Тело функции</summary><pre>{
+	return w0(a) + w1(a);
+}</pre></details></article><article id="L2147"><h2><code>g1</code></h2><pre>float g1(float a)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(LIGHTMAP_BICUBIC_FILTER))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L2147">drivers/gles3/shaders/scene.glsl · 2147</a><details><summary>Тело функции</summary><pre>{
+	return w2(a) + w3(a);
+}</pre></details></article><article id="L2152"><h2><code>h0</code></h2><pre>float h0(float a)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(LIGHTMAP_BICUBIC_FILTER))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L2152">drivers/gles3/shaders/scene.glsl · 2152</a><details><summary>Тело функции</summary><pre>{
+	return -1.0 + w1(a) / (w0(a) + w1(a));
+}</pre></details></article><article id="L2156"><h2><code>h1</code></h2><pre>float h1(float a)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(LIGHTMAP_BICUBIC_FILTER))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L2156">drivers/gles3/shaders/scene.glsl · 2156</a><details><summary>Тело функции</summary><pre>{
+	return 1.0 + w3(a) / (w2(a) + w3(a));
+}</pre></details></article><article id="L2160"><h2><code>textureArray_bicubic</code></h2><pre>vec4 textureArray_bicubic(sampler2DArray tex, vec3 uv, vec2 texture_size)</pre><p>Вспомогательная функция. Тип результата — vec4. Среди записываемых величин: uv.xy. Обращения к ресурсам или синхронизации: texture.</p><p>Стадия · fragment. Необходимые локальные ветви · <code>(!defined(RENDER_MOTION_VECTORS)) &amp;&amp; (defined(LIGHTMAP_BICUBIC_FILTER))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L2160">drivers/gles3/shaders/scene.glsl · 2160</a><details><summary>Тело функции</summary><pre>{
+	vec2 texel_size = vec2(1.0) / texture_size;
+
+	uv.xy = uv.xy * texture_size + vec2(0.5);
+
+	vec2 iuv = floor(uv.xy);
+	vec2 fuv = fract(uv.xy);
+
+	float g0x = g0(fuv.x);
+	float g1x = g1(fuv.x);
+	float h0x = h0(fuv.x);
+	float h1x = h1(fuv.x);
+	float h0y = h0(fuv.y);
+	float h1y = h1(fuv.y);
+
+	vec2 p0 = (vec2(iuv.x + h0x, iuv.y + h0y) - vec2(0.5)) * texel_size;
+	vec2 p1 = (vec2(iuv.x + h1x, iuv.y + h0y) - vec2(0.5)) * texel_size;
+	vec2 p2 = (vec2(iuv.x + h0x, iuv.y + h1y) - vec2(0.5)) * texel_size;
+	vec2 p3 = (vec2(iuv.x + h1x, iuv.y + h1y) - vec2(0.5)) * texel_size;
+
+	return (g0(fuv.y) * (g0x * texture(tex, vec3(p0, uv.z)) + g1x * texture(tex, vec3(p1, uv.z)))) +
+			(g1(fuv.y) * (g0x * texture(tex, vec3(p2, uv.z)) + g1x * texture(tex, vec3(p3, uv.z))));
+}</pre></details></article><article id="L2186"><h2><code>main</code></h2><pre>void main()</pre><p>Точка входа стадии fragment. Среди записываемых величин: bent_normal_map.xy, bent_normal_map.z, normal_map.xy, normal_map.z, uvw.xy, uvw.z, gl_FragDepth. Обращения к ресурсам или синхронизации: textureLod, textureArray_bicubic, texture.</p><p>Стадия · fragment. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shaders/scene.glsl#L2186">drivers/gles3/shaders/scene.glsl · 2186</a><details><summary>Тело функции</summary><pre>{
+#ifndef RENDER_MOTION_VECTORS
+	//lay out everything, whatever is unused is optimized away anyway
+	vec3 vertex = vertex_interp;
+#ifdef USE_MULTIVIEW
+	vec3 eye_offset = multiview_data_block.data.eye_offset[ViewIndex].xyz;
+	vec3 view = -normalize(vertex_interp - eye_offset);
+	mat4 projection_matrix = multiview_data_block.data.projection_matrix_view[ViewIndex];
+	mat4 inv_projection_matrix = multiview_data_block.data.inv_projection_matrix_view[ViewIndex];
+#else
+	vec3 eye_offset = vec3(0.0, 0.0, 0.0);
+	vec3 view = -normalize(vertex_interp);
+	mat4 projection_matrix = scene_data_block.data.projection_matrix;
+	mat4 inv_projection_matrix = scene_data_block.data.inv_projection_matrix;
+#endif
+	highp mat4 model_matrix = world_transform;
+	vec3 albedo = vec3(1.0);
+	vec3 backlight = vec3(0.0);
+	vec4 transmittance_color = vec4(0.0, 0.0, 0.0, 1.0);
+	float transmittance_depth = 0.0;
+	float transmittance_boost = 0.0;
+	float metallic = 0.0;
+	float specular = 0.5;
+	vec3 emission = vec3(0.0);
+	float roughness = 1.0;
+	float rim = 0.0;
+	float rim_tint = 0.0;
+	float clearcoat = 0.0;
+	float clearcoat_roughness = 0.0;
+	float anisotropy = 0.0;
+	vec2 anisotropy_flow = vec2(1.0, 0.0);
+#ifdef PREMUL_ALPHA_USED
+	float premul_alpha = 1.0;
+#endif // PREMUL_ALPHA_USED
+	vec4 fog = vec4(0.0);
+#if defined(CUSTOM_RADIANCE_USED)
+	vec4 custom_radiance = vec4(0.0);
+#endif
+#if defined(CUSTOM_IRRADIANCE_USED)
+	vec4 custom_irradiance = vec4(0.0);
+#endif
+
+	float ao = 1.0;
+	float ao_light_affect = 0.0;
+
+	float alpha = 1.0;
+
+#if defined(TANGENT_USED) || defined(NORMAL_MAP_USED) || defined(BENT_NORMAL_MAP_USED) || defined(LIGHT_ANISOTROPY_USED)
+	vec3 binormal = binormal_interp;
+	vec3 tangent = tangent_interp;
+#else
+	vec3 binormal = vec3(0.0);
+	vec3 tangent = vec3(0.0);
+#endif
+
+#ifdef NORMAL_USED
+	vec3 normal = normal_interp;
+#if defined(DO_SIDE_CHECK)
+	if (!gl_FrontFacing) {
+		normal = -normal;
+	}
+#endif // DO_SIDE_CHECK
+#endif // NORMAL_USED
+
+#ifdef UV_USED
+	vec2 uv = uv_interp;
+#endif
+
+#if defined(UV2_USED) || defined(USE_LIGHTMAP)
+	vec2 uv2 = uv2_interp;
+#endif
+
+#if defined(COLOR_USED)
+	vec4 color = color_interp;
+#endif
+
+#if defined(NORMAL_MAP_USED)
+
+	vec3 normal_map = vec3(0.5);
+#endif
+
+#if defined(BENT_NORMAL_MAP_USED)
+	vec3 bent_normal_vector;
+	vec3 bent_normal_map = vec3(0.5);
+#endif
+
+	float normal_map_depth = 1.0;
+
+	vec2 screen_uv = gl_FragCoord.xy * scene_data_block.data.screen_pixel_size;
+
+	float sss_strength = 0.0;
+
+#ifdef ALPHA_SCISSOR_USED
+	float alpha_scissor_threshold = 1.0;
+#endif // ALPHA_SCISSOR_USED
+
+#ifdef ALPHA_HASH_USED
+	float alpha_hash_scale = 1.0;
+#endif // ALPHA_HASH_USED
+
+#ifdef ALPHA_ANTIALIASING_EDGE_USED
+	float alpha_antialiasing_edge = 0.0;
+	vec2 alpha_texture_coordinate = vec2(0.0, 0.0);
+#endif // ALPHA_ANTIALIASING_EDGE_USED
+
+#ifdef LIGHT_VERTEX_USED
+	vec3 light_vertex = vertex;
+#endif //LIGHT_VERTEX_USED
+
+	highp mat3 model_normal_matrix;
+	if (bool(model_flags &amp; uint(FLAGS_NON_UNIFORM_SCALE))) {
+		model_normal_matrix = transpose(inverse(mat3(model_matrix)));
+	} else {
+		model_normal_matrix = mat3(model_matrix);
+	}
+
+	{
+#CODE : FRAGMENT
+	}
+
+	// Keep albedo values in positive number range as negative values &quot;wraparound&quot; into positive numbers resulting in wrong colors
+	albedo = max(albedo, vec3(0.0));
+
+#ifdef LIGHT_VERTEX_USED
+	vertex = light_vertex;
+#ifdef USE_MULTIVIEW
+	view = -normalize(vertex - eye_offset);
+#else
+	view = -normalize(vertex);
+#endif //USE_MULTIVIEW
+#endif //LIGHT_VERTEX_USED
+
+#ifdef NORMAL_USED
+	vec3 geo_normal = normalize(normal);
+#endif // NORMAL_USED
+
+#ifndef USE_SHADOW_TO_OPACITY
+
+#if defined(ALPHA_SCISSOR_USED)
+#ifdef RENDER_MATERIAL
+	if (alpha &lt; alpha_scissor_threshold) {
+		alpha = 0.0;
+	} else {
+		alpha = 1.0;
+	}
+#else
+	if (alpha &lt; alpha_scissor_threshold) {
+		discard;
+	}
+	alpha = 1.0;
+#endif // RENDER_MATERIAL
+#else
+#ifdef MODE_RENDER_DEPTH
+#ifdef USE_OPAQUE_PREPASS
+
+	if (alpha &lt; opaque_prepass_threshold) {
+		discard;
+	}
+#endif // USE_OPAQUE_PREPASS
+#endif // MODE_RENDER_DEPTH
+#endif // !ALPHA_SCISSOR_USED
+
+#endif // !USE_SHADOW_TO_OPACITY
+
+#ifdef BENT_NORMAL_MAP_USED
+	bent_normal_map.xy = bent_normal_map.xy * 2.0 - 1.0;
+	bent_normal_map.z = sqrt(max(0.0, 1.0 - dot(bent_normal_map.xy, bent_normal_map.xy)));
+
+	bent_normal_vector = normalize(tangent * bent_normal_map.x + binormal * bent_normal_map.y + normal * bent_normal_map.z);
+#endif
+
+#if defined(NORMAL_MAP_USED)
+	normal_map.xy = normal_map.xy * 2.0 - 1.0;
+	normal_map.z = sqrt(max(0.0, 1.0 - dot(normal_map.xy, normal_map.xy))); //always ignore Z, as it can be RG packed, Z may be pos/neg, etc.
+
+	// Tangent-space transformation is performed using unnormalized TBN vectors, per MikkTSpace.
+	// See: http://www.mikktspace.com/
+	normal = normalize(mix(normal, tangent * normal_map.x + binormal * normal_map.y + normal * normal_map.z, normal_map_depth));
+#elif defined(NORMAL_USED)
+	normal = geo_normal;
+#endif // NORMAL_MAP_USED
+
+#ifdef LIGHT_ANISOTROPY_USED
+
+	if (anisotropy &gt; 0.01) {
+		mat3 rot = mat3(normalize(tangent), normalize(binormal), normal);
+		// Make local to space.
+		tangent = normalize(rot * vec3(anisotropy_flow.x, anisotropy_flow.y, 0.0));
+		binormal = normalize(rot * vec3(-anisotropy_flow.y, anisotropy_flow.x, 0.0));
+	}
+
+#endif
+
+#ifndef MODE_RENDER_DEPTH
+
+#ifndef FOG_DISABLED
+#ifndef CUSTOM_FOG_USED
+#ifndef DISABLE_FOG
+	// fog must be processed as early as possible and then packed.
+	// to maximize VGPR usage
+
+	if (scene_data_block.data.fog_enabled) {
+		fog = fog_process(vertex);
+	}
+#endif // !DISABLE_FOG
+#endif // !CUSTOM_FOG_USED
+
+	uint fog_rg = packHalf2x16(fog.rg);
+	uint fog_ba = packHalf2x16(fog.ba);
+#endif // !FOG_DISABLED
+
+	// Convert colors to linear
+	albedo = srgb_to_linear(albedo);
+	emission = srgb_to_linear(emission);
+	// TODO Backlight and transmittance when used
+#ifndef MODE_UNSHADED
+	vec3 f0 = F0(metallic, specular, albedo);
+	vec3 specular_light = vec3(0.0, 0.0, 0.0);
+	vec3 diffuse_light = vec3(0.0, 0.0, 0.0);
+	vec3 ambient_light = vec3(0.0, 0.0, 0.0);
+
+#ifdef BASE_PASS
+	/////////////////////// LIGHTING //////////////////////////////
+
+#ifndef AMBIENT_LIGHT_DISABLED
+#ifdef BENT_NORMAL_MAP_USED
+	vec3 indirect_normal = bent_normal_vector;
+#else
+	vec3 indirect_normal = normal;
+#endif // BENT_NORMAL_MAP_USED
+	// IBL precalculations
+	float ndotv = clamp(dot(indirect_normal, view), 0.0, 1.0);
+	vec3 F = f0 + (max(vec3(1.0 - roughness), f0) - f0) * pow(1.0 - ndotv, 5.0);
+
+#ifdef USE_RADIANCE_MAP
+	if (scene_data_block.data.use_reflection_cubemap) {
+#ifdef LIGHT_ANISOTROPY_USED
+		// https://google.github.io/filament/Filament.html#lighting/imagebasedlights/anisotropy
+		vec3 anisotropic_direction = anisotropy &gt;= 0.0 ? binormal : tangent;
+		vec3 anisotropic_tangent = cross(anisotropic_direction, view);
+		vec3 anisotropic_normal = cross(anisotropic_tangent, anisotropic_direction);
+		vec3 bent_normal = normalize(mix(indirect_normal, anisotropic_normal, abs(anisotropy) * clamp(5.0 * roughness, 0.0, 1.0)));
+		vec3 ref_vec = reflect(-view, bent_normal);
+#else
+		vec3 ref_vec = reflect(-view, indirect_normal);
+#endif
+		ref_vec = mix(ref_vec, indirect_normal, roughness * roughness);
+		float horizon = min(1.0 + dot(ref_vec, indirect_normal), 1.0);
+		ref_vec = mat3(scene_data_block.data.radiance_inverse_xform) * ref_vec;
+		specular_light = textureLod(radiance_map, ref_vec, sqrt(roughness) * RADIANCE_MAX_LOD).rgb;
+		specular_light = srgb_to_linear(specular_light);
+		specular_light *= horizon * horizon;
+		specular_light *= scene_data_block.data.ambient_light_color_energy.a;
+	}
+#endif // USE_RADIANCE_MAP
+
+	// Calculate Reflection probes
+#ifndef DISABLE_REFLECTION_PROBE
+	vec4 ambient_accum = vec4(0.0);
+	{
+		vec4 reflection_accum = vec4(0.0);
+
+		reflection_process(refprobe1_texture, indirect_normal, vertex_interp, refprobe1_local_matrix,
+				refprobe1_use_box_project, refprobe1_box_extents, refprobe1_box_offset,
+				refprobe1_exterior, refprobe1_intensity, refprobe1_blend_distance, refprobe1_ambient_mode, refprobe1_ambient_color,
+				roughness, ambient_light, specular_light, reflection_accum, ambient_accum);
+
+#ifdef SECOND_REFLECTION_PROBE
+
+		reflection_process(refprobe2_texture, indirect_normal, vertex_interp, refprobe2_local_matrix,
+				refprobe2_use_box_project, refprobe2_box_extents, refprobe2_box_offset,
+				refprobe2_exterior, refprobe2_intensity, refprobe2_blend_distance, refprobe2_ambient_mode, refprobe2_ambient_color,
+				roughness, ambient_light, specular_light, reflection_accum, ambient_accum);
+
+#endif // SECOND_REFLECTION_PROBE
+
+		if (reflection_accum.a &gt; 0.0) {
+			specular_light = reflection_accum.rgb / reflection_accum.a;
+		}
+	}
+#endif // DISABLE_REFLECTION_PROBE
+
+#if defined(CUSTOM_RADIANCE_USED)
+	specular_light = mix(specular_light, custom_radiance.rgb, custom_radiance.a);
+#endif // CUSTOM_RADIANCE_USED
+
+#if !defined(USE_LIGHTMAP) &amp;&amp; !defined(USE_LIGHTMAP_CAPTURE)
+	//lightmap overrides everything
+	if (scene_data_block.data.use_ambient_light) {
+		ambient_light = scene_data_block.data.ambient_light_color_energy.rgb;
+
+#ifdef USE_RADIANCE_MAP
+		if (scene_data_block.data.use_ambient_cubemap) {
+			vec3 ambient_dir = mat3(scene_data_block.data.radiance_inverse_xform) * indirect_normal;
+			vec3 cubemap_ambient = textureLod(radiance_map, ambient_dir, RADIANCE_MAX_LOD).rgb;
+			cubemap_ambient = srgb_to_linear(cubemap_ambient);
+			ambient_light = mix(ambient_light, cubemap_ambient * scene_data_block.data.ambient_light_color_energy.a, scene_data_block.data.ambient_color_sky_mix);
+		}
+#endif // USE_RADIANCE_MAP
+
+#ifndef DISABLE_REFLECTION_PROBE
+		if (ambient_accum.a &gt; 0.0) {
+			ambient_light = mix(ambient_light, (ambient_accum.rgb / ambient_accum.a) * scene_data_block.data.ambient_light_color_energy.a, scene_data_block.data.ambient_color_sky_mix);
+		}
+#endif // DISABLE_REFLECTION_PROBE
+	}
+#endif // !USE_LIGHTMAP &amp;&amp; !USE_LIGHTMAP_CAPTURE
+
+#if defined(CUSTOM_IRRADIANCE_USED)
+	ambient_light = mix(ambient_light, custom_irradiance.rgb, custom_irradiance.a);
+#endif // CUSTOM_IRRADIANCE_USED
+
+#ifndef DISABLE_LIGHTMAP
+#ifdef USE_LIGHTMAP_CAPTURE
+	{
+		// The world normal.
+		vec3 wnormal = mat3(scene_data_block.data.inv_view_matrix) * indirect_normal;
+
+		// The SH coefficients used for evaluating diffuse data from SH probes.
+		const float c0 = 0.886227; // l0				sqrt(1.0/(4.0*PI)) 	* PI
+		const float c1 = 1.023327; // l1				sqrt(3.0/(4.0*PI)) 	* PI*2.0/3.0
+		const float c2 = 0.858086; // l2n2, l2n1, l2p1	sqrt(15.0/(4.0*PI)) * PI*1.0/4.0
+		const float c3 = 0.247708; // l20				sqrt(5.0/(16.0*PI)) * PI*1.0/4.0
+		const float c4 = 0.429043; // l2p2				sqrt(15.0/(16.0*PI))* PI*1.0/4.0
+
+		ambient_light += (c0 * lightmap_captures[0].rgb +
+								 c1 * lightmap_captures[1].rgb * wnormal.y +
+								 c1 * lightmap_captures[2].rgb * wnormal.z +
+								 c1 * lightmap_captures[3].rgb * wnormal.x +
+								 c2 * lightmap_captures[4].rgb * wnormal.x * wnormal.y +
+								 c2 * lightmap_captures[5].rgb * wnormal.y * wnormal.z +
+								 c3 * lightmap_captures[6].rgb * (3.0 * wnormal.z * wnormal.z - 1.0) +
+								 c2 * lightmap_captures[7].rgb * wnormal.x * wnormal.z +
+								 c4 * lightmap_captures[8].rgb * (wnormal.x * wnormal.x - wnormal.y * wnormal.y)) *
+				scene_data_block.data.IBL_exposure_normalization;
+	}
+#else
+#ifdef USE_LIGHTMAP
+	{
+		vec3 uvw;
+		uvw.xy = uv2 * lightmap_uv_scale.zw + lightmap_uv_scale.xy;
+		uvw.z = float(lightmap_slice);
+
+#ifdef USE_SH_LIGHTMAP
+		uvw.z *= 4.0; // SH textures use 4 times more data.
+
+#ifdef LIGHTMAP_BICUBIC_FILTER
+		vec3 lm_light_l0 = textureArray_bicubic(lightmap_textures, uvw + vec3(0.0, 0.0, 0.0), lightmap_texture_size).rgb;
+		vec3 lm_light_l1n1 = (textureArray_bicubic(lightmap_textures, uvw + vec3(0.0, 0.0, 1.0), lightmap_texture_size).rgb - vec3(0.5)) * 2.0;
+		vec3 lm_light_l1_0 = (textureArray_bicubic(lightmap_textures, uvw + vec3(0.0, 0.0, 2.0), lightmap_texture_size).rgb - vec3(0.5)) * 2.0;
+		vec3 lm_light_l1p1 = (textureArray_bicubic(lightmap_textures, uvw + vec3(0.0, 0.0, 3.0), lightmap_texture_size).rgb - vec3(0.5)) * 2.0;
+#else
+		vec3 lm_light_l0 = textureLod(lightmap_textures, uvw + vec3(0.0, 0.0, 0.0), 0.0).rgb;
+		vec3 lm_light_l1n1 = (textureLod(lightmap_textures, uvw + vec3(0.0, 0.0, 1.0), 0.0).rgb - vec3(0.5)) * 2.0;
+		vec3 lm_light_l1_0 = (textureLod(lightmap_textures, uvw + vec3(0.0, 0.0, 2.0), 0.0).rgb - vec3(0.5)) * 2.0;
+		vec3 lm_light_l1p1 = (textureLod(lightmap_textures, uvw + vec3(0.0, 0.0, 3.0), 0.0).rgb - vec3(0.5)) * 2.0;
+#endif
+
+		vec3 n = normalize(lightmap_normal_xform * indirect_normal);
+
+		ambient_light += lm_light_l0 * lightmap_exposure_normalization;
+		ambient_light += lm_light_l1n1 * n.y * (lm_light_l0 * lightmap_exposure_normalization * 4.0);
+		ambient_light += lm_light_l1_0 * n.z * (lm_light_l0 * lightmap_exposure_normalization * 4.0);
+		ambient_light += lm_light_l1p1 * n.x * (lm_light_l0 * lightmap_exposure_normalization * 4.0);
+#else
+#ifdef LIGHTMAP_BICUBIC_FILTER
+		ambient_light += textureArray_bicubic(lightmap_textures, uvw, lightmap_texture_size).rgb * lightmap_exposure_normalization;
+#else
+		ambient_light += textureLod(lightmap_textures, uvw, 0.0).rgb * lightmap_exposure_normalization;
+#endif
+#endif
+	}
+#endif // USE_LIGHTMAP
+#endif // USE_LIGHTMAP_CAPTURE
+#endif // !DISABLE_LIGHTMAP
+
+	ambient_light *= ao;
+#ifndef SPECULAR_OCCLUSION_DISABLED
+#ifdef BENT_NORMAL_MAP_USED
+	float cos_b = max(dot(reflect(-view, normal), bent_normal_vector), 0.0);
+	float specular_occlusion = clamp((ao - (1.0 - cos_b)) / roughness, 0.0, 1.0);
+	specular_occlusion = mix(specular_occlusion, cos_b * (1.0 - ao), roughness);
+	specular_light *= specular_occlusion;
+#else // BENT_NORMAL_MAP_USED
+	float specular_occlusion = (ambient_light.r * 0.3 + ambient_light.g * 0.59 + ambient_light.b * 0.11) * 2.0; // Luminance of ambient light.
+	specular_occlusion = min(specular_occlusion * 4.0, 1.0); // This multiplication preserves speculars on bright areas.
+
+	float reflective_f = (1.0 - roughness) * metallic;
+	// 10.0 is a magic number, it gives the intended effect in most scenarios.
+	// Low enough for occlusion, high enough for reaction to lights and shadows.
+	specular_occlusion = max(min(reflective_f * specular_occlusion * 10.0, 1.0), specular_occlusion);
+	specular_light *= specular_occlusion;
+#endif // BENT_NORMAL_MAP_USED
+#endif // !SPECULAR_OCCLUSION_DISABLED
+	ambient_light *= albedo.rgb;
+
+#endif // !AMBIENT_LIGHT_DISABLED
+
+	// convert ao to direct light ao
+	ao = mix(1.0, ao, ao_light_affect);
+#ifndef AMBIENT_LIGHT_DISABLED
+	{
+#if defined(DIFFUSE_TOON)
+		//simplify for toon, as
+		specular_light *= specular * metallic * albedo * 2.0;
+#else
+
+		// scales the specular reflections, needs to be be computed before lighting happens,
+		// but after environment, GI, and reflection probes are added
+		// Environment brdf approximation (Lazarov 2013)
+		// see https://www.unrealengine.com/en-US/blog/physically-based-shading-on-mobile
+		const vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);
+		const vec4 c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+		vec4 r = roughness * c0 + c1;
+		float ndotv = clamp(dot(indirect_normal, view), 0.0, 1.0);
+
+		float a004 = min(r.x * r.x, exp2(-9.28 * ndotv)) * r.x + r.y;
+		vec2 env = vec2(-1.04, 1.04) * a004 + r.zw;
+		specular_light *= env.x * f0 + env.y * clamp(50.0 * f0.g, metallic, 1.0);
+#endif
+	}
+#endif // !AMBIENT_LIGHT_DISABLED
+
+#ifdef USE_VERTEX_LIGHTING
+	specular_light += specular_light_interp * f0;
+	diffuse_light += diffuse_light_interp;
+#else
+
+#ifndef DISABLE_LIGHT_DIRECTIONAL
+	for (uint i = uint(0); i &lt; scene_data_block.data.directional_light_count; i++) {
+		if (!bool(directional_lights[i].mask &amp; layer_mask)) {
+			continue;
+		}
+#if defined(USE_LIGHTMAP) &amp;&amp; !defined(DISABLE_LIGHTMAP)
+		if (bool(directional_lights[i].enabled_bake_mode &amp; DIRECTIONAL_LIGHT_BAKE_STATIC)) {
+			continue;
+		}
+#endif
+		light_compute(normal, normalize(directional_lights[i].direction), normalize(view), directional_lights[i].size, directional_lights[i].color * directional_lights[i].energy, true, 1.0, f0, roughness, metallic, directional_lights[i].specular, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+				backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+				rim, rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+				clearcoat, clearcoat_roughness, geo_normal,
+#endif // LIGHT_CLEARCOAT_USED
+#ifdef LIGHT_ANISOTROPY_USED
+				binormal,
+				tangent, anisotropy,
+#endif
+				diffuse_light,
+				specular_light);
+	}
+#endif // !DISABLE_LIGHT_DIRECTIONAL
+
+#ifndef DISABLE_LIGHT_OMNI
+	for (uint i = 0u; i &lt; MAX_FORWARD_LIGHTS; i++) {
+		if (i &gt;= omni_light_count) {
+			break;
+		}
+
+		light_process_omni(omni_light_indices[i], vertex, view, normal, f0, roughness, metallic, 1.0, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+				backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+				rim,
+				rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+				clearcoat, clearcoat_roughness, geo_normal,
+#endif // LIGHT_CLEARCOAT_USED
+#ifdef LIGHT_ANISOTROPY_USED
+				binormal, tangent, anisotropy,
+#endif
+				diffuse_light, specular_light);
+	}
+#endif // !DISABLE_LIGHT_OMNI
+
+#ifndef DISABLE_LIGHT_SPOT
+	for (uint i = 0u; i &lt; MAX_FORWARD_LIGHTS; i++) {
+		if (i &gt;= spot_light_count) {
+			break;
+		}
+
+		light_process_spot(spot_light_indices[i], vertex, view, normal, f0, roughness, metallic, 1.0, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+				backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+				rim,
+				rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+				clearcoat, clearcoat_roughness, geo_normal,
+#endif // LIGHT_CLEARCOAT_USED
+#ifdef LIGHT_ANISOTROPY_USED
+				tangent,
+				binormal, anisotropy,
+#endif
+				diffuse_light, specular_light);
+	}
+#endif // !DISABLE_LIGHT_SPOT
+
+#ifndef DISABLE_LIGHT_AREA
+	for (uint i = 0u; i &lt; MAX_FORWARD_LIGHTS; i++) {
+		if (i &gt;= area_light_count) {
+			break;
+		}
+
+		light_process_area(area_light_indices[i], vertex, view, normal, f0, roughness, metallic, 1.0, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+				backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+				rim,
+				rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+				clearcoat, clearcoat_roughness, geo_normal,
+#endif // LIGHT_CLEARCOAT_USED
+#ifdef LIGHT_ANISOTROPY_USED
+				tangent,
+				binormal, anisotropy,
+#endif
+				diffuse_light, specular_light);
+	}
+#endif // !DISABLE_LIGHT_AREA
+
+#endif // !USE_VERTEX_LIGHTING
+#endif // BASE_PASS
+#endif // !MODE_UNSHADED
+
+#endif // !MODE_RENDER_DEPTH
+
+#if defined(USE_SHADOW_TO_OPACITY)
+#ifndef MODE_RENDER_DEPTH
+#ifndef MODE_UNSHADED
+	alpha = min(alpha, clamp(length(ambient_light), 0.0, 1.0));
+#else
+	alpha = 0.0;
+#endif
+
+#if defined(ALPHA_SCISSOR_USED)
+#ifdef RENDER_MATERIAL
+	if (alpha &lt; alpha_scissor_threshold) {
+		alpha = 0.0;
+	} else {
+		alpha = 1.0;
+	}
+#else
+	if (alpha &lt; alpha_scissor_threshold) {
+		discard;
+	}
+#endif // RENDER_MATERIAL
+#endif // !ALPHA_SCISSOR_USED
+
+#endif // !MODE_RENDER_DEPTH
+#endif // USE_SHADOW_TO_OPACITY
+
+#ifdef MODE_RENDER_DEPTH
+#ifdef RENDER_SHADOWS_LINEAR
+	// Linearize the depth buffer if rendering cubemap shadows.
+	gl_FragDepth = (scene_data_block.data.z_far - (length(vertex) + scene_data_block.data.shadow_bias)) / scene_data_block.data.z_far;
+#endif
+
+// Nothing happens, so a tree-ssa optimizer will result in no fragment shader :)
+#else // !MODE_RENDER_DEPTH
+
+#ifdef RENDER_MATERIAL
+
+	albedo_output_buffer.rgb = albedo;
+	albedo_output_buffer.a = alpha;
+
+	normal_output_buffer.rgb = normal * 0.5 + 0.5;
+	normal_output_buffer.a = 0.0;
+
+	orm_output_buffer.r = ao;
+	orm_output_buffer.g = roughness;
+	orm_output_buffer.b = metallic;
+	orm_output_buffer.a = 1.0;
+
+	emission_output_buffer.rgb = emission;
+	emission_output_buffer.a = 0.0;
+#else // !RENDER_MATERIAL
+#ifdef BASE_PASS
+#ifdef MODE_UNSHADED
+	frag_color = vec4(albedo, alpha);
+#else
+
+	diffuse_light *= albedo;
+	diffuse_light *= 1.0 - metallic;
+	ambient_light *= 1.0 - metallic;
+
+	frag_color = vec4(diffuse_light + specular_light, alpha);
+	frag_color.rgb += emission + ambient_light;
+#endif //!MODE_UNSHADED
+
+#ifndef FOG_DISABLED
+	fog.xy = unpackHalf2x16(fog_rg);
+	fog.zw = unpackHalf2x16(fog_ba);
+
+	frag_color.rgb = mix(frag_color.rgb, fog.rgb, fog.a);
+#endif // !FOG_DISABLED
+
+	// Tonemap before writing as we are writing to an sRGB framebuffer
+	frag_color.rgb *= exposure;
+#ifdef APPLY_TONEMAPPING
+	frag_color.rgb = apply_tonemapping(frag_color.rgb);
+#endif
+	frag_color.rgb = linear_to_srgb(frag_color.rgb);
+
+#else // !BASE_PASS
+	frag_color = vec4(0.0, 0.0, 0.0, alpha);
+#endif // !BASE_PASS
+
+/* ADDITIVE LIGHTING PASS */
+#ifdef USE_ADDITIVE_LIGHTING
+	diffuse_light = vec3(0.0);
+	specular_light = vec3(0.0);
+
+#ifdef USE_VERTEX_LIGHTING
+	diffuse_light = additive_diffuse_light_interp;
+	specular_light = additive_specular_light_interp * f0;
+#endif // USE_VERTEX_LIGHTING
+
+#if !defined(ADDITIVE_OMNI) &amp;&amp; !defined(ADDITIVE_SPOT)
+
+#ifndef SHADOWS_DISABLED
+// Baked shadowmasks
+#ifdef USE_LIGHTMAP
+	float shadowmask = 1.0f;
+
+	if (lightmap_shadowmask_mode != SHADOWMASK_MODE_NONE) {
+		vec3 uvw;
+		uvw.xy = uv2 * lightmap_uv_scale.zw + lightmap_uv_scale.xy;
+		uvw.z = float(lightmap_slice);
+
+#ifdef LIGHTMAP_BICUBIC_FILTER
+		shadowmask = textureArray_bicubic(shadowmask_textures, uvw, lightmap_texture_size).x;
+#else
+		shadowmask = textureLod(shadowmask_textures, uvw, 0.0).x;
+#endif
+	}
+#endif //USE_LIGHTMAP
+
+	float directional_shadow = 1.0;
+
+#ifdef USE_LIGHTMAP
+	if (lightmap_shadowmask_mode != SHADOWMASK_MODE_ONLY) {
+#endif
+
+// Orthogonal shadows
+#if !defined(LIGHT_USE_PSSM2) &amp;&amp; !defined(LIGHT_USE_PSSM4)
+		directional_shadow = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
+#endif // !defined(LIGHT_USE_PSSM2) &amp;&amp; !defined(LIGHT_USE_PSSM4)
+
+// PSSM2 shadows
+#ifdef LIGHT_USE_PSSM2
+		float depth_z = -vertex.z;
+		vec4 light_split_offsets = directional_shadows[directional_shadow_index].shadow_split_offsets;
+		//take advantage of prefetch
+		float shadow1 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
+		float shadow2 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord2);
+
+		if (depth_z &lt; light_split_offsets.y) {
+
+#ifdef LIGHT_USE_PSSM_BLEND
+			float directional_shadow2 = 1.0;
+			float pssm_blend = 0.0;
+			bool use_blend = true;
+#endif
+			if (depth_z &lt; light_split_offsets.x) {
+				directional_shadow = shadow1;
+
+#ifdef LIGHT_USE_PSSM_BLEND
+				directional_shadow2 = shadow2;
+				pssm_blend = smoothstep(0.0, light_split_offsets.x, depth_z);
+#endif
+			} else {
+				directional_shadow = shadow2;
+#ifdef LIGHT_USE_PSSM_BLEND
+				use_blend = false;
+#endif
+			}
+#ifdef LIGHT_USE_PSSM_BLEND
+			if (use_blend) {
+				directional_shadow = mix(directional_shadow, directional_shadow2, pssm_blend);
+			}
+#endif
+		}
+
+#endif //LIGHT_USE_PSSM2
+// PSSM4 shadows
+#ifdef LIGHT_USE_PSSM4
+		float depth_z = -vertex.z;
+		vec4 light_split_offsets = directional_shadows[directional_shadow_index].shadow_split_offsets;
+
+		float shadow1 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
+		float shadow2 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord2);
+		float shadow3 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord3);
+		float shadow4 = sample_shadow(directional_shadow_atlas, directional_shadows[directional_shadow_index].shadow_atlas_pixel_size, shadow_coord4);
+
+		if (depth_z &lt; light_split_offsets.w) {
+#ifdef LIGHT_USE_PSSM_BLEND
+			float directional_shadow2 = 1.0;
+			float pssm_blend = 0.0;
+			bool use_blend = true;
+#endif
+			if (depth_z &lt; light_split_offsets.y) {
+				if (depth_z &lt; light_split_offsets.x) {
+					directional_shadow = shadow1;
+
+#ifdef LIGHT_USE_PSSM_BLEND
+					directional_shadow2 = shadow2;
+
+					pssm_blend = smoothstep(0.0, light_split_offsets.x, depth_z);
+#endif
+				} else {
+					directional_shadow = shadow2;
+
+#ifdef LIGHT_USE_PSSM_BLEND
+					directional_shadow2 = shadow3;
+
+					pssm_blend = smoothstep(light_split_offsets.x, light_split_offsets.y, depth_z);
+#endif
+				}
+			} else {
+				if (depth_z &lt; light_split_offsets.z) {
+					directional_shadow = shadow3;
+
+#if defined(LIGHT_USE_PSSM_BLEND)
+					directional_shadow2 = shadow4;
+					pssm_blend = smoothstep(light_split_offsets.y, light_split_offsets.z, depth_z);
+#endif
+
+				} else {
+					directional_shadow = shadow4;
+
+#if defined(LIGHT_USE_PSSM_BLEND)
+					use_blend = false;
+#endif
+				}
+			}
+#if defined(LIGHT_USE_PSSM_BLEND)
+			if (use_blend) {
+				directional_shadow = mix(directional_shadow, directional_shadow2, pssm_blend);
+			}
+#endif
+		}
+
+#endif //LIGHT_USE_PSSM4
+
+#ifdef USE_LIGHTMAP
+		if (lightmap_shadowmask_mode == SHADOWMASK_MODE_REPLACE) {
+			directional_shadow = mix(directional_shadow, shadowmask, smoothstep(directional_shadows[directional_shadow_index].fade_from, directional_shadows[directional_shadow_index].fade_to, vertex.z));
+		} else if (lightmap_shadowmask_mode == SHADOWMASK_MODE_OVERLAY) {
+			directional_shadow = shadowmask * mix(directional_shadow, 1.0, smoothstep(directional_shadows[directional_shadow_index].fade_from, directional_shadows[directional_shadow_index].fade_to, vertex.z));
+		} else {
+#endif
+			directional_shadow = mix(directional_shadow, 1.0, smoothstep(directional_shadows[directional_shadow_index].fade_from, directional_shadows[directional_shadow_index].fade_to, vertex.z));
+#ifdef USE_LIGHTMAP
+		}
+
+	} else { // lightmap_shadowmask_mode == SHADOWMASK_MODE_ONLY
+		directional_shadow = shadowmask;
+	}
+#endif
+
+	directional_shadow = mix(1.0, directional_shadow, directional_lights[directional_shadow_index].shadow_opacity);
+
+#else
+	float directional_shadow = 1.0f;
+#endif // SHADOWS_DISABLED
+
+#ifndef USE_VERTEX_LIGHTING
+	if (bool(directional_lights[directional_shadow_index].mask &amp; layer_mask)) {
+		light_compute(normal, normalize(directional_lights[directional_shadow_index].direction), normalize(view), directional_lights[directional_shadow_index].size, directional_lights[directional_shadow_index].color * directional_lights[directional_shadow_index].energy, true, directional_shadow, f0, roughness, metallic, directional_lights[directional_shadow_index].specular, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+				backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+				rim, rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+				clearcoat, clearcoat_roughness, geo_normal,
+#endif // LIGHT_CLEARCOAT_USED
+#ifdef LIGHT_ANISOTROPY_USED
+				binormal,
+				tangent, anisotropy,
+#endif
+				diffuse_light,
+				specular_light);
+	} else {
+#endif // !USE_VERTEX_LIGHTING
+	   // Just apply shadows to vertex lighting.
+		diffuse_light *= directional_shadow;
+		specular_light *= directional_shadow;
+#ifndef USE_VERTEX_LIGHTING
+	}
+#endif // !USE_VERTEX_LIGHTING
+#endif // !defined(ADDITIVE_OMNI) &amp;&amp; !defined(ADDITIVE_SPOT)
+
+#ifdef ADDITIVE_OMNI
+	float omni_shadow = 1.0f;
+#ifndef SHADOWS_DISABLED
+	vec3 light_ray = ((positional_shadows[positional_shadow_index].shadow_matrix * vec4(shadow_coord.xyz, 1.0))).xyz;
+	omni_shadow = texture(omni_shadow_texture, vec4(light_ray, 1.0 - length(light_ray) * omni_lights[omni_light_index].inv_radius));
+	omni_shadow = mix(1.0, omni_shadow, omni_lights[omni_light_index].shadow_opacity);
+#endif // SHADOWS_DISABLED
+
+#ifndef USE_VERTEX_LIGHTING
+	light_process_omni(omni_light_index, vertex, view, normal, f0, roughness, metallic, omni_shadow, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+			backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+			rim,
+			rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+			clearcoat, clearcoat_roughness, geo_normal,
+#endif // LIGHT_CLEARCOAT_USED
+#ifdef LIGHT_ANISOTROPY_USED
+			binormal, tangent, anisotropy,
+#endif
+			diffuse_light, specular_light);
+#else
+	// Just apply shadows to vertex lighting.
+	diffuse_light *= omni_shadow;
+	specular_light *= omni_shadow;
+#endif // !USE_VERTEX_LIGHTING
+#endif // ADDITIVE_OMNI
+
+#ifdef ADDITIVE_SPOT
+	float spot_shadow = 1.0f;
+#ifndef SHADOWS_DISABLED
+	spot_shadow = sample_shadow(spot_shadow_texture, positional_shadows[positional_shadow_index].shadow_atlas_pixel_size, shadow_coord);
+	spot_shadow = mix(1.0, spot_shadow, spot_lights[spot_light_index].shadow_opacity);
+#endif // SHADOWS_DISABLED
+
+#ifndef USE_VERTEX_LIGHTING
+	light_process_spot(spot_light_index, vertex, view, normal, f0, roughness, metallic, spot_shadow, albedo, alpha, screen_uv,
+#ifdef LIGHT_BACKLIGHT_USED
+			backlight,
+#endif
+#ifdef LIGHT_RIM_USED
+			rim,
+			rim_tint,
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+			clearcoat, clearcoat_roughness, geo_normal,
+#endif // LIGHT_RIM_USED
+#ifdef LIGHT_ANISOTROPY_USED
+			tangent,
+			binormal, anisotropy,
+#endif
+			diffuse_light, specular_light);
+#else
+	// Just apply shadows to vertex lighting.
+	diffuse_light *= spot_shadow;
+	specular_light *= spot_shadow;
+#endif // !USE_VERTEX_LIGHTING
+
+#endif // ADDITIVE_SPOT
+
+	diffuse_light *= albedo;
+	diffuse_light *= 1.0 - metallic;
+	vec3 additive_light_color = diffuse_light + specular_light;
+
+#ifndef FOG_DISABLED
+	fog.xy = unpackHalf2x16(fog_rg);
+	fog.zw = unpackHalf2x16(fog_ba);
+
+	additive_light_color *= (1.0 - fog.a);
+#endif // !FOG_DISABLED
+
+	// Tonemap before writing as we are writing to an sRGB framebuffer
+	additive_light_color *= exposure;
+#ifdef APPLY_TONEMAPPING
+	additive_light_color = apply_tonemapping(additive_light_color);
+#endif
+	additive_light_color = linear_to_srgb(additive_light_color);
+
+	frag_color.rgb += additive_light_color;
+#endif // USE_ADDITIVE_LIGHTING
+	frag_color.rgb *= scene_data_block.data.luminance_multiplier;
+
+#endif // !RENDER_MATERIAL
+#endif // !MODE_RENDER_DEPTH
+
+#ifdef PREMUL_ALPHA_USED
+	frag_color.rgb *= premul_alpha;
+#endif // PREMUL_ALPHA_USED
+#endif // !RENDER_MOTION_VECTORS
+
+#if defined(RENDER_MOTION_VECTORS)
+	// These motion vectors are in NDC space (as opposed to screen space) to fit the OpenXR XR_FB_space_warp specification.
+	// https://registry.khronos.org/OpenXR/specs/1.0/html/xrspec.html#XR_FB_space_warp
+
+	vec3 ndc = clip_position.xyz / clip_position.w;
+	vec3 prev_ndc = prev_clip_position.xyz / prev_clip_position.w;
+	motion_vectors = vec4(ndc - prev_ndc, 0.0);
+#endif // RENDER_MOTION_VECTORS
+}</pre></details></article></main></html>

@@ -1,0 +1,280 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/audio/effects/audio_effect_chorus.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/audio/effects/audio_effect_chorus.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp">Файл в релизе</a><section><h2 id="f0"><code>void AudioEffectChorusInstance::process(const AudioFrame * p_src_frames,AudioFrame * p_dst_frames,int p_frame_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L37-L50">Строки 37–50</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectChorusInstance::process</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectChorusInstance::process(const AudioFrame *p_src_frames, AudioFrame *p_dst_frames, int p_frame_count) {
+	int todo = p_frame_count;
+
+	while (todo) {
+		int to_mix = MIN(todo, 256); //can&#x27;t mix too much
+
+		_process_chunk(p_src_frames, p_dst_frames, to_mix);
+
+		p_src_frames += to_mix;
+		p_dst_frames += to_mix;
+
+		todo -= to_mix;
+	}
+}</pre></details></section><section><h2 id="f1"><code>void AudioEffectChorusInstance::_process_chunk(const AudioFrame * p_src_frames,AudioFrame * p_dst_frames,int p_frame_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L52-L144">Строки 52–144</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectChorusInstance::_process_chunk</code>, <code>AudioServer::get_singleton</code>, <code>audio_buffer.ptrw</code>, <code>Math::fast_ftoi</code>, <code>std::rint</code>, <code>std::exp</code>, <code>Math::db_to_linear</code>, <code>std::sin</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectChorusInstance::_process_chunk(const AudioFrame *p_src_frames, AudioFrame *p_dst_frames, int p_frame_count) {
+	//fill ringbuffer
+	for (int i = 0; i &lt; p_frame_count; i++) {
+		audio_buffer.write[(buffer_pos + i) &amp; buffer_mask] = p_src_frames[i];
+		p_dst_frames[i] = p_src_frames[i] * base-&gt;dry;
+	}
+
+	float mix_rate = AudioServer::get_singleton()-&gt;get_mix_rate();
+
+	/* process voices */
+	for (int vc = 0; vc &lt; base-&gt;voice_count; vc++) {
+		AudioEffectChorus::Voice &amp;v = base-&gt;voice[vc];
+
+		double time_to_mix = (float)p_frame_count / mix_rate;
+		double cycles_to_mix = time_to_mix * v.rate;
+
+		unsigned int local_rb_pos = buffer_pos;
+		AudioFrame *dst_buff = p_dst_frames;
+		AudioFrame *rb_buff = audio_buffer.ptrw();
+
+		double delay_msec = v.delay;
+		unsigned int delay_frames = Math::fast_ftoi((delay_msec / 1000.0) * mix_rate);
+		float max_depth_frames = (v.depth / 1000.0) * mix_rate;
+
+		uint64_t local_cycles = cycles[vc];
+		uint64_t increment = std::rint(cycles_to_mix / (double)p_frame_count * (double)(1 &lt;&lt; AudioEffectChorus::CYCLES_FRAC));
+
+		//check the LFO doesn&#x27;t read ahead of the write pos
+		if ((((unsigned int)max_depth_frames) + 10) &gt; delay_frames) { //10 as some threshold to avoid precision stuff
+			delay_frames += (int)max_depth_frames - delay_frames;
+			delay_frames += 10; //threshold to avoid precision stuff
+		}
+
+		//low pass filter
+		if (v.cutoff == 0) {
+			continue;
+		}
+		float auxlp = std::exp(-Math::TAU * v.cutoff / mix_rate);
+		float c1 = 1.0 - auxlp;
+		float c2 = auxlp;
+		AudioFrame h = filter_h[vc];
+		if (v.cutoff &gt;= AudioEffectChorus::MS_CUTOFF_MAX) {
+			c1 = 1.0;
+			c2 = 0.0;
+		}
+
+		//vol modifier
+
+		AudioFrame vol_modifier = AudioFrame(base-&gt;wet, base-&gt;wet) * Math::db_to_linear(v.level);
+		vol_modifier.left *= CLAMP(1.0 - v.pan, 0, 1);
+		vol_modifier.right *= CLAMP(1.0 + v.pan, 0, 1);
+
+		for (int i = 0; i &lt; p_frame_count; i++) {
+			/** COMPUTE WAVEFORM **/
+
+			float phase = (float)(local_cycles &amp; AudioEffectChorus::CYCLES_MASK) / (float)(1 &lt;&lt; AudioEffectChorus::CYCLES_FRAC);
+
+			float wave_delay = std::sin(phase * Math::TAU) * max_depth_frames;
+
+			int wave_delay_frames = std::rint(std::floor(wave_delay));
+			float wave_delay_frac = wave_delay - (float)wave_delay_frames;
+
+			/** COMPUTE RINGBUFFER POS**/
+
+			unsigned int rb_source = local_rb_pos;
+			rb_source -= delay_frames;
+
+			rb_source -= wave_delay_frames;
+
+			/** READ FROM RINGBUFFER, LINEARLY INTERPOLATE */
+
+			AudioFrame val = rb_buff[rb_source &amp; buffer_mask];
+			AudioFrame val_next = rb_buff[(rb_source - 1) &amp; buffer_mask];
+
+			val += (val_next - val) * wave_delay_frac;
+
+			val = val * c1 + h * c2;
+			h = val;
+
+			/** MIX VALUE TO OUTPUT **/
+
+			dst_buff[i] += val * vol_modifier;
+
+			local_cycles += increment;
+			local_rb_pos++;
+		}
+
+		filter_h[vc] = h;
+		cycles[vc] += Math::fast_ftoi(cycles_to_mix * (double)(1 &lt;&lt; AudioEffectChorus::CYCLES_FRAC));
+	}
+
+	buffer_pos += p_frame_count;
+}</pre></details></section><section><h2 id="f2"><code>Ref&lt;AudioEffectInstance&gt; AudioEffectChorus::instantiate()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L146-L179">Строки 146–179</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Выражения возврата · <code>ins</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::instantiate</code>, <code>ins.instantiate</code>, <code>AudioServer::get_singleton</code>, <code>audio_buffer.resize</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioEffectInstance&gt; AudioEffectChorus::instantiate() {
+	Ref&lt;AudioEffectChorusInstance&gt; ins;
+	ins.instantiate();
+	ins-&gt;base = Ref&lt;AudioEffectChorus&gt;(this);
+	for (int i = 0; i &lt; 4; i++) {
+		ins-&gt;filter_h[i] = AudioFrame(0, 0);
+		ins-&gt;cycles[i] = 0;
+	}
+
+	float ring_buffer_max_size = AudioEffectChorus::MAX_DELAY_MS + AudioEffectChorus::MAX_DEPTH_MS + AudioEffectChorus::MAX_WIDTH_MS;
+
+	ring_buffer_max_size *= 2; //just to avoid complications
+	ring_buffer_max_size /= 1000.0; //convert to seconds
+	ring_buffer_max_size *= AudioServer::get_singleton()-&gt;get_mix_rate();
+
+	int ringbuff_size = ring_buffer_max_size;
+
+	int bits = 0;
+
+	while (ringbuff_size &gt; 0) {
+		bits++;
+		ringbuff_size /= 2;
+	}
+
+	ringbuff_size = 1 &lt;&lt; bits;
+	ins-&gt;buffer_mask = ringbuff_size - 1;
+	ins-&gt;buffer_pos = 0;
+	ins-&gt;audio_buffer.resize(ringbuff_size);
+	for (int i = 0; i &lt; ringbuff_size; i++) {
+		ins-&gt;audio_buffer.write[i] = AudioFrame(0, 0);
+	}
+
+	return ins;
+}</pre></details></section><section><h2 id="f3"><code>void AudioEffectChorus::set_voice_count(int p_voices)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-b09d1b288690f1">AudioEffectChorus.set_voice_count</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L181-L184">Строки 181–184</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_voices &lt; 1 || p_voices &gt; MAX_VOICES);</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::set_voice_count</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectChorus::set_voice_count(int p_voices) {
+	ERR_FAIL_COND(p_voices &lt; 1 || p_voices &gt; MAX_VOICES);
+	voice_count = p_voices;
+}</pre></details></section><section><h2 id="f4"><code>int AudioEffectChorus::get_voice_count() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-1fbe7d31264f15">AudioEffectChorus.get_voice_count</a></p><p>Возвращает <code>voice_count</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L186-L188">Строки 186–188</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Выражения возврата · <code>voice_count</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::get_voice_count</code></p><details><summary>Текст исходника</summary><pre>int AudioEffectChorus::get_voice_count() const {
+	return voice_count;
+}</pre></details></section><section><h2 id="f5"><code>void AudioEffectChorus::set_voice_delay_ms(int p_voice,float p_delay_ms)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-817548c2cb4c1d">AudioEffectChorus.set_voice_delay_ms</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L190-L194">Строки 190–194</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_voice, MAX_VOICES);</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::set_voice_delay_ms</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectChorus::set_voice_delay_ms(int p_voice, float p_delay_ms) {
+	ERR_FAIL_INDEX(p_voice, MAX_VOICES);
+
+	voice[p_voice].delay = p_delay_ms;
+}</pre></details></section><section><h2 id="f6"><code>float AudioEffectChorus::get_voice_delay_ms(int p_voice) const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-e9d9c2baa26ce7">AudioEffectChorus.get_voice_delay_ms</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L196-L199">Строки 196–199</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_voice, MAX_VOICES, 0);</code></p><p>Выражения возврата · <code>voice[p_voice].delay</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::get_voice_delay_ms</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectChorus::get_voice_delay_ms(int p_voice) const {
+	ERR_FAIL_INDEX_V(p_voice, MAX_VOICES, 0);
+	return voice[p_voice].delay;
+}</pre></details></section><section><h2 id="f7"><code>void AudioEffectChorus::set_voice_rate_hz(int p_voice,float p_rate_hz)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-4b4d9e0be6b8ee">AudioEffectChorus.set_voice_rate_hz</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L201-L205">Строки 201–205</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_voice, MAX_VOICES);</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::set_voice_rate_hz</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectChorus::set_voice_rate_hz(int p_voice, float p_rate_hz) {
+	ERR_FAIL_INDEX(p_voice, MAX_VOICES);
+
+	voice[p_voice].rate = p_rate_hz;
+}</pre></details></section><section><h2 id="f8"><code>float AudioEffectChorus::get_voice_rate_hz(int p_voice) const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-0953e637316a2b">AudioEffectChorus.get_voice_rate_hz</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L207-L211">Строки 207–211</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_voice, MAX_VOICES, 0);</code></p><p>Выражения возврата · <code>voice[p_voice].rate</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::get_voice_rate_hz</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectChorus::get_voice_rate_hz(int p_voice) const {
+	ERR_FAIL_INDEX_V(p_voice, MAX_VOICES, 0);
+
+	return voice[p_voice].rate;
+}</pre></details></section><section><h2 id="f9"><code>void AudioEffectChorus::set_voice_depth_ms(int p_voice,float p_depth_ms)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-a3ee5758449f37">AudioEffectChorus.set_voice_depth_ms</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L213-L217">Строки 213–217</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_voice, MAX_VOICES);</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::set_voice_depth_ms</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectChorus::set_voice_depth_ms(int p_voice, float p_depth_ms) {
+	ERR_FAIL_INDEX(p_voice, MAX_VOICES);
+
+	voice[p_voice].depth = p_depth_ms;
+}</pre></details></section><section><h2 id="f10"><code>float AudioEffectChorus::get_voice_depth_ms(int p_voice) const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-a63fdb40b831a9">AudioEffectChorus.get_voice_depth_ms</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L219-L223">Строки 219–223</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_voice, MAX_VOICES, 0);</code></p><p>Выражения возврата · <code>voice[p_voice].depth</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::get_voice_depth_ms</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectChorus::get_voice_depth_ms(int p_voice) const {
+	ERR_FAIL_INDEX_V(p_voice, MAX_VOICES, 0);
+
+	return voice[p_voice].depth;
+}</pre></details></section><section><h2 id="f11"><code>void AudioEffectChorus::set_voice_level_db(int p_voice,float p_level_db)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-1ddb5465c776fe">AudioEffectChorus.set_voice_level_db</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L225-L229">Строки 225–229</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_voice, MAX_VOICES);</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::set_voice_level_db</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectChorus::set_voice_level_db(int p_voice, float p_level_db) {
+	ERR_FAIL_INDEX(p_voice, MAX_VOICES);
+
+	voice[p_voice].level = p_level_db;
+}</pre></details></section><section><h2 id="f12"><code>float AudioEffectChorus::get_voice_level_db(int p_voice) const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-d94b6cc1e7e417">AudioEffectChorus.get_voice_level_db</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L231-L235">Строки 231–235</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_voice, MAX_VOICES, 0);</code></p><p>Выражения возврата · <code>voice[p_voice].level</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::get_voice_level_db</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectChorus::get_voice_level_db(int p_voice) const {
+	ERR_FAIL_INDEX_V(p_voice, MAX_VOICES, 0);
+
+	return voice[p_voice].level;
+}</pre></details></section><section><h2 id="f13"><code>void AudioEffectChorus::set_voice_cutoff_hz(int p_voice,float p_cutoff_hz)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-adc50ae8ac3260">AudioEffectChorus.set_voice_cutoff_hz</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L237-L241">Строки 237–241</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_voice, MAX_VOICES);</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::set_voice_cutoff_hz</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectChorus::set_voice_cutoff_hz(int p_voice, float p_cutoff_hz) {
+	ERR_FAIL_INDEX(p_voice, MAX_VOICES);
+
+	voice[p_voice].cutoff = p_cutoff_hz;
+}</pre></details></section><section><h2 id="f14"><code>float AudioEffectChorus::get_voice_cutoff_hz(int p_voice) const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-0033e03e9f3730">AudioEffectChorus.get_voice_cutoff_hz</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L243-L247">Строки 243–247</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_voice, MAX_VOICES, 0);</code></p><p>Выражения возврата · <code>voice[p_voice].cutoff</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::get_voice_cutoff_hz</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectChorus::get_voice_cutoff_hz(int p_voice) const {
+	ERR_FAIL_INDEX_V(p_voice, MAX_VOICES, 0);
+
+	return voice[p_voice].cutoff;
+}</pre></details></section><section><h2 id="f15"><code>void AudioEffectChorus::set_voice_pan(int p_voice,float p_pan)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-6c5b374a389f2b">AudioEffectChorus.set_voice_pan</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L249-L253">Строки 249–253</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_voice, MAX_VOICES);</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::set_voice_pan</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectChorus::set_voice_pan(int p_voice, float p_pan) {
+	ERR_FAIL_INDEX(p_voice, MAX_VOICES);
+
+	voice[p_voice].pan = p_pan;
+}</pre></details></section><section><h2 id="f16"><code>float AudioEffectChorus::get_voice_pan(int p_voice) const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-519f03d8ee5b83">AudioEffectChorus.get_voice_pan</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L255-L259">Строки 255–259</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_voice, MAX_VOICES, 0);</code></p><p>Выражения возврата · <code>voice[p_voice].pan</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::get_voice_pan</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectChorus::get_voice_pan(int p_voice) const {
+	ERR_FAIL_INDEX_V(p_voice, MAX_VOICES, 0);
+
+	return voice[p_voice].pan;
+}</pre></details></section><section><h2 id="f17"><code>void AudioEffectChorus::set_wet(float amount)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-4c9d1b5e7cc16d">AudioEffectChorus.set_wet</a></p><p>Записывает <code>amount</code> в <code>wet</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L261-L263">Строки 261–263</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Вызовы в исходнике · <code>AudioEffectChorus::set_wet</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectChorus::set_wet(float amount) {
+	wet = amount;
+}</pre></details></section><section><h2 id="f18"><code>float AudioEffectChorus::get_wet() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-94a55a60cd9a4c">AudioEffectChorus.get_wet</a></p><p>Возвращает <code>wet</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L265-L267">Строки 265–267</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Выражения возврата · <code>wet</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::get_wet</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectChorus::get_wet() const {
+	return wet;
+}</pre></details></section><section><h2 id="f19"><code>void AudioEffectChorus::set_dry(float amount)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-c65f7518ed983e">AudioEffectChorus.set_dry</a></p><p>Записывает <code>amount</code> в <code>dry</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L269-L271">Строки 269–271</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Вызовы в исходнике · <code>AudioEffectChorus::set_dry</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectChorus::set_dry(float amount) {
+	dry = amount;
+}</pre></details></section><section><h2 id="f20"><code>float AudioEffectChorus::get_dry() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectChorus.html#entry-6440786be0917e">AudioEffectChorus.get_dry</a></p><p>Возвращает <code>dry</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L273-L275">Строки 273–275</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Выражения возврата · <code>dry</code></p><p>Вызовы в исходнике · <code>AudioEffectChorus::get_dry</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectChorus::get_dry() const {
+	return dry;
+}</pre></details></section><section><h2 id="f21"><code>void AudioEffectChorus::_validate_property(PropertyInfo &amp; p_property) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L277-L284">Строки 277–284</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Вызовы в исходнике · <code>AudioEffectChorus::_validate_property</code>, <code>name.begins_with</code>, <code>name.get_slicec</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectChorus::_validate_property(PropertyInfo &amp;p_property) const {
+	if (p_property.name.begins_with(&quot;voice/&quot;)) {
+		int voice_idx = p_property.name.get_slicec(&#x27;/&#x27;, 1).to_int();
+		if (voice_idx &gt; voice_count) {
+			p_property.usage = PROPERTY_USAGE_NONE;
+		}
+	}
+}</pre></details></section><section><h2 id="f22"><code>void AudioEffectChorus::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L286-L345">Строки 286–345</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Вызовы в исходнике · <code>AudioEffectChorus::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectChorus::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_voice_count&quot;, &quot;voices&quot;), &amp;AudioEffectChorus::set_voice_count);
+	ClassDB::bind_method(D_METHOD(&quot;get_voice_count&quot;), &amp;AudioEffectChorus::get_voice_count);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_voice_delay_ms&quot;, &quot;voice_idx&quot;, &quot;delay_ms&quot;), &amp;AudioEffectChorus::set_voice_delay_ms);
+	ClassDB::bind_method(D_METHOD(&quot;get_voice_delay_ms&quot;, &quot;voice_idx&quot;), &amp;AudioEffectChorus::get_voice_delay_ms);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_voice_rate_hz&quot;, &quot;voice_idx&quot;, &quot;rate_hz&quot;), &amp;AudioEffectChorus::set_voice_rate_hz);
+	ClassDB::bind_method(D_METHOD(&quot;get_voice_rate_hz&quot;, &quot;voice_idx&quot;), &amp;AudioEffectChorus::get_voice_rate_hz);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_voice_depth_ms&quot;, &quot;voice_idx&quot;, &quot;depth_ms&quot;), &amp;AudioEffectChorus::set_voice_depth_ms);
+	ClassDB::bind_method(D_METHOD(&quot;get_voice_depth_ms&quot;, &quot;voice_idx&quot;), &amp;AudioEffectChorus::get_voice_depth_ms);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_voice_level_db&quot;, &quot;voice_idx&quot;, &quot;level_db&quot;), &amp;AudioEffectChorus::set_voice_level_db);
+	ClassDB::bind_method(D_METHOD(&quot;get_voice_level_db&quot;, &quot;voice_idx&quot;), &amp;AudioEffectChorus::get_voice_level_db);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_voice_cutoff_hz&quot;, &quot;voice_idx&quot;, &quot;cutoff_hz&quot;), &amp;AudioEffectChorus::set_voice_cutoff_hz);
+	ClassDB::bind_method(D_METHOD(&quot;get_voice_cutoff_hz&quot;, &quot;voice_idx&quot;), &amp;AudioEffectChorus::get_voice_cutoff_hz);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_voice_pan&quot;, &quot;voice_idx&quot;, &quot;pan&quot;), &amp;AudioEffectChorus::set_voice_pan);
+	ClassDB::bind_method(D_METHOD(&quot;get_voice_pan&quot;, &quot;voice_idx&quot;), &amp;AudioEffectChorus::get_voice_pan);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_wet&quot;, &quot;amount&quot;), &amp;AudioEffectChorus::set_wet);
+	ClassDB::bind_method(D_METHOD(&quot;get_wet&quot;), &amp;AudioEffectChorus::get_wet);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_dry&quot;, &quot;amount&quot;), &amp;AudioEffectChorus::set_dry);
+	ClassDB::bind_method(D_METHOD(&quot;get_dry&quot;), &amp;AudioEffectChorus::get_dry);
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;voice_count&quot;, PROPERTY_HINT_RANGE, &quot;1,4,1&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED), &quot;set_voice_count&quot;, &quot;get_voice_count&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;dry&quot;, PROPERTY_HINT_RANGE, &quot;0,1,0.01&quot;), &quot;set_dry&quot;, &quot;get_dry&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;wet&quot;, PROPERTY_HINT_RANGE, &quot;0,1,0.01&quot;), &quot;set_wet&quot;, &quot;get_wet&quot;);
+
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/1/delay_ms&quot;, PROPERTY_HINT_RANGE, &quot;0,50,0.01,suffix:ms&quot;), &quot;set_voice_delay_ms&quot;, &quot;get_voice_delay_ms&quot;, 0);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/1/rate_hz&quot;, PROPERTY_HINT_RANGE, &quot;0.1,20,0.1,suffix:Hz&quot;), &quot;set_voice_rate_hz&quot;, &quot;get_voice_rate_hz&quot;, 0);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/1/depth_ms&quot;, PROPERTY_HINT_RANGE, &quot;0,20,0.01,suffix:ms&quot;), &quot;set_voice_depth_ms&quot;, &quot;get_voice_depth_ms&quot;, 0);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/1/level_db&quot;, PROPERTY_HINT_RANGE, &quot;-60,24,0.1,suffix:dB&quot;), &quot;set_voice_level_db&quot;, &quot;get_voice_level_db&quot;, 0);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/1/cutoff_hz&quot;, PROPERTY_HINT_RANGE, &quot;1,20500,1,suffix:Hz&quot;), &quot;set_voice_cutoff_hz&quot;, &quot;get_voice_cutoff_hz&quot;, 0);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/1/pan&quot;, PROPERTY_HINT_RANGE, &quot;-1,1,0.01&quot;), &quot;set_voice_pan&quot;, &quot;get_voice_pan&quot;, 0);
+
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/2/delay_ms&quot;, PROPERTY_HINT_RANGE, &quot;0,50,0.01,suffix:ms&quot;), &quot;set_voice_delay_ms&quot;, &quot;get_voice_delay_ms&quot;, 1);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/2/rate_hz&quot;, PROPERTY_HINT_RANGE, &quot;0.1,20,0.1,suffix:Hz&quot;), &quot;set_voice_rate_hz&quot;, &quot;get_voice_rate_hz&quot;, 1);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/2/depth_ms&quot;, PROPERTY_HINT_RANGE, &quot;0,20,0.01,suffix:ms&quot;), &quot;set_voice_depth_ms&quot;, &quot;get_voice_depth_ms&quot;, 1);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/2/level_db&quot;, PROPERTY_HINT_RANGE, &quot;-60,24,0.1,suffix:dB&quot;), &quot;set_voice_level_db&quot;, &quot;get_voice_level_db&quot;, 1);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/2/cutoff_hz&quot;, PROPERTY_HINT_RANGE, &quot;1,20500,1,suffix:Hz&quot;), &quot;set_voice_cutoff_hz&quot;, &quot;get_voice_cutoff_hz&quot;, 1);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/2/pan&quot;, PROPERTY_HINT_RANGE, &quot;-1,1,0.01&quot;), &quot;set_voice_pan&quot;, &quot;get_voice_pan&quot;, 1);
+
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/3/delay_ms&quot;, PROPERTY_HINT_RANGE, &quot;0,50,0.01,suffix:ms&quot;), &quot;set_voice_delay_ms&quot;, &quot;get_voice_delay_ms&quot;, 2);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/3/rate_hz&quot;, PROPERTY_HINT_RANGE, &quot;0.1,20,0.1,suffix:Hz&quot;), &quot;set_voice_rate_hz&quot;, &quot;get_voice_rate_hz&quot;, 2);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/3/depth_ms&quot;, PROPERTY_HINT_RANGE, &quot;0,20,0.01,suffix:ms&quot;), &quot;set_voice_depth_ms&quot;, &quot;get_voice_depth_ms&quot;, 2);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/3/level_db&quot;, PROPERTY_HINT_RANGE, &quot;-60,24,0.1,suffix:dB&quot;), &quot;set_voice_level_db&quot;, &quot;get_voice_level_db&quot;, 2);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/3/cutoff_hz&quot;, PROPERTY_HINT_RANGE, &quot;1,20500,1,suffix:Hz&quot;), &quot;set_voice_cutoff_hz&quot;, &quot;get_voice_cutoff_hz&quot;, 2);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/3/pan&quot;, PROPERTY_HINT_RANGE, &quot;-1,1,0.01&quot;), &quot;set_voice_pan&quot;, &quot;get_voice_pan&quot;, 2);
+
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/4/delay_ms&quot;, PROPERTY_HINT_RANGE, &quot;0,50,0.01,suffix:ms&quot;), &quot;set_voice_delay_ms&quot;, &quot;get_voice_delay_ms&quot;, 3);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/4/rate_hz&quot;, PROPERTY_HINT_RANGE, &quot;0.1,20,0.1,suffix:Hz&quot;), &quot;set_voice_rate_hz&quot;, &quot;get_voice_rate_hz&quot;, 3);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/4/depth_ms&quot;, PROPERTY_HINT_RANGE, &quot;0,20,0.01,suffix:ms&quot;), &quot;set_voice_depth_ms&quot;, &quot;get_voice_depth_ms&quot;, 3);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/4/level_db&quot;, PROPERTY_HINT_RANGE, &quot;-60,24,0.1,suffix:dB&quot;), &quot;set_voice_level_db&quot;, &quot;get_voice_level_db&quot;, 3);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/4/cutoff_hz&quot;, PROPERTY_HINT_RANGE, &quot;1,20500,1,suffix:Hz&quot;), &quot;set_voice_cutoff_hz&quot;, &quot;get_voice_cutoff_hz&quot;, 3);
+	ADD_PROPERTYI(PropertyInfo(Variant::FLOAT, &quot;voice/4/pan&quot;, PROPERTY_HINT_RANGE, &quot;-1,1,0.01&quot;), &quot;set_voice_pan&quot;, &quot;get_voice_pan&quot;, 3);
+}</pre></details></section><section><h2 id="f23"><code>AudioEffectChorus::AudioEffectChorus()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_chorus.cpp#L347-L362">Строки 347–362</a> · Объявление или определение<p><a href="../../api/type-AudioEffectChorus.html">Справка AudioEffectChorus</a></p><p>Вызовы в исходнике · <code>AudioEffectChorus::AudioEffectChorus</code></p><details><summary>Текст исходника</summary><pre>AudioEffectChorus::AudioEffectChorus() {
+	voice_count = 2;
+	voice[0].delay = 15;
+	voice[1].delay = 20;
+	voice[0].rate = 0.8;
+	voice[1].rate = 1.2;
+	voice[0].depth = 2;
+	voice[1].depth = 3;
+	voice[0].cutoff = 8000;
+	voice[1].cutoff = 8000;
+	voice[0].pan = -0.5;
+	voice[1].pan = 0.5;
+
+	wet = 0.5;
+	dry = 1.0;
+}</pre></details></section></main></html>

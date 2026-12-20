@@ -1,0 +1,261 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>UPNP · Godot 4.7.2</title><link rel="stylesheet" href="../reader/docs.css"><nav><a href="../index.html">Поиск по Godot 4.7.2</a> · <a href="../README.html">Содержание</a></nav><main><h1>UPNP</h1>
+<p><a href="README.html">Указатель типов</a></p>
+<p>Наследование от ближайшего предка к корню — <a href="type-RefCounted.html">RefCounted</a> → <a href="type-Object.html">Object</a></p>
+<p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/upnp/doc_classes/UPNP.xml">Исходная карточка</a></p>
+<p>Функции Universal Plug and Play (UPnP) для обнаружения сетевых устройств, запросов и переадресации портов.</p>
+<p>Этот класс можно использовать для обнаружения совместимых <a href="type-UPNPDevice.html">UPNPDevice</a> в локальной сети и выполнения команд на них, таких как управление сопоставлениями портов (для переадресации портов/обхода NAT) и запрос локального и удаленного сетевого IP-адреса. Обратите внимание, что методы этого класса являются синхронными и блокируют вызывающий поток.
+Чтобы перенаправить определенный порт (здесь <code>7777</code>, обратите внимание, что и <code>discover</code>, и <code>add_port_mapping</code> могут возвращать ошибки, которые следует проверить):</p>
+<pre><code>var upnp = UPNP.new()
+upnp.discover()
+upnp.add_port_mapping(7777)
+</code></pre>
+<p>Чтобы закрыть определенный порт (например, после того, как вы закончили его использовать):</p>
+<pre><code>upnp.delete_port_mapping(port)
+</code></pre>
+<p><strong>Примечание:</strong> Обнаружение UPnP блокирует текущий поток. Чтобы выполнить обнаружение без блокировки основного потока, используйте <a href="type-Thread.html">Thread</a>-ы следующим образом:</p>
+<pre><code># Выдается после завершения настройки сопоставления портов UPnP (независимо от успеха или неудачи).
+signal upnp_completed(error)
+
+# Замените это на ваш собственный номер порта сервера в диапазоне 1024 и 65535.
+const SERVER_PORT = 3928
+var thread = null
+
+func _upnp_setup(server_port):
+	# Запросы UPNP занимают некоторое время.
+	var upnp = UPNP.new()
+	var err = upnp.discover()
+
+	if err != UPNP.UPNP_RESULT_SUCCESS:
+		push_error(str(err))
+		upnp_completed.emit(err)
+		return
+
+	if upnp.get_gateway() and upnp.get_gateway().is_valid_gateway():
+		upnp.add_port_mapping(server_port, server_port, ProjectSettings.get_setting(&quot;application/config/name&quot;), &quot;UDP&quot;)
+		upnp.add_port_mapping(server_port, server_port, ProjectSettings.get_setting(&quot;application/config/name&quot;), &quot;TCP&quot;)
+		upnp_completed.emit(UPNP.UPNP_RESULT_SUCCESS)
+
+func _ready():
+	thread = Thread.new()
+	thread.start(_upnp_setup.bind(SERVER_PORT))
+
+func _exit_tree():
+	# Дождитесь завершения потока, чтобы обработать выход из игры, пока поток выполняется.
+	thread.wait_to_finish()
+</code></pre>
+<p><strong>Терминология:</strong> В контексте сетей UPnP «шлюз» (или «устройство интернет-шлюза», сокращенно IGD) относится к сетевым устройствам, которые позволяют компьютерам в локальной сети получать доступ к Интернету («глобальная вычислительная сеть», WAN). Эти шлюзы часто также называют «маршрутизаторами».
+<strong>Подводные камни:</strong></p>
+<ul>
+<li>Как объяснялось выше, эти вызовы являются блокирующими и не должны выполняться в основном потоке, особенно потому, что они могут блокироваться на несколько секунд за раз. Используйте потоки!</li>
+<li>Сетевое взаимодействие является физическим и беспорядочным. Пакеты теряются при передаче или фильтруются, адреса, свободные порты и назначенные сопоставления меняются, а устройства могут покинуть сеть или присоединиться к ней в любое время. Помните об этом, будьте внимательны при проверке и обработке ошибок и обрабатывайте их изящно, если можете: добавьте понятный пользовательский интерфейс ошибок, тайм-ауты и повторную обработку.</li>
+<li>Сопоставления портов могут измениться (и быть удалены) в любое время, и удаленный/внешний IP-адрес шлюза может измениться аналогичным образом. Вам следует рассмотреть возможность повторного запроса внешнего IP-адреса и попытаться периодически обновлять/подкреплять сопоставление портов (например, каждые 5 минут и при сбоях в работе сети).</li>
+<li>Не все устройства поддерживают UPnP, и некоторые пользователи отключают поддержку UPnP. Вам нужно это урегулировать (например, документировать и требовать от пользователя вручную перенаправлять порты или добавлять альтернативные методы обхода NAT, такие как сервер-ретранслятор/зеркал или пробивка NAT, STUN/TURN и т. д.).</li>
+<li>Подумайте, что происходит при конфликтах сопоставления. Возможно, несколько пользователей в одной сети захотят играть в вашу игру одновременно, или, может быть, другое приложение использует тот же порт. Сделайте порт настраиваемым и оптимально выбирайте порт автоматически (повторная попытка с другим портом в случае неудачи).
+<strong>Дополнительная литература:</strong> Если вы хотите узнать больше о UPnP (и в частности об устройстве интернет-шлюза (IGD) и протоколе управления портами (PCP)), <a href="https://en.wikipedia.org/wiki/Universal_Plug_and_Play">Wikipedia</a> является хорошей первой остановкой, спецификацию можно найти на <a href="https://openconnectivity.org/developer/specifications/upnp-resources/upnp/">Open Connectivity Foundation</a> и реализация Godot основана на <a href="https://github.com/miniupnp/miniupnp">MiniUPnP client</a>.</li>
+</ul>
+<p>core · Создание экземпляра через ClassDB доступно · Объект со счётчиком ссылок</p>
+<h2>Методы</h2>
+<a id="entry-d1f26311217f83"></a>
+<h3><code>add_device(device: UPNPDevice) → void</code></h3>
+<p>Добавляет указанное <a href="type-UPNPDevice.html">UPNPDevice</a> в список обнаруженных устройств.</p>
+<a id="entry-be8b5b2318c5fd"></a>
+<h3><code>add_port_mapping(port: int, port_internal: int = 0, desc: String = &quot;&quot;, proto: String = &quot;UDP&quot;, duration: int = 0) → int</code></h3>
+<p>Модификаторы <code>const</code></p>
+<p>Добавляет сопоставление для переадресации внешнего <code>port</code> (от 1 до 65535, хотя рекомендуется использовать порт 1024 или выше) на шлюзе по умолчанию (см. <code>get_gateway</code>) на <code>port_internal</code> на локальной машине для указанного протокола <code>proto</code> (либо <code>&quot;TCP&quot;</code>, либо <code>&quot;UDP&quot;</code>, где UDP является значением по умолчанию). Если сопоставление портов для указанной комбинации порта и протокола уже существует на этом шлюзовом устройстве, этот метод пытается перезаписать его. Если это нежелательно, вы можете получить шлюз вручную с помощью <code>get_gateway</code> и вызвать <code>add_port_mapping</code> на нем, если таковой имеется. Обратите внимание, что переадресация известного порта (ниже 1024) с помощью UPnP может завершиться неудачей в зависимости от устройства.
+В зависимости от шлюзового устройства, если сопоставление для этого порта уже существует, оно либо будет обновлено, либо отклонит эту команду из-за этого конфликта, особенно если существующее сопоставление для этого порта не было создано через UPnP или указывает на другой сетевой адрес (или устройство), нежели этот.
+Если <code>port_internal</code> равен <code>0</code> (по умолчанию), то для внешнего и внутреннего порта используется один и тот же номер порта (значение <code>port</code>).
+Описание (<code>desc</code>) отображается в некоторых пользовательских интерфейсах управления маршрутизаторами и может использоваться для указания того, какое приложение добавило сопоставление.
+Аренда <code>duration</code> сопоставления может быть ограничена указанием продолжительности в секундах. Значение по умолчанию <code>0</code> означает отсутствие продолжительности, т. е. постоянную аренду, и, в частности, некоторые устройства поддерживают только эти постоянные аренды. Обратите внимание, что независимо от того, постоянная она или нет, это всего лишь запрос, и шлюз все равно может в любой момент решить удалить сопоставление (что обычно происходит при перезагрузке шлюза, при изменении его внешнего IP-адреса или на некоторых моделях, когда он обнаруживает, что сопоставление портов стало неактивным, т. е. не имело трафика в течение нескольких минут). Если не <code>0</code> (постоянно), допустимый диапазон согласно спецификации составляет от <code>120</code> (2 минуты) до <code>86400</code> секунд (24 часа).
+Возможные возвращаемые значения см. в <code>UPNPResult</code>.</p>
+<a id="entry-2e372f4d14471f"></a>
+<h3><code>clear_devices() → void</code></h3>
+<p>Очищает список обнаруженных устройств.</p>
+<a id="entry-78dfcba09da1f9"></a>
+<h3><code>delete_port_mapping(port: int, proto: String = &quot;UDP&quot;) → int</code></h3>
+<p>Модификаторы <code>const</code></p>
+<p>Удаляет сопоставление портов для заданной комбинации порта и протокола на шлюзе по умолчанию (см. <code>get_gateway</code>), если таковое существует. <code>port</code> должен быть допустимым портом от 1 до 65535, <code>proto</code> может быть либо <code>&quot;TCP&quot;</code> либо <code>&quot;UDP&quot;</code>. Может быть отклонено для сопоставлений, указывающих на адреса, отличные от этого, для известных портов (ниже 1024) или для сопоставлений, не добавленных через UPnP. См. <code>UPNPResult</code> для возможных возвращаемых значений.</p>
+<a id="entry-9c36adc1572e41"></a>
+<h3><code>discover(timeout: int = 2000, ttl: int = 2, device_filter: String = &quot;InternetGatewayDevice&quot;) → int</code></h3>
+<p>Обнаруживает локальные <a href="type-UPNPDevice.html">UPNPDevice</a>. Очищает список ранее обнаруженных устройств.
+Фильтры для устройств типа IGD (InternetGatewayDevice) по умолчанию, так как они управляют переадресацией портов. <code>timeout</code> — это время ожидания ответов в миллисекундах. <code>ttl</code> — это время жизни; касайтесь этого, только если вы знаете, что делаете.
+См. <code>UPNPResult</code> для возможных возвращаемых значений.</p>
+<a id="entry-0d4b479b198c4f"></a>
+<h3><code>get_device(index: int) → UPNPDevice</code></h3>
+<p>Модификаторы <code>const</code></p>
+<p>Возвращает <a href="type-UPNPDevice.html">UPNPDevice</a> по указанному <code>index</code>.</p>
+<a id="entry-375e775b402a40"></a>
+<h3><code>get_device_count() → int</code></h3>
+<p>Модификаторы <code>const</code></p>
+<p>Возвращает количество обнаруженных <a href="type-UPNPDevice.html">UPNPDevice</a>.</p>
+<a id="entry-a2dbb150f10a5f"></a>
+<h3><code>get_gateway() → UPNPDevice</code></h3>
+<p>Модификаторы <code>const</code></p>
+<p>Возвращает шлюз по умолчанию. Это первый обнаруженный <a href="type-UPNPDevice.html">UPNPDevice</a>, который также является допустимым IGD (InternetGatewayDevice).</p>
+<a id="entry-c7691c3020c941"></a>
+<h3><code>query_external_address() → String</code></h3>
+<p>Модификаторы <code>const</code></p>
+<p>Возвращает внешний <a href="type-IP.html">IP</a> адрес шлюза по умолчанию (см. <code>get_gateway</code>) в виде строки. Возвращает пустую строку в случае ошибки.</p>
+<a id="entry-5d3403e88abd25"></a>
+<h3><code>remove_device(index: int) → void</code></h3>
+<p>Удаляет устройство с адресом <code>index</code> из списка обнаруженных устройств.</p>
+<a id="entry-64b1b2165ad17c"></a>
+<h3><code>set_device(index: int, device: UPNPDevice) → void</code></h3>
+<p>Устанавливает устройство с индексом <code>index</code> из списка обнаруженных устройств на <code>device</code>.</p>
+<h2>Свойства</h2>
+<a id="entry-9be2d9252b968a"></a>
+<h3><code>discover_ipv6</code></h3>
+<p>Тип <code>bool</code> · Запись <code>set_discover_ipv6</code> · Чтение <code>is_discover_ipv6</code> · По умолчанию <code>false</code></p>
+<p>Если <code>true</code>, IPv6 используется для обнаружения <a href="type-UPNPDevice.html">UPNPDevice</a>.</p>
+<a id="entry-025886f16c5fe7"></a>
+<h3><code>discover_local_port</code></h3>
+<p>Тип <code>int</code> · Запись <code>set_discover_local_port</code> · Чтение <code>get_discover_local_port</code> · По умолчанию <code>0</code></p>
+<p>Если <code>0</code>, локальный порт для использования при обнаружении выбирается системой автоматически. Если <code>1</code>, обнаружение будет выполнено с исходного порта 1900 (тот же, что и порт назначения). В противном случае в качестве порта будет использовано значение.</p>
+<a id="entry-e331ea21fcbc78"></a>
+<h3><code>discover_multicast_if</code></h3>
+<p>Тип <code>String</code> · Запись <code>set_discover_multicast_if</code> · Чтение <code>get_discover_multicast_if</code> · По умолчанию <code>&quot;&quot;</code></p>
+<p>Интерфейс многоадресной рассылки для использования при обнаружении. Использует интерфейс многоадресной рассылки по умолчанию, если он пуст.</p>
+<h2>Константы и перечисления</h2>
+<a id="entry-5afb50a4d8f981"></a>
+<h3><code>UPNP_RESULT_SUCCESS</code></h3>
+<p>Значение <code>0</code> · Перечисление <code>UPNPResult</code></p>
+<p>Команда UPNP или обнаружение прошли успешно.</p>
+<a id="entry-9f21c054277b54"></a>
+<h3><code>UPNP_RESULT_NOT_AUTHORIZED</code></h3>
+<p>Значение <code>1</code> · Перечисление <code>UPNPResult</code></p>
+<p>Не авторизовано для использования команды на <a href="type-UPNPDevice.html">UPNPDevice</a>. Может быть возвращено, если пользователь отключил UPNP на своем маршрутизаторе.</p>
+<a id="entry-6509f0c12a53cb"></a>
+<h3><code>UPNP_RESULT_PORT_MAPPING_NOT_FOUND</code></h3>
+<p>Значение <code>2</code> · Перечисление <code>UPNPResult</code></p>
+<p>Для указанного порта и комбинации протоколов на указанном <a href="type-UPNPDevice.html">UPNPDevice</a> сопоставление портов не найдено.</p>
+<a id="entry-84822214697f17"></a>
+<h3><code>UPNP_RESULT_INCONSISTENT_PARAMETERS</code></h3>
+<p>Значение <code>3</code> · Перечисление <code>UPNPResult</code></p>
+<p>Несоответствующие параметры.</p>
+<a id="entry-8d4e3c358e5ef6"></a>
+<h3><code>UPNP_RESULT_NO_SUCH_ENTRY_IN_ARRAY</code></h3>
+<p>Значение <code>4</code> · Перечисление <code>UPNPResult</code></p>
+<p>Такой записи в массиве нет. Может быть возвращён, если заданная комбинация порта и протокола не найдена на <a href="type-UPNPDevice.html">UPNPDevice</a>.</p>
+<a id="entry-2abbd6f7fa6535"></a>
+<h3><code>UPNP_RESULT_ACTION_FAILED</code></h3>
+<p>Значение <code>5</code> · Перечисление <code>UPNPResult</code></p>
+<p>Действие не удалось.</p>
+<a id="entry-4a4af12a547a2f"></a>
+<h3><code>UPNP_RESULT_SRC_IP_WILDCARD_NOT_PERMITTED</code></h3>
+<p>Значение <code>6</code> · Перечисление <code>UPNPResult</code></p>
+<p><a href="type-UPNPDevice.html">UPNPDevice</a> не допускает использования подстановочных знаков для исходного IP-адреса.</p>
+<a id="entry-999e27a1a41292"></a>
+<h3><code>UPNP_RESULT_EXT_PORT_WILDCARD_NOT_PERMITTED</code></h3>
+<p>Значение <code>7</code> · Перечисление <code>UPNPResult</code></p>
+<p><a href="type-UPNPDevice.html">UPNPDevice</a> не допускает использования подстановочных знаков для внешнего порта.</p>
+<a id="entry-0ff21faa39b44c"></a>
+<h3><code>UPNP_RESULT_INT_PORT_WILDCARD_NOT_PERMITTED</code></h3>
+<p>Значение <code>8</code> · Перечисление <code>UPNPResult</code></p>
+<p><a href="type-UPNPDevice.html">UPNPDevice</a> не допускает использования подстановочных знаков для внутреннего порта.</p>
+<a id="entry-0b21624c1c733b"></a>
+<h3><code>UPNP_RESULT_REMOTE_HOST_MUST_BE_WILDCARD</code></h3>
+<p>Значение <code>9</code> · Перечисление <code>UPNPResult</code></p>
+<p>Значение удаленного хоста должно быть подстановочным знаком.</p>
+<a id="entry-c7130994bf7e22"></a>
+<h3><code>UPNP_RESULT_EXT_PORT_MUST_BE_WILDCARD</code></h3>
+<p>Значение <code>10</code> · Перечисление <code>UPNPResult</code></p>
+<p>Значение внешнего порта должно быть подстановочным знаком.</p>
+<a id="entry-d09b4fa95b9c1d"></a>
+<h3><code>UPNP_RESULT_NO_PORT_MAPS_AVAILABLE</code></h3>
+<p>Значение <code>11</code> · Перечисление <code>UPNPResult</code></p>
+<p>Карты портов недоступны. Также может быть возвращен, если функция сопоставления портов недоступна.</p>
+<a id="entry-ab628f3c5d34cb"></a>
+<h3><code>UPNP_RESULT_CONFLICT_WITH_OTHER_MECHANISM</code></h3>
+<p>Значение <code>12</code> · Перечисление <code>UPNPResult</code></p>
+<p>Конфликт с другим механизмом. Может быть возвращено вместо <code>UPNP_RESULT_CONFLICT_WITH_OTHER_MAPPING</code>, если сопоставление портов конфликтует с существующим.</p>
+<a id="entry-606cf19b58066e"></a>
+<h3><code>UPNP_RESULT_CONFLICT_WITH_OTHER_MAPPING</code></h3>
+<p>Значение <code>13</code> · Перечисление <code>UPNPResult</code></p>
+<p>Конфликт с существующим сопоставлением портов.</p>
+<a id="entry-e97a43055c46c1"></a>
+<h3><code>UPNP_RESULT_SAME_PORT_VALUES_REQUIRED</code></h3>
+<p>Значение <code>14</code> · Перечисление <code>UPNPResult</code></p>
+<p>Значения внешнего и внутреннего порта должны быть одинаковыми.</p>
+<a id="entry-91ff3f8c8152c1"></a>
+<h3><code>UPNP_RESULT_ONLY_PERMANENT_LEASE_SUPPORTED</code></h3>
+<p>Значение <code>15</code> · Перечисление <code>UPNPResult</code></p>
+<p>Поддерживаются только постоянные аренды. Не используйте параметр <code>duration</code> при добавлении сопоставлений портов.</p>
+<a id="entry-e68dc740747bb8"></a>
+<h3><code>UPNP_RESULT_INVALID_GATEWAY</code></h3>
+<p>Значение <code>16</code> · Перечисление <code>UPNPResult</code></p>
+<p>Неверный шлюз.</p>
+<a id="entry-625bcbcb337e4f"></a>
+<h3><code>UPNP_RESULT_INVALID_PORT</code></h3>
+<p>Значение <code>17</code> · Перечисление <code>UPNPResult</code></p>
+<p>Неверный порт.</p>
+<a id="entry-d39c6d8aeabde5"></a>
+<h3><code>UPNP_RESULT_INVALID_PROTOCOL</code></h3>
+<p>Значение <code>18</code> · Перечисление <code>UPNPResult</code></p>
+<p>Неверный протокол.</p>
+<a id="entry-673cc65a618c83"></a>
+<h3><code>UPNP_RESULT_INVALID_DURATION</code></h3>
+<p>Значение <code>19</code> · Перечисление <code>UPNPResult</code></p>
+<p>Неверная продолжительность.</p>
+<a id="entry-6982ee7656b352"></a>
+<h3><code>UPNP_RESULT_INVALID_ARGS</code></h3>
+<p>Значение <code>20</code> · Перечисление <code>UPNPResult</code></p>
+<p>Недопустимые аргументы.</p>
+<a id="entry-c35529419eadf3"></a>
+<h3><code>UPNP_RESULT_INVALID_RESPONSE</code></h3>
+<p>Значение <code>21</code> · Перечисление <code>UPNPResult</code></p>
+<p>Неверный ответ.</p>
+<a id="entry-80b49f7724e9cf"></a>
+<h3><code>UPNP_RESULT_INVALID_PARAM</code></h3>
+<p>Значение <code>22</code> · Перечисление <code>UPNPResult</code></p>
+<p>Недопустимый параметр.</p>
+<a id="entry-c9d7321d14c3bf"></a>
+<h3><code>UPNP_RESULT_HTTP_ERROR</code></h3>
+<p>Значение <code>23</code> · Перечисление <code>UPNPResult</code></p>
+<p>Ошибка HTTP.</p>
+<a id="entry-7698448418d1b3"></a>
+<h3><code>UPNP_RESULT_SOCKET_ERROR</code></h3>
+<p>Значение <code>24</code> · Перечисление <code>UPNPResult</code></p>
+<p>Ошибка сокета.</p>
+<a id="entry-f04d4b76f71bf0"></a>
+<h3><code>UPNP_RESULT_MEM_ALLOC_ERROR</code></h3>
+<p>Значение <code>25</code> · Перечисление <code>UPNPResult</code></p>
+<p>Ошибка выделения памяти.</p>
+<a id="entry-46e4922094851c"></a>
+<h3><code>UPNP_RESULT_NO_GATEWAY</code></h3>
+<p>Значение <code>26</code> · Перечисление <code>UPNPResult</code></p>
+<p>Нет доступного шлюза. Возможно, сначала нужно вызвать <code>discover</code>, или discovery не обнаружил ни одного допустимого IGD (InternetGatewayDevices).</p>
+<a id="entry-dd3f272f86c9e4"></a>
+<h3><code>UPNP_RESULT_NO_DEVICES</code></h3>
+<p>Значение <code>27</code> · Перечисление <code>UPNPResult</code></p>
+<p>Нет доступных устройств. Возможно, сначала нужно вызвать <code>discover</code>, или discovery не обнаружил ни одного из допустимых <a href="type-UPNPDevice.html">UPNPDevice</a>-ов.</p>
+<a id="entry-62229db3b2ab31"></a>
+<h3><code>UPNP_RESULT_UNKNOWN_ERROR</code></h3>
+<p>Значение <code>28</code> · Перечисление <code>UPNPResult</code></p>
+<p>Неизвестная ошибка.</p>
+<h2>Дополнительные методы в дампе Windows</h2>
+<a id="entry-67d326a60bbef4"></a>
+<h3><code>set_discover_multicast_if(m_if: String) → void</code></h3>
+<p>Записывает значение свойства <code>discover_multicast_if</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<a id="entry-2936eb93745c01"></a>
+<h3><code>get_discover_multicast_if() → String</code></h3>
+<p>Возвращает значение свойства <code>discover_multicast_if</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<p>Модификаторы · const</p>
+<a id="entry-597061b6e3f6cb"></a>
+<h3><code>set_discover_local_port(port: int) → void</code></h3>
+<p>Записывает значение свойства <code>discover_local_port</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<a id="entry-2cef729dc5109a"></a>
+<h3><code>get_discover_local_port() → int</code></h3>
+<p>Возвращает значение свойства <code>discover_local_port</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<p>Модификаторы · const</p>
+<a id="entry-14578a9d242bcf"></a>
+<h3><code>set_discover_ipv6(ipv6: bool) → void</code></h3>
+<p>Записывает значение свойства <code>discover_ipv6</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<a id="entry-dd40fe5f60cb6e"></a>
+<h3><code>is_discover_ipv6() → bool</code></h3>
+<p>Возвращает значение свойства <code>discover_ipv6</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<p>Модификаторы · const</p>
+<h2>Реализация в исходниках</h2>
+<ul>
+<li><a href="../source/modules/fe56a2348e368d.html">modules/upnp/upnp.cpp</a></li>
+<li><a href="../source/modules/91c9cafd912c91.html">modules/upnp/upnp.h</a></li>
+</ul>
+</main></html>

@@ -1,0 +1,104 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/rendering/renderer_rd/shaders/effects/ssao_blur.glsl</title><link rel="stylesheet" href="../../reader/docs.css"><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30rem;overflow:auto}article{border-top:1px solid #888}</style><main><nav><a href="../../index.html">Общий поиск</a> · <a href="../index.html">Нативные функции</a> · <a href="index.html">Шейдеры</a></nav><h1>servers/rendering/renderer_rd/shaders/effects/ssao_blur.glsl</h1><p>Требуется выбор соответствующего шейдера или включение этого файла в компилируемую стадию. Ветви внутри тела остаются видны в исходном коде.</p><article id="L39"><h2><code>unpack_edges</code></h2><pre>vec4 unpack_edges(float p_packed_val)</pre><p>Вспомогательная функция. Тип результата — vec4. Среди записываемых величин: edgesLRTB.x, edgesLRTB.y, edgesLRTB.z, edgesLRTB.w.</p><p>Стадия · compute. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/effects/ssao_blur.glsl#L39">servers/rendering/renderer_rd/shaders/effects/ssao_blur.glsl · 39</a><details><summary>Тело функции</summary><pre>{
+	uint packed_val = uint(p_packed_val * 255.5);
+	vec4 edgesLRTB;
+	edgesLRTB.x = float((packed_val &gt;&gt; 6) &amp; 0x03) / 3.0;
+	edgesLRTB.y = float((packed_val &gt;&gt; 4) &amp; 0x03) / 3.0;
+	edgesLRTB.z = float((packed_val &gt;&gt; 2) &amp; 0x03) / 3.0;
+	edgesLRTB.w = float((packed_val &gt;&gt; 0) &amp; 0x03) / 3.0;
+
+	return clamp(edgesLRTB + params.edge_sharpness, 0.0, 1.0);
+}</pre></details></article><article id="L50"><h2><code>add_sample</code></h2><pre>void add_sample(float p_ssao_value, float p_edge_value, inout float r_sum, inout float r_sum_weight)</pre><p>Вспомогательная функция. Тип результата — void.</p><p>Стадия · compute. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/effects/ssao_blur.glsl#L50">servers/rendering/renderer_rd/shaders/effects/ssao_blur.glsl · 50</a><details><summary>Тело функции</summary><pre>{
+	float weight = p_edge_value;
+
+	r_sum += (weight * p_ssao_value);
+	r_sum_weight += weight;
+}</pre></details></article><article id="L58"><h2><code>sample_blurred_wide</code></h2><pre>vec2 sample_blurred_wide(vec2 p_coord)</pre><p>Вспомогательная функция. Тип результата — vec2. Обращения к ресурсам или синхронизации: textureLodOffset.</p><p>Стадия · compute. Необходимые локальные ветви · <code>(defined(MODE_WIDE))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/effects/ssao_blur.glsl#L58">servers/rendering/renderer_rd/shaders/effects/ssao_blur.glsl · 58</a><details><summary>Тело функции</summary><pre>{
+	vec2 vC = textureLodOffset(source_ssao, vec2(p_coord), 0.0, ivec2(0, 0)).xy;
+	vec2 vL = textureLodOffset(source_ssao, vec2(p_coord), 0.0, ivec2(-2, 0)).xy;
+	vec2 vT = textureLodOffset(source_ssao, vec2(p_coord), 0.0, ivec2(0, -2)).xy;
+	vec2 vR = textureLodOffset(source_ssao, vec2(p_coord), 0.0, ivec2(2, 0)).xy;
+	vec2 vB = textureLodOffset(source_ssao, vec2(p_coord), 0.0, ivec2(0, 2)).xy;
+
+	float packed_edges = vC.y;
+	vec4 edgesLRTB = unpack_edges(packed_edges);
+	edgesLRTB.x *= unpack_edges(vL.y).y;
+	edgesLRTB.z *= unpack_edges(vT.y).w;
+	edgesLRTB.y *= unpack_edges(vR.y).x;
+	edgesLRTB.w *= unpack_edges(vB.y).z;
+
+	float ssao_value = vC.x;
+	float ssao_valueL = vL.x;
+	float ssao_valueT = vT.x;
+	float ssao_valueR = vR.x;
+	float ssao_valueB = vB.x;
+
+	float sum_weight = 0.8f;
+	float sum = ssao_value * sum_weight;
+
+	add_sample(ssao_valueL, edgesLRTB.x, sum, sum_weight);
+	add_sample(ssao_valueR, edgesLRTB.y, sum, sum_weight);
+	add_sample(ssao_valueT, edgesLRTB.z, sum, sum_weight);
+	add_sample(ssao_valueB, edgesLRTB.w, sum, sum_weight);
+
+	float ssao_avg = sum / sum_weight;
+
+	ssao_value = ssao_avg;
+
+	return vec2(ssao_value, packed_edges);
+}</pre></details></article><article id="L95"><h2><code>sample_blurred</code></h2><pre>vec2 sample_blurred(vec3 p_pos, vec2 p_coord)</pre><p>Вспомогательная функция. Тип результата — vec2. Обращения к ресурсам или синхронизации: textureGather.</p><p>Стадия · compute. Необходимые локальные ветви · <code>(defined(MODE_SMART))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/effects/ssao_blur.glsl#L95">servers/rendering/renderer_rd/shaders/effects/ssao_blur.glsl · 95</a><details><summary>Тело функции</summary><pre>{
+	float packed_edges = texelFetch(source_ssao, ivec2(p_pos.xy), 0).y;
+	vec4 edgesLRTB = unpack_edges(packed_edges);
+
+	vec4 valuesUL = textureGather(source_ssao, vec2(p_coord - params.half_screen_pixel_size * 0.5));
+	vec4 valuesBR = textureGather(source_ssao, vec2(p_coord + params.half_screen_pixel_size * 0.5));
+
+	float ssao_value = valuesUL.y;
+	float ssao_valueL = valuesUL.x;
+	float ssao_valueT = valuesUL.z;
+	float ssao_valueR = valuesBR.z;
+	float ssao_valueB = valuesBR.x;
+
+	float sum_weight = 0.5;
+	float sum = ssao_value * sum_weight;
+
+	add_sample(ssao_valueL, edgesLRTB.x, sum, sum_weight);
+	add_sample(ssao_valueR, edgesLRTB.y, sum, sum_weight);
+
+	add_sample(ssao_valueT, edgesLRTB.z, sum, sum_weight);
+	add_sample(ssao_valueB, edgesLRTB.w, sum, sum_weight);
+
+	float ssao_avg = sum / sum_weight;
+
+	ssao_value = ssao_avg;
+
+	return vec2(ssao_value, packed_edges);
+}</pre></details></article><article id="L125"><h2><code>main</code></h2><pre>void main()</pre><p>Точка входа стадии compute. Среди записываемых величин: vals.x, vals.y, vals.z, vals.w. Обращения к ресурсам или синхронизации: textureLod, imageStore.</p><p>Стадия · compute. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/effects/ssao_blur.glsl#L125">servers/rendering/renderer_rd/shaders/effects/ssao_blur.glsl · 125</a><details><summary>Тело функции</summary><pre>{
+	// Pixel being shaded
+	ivec2 ssC = ivec2(gl_GlobalInvocationID.xy);
+
+#ifdef MODE_NON_SMART
+
+	vec2 half_pixel = params.half_screen_pixel_size * 0.5;
+
+	vec2 uv = (vec2(gl_GlobalInvocationID.xy) + vec2(0.5, 0.5)) * params.half_screen_pixel_size;
+
+	vec2 center = textureLod(source_ssao, vec2(uv), 0.0).xy;
+
+	vec4 vals;
+	vals.x = textureLod(source_ssao, vec2(uv + vec2(-half_pixel.x * 3, -half_pixel.y)), 0.0).x;
+	vals.y = textureLod(source_ssao, vec2(uv + vec2(+half_pixel.x, -half_pixel.y * 3)), 0.0).x;
+	vals.z = textureLod(source_ssao, vec2(uv + vec2(-half_pixel.x, +half_pixel.y * 3)), 0.0).x;
+	vals.w = textureLod(source_ssao, vec2(uv + vec2(+half_pixel.x * 3, +half_pixel.y)), 0.0).x;
+
+	vec2 sampled = vec2(dot(vals, vec4(0.2)) + center.x * 0.2, center.y);
+
+#else
+#ifdef MODE_SMART
+	vec2 sampled = sample_blurred(vec3(gl_GlobalInvocationID), (vec2(gl_GlobalInvocationID.xy) + vec2(0.5, 0.5)) * params.half_screen_pixel_size);
+#else // MODE_WIDE
+	vec2 sampled = sample_blurred_wide((vec2(gl_GlobalInvocationID.xy) + vec2(0.5, 0.5)) * params.half_screen_pixel_size);
+#endif
+
+#endif
+	imageStore(dest_image, ivec2(ssC), vec4(sampled, 0.0, 0.0));
+}</pre></details></article></main></html>

@@ -1,0 +1,700 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/gdscript/language_server/gdscript_workspace.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/gdscript/language_server/gdscript_workspace.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp">Файл в релизе</a><section><h2 id="f0"><code>void GDScriptWorkspace::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L47-L59">Строки 47–59</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void GDScriptWorkspace::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;apply_new_signal&quot;, &quot;obj&quot;, &quot;function&quot;, &quot;args&quot;), &amp;GDScriptWorkspace::apply_new_signal);
+	ClassDB::bind_method(D_METHOD(&quot;get_file_path&quot;, &quot;uri&quot;), &amp;GDScriptWorkspace::get_file_path);
+	ClassDB::bind_method(D_METHOD(&quot;get_file_uri&quot;, &quot;path&quot;), &amp;GDScriptWorkspace::get_file_uri);
+	ClassDB::bind_method(D_METHOD(&quot;generate_script_api&quot;, &quot;path&quot;), &amp;GDScriptWorkspace::generate_script_api);
+
+#ifndef DISABLE_DEPRECATED
+	ClassDB::bind_method(D_METHOD(&quot;didDeleteFiles&quot;, &quot;params&quot;), &amp;GDScriptWorkspace::didDeleteFiles);
+	ClassDB::bind_method(D_METHOD(&quot;parse_script&quot;, &quot;path&quot;, &quot;content&quot;), &amp;GDScriptWorkspace::parse_script);
+	ClassDB::bind_method(D_METHOD(&quot;parse_local_script&quot;, &quot;path&quot;), &amp;GDScriptWorkspace::parse_local_script);
+	ClassDB::bind_method(D_METHOD(&quot;publish_diagnostics&quot;, &quot;path&quot;), &amp;GDScriptWorkspace::publish_diagnostics);
+#endif
+}</pre></details></section><section><h2 id="f1"><code>void GDScriptWorkspace::apply_new_signal(Object * obj,String function,PackedStringArray args)</code></h2><p>Публичный контракт · <a href="../../api/type-GDScriptWorkspace.html#entry-bd0e741d01e12b">GDScriptWorkspace.apply_new_signal</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L61-L111">Строки 61–111</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::apply_new_signal</code>, <code>obj-&gt;get_script</code>, <code>scr-&gt;get_language</code>, <code>scr-&gt;get_source_code</code>, <code>source.contains</code>, <code>source.find</code>, <code>source.substr</code>, <code>source.split</code></p><details><summary>Текст исходника</summary><pre>void GDScriptWorkspace::apply_new_signal(Object *obj, String function, PackedStringArray args) {
+	Ref&lt;Script&gt; scr = obj-&gt;get_script();
+
+	if (scr-&gt;get_language()-&gt;get_name() != &quot;GDScript&quot;) {
+		return;
+	}
+
+	String function_signature = &quot;func &quot; + function;
+	String source = scr-&gt;get_source_code();
+
+	if (source.contains(function_signature)) {
+		return;
+	}
+
+	int first_class = source.find(&quot;\nclass &quot;);
+	int start_line = 0;
+	if (first_class != -1) {
+		start_line = source.substr(0, first_class).split(&quot;\n&quot;).size();
+	} else {
+		start_line = source.split(&quot;\n&quot;).size();
+	}
+
+	String function_body = &quot;\n\n&quot; + function_signature + &quot;(&quot;;
+	for (int i = 0; i &lt; args.size(); ++i) {
+		function_body += args[i];
+		if (i &lt; args.size() - 1) {
+			function_body += &quot;, &quot;;
+		}
+	}
+	function_body += &quot;)&quot;;
+	if (EditorSettings::get_singleton()-&gt;get_setting(&quot;text_editor/completion/add_type_hints&quot;)) {
+		function_body += &quot; -&gt; void&quot;;
+	}
+	function_body += &quot;:\n\tpass # Replace with function body.\n&quot;;
+
+	LSP::TextEdit text_edit;
+
+	if (first_class != -1) {
+		function_body += &quot;\n\n&quot;;
+	}
+	text_edit.range.end.line = text_edit.range.start.line = start_line;
+
+	text_edit.newText = function_body;
+
+	String uri = get_file_uri(scr-&gt;get_path());
+
+	LSP::ApplyWorkspaceEditParams params;
+	params.edit.add_edit(uri, text_edit);
+
+	GDScriptLanguageProtocol::get_singleton()-&gt;request_client(&quot;workspace/applyEdit&quot;, params.to_json());
+}</pre></details></section><section><h2 id="f2"><code>const LSP::DocumentSymbol * GDScriptWorkspace::get_native_symbol(const String &amp; p_class,const String &amp; p_member) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L113-L141">Строки 113–141</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>&amp;class_symbol</code>, <code>&amp;symbol</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::get_native_symbol</code>, <code>native_symbols.find</code>, <code>p_member.is_empty</code>, <code>children.size</code>, <code>ClassDB::class_exists</code>, <code>ClassDB::get_parent_class</code></p><details><summary>Текст исходника</summary><pre>const LSP::DocumentSymbol *GDScriptWorkspace::get_native_symbol(const String &amp;p_class, const String &amp;p_member) const {
+	StringName class_name = p_class;
+	StringName empty;
+
+	while (class_name != empty) {
+		if (HashMap&lt;StringName, LSP::DocumentSymbol&gt;::ConstIterator E = native_symbols.find(class_name)) {
+			const LSP::DocumentSymbol &amp;class_symbol = E-&gt;value;
+
+			if (p_member.is_empty()) {
+				return &amp;class_symbol;
+			} else {
+				for (int i = 0; i &lt; class_symbol.children.size(); i++) {
+					const LSP::DocumentSymbol &amp;symbol = class_symbol.children[i];
+					if (symbol.name == p_member) {
+						return &amp;symbol;
+					}
+				}
+			}
+		}
+		// Might contain pseudo classes like @GDScript that only exist in documentation.
+		if (ClassDB::class_exists(class_name)) {
+			class_name = ClassDB::get_parent_class(class_name);
+		} else {
+			break;
+		}
+	}
+
+	return nullptr;
+}</pre></details></section><section><h2 id="f3"><code>const LSP::DocumentSymbol * GDScriptWorkspace::get_script_symbol(const String &amp; p_path) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L143-L149">Строки 143–149</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>&amp;(parser-&gt;get_symbols())</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::get_script_symbol</code>, <code>GDScriptLanguageProtocol::get_singleton</code>, <code>parser-&gt;get_symbols</code></p><details><summary>Текст исходника</summary><pre>const LSP::DocumentSymbol *GDScriptWorkspace::get_script_symbol(const String &amp;p_path) const {
+	ExtendGDScriptParser *parser = GDScriptLanguageProtocol::get_singleton()-&gt;get_parse_result(p_path);
+	if (parser) {
+		return &amp;(parser-&gt;get_symbols());
+	}
+	return nullptr;
+}</pre></details></section><section><h2 id="f4"><code>const LSP::DocumentSymbol * GDScriptWorkspace::get_parameter_symbol(const LSP::DocumentSymbol * p_parent,const String &amp; symbol_identifier)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L151-L160">Строки 151–160</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>parameter_symbol</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::get_parameter_symbol</code>, <code>children.size</code>, <code>detail.is_empty</code></p><details><summary>Текст исходника</summary><pre>const LSP::DocumentSymbol *GDScriptWorkspace::get_parameter_symbol(const LSP::DocumentSymbol *p_parent, const String &amp;symbol_identifier) {
+	for (int i = 0; i &lt; p_parent-&gt;children.size(); ++i) {
+		const LSP::DocumentSymbol *parameter_symbol = &amp;p_parent-&gt;children[i];
+		if (!parameter_symbol-&gt;detail.is_empty() &amp;&amp; parameter_symbol-&gt;name == symbol_identifier) {
+			return parameter_symbol;
+		}
+	}
+
+	return nullptr;
+}</pre></details></section><section><h2 id="f5"><code>const LSP::DocumentSymbol * GDScriptWorkspace::get_local_symbol_at(const ExtendGDScriptParser * p_parser,const String &amp; p_symbol_identifier,const LSP::Position p_position)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L162-L189">Строки 162–189</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>current</code>, <code>best_match</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::get_local_symbol_at</code>, <code>p_parser-&gt;get_symbols</code>, <code>selectionRange.contains</code>, <code>range.contains</code></p><details><summary>Текст исходника</summary><pre>const LSP::DocumentSymbol *GDScriptWorkspace::get_local_symbol_at(const ExtendGDScriptParser *p_parser, const String &amp;p_symbol_identifier, const LSP::Position p_position) {
+	// Go down and pick closest `DocumentSymbol` with `p_symbol_identifier`.
+
+	const LSP::DocumentSymbol *current = &amp;p_parser-&gt;get_symbols();
+	const LSP::DocumentSymbol *best_match = nullptr;
+
+	while (current) {
+		if (current-&gt;name == p_symbol_identifier) {
+			if (current-&gt;selectionRange.contains(p_position)) {
+				// Exact match: pos is ON symbol decl identifier.
+				return current;
+			}
+
+			best_match = current;
+		}
+
+		const LSP::DocumentSymbol *parent = current;
+		current = nullptr;
+		for (const LSP::DocumentSymbol &amp;child : parent-&gt;children) {
+			if (child.range.contains(p_position)) {
+				current = &amp;child;
+				break;
+			}
+		}
+	}
+
+	return best_match;
+}</pre></details></section><section><h2 id="f6"><code>void GDScriptWorkspace::reload_all_workspace_scripts()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L191-L204">Строки 191–204</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::reload_all_workspace_scripts</code>, <code>GDScriptLanguageProtocol::get_singleton</code>, <code>parser-&gt;get_errors</code></p><details><summary>Текст исходника</summary><pre>void GDScriptWorkspace::reload_all_workspace_scripts() {
+	List&lt;String&gt; paths;
+	list_script_files(&quot;res://&quot;, paths);
+	for (const String &amp;path : paths) {
+		ExtendGDScriptParser *parser = GDScriptLanguageProtocol::get_singleton()-&gt;get_parse_result(path);
+		if (parser == nullptr || parser-&gt;parse_result != OK) {
+			String err_msg = &quot;LSP: Failed to parse script: &quot; + path;
+			if (parser) {
+				err_msg += &quot;\n&quot; + parser-&gt;get_errors().front()-&gt;get().message;
+			}
+			ERR_PRINT(err_msg);
+		}
+	}
+}</pre></details></section><section><h2 id="f7"><code>void GDScriptWorkspace::list_script_files(const String &amp; p_root_dir,List&lt;String&gt; &amp; r_files)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L206-L229">Строки 206–229</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::list_script_files</code>, <code>DirAccess::open</code>, <code>dir-&gt;file_exists</code>, <code>dir-&gt;list_dir_begin</code>, <code>dir-&gt;get_next</code>, <code>file_name.length</code>, <code>dir-&gt;current_is_dir</code>, <code>p_root_dir.path_join</code></p><details><summary>Текст исходника</summary><pre>void GDScriptWorkspace::list_script_files(const String &amp;p_root_dir, List&lt;String&gt; &amp;r_files) {
+	Error err;
+	Ref&lt;DirAccess&gt; dir = DirAccess::open(p_root_dir, &amp;err);
+	if (OK != err) {
+		return;
+	}
+
+	// Ignore scripts in directories with a .gdignore file.
+	if (dir-&gt;file_exists(&quot;.gdignore&quot;)) {
+		return;
+	}
+
+	dir-&gt;list_dir_begin();
+	String file_name = dir-&gt;get_next();
+	while (file_name.length()) {
+		if (dir-&gt;current_is_dir() &amp;&amp; file_name != &quot;.&quot; &amp;&amp; file_name != &quot;..&quot; &amp;&amp; file_name != &quot;./&quot;) {
+			list_script_files(p_root_dir.path_join(file_name), r_files);
+		} else if (file_name.ends_with(&quot;.gd&quot;)) {
+			String script_file = p_root_dir.path_join(file_name);
+			r_files.push_back(script_file);
+		}
+		file_name = dir-&gt;get_next();
+	}
+}</pre></details></section><section><h2 id="f8"><code>HANDLE_DOC(m_string)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L231">Строки 231–231</a> · Функциональный макрос<details><summary>Текст исходника</summary><pre>#define HANDLE_DOC(m_string) ((is_native ? DTR(m_string) : (m_string)).strip_edges())</pre></details></section><section><h2 id="f9"><code>Error GDScriptWorkspace::initialize()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L233-L380">Строки 233–380</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::initialize</code>, <code>EditorHelp::get_doc_data</code>, <code>inherits.is_empty</code>, <code>constants.size</code>, <code>enumeration.length</code>, <code>children.push_back</code>, <code>properties.size</code>, <code>theme_properties.size</code></p><details><summary>Текст исходника</summary><pre>Error GDScriptWorkspace::initialize() {
+	if (initialized) {
+		return OK;
+	}
+
+	DocTools *doc = EditorHelp::get_doc_data();
+	for (const KeyValue&lt;String, DocData::ClassDoc&gt; &amp;E : doc-&gt;class_list) {
+		const DocData::ClassDoc &amp;class_data = E.value;
+		const bool is_native = !class_data.is_script_doc;
+		LSP::DocumentSymbol class_symbol;
+		String class_name = E.key;
+		class_symbol.name = class_name;
+		class_symbol.native_class = class_name;
+		class_symbol.kind = LSP::SymbolKind::Class;
+		class_symbol.detail = String(&quot;&lt;Native&gt; class &quot;) + class_name;
+		if (!class_data.inherits.is_empty()) {
+			class_symbol.detail += &quot; extends &quot; + class_data.inherits;
+		}
+		class_symbol.documentation = HANDLE_DOC(class_data.brief_description) + &quot;\n&quot; + HANDLE_DOC(class_data.description);
+
+		for (int i = 0; i &lt; class_data.constants.size(); i++) {
+			const DocData::ConstantDoc &amp;const_data = class_data.constants[i];
+			LSP::DocumentSymbol symbol;
+			symbol.name = const_data.name;
+			symbol.native_class = class_name;
+			symbol.kind = LSP::SymbolKind::Constant;
+			symbol.detail = &quot;const &quot; + class_name + &quot;.&quot; + const_data.name;
+			if (const_data.enumeration.length()) {
+				symbol.detail += &quot;: &quot; + const_data.enumeration;
+			}
+			symbol.detail += &quot; = &quot; + const_data.value;
+			symbol.documentation = HANDLE_DOC(const_data.description);
+			class_symbol.children.push_back(symbol);
+		}
+
+		for (int i = 0; i &lt; class_data.properties.size(); i++) {
+			const DocData::PropertyDoc &amp;data = class_data.properties[i];
+			LSP::DocumentSymbol symbol;
+			symbol.name = data.name;
+			symbol.native_class = class_name;
+			symbol.kind = LSP::SymbolKind::Property;
+			symbol.detail = &quot;var &quot; + class_name + &quot;.&quot; + data.name;
+			if (data.enumeration.length()) {
+				symbol.detail += &quot;: &quot; + data.enumeration;
+			} else {
+				symbol.detail += &quot;: &quot; + data.type;
+			}
+			symbol.documentation = HANDLE_DOC(data.description);
+			class_symbol.children.push_back(symbol);
+		}
+
+		for (int i = 0; i &lt; class_data.theme_properties.size(); i++) {
+			const DocData::ThemeItemDoc &amp;data = class_data.theme_properties[i];
+			LSP::DocumentSymbol symbol;
+			symbol.name = data.name;
+			symbol.native_class = class_name;
+			symbol.kind = LSP::SymbolKind::Property;
+			symbol.detail = &quot;&lt;Theme&gt; var &quot; + class_name + &quot;.&quot; + data.name + &quot;: &quot; + data.type;
+			symbol.documentation = HANDLE_DOC(data.description);
+			class_symbol.children.push_back(symbol);
+		}
+
+		Vector&lt;DocData::MethodDoc&gt; method_likes;
+		method_likes.append_array(class_data.methods);
+		method_likes.append_array(class_data.annotations);
+		const int constructors_start_idx = method_likes.size();
+		method_likes.append_array(class_data.constructors);
+		const int operator_start_idx = method_likes.size();
+		method_likes.append_array(class_data.operators);
+		const int signal_start_idx = method_likes.size();
+		method_likes.append_array(class_data.signals);
+
+		for (int i = 0; i &lt; method_likes.size(); i++) {
+			const DocData::MethodDoc &amp;data = method_likes[i];
+
+			LSP::DocumentSymbol symbol;
+			symbol.name = data.name;
+			symbol.native_class = class_name;
+
+			if (i &gt;= signal_start_idx) {
+				symbol.kind = LSP::SymbolKind::Event;
+			} else if (i &gt;= operator_start_idx) {
+				symbol.kind = LSP::SymbolKind::Operator;
+			} else if (i &gt;= constructors_start_idx) {
+				symbol.kind = LSP::SymbolKind::Constructor;
+			} else {
+				symbol.kind = LSP::SymbolKind::Method;
+			}
+
+			String params = &quot;&quot;;
+			bool arg_default_value_started = false;
+			for (int j = 0; j &lt; data.arguments.size(); j++) {
+				const DocData::ArgumentDoc &amp;arg = data.arguments[j];
+
+				LSP::DocumentSymbol symbol_arg;
+				symbol_arg.name = arg.name;
+				symbol_arg.kind = LSP::SymbolKind::Variable;
+				symbol_arg.detail = arg.type;
+
+				if (!arg_default_value_started &amp;&amp; !arg.default_value.is_empty()) {
+					arg_default_value_started = true;
+				}
+				String arg_str = arg.name + &quot;: &quot; + arg.type;
+				if (arg_default_value_started) {
+					arg_str += &quot; = &quot; + arg.default_value;
+				}
+				if (j &lt; data.arguments.size() - 1) {
+					arg_str += &quot;, &quot;;
+				}
+				params += arg_str;
+
+				symbol.children.push_back(symbol_arg);
+			}
+			if (data.qualifiers.contains(&quot;vararg&quot;)) {
+				params += params.is_empty() ? &quot;...&quot; : &quot;, ...&quot;;
+			}
+
+			String return_type = data.return_type;
+			if (return_type.is_empty()) {
+				return_type = &quot;void&quot;;
+			}
+			symbol.detail = &quot;func &quot; + class_name + &quot;.&quot; + data.name + &quot;(&quot; + params + &quot;) -&gt; &quot; + return_type;
+			symbol.documentation = HANDLE_DOC(data.description);
+			class_symbol.children.push_back(symbol);
+		}
+
+		native_symbols.insert(class_name, class_symbol);
+	}
+
+	reload_all_workspace_scripts();
+
+	if (GDScriptLanguageProtocol::get_singleton()-&gt;is_smart_resolve_enabled()) {
+		for (const KeyValue&lt;StringName, LSP::DocumentSymbol&gt; &amp;E : native_symbols) {
+			ClassMembers members;
+			const LSP::DocumentSymbol &amp;class_symbol = E.value;
+			for (int i = 0; i &lt; class_symbol.children.size(); i++) {
+				const LSP::DocumentSymbol &amp;symbol = class_symbol.children[i];
+				members.insert(symbol.name, &amp;symbol);
+			}
+			native_members.insert(E.key, members);
+		}
+	}
+
+	EditorNode *editor_node = EditorNode::get_singleton();
+	editor_node-&gt;connect(&quot;script_add_function_request&quot;, callable_mp(this, &amp;GDScriptWorkspace::apply_new_signal));
+
+	return OK;
+}</pre></details></section><section><h2 id="f10"><code>bool is_valid_rename_target(const LSP::DocumentSymbol * p_symbol)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L382-L399">Строки 382–399</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>native_class.is_empty</code>, <code>script_path.is_empty</code></p><details><summary>Текст исходника</summary><pre>static bool is_valid_rename_target(const LSP::DocumentSymbol *p_symbol) {
+	// Must be valid symbol.
+	if (!p_symbol) {
+		return false;
+	}
+
+	// Cannot rename builtin.
+	if (!p_symbol-&gt;native_class.is_empty()) {
+		return false;
+	}
+
+	// Source must be available.
+	if (p_symbol-&gt;script_path.is_empty()) {
+		return false;
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f11"><code>Dictionary GDScriptWorkspace::rename(const LSP::TextDocumentPositionParams &amp; p_doc_pos,const String &amp; new_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L401-L415">Строки 401–415</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>edit.to_json()</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::rename</code>, <code>usages.size</code>, <code>edit.add_change</code>, <code>edit.to_json</code></p><details><summary>Текст исходника</summary><pre>Dictionary GDScriptWorkspace::rename(const LSP::TextDocumentPositionParams &amp;p_doc_pos, const String &amp;new_name) {
+	LSP::WorkspaceEdit edit;
+
+	const LSP::DocumentSymbol *reference_symbol = resolve_symbol(p_doc_pos);
+	if (is_valid_rename_target(reference_symbol)) {
+		Vector&lt;LSP::Location&gt; usages = find_all_usages(*reference_symbol);
+		for (int i = 0; i &lt; usages.size(); ++i) {
+			LSP::Location loc = usages[i];
+
+			edit.add_change(loc.uri, loc.range.start.line, loc.range.start.character, loc.range.end.character, new_name);
+		}
+	}
+
+	return edit.to_json();
+}</pre></details></section><section><h2 id="f12"><code>bool GDScriptWorkspace::can_rename(const LSP::TextDocumentPositionParams &amp; p_doc_pos,LSP::DocumentSymbol &amp; r_symbol,LSP::Range &amp; r_range)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L417-L432">Строки 417–432</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::can_rename</code>, <code>GDScriptLanguageProtocol::get_singleton</code>, <code>parser-&gt;get_symbol_name_under_position</code></p><details><summary>Текст исходника</summary><pre>bool GDScriptWorkspace::can_rename(const LSP::TextDocumentPositionParams &amp;p_doc_pos, LSP::DocumentSymbol &amp;r_symbol, LSP::Range &amp;r_range) {
+	const LSP::DocumentSymbol *reference_symbol = resolve_symbol(p_doc_pos);
+	if (!is_valid_rename_target(reference_symbol)) {
+		return false;
+	}
+
+	String path = get_file_path(p_doc_pos.textDocument.uri);
+	const ExtendGDScriptParser *parser = GDScriptLanguageProtocol::get_singleton()-&gt;get_parse_result(path);
+	if (parser) {
+		_ALLOW_DISCARD_ parser-&gt;get_symbol_name_under_position(p_doc_pos.position, r_range);
+		r_symbol = *reference_symbol;
+		return true;
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f13"><code>Vector&lt;LSP::Location&gt; GDScriptWorkspace::find_usages_in_file(const LSP::DocumentSymbol &amp; p_symbol,const String &amp; p_file_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L434-L484">Строки 434–484</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>usages</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::find_usages_in_file</code>, <code>GDScriptLanguageProtocol::get_singleton</code>, <code>parser-&gt;get_lines</code>, <code>content.size</code>, <code>line.find</code>, <code>parser-&gt;get_symbol_name_under_position</code>, <code>identifier.length</code>, <code>usages.append</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;LSP::Location&gt; GDScriptWorkspace::find_usages_in_file(const LSP::DocumentSymbol &amp;p_symbol, const String &amp;p_file_path) {
+	Vector&lt;LSP::Location&gt; usages;
+
+	const String &amp;identifier = p_symbol.name;
+	const ExtendGDScriptParser *parser = GDScriptLanguageProtocol::get_singleton()-&gt;get_parse_result(p_file_path);
+	if (parser) {
+		const PackedStringArray &amp;content = parser-&gt;get_lines();
+		for (int i = 0; i &lt; content.size(); ++i) {
+			String line = content[i];
+
+			int character = line.find(identifier);
+			while (character &gt; -1) {
+				LSP::TextDocumentPositionParams params;
+
+				LSP::TextDocumentIdentifier text_doc;
+				text_doc.uri = get_file_uri(p_file_path);
+
+				params.textDocument = text_doc;
+				params.position.line = i;
+				params.position.character = character;
+
+				LSP::Range range;
+				String identifier_under_cursor = parser-&gt;get_symbol_name_under_position(params.position, range);
+
+				if (identifier_under_cursor == identifier) {
+					const LSP::DocumentSymbol *other_symbol = resolve_symbol(params);
+
+					if (other_symbol == &amp;p_symbol) {
+						LSP::Location loc;
+						loc.uri = text_doc.uri;
+						loc.range.start = params.position;
+						loc.range.end.line = params.position.line;
+						loc.range.end.character = params.position.character + identifier.length();
+						usages.append(loc);
+					}
+				}
+
+				if (identifier_under_cursor.length() &lt; identifier.length()) {
+					// `get_symbol_name_under_position` is supposed to recognize all possible symbol names. Since a simple string search already confirmed
+					// the presence of `p_symbol.name` in the text, this case has to be a bug.
+					ERR_PRINT(vformat(&quot;LSP Bug, please report. \&quot;get_symbol_name_under_position\&quot; did not correctly resolve \&quot;%s\&quot;&quot;, identifier));
+					character = line.find(identifier, character + 1);
+				} else {
+					character = line.find(identifier, range.end.character);
+				}
+			}
+		}
+	}
+
+	return usages;
+}</pre></details></section><section><h2 id="f14"><code>Vector&lt;LSP::Location&gt; GDScriptWorkspace::find_all_usages(const LSP::DocumentSymbol &amp; p_symbol)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L486-L500">Строки 486–500</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>find_usages_in_file(p_symbol, p_symbol.script_path)</code>, <code>usages</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::find_all_usages</code>, <code>usages.append_array</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;LSP::Location&gt; GDScriptWorkspace::find_all_usages(const LSP::DocumentSymbol &amp;p_symbol) {
+	if (p_symbol.local) {
+		// Only search in current document.
+		return find_usages_in_file(p_symbol, p_symbol.script_path);
+	}
+	// Search in all documents.
+	List&lt;String&gt; paths;
+	list_script_files(&quot;res://&quot;, paths);
+
+	Vector&lt;LSP::Location&gt; usages;
+	for (const String &amp;path : paths) {
+		usages.append_array(find_usages_in_file(p_symbol, path));
+	}
+	return usages;
+}</pre></details></section><section><h2 id="f15"><code>String GDScriptWorkspace::get_file_path(const String &amp; p_uri)</code></h2><p>Публичный контракт · <a href="../../api/type-GDScriptWorkspace.html#entry-f5cd6f817e8403">GDScriptWorkspace.get_file_path</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L502-L578">Строки 502–578</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(scheme != &quot;file&quot; &amp;&amp; scheme != &quot;file:&quot; &amp;&amp; scheme != &quot;file://&quot;, String(), &quot;LSP: The language server only supports the file protocol: &quot; + p_uri);</code>, <code>ERR_FAIL_COND_V_MSG(host != &quot;&quot; &amp;&amp; host != &quot;localhost&quot;, String(), &quot;LSP: The language server does not support nonlocal files: &quot; + p_uri);</code>, <code>ERR_FAIL_COND_V_MSG(fragment != &quot;&quot;, String(), &quot;LSP: Received malformed file URI: &quot; + p_uri);</code></p><p>Выражения возврата · <code>simple_path</code>, <code>editor_dir-&gt;get_file_path(file_idx)</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::get_file_path</code>, <code>p_uri.parse_url</code>, <code>ProjectSettings::get_singleton</code>, <code>encoded_path.uri_file_decode</code>, <code>simple_path.begins_with</code>, <code>simple_path.substr</code>, <code>res_path.size</code>, <code>DirAccess::create</code></p><details><summary>Текст исходника</summary><pre>String GDScriptWorkspace::get_file_path(const String &amp;p_uri) {
+	int port;
+	String scheme;
+	String host;
+	String encoded_path;
+	String fragment;
+
+	// Don&#x27;t use the returned error, the result isn&#x27;t OK for URIs that are not valid web URLs.
+	p_uri.parse_url(scheme, host, port, encoded_path, fragment);
+
+	// TODO: Make the parsing RFC-3986 compliant.
+	ERR_FAIL_COND_V_MSG(scheme != &quot;file&quot; &amp;&amp; scheme != &quot;file:&quot; &amp;&amp; scheme != &quot;file://&quot;, String(), &quot;LSP: The language server only supports the file protocol: &quot; + p_uri);
+
+	// Treat host like authority for now and ignore the port. It&#x27;s an edge case for invalid file URI&#x27;s anyway.
+	ERR_FAIL_COND_V_MSG(host != &quot;&quot; &amp;&amp; host != &quot;localhost&quot;, String(), &quot;LSP: The language server does not support nonlocal files: &quot; + p_uri);
+
+	// If query or fragment are present, the URI is not a valid file URI as per RFC-8089.
+	// We currently don&#x27;t handle the query and it will be part of the path. However,
+	// this should not be a problem for a correct file URI.
+	ERR_FAIL_COND_V_MSG(fragment != &quot;&quot;, String(), &quot;LSP: Received malformed file URI: &quot; + p_uri);
+
+	String canonical_res = ProjectSettings::get_singleton()-&gt;get_resource_path();
+	String simple_path = encoded_path.uri_file_decode().simplify_path();
+
+	// First try known paths that point to res://, to reduce file system interaction.
+	bool res_adjusted = false;
+	for (const String &amp;res_path : absolute_res_paths) {
+		if (simple_path.begins_with(res_path)) {
+			res_adjusted = true;
+			simple_path = &quot;res://&quot; + simple_path.substr(res_path.size());
+			break;
+		}
+	}
+
+	// Traverse the path and compare each directory with res://
+	if (!res_adjusted) {
+		Ref&lt;DirAccess&gt; dir = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
+
+		int offset = 0;
+		while (offset &lt;= simple_path.length()) {
+			offset = simple_path.find_char(&#x27;/&#x27;, offset);
+			if (offset == -1) {
+				offset = simple_path.length();
+			}
+
+			String part = simple_path.substr(0, offset);
+
+			if (!part.is_empty()) {
+				bool is_equal = dir-&gt;is_equivalent(canonical_res, part);
+
+				if (is_equal) {
+					absolute_res_paths.insert(part);
+					res_adjusted = true;
+					simple_path = &quot;res://&quot; + simple_path.substr(offset + 1);
+					break;
+				}
+			}
+
+			offset += 1;
+		}
+
+		// Could not resolve the path to the project.
+		if (!res_adjusted) {
+			return simple_path;
+		}
+	}
+
+	// Resolve the file inside of the project using EditorFileSystem.
+	EditorFileSystemDirectory *editor_dir;
+	int file_idx;
+	editor_dir = EditorFileSystem::get_singleton()-&gt;find_file(simple_path, &amp;file_idx);
+	if (editor_dir) {
+		return editor_dir-&gt;get_file_path(file_idx);
+	}
+
+	return simple_path;
+}</pre></details></section><section><h2 id="f16"><code>String GDScriptWorkspace::get_file_uri(const String &amp; p_path) const</code></h2><p>Публичный контракт · <a href="../../api/type-GDScriptWorkspace.html#entry-f95723660b5123">GDScriptWorkspace.get_file_uri</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L580-L589">Строки 580–589</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>&quot;file:///&quot; + String(&quot;/&quot;).join(Vector&lt;String&gt;(encoded_parts))</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::get_file_uri</code>, <code>ProjectSettings::get_singleton</code>, <code>path.split</code>, <code>encoded_parts.push_back</code>, <code>part.uri_encode</code></p><details><summary>Текст исходника</summary><pre>String GDScriptWorkspace::get_file_uri(const String &amp;p_path) const {
+	String path = ProjectSettings::get_singleton()-&gt;globalize_path(p_path).lstrip(&quot;/&quot;);
+	LocalVector&lt;String&gt; encoded_parts;
+	for (const String &amp;part : path.split(&quot;/&quot;)) {
+		encoded_parts.push_back(part.uri_encode());
+	}
+
+	// Always return file URI&#x27;s with authority part (encoding drive letters with leading slash), to maintain compat with RFC-1738 which required it.
+	return &quot;file:///&quot; + String(&quot;/&quot;).join(Vector&lt;String&gt;(encoded_parts));
+}</pre></details></section><section><h2 id="f17"><code>void GDScriptWorkspace::publish_diagnostics(const String &amp; p_path)</code></h2><p>Публичный контракт · <a href="../../api/type-GDScriptWorkspace.html#entry-021d67e03a6633">GDScriptWorkspace.publish_diagnostics</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L591-L606">Строки 591–606</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::publish_diagnostics</code>, <code>GDScriptLanguageProtocol::get_singleton</code>, <code>parser-&gt;get_diagnostics</code>, <code>errors.resize</code>, <code>list.size</code></p><details><summary>Текст исходника</summary><pre>void GDScriptWorkspace::publish_diagnostics(const String &amp;p_path) {
+	Dictionary params;
+	Array errors;
+
+	const ExtendGDScriptParser *parser = GDScriptLanguageProtocol::get_singleton()-&gt;get_parse_result(p_path);
+	if (parser) {
+		const Vector&lt;LSP::Diagnostic&gt; &amp;list = parser-&gt;get_diagnostics();
+		errors.resize(list.size());
+		for (int i = 0; i &lt; list.size(); ++i) {
+			errors[i] = list[i].to_json();
+		}
+	}
+	params[&quot;diagnostics&quot;] = errors;
+	params[&quot;uri&quot;] = get_file_uri(p_path);
+	GDScriptLanguageProtocol::get_singleton()-&gt;notify_client(&quot;textDocument/publishDiagnostics&quot;, params);
+}</pre></details></section><section><h2 id="f18"><code>void GDScriptWorkspace::completion(const LSP::CompletionParams &amp; p_params,List&lt;ScriptLanguage::CodeCompletionOption&gt; * r_options)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L608-L642">Строки 608–642</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::completion</code>, <code>GDScriptLanguageProtocol::get_singleton</code>, <code>stack.push_back</code>, <code>stack.is_empty</code>, <code>stack.pop_back</code>, <code>current-&gt;get_script</code>, <code>scr.is_valid</code>, <code>GDScript::is_canonically_equal_paths</code></p><details><summary>Текст исходника</summary><pre>void GDScriptWorkspace::completion(const LSP::CompletionParams &amp;p_params, List&lt;ScriptLanguage::CodeCompletionOption&gt; *r_options) {
+	String path = get_file_path(p_params.textDocument.uri);
+	String call_hint;
+	bool forced = false;
+
+	const ExtendGDScriptParser *parser = GDScriptLanguageProtocol::get_singleton()-&gt;get_parse_result(path);
+	if (parser) {
+		Node *owner_scene_node = GDScriptLanguageProtocol::get_singleton()-&gt;get_scene_cache()-&gt;get(path);
+
+		Array stack;
+		Node *current = nullptr;
+		if (owner_scene_node != nullptr) {
+			stack.push_back(owner_scene_node);
+
+			while (!stack.is_empty()) {
+				current = Object::cast_to&lt;Node&gt;(stack.pop_back());
+				Ref&lt;GDScript&gt; scr = current-&gt;get_script();
+				if (scr.is_valid() &amp;&amp; GDScript::is_canonically_equal_paths(scr-&gt;get_path(), path)) {
+					break;
+				}
+				for (int i = 0; i &lt; current-&gt;get_child_count(); ++i) {
+					stack.push_back(current-&gt;get_child(i));
+				}
+			}
+
+			Ref&lt;GDScript&gt; scr = current-&gt;get_script();
+			if (scr.is_null() || !GDScript::is_canonically_equal_paths(scr-&gt;get_path(), path)) {
+				current = owner_scene_node;
+			}
+		}
+
+		String code = parser-&gt;get_text_for_completion(p_params.position);
+		GDScriptLanguage::get_singleton()-&gt;complete_code(code, path, current, r_options, forced, call_hint);
+	}
+}</pre></details></section><section><h2 id="f19"><code>const LSP::DocumentSymbol * GDScriptWorkspace::resolve_symbol(const LSP::TextDocumentPositionParams &amp; p_doc_pos,const String &amp; p_symbol_name,bool p_func_required)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L644-L715">Строки 644–715</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>symbol</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::resolve_symbol</code>, <code>GDScriptLanguageProtocol::get_singleton</code>, <code>symbol_name.get_slice_count</code>, <code>symbol_name.get_slicec</code>, <code>symbol_name.is_empty</code>, <code>parser-&gt;get_symbol_name_under_position</code>, <code>ScriptServer::is_global_class</code>, <code>ScriptServer::get_global_class_path</code></p><details><summary>Текст исходника</summary><pre>const LSP::DocumentSymbol *GDScriptWorkspace::resolve_symbol(const LSP::TextDocumentPositionParams &amp;p_doc_pos, const String &amp;p_symbol_name, bool p_func_required) {
+	const LSP::DocumentSymbol *symbol = nullptr;
+
+	String path = get_file_path(p_doc_pos.textDocument.uri);
+
+	const ExtendGDScriptParser *parser = GDScriptLanguageProtocol::get_singleton()-&gt;get_parse_result(path);
+	if (parser) {
+		String symbol_name = p_symbol_name;
+		if (symbol_name.get_slice_count(&quot;(&quot;) &gt; 0) {
+			symbol_name = symbol_name.get_slicec(&#x27;(&#x27;, 0);
+		}
+
+		LSP::Position pos = p_doc_pos.position;
+		if (symbol_name.is_empty()) {
+			LSP::Range range;
+			symbol_name = parser-&gt;get_symbol_name_under_position(p_doc_pos.position, range);
+			pos.character = range.end.character;
+		}
+
+		if (!symbol_name.is_empty()) {
+			if (ScriptServer::is_global_class(symbol_name)) {
+				String class_path = ScriptServer::get_global_class_path(symbol_name);
+				symbol = get_script_symbol(class_path);
+
+			} else {
+				ScriptLanguage::LookupResult ret;
+				// TODO: `lookup_code` should already account for this. We might be able to simplify code here.
+				if (symbol_name == &quot;new&quot; &amp;&amp; parser-&gt;get_lines()[p_doc_pos.position.line].remove_chars(&quot; \t&quot;).contains(&quot;new(&quot;)) {
+					symbol_name = &quot;_init&quot;;
+				}
+				if (OK == GDScriptLanguage::get_singleton()-&gt;lookup_code(parser-&gt;get_text_for_lookup_symbol(pos, symbol_name, p_func_required), symbol_name, path, nullptr, ret)) {
+					if (ret.location &gt;= 0) {
+						String target_script_path = path;
+						if (ret.script.is_valid()) {
+							target_script_path = ret.script-&gt;get_path();
+						} else if (!ret.script_path.is_empty()) {
+							target_script_path = ret.script_path;
+						}
+
+						const ExtendGDScriptParser *target_parser = GDScriptLanguageProtocol::get_singleton()-&gt;get_parse_result(target_script_path);
+						if (target_parser) {
+							symbol = target_parser-&gt;get_symbol_defined_at_line(LINE_NUMBER_TO_INDEX(ret.location), symbol_name);
+
+							if (symbol) {
+								switch (symbol-&gt;kind) {
+									case LSP::SymbolKind::Function: {
+										if (symbol-&gt;name != symbol_name) {
+											symbol = get_parameter_symbol(symbol, symbol_name);
+										}
+									} break;
+								}
+							}
+						}
+					} else {
+						String member = ret.class_member;
+						if (member.is_empty() &amp;&amp; symbol_name != ret.class_name) {
+							member = symbol_name;
+						}
+						symbol = get_native_symbol(ret.class_name, member);
+					}
+				} else {
+					symbol = get_local_symbol_at(parser, symbol_name, p_doc_pos.position);
+					if (!symbol) {
+						symbol = parser-&gt;get_member_symbol(symbol_name);
+					}
+				}
+			}
+		}
+	}
+
+	return symbol;
+}</pre></details></section><section><h2 id="f20"><code>const LSP::DocumentSymbol * GDScriptWorkspace::resolve_native_symbol(const LSP::NativeSymbolInspectParams &amp; p_params)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L717-L732">Строки 717–732</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>&amp;symbol</code>, <code>&amp;(symbol.children[i])</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::resolve_native_symbol</code>, <code>native_symbols.find</code>, <code>symbol_name.is_empty</code>, <code>children.size</code></p><details><summary>Текст исходника</summary><pre>const LSP::DocumentSymbol *GDScriptWorkspace::resolve_native_symbol(const LSP::NativeSymbolInspectParams &amp;p_params) {
+	if (HashMap&lt;StringName, LSP::DocumentSymbol&gt;::Iterator E = native_symbols.find(p_params.native_class)) {
+		const LSP::DocumentSymbol &amp;symbol = E-&gt;value;
+		if (p_params.symbol_name.is_empty() || p_params.symbol_name == symbol.name) {
+			return &amp;symbol;
+		}
+
+		for (int i = 0; i &lt; symbol.children.size(); ++i) {
+			if (symbol.children[i].name == p_params.symbol_name) {
+				return &amp;(symbol.children[i]);
+			}
+		}
+	}
+
+	return nullptr;
+}</pre></details></section><section><h2 id="f21"><code>void GDScriptWorkspace::resolve_document_links(const String &amp; p_uri,List&lt;LSP::DocumentLink&gt; &amp; r_list)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L734-L742">Строки 734–742</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::resolve_document_links</code>, <code>GDScriptLanguageProtocol::get_singleton</code>, <code>parser-&gt;get_document_links</code>, <code>r_list.push_back</code></p><details><summary>Текст исходника</summary><pre>void GDScriptWorkspace::resolve_document_links(const String &amp;p_uri, List&lt;LSP::DocumentLink&gt; &amp;r_list) {
+	const ExtendGDScriptParser *parser = GDScriptLanguageProtocol::get_singleton()-&gt;get_parse_result(get_file_path(p_uri));
+	if (parser &amp;&amp; parser-&gt;parse_result == Error::OK) {
+		const List&lt;LSP::DocumentLink&gt; &amp;links = parser-&gt;get_document_links();
+		for (const LSP::DocumentLink &amp;E : links) {
+			r_list.push_back(E);
+		}
+	}
+}</pre></details></section><section><h2 id="f22"><code>Dictionary GDScriptWorkspace::generate_script_api(const String &amp; p_path)</code></h2><p>Публичный контракт · <a href="../../api/type-GDScriptWorkspace.html#entry-4195030b313593">GDScriptWorkspace.generate_script_api</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L744-L752">Строки 744–752</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>api</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::generate_script_api</code>, <code>GDScriptLanguageProtocol::get_singleton</code>, <code>parser-&gt;generate_api</code></p><details><summary>Текст исходника</summary><pre>Dictionary GDScriptWorkspace::generate_script_api(const String &amp;p_path) {
+	Dictionary api;
+
+	const ExtendGDScriptParser *parser = GDScriptLanguageProtocol::get_singleton()-&gt;get_parse_result(p_path);
+	if (parser) {
+		api = parser-&gt;generate_api();
+	}
+	return api;
+}</pre></details></section><section><h2 id="f23"><code>Error GDScriptWorkspace::resolve_signature(const LSP::TextDocumentPositionParams &amp; p_doc_pos,LSP::SignatureHelp &amp; r_signature)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L754-L792">Строки 754–792</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Выражения возврата · <code>OK</code>, <code>ERR_METHOD_NOT_FOUND</code></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::resolve_signature</code>, <code>GDScriptLanguageProtocol::get_singleton</code>, <code>parser-&gt;get_left_function_call</code>, <code>symbols.push_back</code>, <code>symbol-&gt;render</code>, <code>children.size</code>, <code>parameters.push_back</code>, <code>signatures.push_back</code></p><details><summary>Текст исходника</summary><pre>Error GDScriptWorkspace::resolve_signature(const LSP::TextDocumentPositionParams &amp;p_doc_pos, LSP::SignatureHelp &amp;r_signature) {
+	const ExtendGDScriptParser *parser = GDScriptLanguageProtocol::get_singleton()-&gt;get_parse_result(get_file_path(p_doc_pos.textDocument.uri));
+	if (parser) {
+		LSP::TextDocumentPositionParams text_pos;
+		text_pos.textDocument = p_doc_pos.textDocument;
+
+		if (parser-&gt;get_left_function_call(p_doc_pos.position, text_pos.position, r_signature.activeParameter) == OK) {
+			List&lt;const LSP::DocumentSymbol *&gt; symbols;
+
+			if (const LSP::DocumentSymbol *symbol = resolve_symbol(text_pos)) {
+				symbols.push_back(symbol);
+			} else if (GDScriptLanguageProtocol::get_singleton()-&gt;is_smart_resolve_enabled()) {
+				GDScriptLanguageProtocol::get_singleton()-&gt;resolve_related_symbols(text_pos, symbols);
+			}
+
+			for (const LSP::DocumentSymbol *const &amp;symbol : symbols) {
+				if (symbol-&gt;kind == LSP::SymbolKind::Method || symbol-&gt;kind == LSP::SymbolKind::Function) {
+					LSP::SignatureInformation signature_info;
+					signature_info.label = symbol-&gt;detail;
+					signature_info.documentation = symbol-&gt;render();
+
+					for (int i = 0; i &lt; symbol-&gt;children.size(); i++) {
+						const LSP::DocumentSymbol &amp;arg = symbol-&gt;children[i];
+						LSP::ParameterInformation arg_info;
+						arg_info.label = arg.name;
+						signature_info.parameters.push_back(arg_info);
+					}
+					r_signature.signatures.push_back(signature_info);
+					break;
+				}
+			}
+
+			if (r_signature.signatures.size()) {
+				return OK;
+			}
+		}
+	}
+	return ERR_METHOD_NOT_FOUND;
+}</pre></details></section><section><h2 id="f24"><code>GDScriptWorkspace::GDScriptWorkspace()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L794">Строки 794–794</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><p>Вызовы в исходнике · <code>GDScriptWorkspace::GDScriptWorkspace</code></p><details><summary>Текст исходника</summary><pre>GDScriptWorkspace::GDScriptWorkspace() {}</pre></details></section><section><h2 id="f25"><code>GDScriptWorkspace::~GDScriptWorkspace()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/language_server/gdscript_workspace.cpp#L796">Строки 796–796</a> · Объявление или определение<p><a href="../../api/type-GDScriptWorkspace.html">Справка GDScriptWorkspace</a></p><details><summary>Текст исходника</summary><pre>GDScriptWorkspace::~GDScriptWorkspace() {}</pre></details></section></main></html>

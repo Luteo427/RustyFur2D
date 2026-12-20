@@ -1,0 +1,783 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/metal/rendering_shader_container_metal.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/metal/rendering_shader_container_metal.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp">Файл в релизе</a><section><h2 id="f0"><code>void RenderingShaderContainerMetal::_initialize_toolchain_properties()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L46-L112">Строки 46–112</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(err != OK, &quot;Failed to determine Metal toolchain properties&quot;);</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::_initialize_toolchain_properties</code>, <code>compiler_props.is_valid</code>, <code>parts.push_back</code>, <code>min_os_version.to_compiler_os_version</code>, <code>parts.append_array</code>, <code>OS::get_singleton</code>, <code>r_pipe.split</code>, <code>line.trim_prefix</code></p><details><summary>Текст исходника</summary><pre>void RenderingShaderContainerMetal::_initialize_toolchain_properties() {
+	if (compiler_props.is_valid()) {
+		return;
+	}
+
+	String sdk;
+	switch (device_profile-&gt;platform) {
+		case MetalDeviceProfile::Platform::macOS:
+			sdk = &quot;macosx&quot;;
+			break;
+		case MetalDeviceProfile::Platform::iOS:
+			sdk = &quot;iphoneos&quot;;
+			break;
+		case MetalDeviceProfile::Platform::visionOS:
+			sdk = &quot;xros&quot;;
+			break;
+	}
+
+	Vector&lt;String&gt; parts{ &quot;echo&quot;, R&quot;(&quot;&quot;)&quot;, &quot;|&quot;, &quot;/usr/bin/xcrun&quot;, &quot;-sdk&quot;, sdk, &quot;metal&quot;, &quot;-E&quot;, &quot;-dM&quot;, &quot;-x&quot;, &quot;metal&quot; };
+
+	switch (device_profile-&gt;platform) {
+		case MetalDeviceProfile::Platform::macOS: {
+			parts.push_back(&quot;-mtargetos=macos&quot; + device_profile-&gt;min_os_version.to_compiler_os_version());
+			break;
+		}
+		case MetalDeviceProfile::Platform::iOS: {
+			parts.push_back(&quot;-mtargetos=ios&quot; + device_profile-&gt;min_os_version.to_compiler_os_version());
+			break;
+		}
+		case MetalDeviceProfile::Platform::visionOS: {
+			parts.push_back(&quot;-mtargetos=xros&quot; + device_profile-&gt;min_os_version.to_compiler_os_version());
+			break;
+		}
+	}
+
+	parts.append_array({ &quot;-&quot;, &quot;|&quot;, &quot;grep&quot;, &quot;-E&quot;, R&quot;(\&quot;__METAL_VERSION__|__ENVIRONMENT_OS\&quot;)&quot; });
+
+	List&lt;String&gt; args = { &quot;-c&quot;, String(&quot; &quot;).join(parts) };
+
+	String r_pipe;
+	int exit_code;
+	Error err = OS::get_singleton()-&gt;execute(&quot;sh&quot;, args, &amp;r_pipe, &amp;exit_code, true);
+	ERR_FAIL_COND_MSG(err != OK, &quot;Failed to determine Metal toolchain properties&quot;);
+
+	// Parse the lines, which are in the form:
+	//
+	// #define VARNAME VALUE
+	Vector&lt;String&gt; lines = r_pipe.split(&quot;\n&quot;, false);
+	for (String &amp;line : lines) {
+		Vector&lt;String&gt; name_val = line.trim_prefix(&quot;#define &quot;).split(&quot; &quot;);
+		if (name_val.size() != 2) {
+			continue;
+		}
+		if (name_val[0] == &quot;__ENVIRONMENT_OS_VERSION_MIN_REQUIRED__&quot;) {
+			compiler_props.os_version_min_required = MinOsVersion((uint32_t)name_val[1].to_int());
+		} else if (name_val[0] == &quot;__METAL_VERSION__&quot;) {
+			uint32_t ver = (uint32_t)name_val[1].to_int();
+			uint32_t maj = ver / 100;
+			uint32_t min = (ver % 100) / 10;
+			compiler_props.metal_version = make_msl_version(maj, min);
+		}
+
+		if (compiler_props.is_valid()) {
+			break;
+		}
+	}
+}</pre></details></section><section><h2 id="f1"><code>Error RenderingShaderContainerMetal::compile_metal_source(const char * p_source,const StageData &amp; p_stage_data,Vector&lt;uint8_t&gt; &amp; r_binary_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L114-L224">Строки 114–224</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(r_error != OK, r_error, &quot;Unable to create temporary source file.&quot;);</code>, <code>ERR_FAIL_V_MSG(ERR_CANT_CREATE, &quot;Unable to write temporary source file&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(r_error != OK, r_error, &quot;Unable to create temporary target file&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(len == 0, ERR_CANT_CREATE, &quot;Metal compiler created empty library&quot;);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::compile_metal_source</code>, <code>shader_name.ptr</code>, <code>name.contains_char</code>, <code>name.replace_char</code>, <code>FileAccess::create_temp</code>, <code>hash.short_sha</code>, <code>source_file-&gt;store_buffer</code>, <code>source_file-&gt;flush</code></p><details><summary>Текст исходника</summary><pre>Error RenderingShaderContainerMetal::compile_metal_source(const char *p_source, const StageData &amp;p_stage_data, Vector&lt;uint8_t&gt; &amp;r_binary_data) {
+	String name(shader_name.ptr());
+	if (name.contains_char(&#x27;:&#x27;)) {
+		name = name.replace_char(&#x27;:&#x27;, &#x27;_&#x27;);
+	}
+	Error r_error;
+	Ref&lt;FileAccess&gt; source_file = FileAccess::create_temp(FileAccess::ModeFlags::READ_WRITE,
+			name + &quot;_&quot; + itos(p_stage_data.hash.short_sha()),
+			&quot;metal&quot;, false, &amp;r_error);
+	ERR_FAIL_COND_V_MSG(r_error != OK, r_error, &quot;Unable to create temporary source file.&quot;);
+	if (!source_file-&gt;store_buffer((const uint8_t *)p_source, strlen(p_source))) {
+		ERR_FAIL_V_MSG(ERR_CANT_CREATE, &quot;Unable to write temporary source file&quot;);
+	}
+	source_file-&gt;flush();
+	Ref&lt;FileAccess&gt; result_file = FileAccess::create_temp(FileAccess::ModeFlags::READ_WRITE,
+			name + &quot;_&quot; + itos(p_stage_data.hash.short_sha()),
+			&quot;metallib&quot;, false, &amp;r_error);
+
+	ERR_FAIL_COND_V_MSG(r_error != OK, r_error, &quot;Unable to create temporary target file&quot;);
+
+	String sdk;
+	switch (device_profile-&gt;platform) {
+		case MetalDeviceProfile::Platform::macOS:
+			sdk = &quot;macosx&quot;;
+			break;
+		case MetalDeviceProfile::Platform::iOS:
+			sdk = &quot;iphoneos&quot;;
+			break;
+		case MetalDeviceProfile::Platform::visionOS:
+			sdk = &quot;xros&quot;;
+			break;
+	}
+
+	// Build the .metallib binary.
+	{
+		List&lt;String&gt; args{
+			&quot;-sdk&quot;,
+			sdk,
+			&quot;metal&quot;,
+			&quot;-O3&quot;,
+			&quot;-Wno-unused-variable&quot;,
+			&quot;-Wno-uninitialized&quot;,
+			&quot;-Wno-unused-function&quot;,
+		};
+
+		// Compile metal shaders for the minimum supported target instead of the host machine.
+		switch (device_profile-&gt;platform) {
+			case MetalDeviceProfile::Platform::macOS: {
+				args.push_back(&quot;-mtargetos=macos&quot; + device_profile-&gt;min_os_version.to_compiler_os_version());
+				break;
+			}
+			case MetalDeviceProfile::Platform::iOS: {
+				args.push_back(&quot;-mtargetos=ios&quot; + device_profile-&gt;min_os_version.to_compiler_os_version());
+				break;
+			}
+			case MetalDeviceProfile::Platform::visionOS: {
+				args.push_back(&quot;-mtargetos=xros&quot; + device_profile-&gt;min_os_version.to_compiler_os_version());
+				break;
+			}
+		}
+
+		if (p_stage_data.is_position_invariant) {
+			args.push_back(&quot;-fpreserve-invariance&quot;);
+		}
+		args.push_back(&quot;-fmetal-math-mode=fast&quot;);
+		args.push_back(source_file-&gt;get_path_absolute());
+		args.push_back(&quot;-o&quot;);
+		args.push_back(result_file-&gt;get_path_absolute());
+		String r_pipe;
+		int exit_code;
+		Error err = OS::get_singleton()-&gt;execute(&quot;/usr/bin/xcrun&quot;, args, &amp;r_pipe, &amp;exit_code, true);
+		if (!r_pipe.is_empty()) {
+			print_line(r_pipe);
+		}
+		if (err != OK) {
+			ERR_PRINT(vformat(&quot;Metal compiler returned error code: %d&quot;, err));
+		}
+
+		if (exit_code != 0) {
+			ERR_PRINT(vformat(&quot;Metal compiler exited with error code: %d&quot;, exit_code));
+		}
+		int len = result_file-&gt;get_length();
+		ERR_FAIL_COND_V_MSG(len == 0, ERR_CANT_CREATE, &quot;Metal compiler created empty library&quot;);
+	}
+
+	// Strip the source from the binary. AIR versions before 2.4 (MSL 2.4) don&#x27;t support
+	// companion MetalLib, so metal-dsymutil copies verbatim and emits a warning:
+	//   &quot;architecture air64_v23 does not support a companion MetalLib; copying verbatim&quot;
+	if (device_profile-&gt;features.msl_version &gt;= MSL_VERSION_24) {
+		List&lt;String&gt; args{ &quot;-sdk&quot;, sdk, &quot;metal-dsymutil&quot;, &quot;--remove-source&quot;, result_file-&gt;get_path_absolute() };
+		String r_pipe;
+		int exit_code;
+		Error err = OS::get_singleton()-&gt;execute(&quot;/usr/bin/xcrun&quot;, args, &amp;r_pipe, &amp;exit_code, true);
+		if (!r_pipe.is_empty()) {
+			print_line(r_pipe);
+		}
+		if (err != OK) {
+			ERR_PRINT(vformat(&quot;metal-dsymutil tool returned error code: %d&quot;, err));
+		}
+
+		if (exit_code != 0) {
+			ERR_PRINT(vformat(&quot;metal-dsymutil Compiler exited with error code: %d&quot;, exit_code));
+		}
+		int len = result_file-&gt;get_length();
+		ERR_FAIL_COND_V_MSG(len == 0, ERR_CANT_CREATE, &quot;metal-dsymutil tool created empty library&quot;);
+	}
+
+	r_binary_data = result_file-&gt;get_buffer(result_file-&gt;get_length());
+
+	return OK;
+}</pre></details></section><section><h2 id="f2"><code>spv::ExecutionModel get_stage(uint32_t p_stages_mask,RDD::ShaderStage p_stage)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L237-L242">Строки 237–242</a> · Объявление или определение<p>Выражения возврата · <code>SHADER_STAGE_REMAP[p_stage]</code>, <code>spv::ExecutionModel::ExecutionModelMax</code></p><details><summary>Текст исходника</summary><pre>spv::ExecutionModel get_stage(uint32_t p_stages_mask, RDD::ShaderStage p_stage) {
+	if (p_stages_mask &amp; (1 &lt;&lt; p_stage)) {
+		return SHADER_STAGE_REMAP[p_stage];
+	}
+	return spv::ExecutionModel::ExecutionModelMax;
+}</pre></details></section><section><h2 id="f3"><code>spv::ExecutionModel map_stage(RDD::ShaderStage p_stage)</code></h2><p>Возвращает <code>SHADER_STAGE_REMAP[p_stage]</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L244-L246">Строки 244–246</a> · Объявление или определение<p>Выражения возврата · <code>SHADER_STAGE_REMAP[p_stage]</code></p><details><summary>Текст исходника</summary><pre>spv::ExecutionModel map_stage(RDD::ShaderStage p_stage) {
+	return SHADER_STAGE_REMAP[p_stage];
+}</pre></details></section><section><h2 id="f4"><code>MetalDeviceProfile::MinimumRequirements RenderingShaderContainerMetal::inspect_spirv(const ReflectShader &amp; p_shader)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L248-L321">Строки 248–321</a> · Объявление или определение<p>Выражения возврата · <code>reqs</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::inspect_spirv</code>, <code>stage.spirv</code>, <code>spirv.ptr</code>, <code>spirv.end</code>, <code>atomic_image_ids.insert</code>, <code>atomic_image_ids.is_empty</code>, <code>stage.module</code>, <code>bindings_heap.resize</code></p><details><summary>Текст исходника</summary><pre>MetalDeviceProfile::MinimumRequirements RenderingShaderContainerMetal::inspect_spirv(const ReflectShader &amp;p_shader) {
+	// Scan SPIR-V for OpImageTexelPointer to detect image atomic usage and determine
+	// the minimum GPU family and MSL version required.
+	// 32-bit atomics (R32ui/R32i) require Apple6+ and MSL 3.1+.
+	// 64-bit atomics (Rg32ui/Rg32i) require Apple8+ and MSL 3.1+.
+
+	MetalDeviceProfile::MinimumRequirements reqs;
+
+	for (const ReflectShaderStage &amp;stage : p_shader.shader_stages) {
+		Span&lt;uint32_t&gt; spirv = stage.spirv();
+
+		// SPIR-V header is 5 words (magic, version, generator, bound, schema).
+		HashSet&lt;uint32_t&gt; atomic_image_ids;
+		const uint32_t *words = spirv.ptr() + 5;
+		while (words &lt; spirv.end()) {
+			const uint32_t instruction = *words;
+			const uint16_t word_count = instruction &gt;&gt; 16;
+			spv::Op opcode = static_cast&lt;spv::Op&gt;(instruction &amp; 0xFFFF);
+			if (opcode == spv::OpImageTexelPointer) {
+				atomic_image_ids.insert(words[3]);
+			}
+			words += word_count;
+		}
+
+		if (atomic_image_ids.is_empty()) {
+			continue;
+		}
+
+		// Look up image formats via spv-reflect bindings.
+		const SpvReflectShaderModule &amp;module = stage.module();
+		uint32_t binding_count = 0;
+		spvReflectEnumerateDescriptorBindings(&amp;module, &amp;binding_count, nullptr);
+
+		LocalVector&lt;SpvReflectDescriptorBinding *&gt; bindings_heap;
+		constexpr uint32_t MAX_STACK_BINDINGS = 256;
+
+		SpvReflectDescriptorBinding **bindings;
+		if (binding_count &gt; MAX_STACK_BINDINGS) {
+			bindings_heap.resize(binding_count);
+			bindings = bindings_heap.ptr();
+		} else {
+			bindings = ALLOCA_ARRAY(SpvReflectDescriptorBinding *, binding_count);
+		}
+		spvReflectEnumerateDescriptorBindings(&amp;module, &amp;binding_count, bindings);
+
+		for (uint32_t i = 0; i &lt; binding_count; i++) {
+			const SpvReflectDescriptorBinding &amp;binding = *bindings[i];
+			if (!atomic_image_ids.has(binding.spirv_id)) {
+				continue;
+			}
+
+			switch (binding.image.image_format) {
+				case SpvImageFormatR32ui:
+				case SpvImageFormatR32i:
+					if (reqs.gpu &lt; MetalDeviceProfile::GPU::Apple6) {
+						reqs.gpu = MetalDeviceProfile::GPU::Apple6;
+					}
+					reqs.msl_version = MAX(reqs.msl_version, MSL_VERSION_31);
+					break;
+				case SpvImageFormatRg32ui:
+				case SpvImageFormatRg32i:
+					if (reqs.gpu &lt; MetalDeviceProfile::GPU::Apple8) {
+						reqs.gpu = MetalDeviceProfile::GPU::Apple8;
+					}
+					reqs.msl_version = MAX(reqs.msl_version, MSL_VERSION_31);
+					break;
+				default:
+					break;
+			}
+		}
+	}
+
+	return reqs;
+}</pre></details></section><section><h2 id="f5"><code>bool RenderingShaderContainerMetal::_set_code_from_spirv(const ReflectShader &amp; p_shader)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L323-L752">Строки 323–752</a> · Объявление или определение<p>Проверки в теле · <code>CRASH_NOW_MSG(&quot;Unimplemented!&quot;);</code>, <code>CRASH_NOW_MSG(&quot;Unreachable&quot;);</code>, <code>ERR_FAIL_V_MSG(false, &quot;Failed to parse IR at stage &quot; + String(RDC::SHADER_STAGE_NAMES[stage]) + &quot;: &quot; + e.what());</code>, <code>ERR_FAIL_V_MSG(false, &quot;Failed to compile stage &quot; + String(RDC::SHADER_STAGE_NAMES[stage]) + &quot;: &quot; + e.what());</code></p><p>Выражения возврата · <code>true</code>, <code>v</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::_set_code_from_spirv</code>, <code>device_profile-&gt;get_minimum_requirements</code>, <code>shader_name.ptr</code>, <code>mtl_reflection_data.mark_invalid</code>, <code>shaders.resize</code>, <code>p_spirv.size</code>, <code>mtl_shaders.resize</code>, <code>mtl_reflection_binding_set_uniforms_data.resize</code></p><details><summary>Текст исходника</summary><pre>bool RenderingShaderContainerMetal::_set_code_from_spirv(const ReflectShader &amp;p_shader) {
+	using namespace spirv_cross;
+	using spirv_cross::CompilerMSL;
+	using spirv_cross::Resource;
+
+	const LocalVector&lt;ReflectShaderStage&gt; &amp;p_spirv = p_shader.shader_stages;
+
+	if (export_mode) {
+		_initialize_toolchain_properties();
+
+		// When baking shaders for export, check if the SPIR-V requires capabilities
+		// that the target profile can&#x27;t support natively. SPIRV-Cross would emulate
+		// image atomics with auxiliary buffer bindings incompatible with Godot&#x27;s binding
+		// layout. Return an empty baked shader so the runtime recompiles for the actual device.
+		MetalDeviceProfile::MinimumRequirements reqs = inspect_spirv(p_shader);
+		MetalDeviceProfile::MinimumRequirements target = device_profile-&gt;get_minimum_requirements();
+		if (reqs &gt; target) {
+			uint32_t req_maj, req_min, tgt_maj, tgt_min;
+			parse_msl_version(reqs.msl_version, req_maj, req_min);
+			parse_msl_version(target.msl_version, tgt_maj, tgt_min);
+			WARN_PRINT(vformat(&quot;Shader &#x27;%s&#x27; requires Apple%d / MSL %d.%d but target is Apple%d / MSL %d.%d. Shader will be compiled at runtime on the device.&quot;,
+					String(shader_name.ptr()),
+					static_cast&lt;uint32_t&gt;(reqs.gpu) - 1000, req_maj, req_min,
+					static_cast&lt;uint32_t&gt;(target.gpu) - 1000, tgt_maj, tgt_min));
+			mtl_reflection_data.mark_invalid();
+			return true;
+		}
+	}
+
+	// initialize Metal-specific reflection data
+	shaders.resize(p_spirv.size());
+	mtl_shaders.resize(p_spirv.size());
+	mtl_reflection_binding_set_uniforms_data.resize(reflection_binding_set_uniforms_data.size());
+
+	mtl_reflection_data.set_needs_view_mask_buffer(reflection_data.has_multiview);
+	mtl_reflection_data.profile = *device_profile;
+
+	CompilerMSL::Options msl_options{};
+
+	// Determine Metal language version.
+	uint32_t msl_version = 0;
+	{
+		if (export_mode &amp;&amp; compiler_props.is_valid()) {
+			// Use the properties determined by the toolchain and minimum OS version.
+			msl_version = compiler_props.metal_version;
+			mtl_reflection_data.os_min_version = compiler_props.os_version_min_required;
+		} else {
+			msl_version = device_profile-&gt;features.msl_version;
+			mtl_reflection_data.os_min_version = MinOsVersion();
+		}
+		uint32_t msl_ver_maj = 0;
+		uint32_t msl_ver_min = 0;
+		parse_msl_version(msl_version, msl_ver_maj, msl_ver_min);
+		msl_options.set_msl_version(msl_ver_maj, msl_ver_min);
+		mtl_reflection_data.msl_version = msl_version;
+	}
+
+	msl_options.platform = device_profile-&gt;platform == MetalDeviceProfile::Platform::macOS ? CompilerMSL::Options::macOS : CompilerMSL::Options::iOS;
+
+	if (device_profile-&gt;platform == MetalDeviceProfile::Platform::iOS) {
+		msl_options.ios_use_simdgroup_functions = device_profile-&gt;features.simdPermute;
+		msl_options.ios_support_base_vertex_instance = true;
+	}
+
+	if (device_profile-&gt;features.use_argument_buffers) {
+		msl_options.argument_buffers_tier = CompilerMSL::Options::ArgumentBuffersTier::Tier2;
+		msl_options.argument_buffers = true;
+		mtl_reflection_data.set_uses_argument_buffers(true);
+	} else {
+		msl_options.argument_buffers_tier = CompilerMSL::Options::ArgumentBuffersTier::Tier1;
+		// Tier 1 argument buffers don&#x27;t support writable textures, so we disable them completely.
+		msl_options.argument_buffers = false;
+		mtl_reflection_data.set_uses_argument_buffers(false);
+	}
+	msl_options.force_active_argument_buffer_resources = true;
+	msl_options.pad_argument_buffer_resources = true;
+	msl_options.texture_buffer_native = true; // Enable texture buffer support.
+	msl_options.use_framebuffer_fetch_subpasses = false;
+	msl_options.pad_fragment_output_components = true;
+	msl_options.r32ui_alignment_constant_id = R32UI_ALIGNMENT_CONSTANT_ID;
+	msl_options.agx_manual_cube_grad_fixup = true;
+	if (reflection_data.has_multiview) {
+		msl_options.multiview = true;
+		msl_options.multiview_layered_rendering = true;
+		msl_options.view_mask_buffer_index = VIEW_MASK_BUFFER_INDEX;
+	}
+	if (msl_version &gt;= MSL_VERSION_32) {
+		// All 3.2+ versions support device coherence, so we can disable texture fences.
+		msl_options.readwrite_texture_fences = false;
+	}
+
+	CompilerGLSL::Options options{};
+	options.vertex.flip_vert_y = true;
+#if DEV_ENABLED
+	options.emit_line_directives = true;
+#endif
+
+	// Assign MSL bindings for all the descriptor sets.
+	typedef std::pair&lt;MSLResourceBinding, uint32_t&gt; MSLBindingInfo;
+	LocalVector&lt;MSLBindingInfo&gt; spirv_bindings;
+	MSLResourceBinding push_constant_resource_binding;
+	{
+		enum IndexType {
+			Texture,
+			Buffer,
+			Sampler,
+			Max,
+		};
+
+		uint32_t dset_count = p_shader.uniform_sets.size();
+		uint32_t size = reflection_binding_set_uniforms_data.size();
+		spirv_bindings.resize(size);
+
+		uint32_t indices[IndexType::Max] = { 0 };
+		auto next_index = [&amp;indices](IndexType p_t, uint32_t p_stride) -&gt; uint32_t {
+			uint32_t v = indices[p_t];
+			indices[p_t] += p_stride;
+			return v;
+		};
+
+		uint32_t idx_dset = 0;
+		MSLBindingInfo *iter = spirv_bindings.ptr();
+		UniformData *found = mtl_reflection_binding_set_uniforms_data.ptrw();
+		UniformData::IndexType shader_index_type = msl_options.argument_buffers ? UniformData::IndexType::ARG : UniformData::IndexType::SLOT;
+
+		for (const ReflectDescriptorSet &amp;dset : p_shader.uniform_sets) {
+			// Reset the index count for each descriptor set, as this is an index in to the argument table.
+			uint32_t next_arg_buffer_index = 0;
+			auto next_arg_index = [&amp;next_arg_buffer_index](uint32_t p_stride) -&gt; uint32_t {
+				uint32_t v = next_arg_buffer_index;
+				next_arg_buffer_index += p_stride;
+				return v;
+			};
+
+			for (const ReflectUniform &amp;uniform : dset) {
+				const SpvReflectDescriptorBinding &amp;binding = uniform.get_spv_reflect();
+
+				found-&gt;active_stages = uniform.stages;
+
+				RDC::UniformType type = RDC::UniformType(uniform.type);
+				uint32_t binding_stride = 1; // If this is an array, stride will be the length of the array.
+				if (uniform.length &gt; 1) {
+					switch (type) {
+						case RDC::UNIFORM_TYPE_UNIFORM_BUFFER_DYNAMIC:
+						case RDC::UNIFORM_TYPE_STORAGE_BUFFER_DYNAMIC:
+						case RDC::UNIFORM_TYPE_UNIFORM_BUFFER:
+						case RDC::UNIFORM_TYPE_STORAGE_BUFFER:
+							// Buffers&#x27;s length is its size, in bytes, so there is no stride.
+							break;
+						default: {
+							binding_stride = uniform.length;
+							found-&gt;array_length = uniform.length;
+						} break;
+					}
+				}
+
+				// Determine access type.
+				switch (binding.descriptor_type) {
+					case SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_IMAGE: {
+						if (!(binding.decoration_flags &amp; SPV_REFLECT_DECORATION_NON_WRITABLE)) {
+							if (!(binding.decoration_flags &amp; SPV_REFLECT_DECORATION_NON_READABLE)) {
+								found-&gt;access = MTL::BindingAccessReadWrite;
+							} else {
+								found-&gt;access = MTL::BindingAccessWriteOnly;
+							}
+						}
+					} break;
+					case SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER:
+					case SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_BUFFER: {
+						if (!(binding.decoration_flags &amp; SPV_REFLECT_DECORATION_NON_WRITABLE) &amp;&amp; !(binding.block.decoration_flags &amp; SPV_REFLECT_DECORATION_NON_WRITABLE)) {
+							if (!(binding.decoration_flags &amp; SPV_REFLECT_DECORATION_NON_READABLE) &amp;&amp; !(binding.block.decoration_flags &amp; SPV_REFLECT_DECORATION_NON_READABLE)) {
+								found-&gt;access = MTL::BindingAccessReadWrite;
+							} else {
+								found-&gt;access = MTL::BindingAccessWriteOnly;
+							}
+						}
+					} break;
+					default:
+						break;
+				}
+
+				switch (found-&gt;access) {
+					case MTL::BindingAccessReadOnly:
+						found-&gt;usage = MTL::ResourceUsageRead;
+						break;
+					case MTL::BindingAccessWriteOnly:
+						found-&gt;usage = MTL::ResourceUsageWrite;
+						break;
+					case MTL::BindingAccessReadWrite:
+						found-&gt;usage = MTL::ResourceUsageRead | MTL::ResourceUsageWrite;
+						break;
+				}
+
+				iter-&gt;second = uniform.stages;
+				MSLResourceBinding &amp;rb = iter-&gt;first;
+				rb.desc_set = idx_dset;
+				rb.binding = uniform.binding;
+				rb.count = binding_stride;
+
+				switch (type) {
+					case RDC::UNIFORM_TYPE_SAMPLER: {
+						found-&gt;data_type = MTL::DataTypeSampler;
+						found-&gt;get_indexes(UniformData::IndexType::SLOT).sampler = next_index(Sampler, binding_stride);
+						found-&gt;get_indexes(UniformData::IndexType::ARG).sampler = next_arg_index(binding_stride);
+
+						rb.basetype = SPIRType::BaseType::Sampler;
+
+					} break;
+					case RDC::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE:
+					case RDC::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE_BUFFER: {
+						found-&gt;data_type = MTL::DataTypeTexture;
+						found-&gt;get_indexes(UniformData::IndexType::SLOT).texture = next_index(Texture, binding_stride);
+						found-&gt;get_indexes(UniformData::IndexType::SLOT).sampler = next_index(Sampler, binding_stride);
+						found-&gt;get_indexes(UniformData::IndexType::ARG).texture = next_arg_index(binding_stride);
+						found-&gt;get_indexes(UniformData::IndexType::ARG).sampler = next_arg_index(binding_stride);
+						rb.basetype = SPIRType::BaseType::SampledImage;
+					} break;
+					case RDC::UNIFORM_TYPE_TEXTURE:
+					case RDC::UNIFORM_TYPE_IMAGE:
+					case RDC::UNIFORM_TYPE_TEXTURE_BUFFER: {
+						found-&gt;data_type = MTL::DataTypeTexture;
+						found-&gt;get_indexes(UniformData::IndexType::SLOT).texture = next_index(Texture, binding_stride);
+						found-&gt;get_indexes(UniformData::IndexType::ARG).texture = next_arg_index(binding_stride);
+						rb.basetype = SPIRType::BaseType::Image;
+					} break;
+					case RDC::UNIFORM_TYPE_IMAGE_BUFFER:
+						CRASH_NOW_MSG(&quot;Unimplemented!&quot;); // TODO.
+						break;
+					case RDC::UNIFORM_TYPE_UNIFORM_BUFFER_DYNAMIC:
+					case RDC::UNIFORM_TYPE_STORAGE_BUFFER_DYNAMIC:
+					case RDC::UNIFORM_TYPE_UNIFORM_BUFFER:
+					case RDC::UNIFORM_TYPE_STORAGE_BUFFER: {
+						found-&gt;data_type = MTL::DataTypePointer;
+						found-&gt;get_indexes(UniformData::IndexType::SLOT).buffer = next_index(Buffer, binding_stride);
+						found-&gt;get_indexes(UniformData::IndexType::ARG).buffer = next_arg_index(binding_stride);
+						rb.basetype = SPIRType::BaseType::Void;
+					} break;
+					case RDC::UNIFORM_TYPE_INPUT_ATTACHMENT: {
+						found-&gt;data_type = MTL::DataTypeTexture;
+						found-&gt;get_indexes(UniformData::IndexType::SLOT).texture = next_index(Texture, binding_stride);
+						found-&gt;get_indexes(UniformData::IndexType::ARG).texture = next_arg_index(binding_stride);
+						rb.basetype = SPIRType::BaseType::Image;
+					} break;
+					case RDC::UNIFORM_TYPE_MAX:
+					default:
+						CRASH_NOW_MSG(&quot;Unreachable&quot;);
+				}
+
+				// Specify the MSL resource bindings based on how the binding mode used by the shader.
+				rb.msl_buffer = found-&gt;get_indexes(shader_index_type).buffer;
+				rb.msl_texture = found-&gt;get_indexes(shader_index_type).texture;
+				rb.msl_sampler = found-&gt;get_indexes(shader_index_type).sampler;
+
+				if (found-&gt;data_type == MTL::DataTypeTexture) {
+					const SpvReflectImageTraits &amp;image = uniform.get_spv_reflect().image;
+
+					switch (image.dim) {
+						case SpvDim1D: {
+							if (image.arrayed) {
+								found-&gt;texture_type = MTL::TextureType1DArray;
+							} else {
+								found-&gt;texture_type = MTL::TextureType1D;
+							}
+						} break;
+						case SpvDimSubpassData:
+						case SpvDim2D: {
+							if (image.arrayed &amp;&amp; image.ms) {
+								found-&gt;texture_type = MTL::TextureType2DMultisampleArray;
+							} else if (image.arrayed) {
+								found-&gt;texture_type = MTL::TextureType2DArray;
+							} else if (image.ms) {
+								found-&gt;texture_type = MTL::TextureType2DMultisample;
+							} else {
+								found-&gt;texture_type = MTL::TextureType2D;
+							}
+						} break;
+						case SpvDim3D: {
+							found-&gt;texture_type = MTL::TextureType3D;
+						} break;
+						case SpvDimCube: {
+							if (image.arrayed) {
+								found-&gt;texture_type = MTL::TextureTypeCubeArray;
+							} else {
+								found-&gt;texture_type = MTL::TextureTypeCube;
+							}
+						} break;
+						case SpvDimRect: {
+							// Ignored.
+						} break;
+						case SpvDimBuffer: {
+							found-&gt;texture_type = MTL::TextureTypeTextureBuffer;
+							// If this is used with atomics, we need to use a read-write texture.
+							// 	scan_atomic_accesses();
+							// 	if (atomic_spirv_ids.find(uniform.spirv_id) != atomic_spirv_ids.end()) {
+							// 		rb.access = MTLBindingAccessReadWrite;
+							// 		found-&gt;access = MTLBindingAccessReadWrite;
+							// 	} else {
+							// 		rb.access = MTLBindingAccessReadOnly;
+							// 		found-&gt;access = MTLBindingAccessReadOnly;
+							// 	}
+						} break;
+						case SpvDimTileImageDataEXT: {
+							// Godot does not use this extension.
+							// See: https://registry.khronos.org/vulkan/specs/latest/man/html/VK_EXT_shader_tile_image.html
+						} break;
+						case SpvDimMax: {
+							// Add all enumerations to silence the compiler warning
+							// and generate future warnings, should a new one be added.
+						} break;
+					}
+				}
+
+				iter++;
+				found++;
+			}
+			idx_dset++;
+		}
+
+		if (reflection_data.push_constant_size &gt; 0) {
+			push_constant_resource_binding.desc_set = ResourceBindingPushConstantDescriptorSet;
+			push_constant_resource_binding.basetype = SPIRType::BaseType::Void;
+			if (msl_options.argument_buffers) {
+				push_constant_resource_binding.msl_buffer = dset_count;
+			} else {
+				push_constant_resource_binding.msl_buffer = next_index(Buffer, 1);
+			}
+			mtl_reflection_data.push_constant_binding = push_constant_resource_binding.msl_buffer;
+		}
+	}
+
+	for (uint32_t i = 0; i &lt; p_spirv.size(); i++) {
+		StageData &amp;stage_data = mtl_shaders.write[i];
+		const ReflectShaderStage &amp;v = p_spirv[i];
+		RDC::ShaderStage stage = v.shader_stage;
+		Span&lt;uint32_t&gt; spirv = v.spirv();
+		Parser parser(spirv.ptr(), spirv.size());
+		try {
+			parser.parse();
+		} catch (CompilerError &amp;e) {
+			ERR_FAIL_V_MSG(false, &quot;Failed to parse IR at stage &quot; + String(RDC::SHADER_STAGE_NAMES[stage]) + &quot;: &quot; + e.what());
+		}
+
+		CompilerMSL compiler(std::move(parser.get_parsed_ir()));
+		compiler.set_msl_options(msl_options);
+		compiler.set_common_options(options);
+
+		spv::ExecutionModel execution_model = map_stage(stage);
+		for (uint32_t jj = 0; jj &lt; spirv_bindings.size(); jj++) {
+			MSLResourceBinding &amp;rb = spirv_bindings.ptr()[jj].first;
+			rb.stage = execution_model;
+			compiler.add_msl_resource_binding(rb);
+		}
+
+		if (push_constant_resource_binding.desc_set == ResourceBindingPushConstantDescriptorSet) {
+			push_constant_resource_binding.stage = execution_model;
+			compiler.add_msl_resource_binding(push_constant_resource_binding);
+		}
+
+		std::unordered_set&lt;VariableID&gt; active = compiler.get_active_interface_variables();
+		ShaderResources resources = compiler.get_shader_resources();
+
+		std::string source;
+		try {
+			source = compiler.compile();
+		} catch (CompilerError &amp;e) {
+			ERR_FAIL_V_MSG(false, &quot;Failed to compile stage &quot; + String(RDC::SHADER_STAGE_NAMES[stage]) + &quot;: &quot; + e.what());
+		}
+
+		ERR_FAIL_COND_V_MSG(compiler.get_entry_points_and_stages().size() != 1, false, &quot;Expected a single entry point and stage.&quot;);
+
+		SmallVector&lt;EntryPoint&gt; entry_pts_stages = compiler.get_entry_points_and_stages();
+		EntryPoint &amp;entry_point_stage = entry_pts_stages.front();
+		SPIREntryPoint &amp;entry_point = compiler.get_entry_point(entry_point_stage.name, entry_point_stage.execution_model);
+
+		for (auto ext : compiler.get_declared_extensions()) {
+			if (ext == &quot;SPV_KHR_non_semantic_info&quot; || ext == &quot;SPV_KHR_printf&quot;) {
+				mtl_reflection_data.set_needs_debug_logging(true);
+				break;
+			}
+		}
+
+		if (!resources.stage_inputs.empty()) {
+			for (Resource const &amp;res : resources.stage_inputs) {
+				uint32_t binding = compiler.get_automatic_msl_resource_binding(res.id);
+				if (binding != (uint32_t)-1) {
+					stage_data.vertex_input_binding_mask |= 1 &lt;&lt; binding;
+				}
+			}
+		}
+
+		stage_data.is_position_invariant = compiler.is_position_invariant();
+		stage_data.supports_fast_math = !entry_point.flags.get(spv::ExecutionModeSignedZeroInfNanPreserve);
+		stage_data.hash = SHA256Digest(source.c_str(), source.length());
+		stage_data.source_size = source.length();
+		::Vector&lt;uint8_t&gt; binary_data;
+		binary_data.resize(stage_data.source_size);
+		memcpy(binary_data.ptrw(), source.c_str(), stage_data.source_size);
+
+		if (export_mode) {
+			if (compiler_props.is_valid()) {
+				// Try to compile the Metal source code.
+				::Vector&lt;uint8_t&gt; library_data;
+				Error compile_err = compile_metal_source(source.c_str(), stage_data, library_data);
+				if (compile_err == OK) {
+					// If we successfully compiled to a `.metallib`, there are greater restrictions on target platforms,
+					// so we must update the properties.
+					stage_data.library_size = library_data.size();
+					binary_data.resize(stage_data.source_size + stage_data.library_size);
+					memcpy(binary_data.ptrw() + stage_data.source_size, library_data.ptr(), stage_data.library_size);
+				}
+			} else {
+				WARN_PRINT_ONCE(&quot;Metal shader baking limited to SPIR-V: Unable to determine toolchain properties to compile .metallib&quot;);
+			}
+		}
+
+		uint32_t binary_data_size = binary_data.size();
+		Shader &amp;shader = shaders.write[i];
+		shader.shader_stage = stage;
+		shader.code_decompressed_size = binary_data_size;
+		shader.code_compressed_bytes.resize(binary_data_size);
+
+		uint32_t compressed_size = 0;
+		bool compressed = compress_code(binary_data.ptr(), binary_data_size, shader.code_compressed_bytes.ptrw(), &amp;compressed_size, &amp;shader.code_compression_flags);
+		ERR_FAIL_COND_V_MSG(!compressed, false, vformat(&quot;Failed to compress native code to native for SPIR-V #%d.&quot;, i));
+
+		shader.code_compressed_bytes.resize(compressed_size);
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f6"><code>uint32_t RenderingShaderContainerMetal::_set_code_from_spirv::__anona439660b0102(IndexType p_t, uint32_t p_stride) </code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L437-L441">Строки 437–441</a> · Объявление или определение<p>Выражения возврата · <code>v</code></p><details><summary>Текст исходника</summary><pre>		auto next_index = [&amp;indices](IndexType p_t, uint32_t p_stride) -&gt; uint32_t {
+			uint32_t v = indices[p_t];
+			indices[p_t] += p_stride;
+			return v;
+		};</pre></details></section><section><h2 id="f7"><code>uint32_t RenderingShaderContainerMetal::_set_code_from_spirv::__anona439660b0202(uint32_t p_stride) </code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L451-L455">Строки 451–455</a> · Объявление или определение<p>Выражения возврата · <code>v</code></p><details><summary>Текст исходника</summary><pre>			auto next_arg_index = [&amp;next_arg_buffer_index](uint32_t p_stride) -&gt; uint32_t {
+				uint32_t v = next_arg_buffer_index;
+				next_arg_buffer_index += p_stride;
+				return v;
+			};</pre></details></section><section><h2 id="f8"><code>uint32_t RenderingShaderContainerMetal::_to_bytes_reflection_extra_data(uint8_t * p_bytes) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L756-L761">Строки 756–761</a> · Объявление или определение<p>Выражения возврата · <code>sizeof(HeaderData)</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::_to_bytes_reflection_extra_data</code></p><details><summary>Текст исходника</summary><pre>uint32_t RenderingShaderContainerMetal::_to_bytes_reflection_extra_data(uint8_t *p_bytes) const {
+	if (p_bytes != nullptr) {
+		*(HeaderData *)p_bytes = mtl_reflection_data;
+	}
+	return sizeof(HeaderData);
+}</pre></details></section><section><h2 id="f9"><code>uint32_t RenderingShaderContainerMetal::_to_bytes_reflection_binding_uniform_extra_data(uint8_t * p_bytes,uint32_t p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L763-L772">Строки 763–772</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>sizeof(UniformData)</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::_to_bytes_reflection_binding_uniform_extra_data</code></p><details><summary>Текст исходника</summary><pre>uint32_t RenderingShaderContainerMetal::_to_bytes_reflection_binding_uniform_extra_data(uint8_t *p_bytes, uint32_t p_index) const {
+	if (is_invalid()) {
+		return 0;
+	}
+
+	if (p_bytes != nullptr) {
+		*(UniformData *)p_bytes = mtl_reflection_binding_set_uniforms_data[p_index];
+	}
+	return sizeof(UniformData);
+}</pre></details></section><section><h2 id="f10"><code>uint32_t RenderingShaderContainerMetal::_to_bytes_shader_extra_data(uint8_t * p_bytes,uint32_t p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L774-L783">Строки 774–783</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>sizeof(StageData)</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::_to_bytes_shader_extra_data</code></p><details><summary>Текст исходника</summary><pre>uint32_t RenderingShaderContainerMetal::_to_bytes_shader_extra_data(uint8_t *p_bytes, uint32_t p_index) const {
+	if (is_invalid()) {
+		return 0;
+	}
+
+	if (p_bytes != nullptr) {
+		*(StageData *)p_bytes = mtl_shaders[p_index];
+	}
+	return sizeof(StageData);
+}</pre></details></section><section><h2 id="f11"><code>uint32_t RenderingShaderContainerMetal::_from_bytes_reflection_extra_data(const uint8_t * p_bytes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L785-L788">Строки 785–788</a> · Объявление или определение<p>Выражения возврата · <code>sizeof(HeaderData)</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::_from_bytes_reflection_extra_data</code></p><details><summary>Текст исходника</summary><pre>uint32_t RenderingShaderContainerMetal::_from_bytes_reflection_extra_data(const uint8_t *p_bytes) {
+	mtl_reflection_data = *(HeaderData *)p_bytes;
+	return sizeof(HeaderData);
+}</pre></details></section><section><h2 id="f12"><code>uint32_t RenderingShaderContainerMetal::_from_bytes_reflection_binding_uniform_extra_data_start(const uint8_t * p_bytes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L790-L793">Строки 790–793</a> · Объявление или определение<p>Выражения возврата · <code>0</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::_from_bytes_reflection_binding_uniform_extra_data_start</code>, <code>mtl_reflection_binding_set_uniforms_data.resize</code>, <code>reflection_binding_set_uniforms_data.size</code></p><details><summary>Текст исходника</summary><pre>uint32_t RenderingShaderContainerMetal::_from_bytes_reflection_binding_uniform_extra_data_start(const uint8_t *p_bytes) {
+	mtl_reflection_binding_set_uniforms_data.resize(reflection_binding_set_uniforms_data.size());
+	return 0;
+}</pre></details></section><section><h2 id="f13"><code>uint32_t RenderingShaderContainerMetal::_from_bytes_reflection_binding_uniform_extra_data(const uint8_t * p_bytes,uint32_t p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L795-L798">Строки 795–798</a> · Объявление или определение<p>Выражения возврата · <code>sizeof(UniformData)</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::_from_bytes_reflection_binding_uniform_extra_data</code>, <code>mtl_reflection_binding_set_uniforms_data.ptrw</code></p><details><summary>Текст исходника</summary><pre>uint32_t RenderingShaderContainerMetal::_from_bytes_reflection_binding_uniform_extra_data(const uint8_t *p_bytes, uint32_t p_index) {
+	mtl_reflection_binding_set_uniforms_data.ptrw()[p_index] = *(UniformData *)p_bytes;
+	return sizeof(UniformData);
+}</pre></details></section><section><h2 id="f14"><code>uint32_t RenderingShaderContainerMetal::_from_bytes_shader_extra_data_start(const uint8_t * p_bytes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L800-L803">Строки 800–803</a> · Объявление или определение<p>Выражения возврата · <code>0</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::_from_bytes_shader_extra_data_start</code>, <code>mtl_shaders.resize</code>, <code>shaders.size</code></p><details><summary>Текст исходника</summary><pre>uint32_t RenderingShaderContainerMetal::_from_bytes_shader_extra_data_start(const uint8_t *p_bytes) {
+	mtl_shaders.resize(shaders.size());
+	return 0;
+}</pre></details></section><section><h2 id="f15"><code>uint32_t RenderingShaderContainerMetal::_from_bytes_shader_extra_data(const uint8_t * p_bytes,uint32_t p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L805-L808">Строки 805–808</a> · Объявление или определение<p>Выражения возврата · <code>sizeof(StageData)</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::_from_bytes_shader_extra_data</code>, <code>mtl_shaders.ptrw</code></p><details><summary>Текст исходника</summary><pre>uint32_t RenderingShaderContainerMetal::_from_bytes_shader_extra_data(const uint8_t *p_bytes, uint32_t p_index) {
+	mtl_shaders.ptrw()[p_index] = *(StageData *)p_bytes;
+	return sizeof(StageData);
+}</pre></details></section><section><h2 id="f16"><code>RenderingShaderContainerMetal::MetalShaderReflection RenderingShaderContainerMetal::get_metal_shader_reflection() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L810-L825">Строки 810–825</a> · Объявление или определение<p>Выражения возврата · <code>res</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::get_metal_shader_reflection</code>, <code>reflection_binding_set_uniforms_count.size</code>, <code>uniform_sets.resize</code>, <code>uniform_sets.ptrw</code>, <code>reflection_binding_set_uniforms_count.get</code>, <code>set.resize</code>, <code>set.ptrw</code>, <code>mtl_reflection_binding_set_uniforms_data.ptr</code></p><details><summary>Текст исходника</summary><pre>RenderingShaderContainerMetal::MetalShaderReflection RenderingShaderContainerMetal::get_metal_shader_reflection() const {
+	MetalShaderReflection res;
+
+	uint32_t uniform_set_count = reflection_binding_set_uniforms_count.size();
+	uint32_t start = 0;
+	res.uniform_sets.resize(uniform_set_count);
+	for (uint32_t i = 0; i &lt; uniform_set_count; i++) {
+		Vector&lt;UniformData&gt; &amp;set = res.uniform_sets.ptrw()[i];
+		uint32_t count = reflection_binding_set_uniforms_count.get(i);
+		set.resize(count);
+		memcpy(set.ptrw(), &amp;mtl_reflection_binding_set_uniforms_data.ptr()[start], count * sizeof(UniformData));
+		start += count;
+	}
+
+	return res;
+}</pre></details></section><section><h2 id="f17"><code>uint32_t RenderingShaderContainerMetal::_format() const</code></h2><p>Возвращает <code>0x42424242</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L827-L829">Строки 827–829</a> · Объявление или определение<p>Выражения возврата · <code>0x42424242</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::_format</code></p><details><summary>Текст исходника</summary><pre>uint32_t RenderingShaderContainerMetal::_format() const {
+	return 0x42424242;
+}</pre></details></section><section><h2 id="f18"><code>uint32_t RenderingShaderContainerMetal::_format_version() const</code></h2><p>Возвращает <code>FORMAT_VERSION</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L831-L833">Строки 831–833</a> · Объявление или определение<p>Выражения возврата · <code>FORMAT_VERSION</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerMetal::_format_version</code></p><details><summary>Текст исходника</summary><pre>uint32_t RenderingShaderContainerMetal::_format_version() const {
+	return FORMAT_VERSION;
+}</pre></details></section><section><h2 id="f19"><code>Ref&lt;RenderingShaderContainer&gt; RenderingShaderContainerFormatMetal::create_container() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L835-L841">Строки 835–841</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerFormatMetal::create_container</code>, <code>result.instantiate</code>, <code>result-&gt;set_export_mode</code>, <code>result-&gt;set_device_profile</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;RenderingShaderContainer&gt; RenderingShaderContainerFormatMetal::create_container() const {
+	Ref&lt;RenderingShaderContainerMetal&gt; result;
+	result.instantiate();
+	result-&gt;set_export_mode(export_mode);
+	result-&gt;set_device_profile(device_profile);
+	return result;
+}</pre></details></section><section><h2 id="f20"><code>RenderingDeviceCommons::ShaderLanguageVersion RenderingShaderContainerFormatMetal::get_shader_language_version() const</code></h2><p>Возвращает <code>SHADER_LANGUAGE_VULKAN_VERSION_1_1</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L843-L845">Строки 843–845</a> · Объявление или определение<p>Выражения возврата · <code>SHADER_LANGUAGE_VULKAN_VERSION_1_1</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerFormatMetal::get_shader_language_version</code></p><details><summary>Текст исходника</summary><pre>RenderingDeviceCommons::ShaderLanguageVersion RenderingShaderContainerFormatMetal::get_shader_language_version() const {
+	return SHADER_LANGUAGE_VULKAN_VERSION_1_1;
+}</pre></details></section><section><h2 id="f21"><code>RenderingDeviceCommons::ShaderSpirvVersion RenderingShaderContainerFormatMetal::get_shader_spirv_version() const</code></h2><p>Возвращает <code>SHADER_SPIRV_VERSION_1_6</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L847-L849">Строки 847–849</a> · Объявление или определение<p>Выражения возврата · <code>SHADER_SPIRV_VERSION_1_6</code></p><p>Вызовы в исходнике · <code>RenderingShaderContainerFormatMetal::get_shader_spirv_version</code></p><details><summary>Текст исходника</summary><pre>RenderingDeviceCommons::ShaderSpirvVersion RenderingShaderContainerFormatMetal::get_shader_spirv_version() const {
+	return SHADER_SPIRV_VERSION_1_6;
+}</pre></details></section><section><h2 id="f22"><code>RenderingShaderContainerFormatMetal::RenderingShaderContainerFormatMetal(const MetalDeviceProfile * p_device_profile,bool p_export)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L851-L853">Строки 851–853</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingShaderContainerFormatMetal::RenderingShaderContainerFormatMetal</code></p><details><summary>Текст исходника</summary><pre>RenderingShaderContainerFormatMetal::RenderingShaderContainerFormatMetal(const MetalDeviceProfile *p_device_profile, bool p_export) :
+		export_mode(p_export), device_profile(p_device_profile) {
+}</pre></details></section><section><h2 id="f23"><code>String MinOsVersion::to_compiler_os_version() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L855-L863">Строки 855–863</a> · Объявление или определение<p>Выражения возврата · <code>&quot;&quot;</code>, <code>vformat(&quot;%d.%d&quot;, major, minor)</code></p><p>Вызовы в исходнике · <code>MinOsVersion::to_compiler_os_version</code></p><details><summary>Текст исходника</summary><pre>String MinOsVersion::to_compiler_os_version() const {
+	if (version == UINT32_MAX) {
+		return &quot;&quot;;
+	}
+
+	uint32_t major = version / 10000;
+	uint32_t minor = (version % 10000) / 100;
+	return vformat(&quot;%d.%d&quot;, major, minor);
+}</pre></details></section><section><h2 id="f24"><code>MinOsVersion::MinOsVersion(const String &amp; p_version)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/metal/rendering_shader_container_metal.cpp#L865-L877">Строки 865–877</a> · Объявление или определение<p>Вызовы в исходнике · <code>MinOsVersion::MinOsVersion</code>, <code>p_version.find_char</code>, <code>p_version.substr</code>, <code>p_version.to_int</code></p><details><summary>Текст исходника</summary><pre>MinOsVersion::MinOsVersion(const String &amp;p_version) {
+	int pos = p_version.find_char(&#x27;.&#x27;);
+	if (pos &gt; 0) {
+		version = (uint32_t)(p_version.substr(0, pos).to_int() * 10000 +
+				p_version.substr(pos + 1).to_int() * 100);
+	} else {
+		version = (uint32_t)(p_version.to_int() * 10000);
+	}
+
+	if (version == 0) {
+		version = UINT32_MAX;
+	}
+}</pre></details></section></main></html>

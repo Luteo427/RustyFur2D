@@ -1,0 +1,235 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/plugins/editor_plugin_settings.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/plugins/editor_plugin_settings.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/plugins/editor_plugin_settings.cpp">Файл в релизе</a><section><h2 id="f0"><code>void EditorPluginSettings::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/plugins/editor_plugin_settings.cpp#L46-L69">Строки 46–69</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorPluginSettings::_notification</code>, <code>plugin_config_dialog-&gt;connect</code>, <code>EditorNode::get_singleton</code>, <code>plugin_list-&gt;connect</code>, <code>plugin_list-&gt;get_root</code>, <code>Engine::get_singleton</code>, <code>recovery_mode_icon-&gt;set_texture</code></p><details><summary>Текст исходника</summary><pre>void EditorPluginSettings::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_WM_WINDOW_FOCUS_IN: {
+			update_plugins();
+		} break;
+
+		case NOTIFICATION_READY: {
+			plugin_config_dialog-&gt;connect(&quot;plugin_ready&quot;, callable_mp(EditorNode::get_singleton(), &amp;EditorNode::_on_plugin_ready));
+			plugin_list-&gt;connect(&quot;button_clicked&quot;, callable_mp(this, &amp;EditorPluginSettings::_cell_button_pressed));
+		} break;
+
+		case NOTIFICATION_TRANSLATION_CHANGED: {
+			if (plugin_list-&gt;get_root()) {
+				update_plugins();
+			}
+		} break;
+
+		case NOTIFICATION_THEME_CHANGED: {
+			if (Engine::get_singleton()-&gt;is_recovery_mode_hint()) {
+				recovery_mode_icon-&gt;set_texture(get_editor_theme_icon(SNAME(&quot;NodeWarning&quot;)));
+			}
+		} break;
+	}
+}</pre></details></section><section><h2 id="f1"><code>void EditorPluginSettings::update_plugins()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/plugins/editor_plugin_settings.cpp#L71-L142">Строки 71–142</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorPluginSettings::update_plugins</code>, <code>plugin_list-&gt;clear</code>, <code>plugin_list-&gt;create_item</code>, <code>plugins.sort</code>, <code>plugins.size</code>, <code>cfg.instantiate</code>, <code>cfg-&gt;load</code>, <code>cfg-&gt;has_section_key</code></p><details><summary>Текст исходника</summary><pre>void EditorPluginSettings::update_plugins() {
+	plugin_list-&gt;clear();
+	updating = true;
+	TreeItem *root = plugin_list-&gt;create_item();
+
+	Vector&lt;String&gt; plugins = _get_plugins(&quot;res://addons&quot;);
+	plugins.sort();
+
+	for (int i = 0; i &lt; plugins.size(); i++) {
+		Ref&lt;ConfigFile&gt; cfg;
+		cfg.instantiate();
+		const String &amp;path = plugins[i];
+
+		Error err = cfg-&gt;load(path);
+
+		if (err != OK) {
+			WARN_PRINT(&quot;Can&#x27;t load plugin config at: &quot; + path);
+		} else {
+			Vector&lt;String&gt; missing_keys;
+			for (const String required_key : { &quot;name&quot;, &quot;author&quot;, &quot;version&quot;, &quot;description&quot;, &quot;script&quot; }) {
+				if (!cfg-&gt;has_section_key(&quot;plugin&quot;, required_key)) {
+					missing_keys.append(&quot;\&quot;plugin/&quot; + required_key + &quot;\&quot;&quot;);
+				}
+			}
+
+			if (!missing_keys.is_empty()) {
+				WARN_PRINT(vformat(&quot;Plugin config at \&quot;%s\&quot; is missing the following keys: %s&quot;, path, String(&quot;,&quot;).join(missing_keys)));
+			} else {
+				String name = cfg-&gt;get_value(&quot;plugin&quot;, &quot;name&quot;);
+				String author = cfg-&gt;get_value(&quot;plugin&quot;, &quot;author&quot;);
+				String version = cfg-&gt;get_value(&quot;plugin&quot;, &quot;version&quot;);
+				String description = cfg-&gt;get_value(&quot;plugin&quot;, &quot;description&quot;);
+				String scr = cfg-&gt;get_value(&quot;plugin&quot;, &quot;script&quot;);
+
+				bool is_enabled = EditorNode::get_singleton()-&gt;is_addon_plugin_enabled(path);
+				Color disabled_color = get_theme_color(SNAME(&quot;font_disabled_color&quot;), EditorStringName(Editor));
+
+				const PackedInt32Array boundaries = TS-&gt;string_get_word_breaks(description, &quot;&quot;, 80);
+				String wrapped_description;
+
+				for (int j = 0; j &lt; boundaries.size(); j += 2) {
+					const int start = boundaries[j];
+					const int end = boundaries[j + 1];
+					wrapped_description += &quot;\n&quot; + description.substr(start, end - start + 1).rstrip(&quot;\n&quot;);
+				}
+
+				TreeItem *item = plugin_list-&gt;create_item(root);
+				item-&gt;set_text(COLUMN_NAME, name);
+				item-&gt;set_auto_translate_mode(COLUMN_NAME, AUTO_TRANSLATE_MODE_DISABLED);
+				if (!is_enabled) {
+					item-&gt;set_custom_color(COLUMN_NAME, disabled_color);
+				}
+				item-&gt;set_tooltip_text(COLUMN_NAME, vformat(TTR(&quot;Name: %s\nPath: %s\nMain Script: %s\n\n%s&quot;), name, path, scr, wrapped_description));
+				item-&gt;set_metadata(COLUMN_NAME, path);
+				item-&gt;set_text(COLUMN_VERSION, version);
+				item-&gt;set_auto_translate_mode(COLUMN_VERSION, AUTO_TRANSLATE_MODE_DISABLED);
+				item-&gt;set_custom_font(COLUMN_VERSION, get_theme_font(&quot;source&quot;, EditorStringName(EditorFonts)));
+				item-&gt;set_metadata(COLUMN_VERSION, scr);
+				item-&gt;set_text(COLUMN_AUTHOR, author);
+				item-&gt;set_auto_translate_mode(COLUMN_AUTHOR, AUTO_TRANSLATE_MODE_DISABLED);
+				item-&gt;set_metadata(COLUMN_AUTHOR, description);
+				item-&gt;set_cell_mode(COLUMN_STATUS, TreeItem::CELL_MODE_CHECK);
+				item-&gt;set_text(COLUMN_STATUS, TTRC(&quot;On&quot;));
+				item-&gt;set_checked(COLUMN_STATUS, is_enabled);
+				item-&gt;set_editable(COLUMN_STATUS, true);
+				item-&gt;add_button(COLUMN_EDIT, get_editor_theme_icon(SNAME(&quot;Edit&quot;)), BUTTON_PLUGIN_EDIT, false, TTRC(&quot;Edit Plugin&quot;));
+			}
+		}
+	}
+
+	updating = false;
+}</pre></details></section><section><h2 id="f2"><code>void EditorPluginSettings::_plugin_activity_changed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/plugins/editor_plugin_settings.cpp#L144-L168">Строки 144–168</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(ti);</code></p><p>Вызовы в исходнике · <code>EditorPluginSettings::_plugin_activity_changed</code>, <code>plugin_list-&gt;get_edited</code>, <code>ti-&gt;is_checked</code>, <code>ti-&gt;get_metadata</code>, <code>EditorNode::get_singleton</code>, <code>ti-&gt;set_checked</code>, <code>ti-&gt;clear_custom_color</code>, <code>ti-&gt;set_custom_color</code></p><details><summary>Текст исходника</summary><pre>void EditorPluginSettings::_plugin_activity_changed() {
+	if (updating) {
+		return;
+	}
+
+	TreeItem *ti = plugin_list-&gt;get_edited();
+	ERR_FAIL_NULL(ti);
+	bool checked = ti-&gt;is_checked(COLUMN_STATUS);
+	String name = ti-&gt;get_metadata(COLUMN_NAME);
+
+	EditorNode::get_singleton()-&gt;set_addon_plugin_enabled(name, checked, true);
+
+	bool is_enabled = EditorNode::get_singleton()-&gt;is_addon_plugin_enabled(name);
+
+	if (is_enabled != checked) {
+		updating = true;
+		ti-&gt;set_checked(COLUMN_STATUS, is_enabled);
+		updating = false;
+	}
+	if (is_enabled) {
+		ti-&gt;clear_custom_color(COLUMN_NAME);
+	} else {
+		ti-&gt;set_custom_color(COLUMN_NAME, get_theme_color(SNAME(&quot;font_disabled_color&quot;), EditorStringName(Editor)));
+	}
+}</pre></details></section><section><h2 id="f3"><code>void EditorPluginSettings::_create_clicked()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/plugins/editor_plugin_settings.cpp#L170-L173">Строки 170–173</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorPluginSettings::_create_clicked</code>, <code>plugin_config_dialog-&gt;config</code>, <code>plugin_config_dialog-&gt;popup_centered</code></p><details><summary>Текст исходника</summary><pre>void EditorPluginSettings::_create_clicked() {
+	plugin_config_dialog-&gt;config(&quot;&quot;);
+	plugin_config_dialog-&gt;popup_centered();
+}</pre></details></section><section><h2 id="f4"><code>void EditorPluginSettings::_cell_button_pressed(Object * p_item,int p_column,int p_id,MouseButton p_button)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/plugins/editor_plugin_settings.cpp#L175-L190">Строки 175–190</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorPluginSettings::_cell_button_pressed</code>, <code>item-&gt;get_metadata</code>, <code>plugin_config_dialog-&gt;config</code>, <code>plugin_config_dialog-&gt;popup_centered</code></p><details><summary>Текст исходника</summary><pre>void EditorPluginSettings::_cell_button_pressed(Object *p_item, int p_column, int p_id, MouseButton p_button) {
+	if (p_button != MouseButton::LEFT) {
+		return;
+	}
+	TreeItem *item = Object::cast_to&lt;TreeItem&gt;(p_item);
+	if (!item) {
+		return;
+	}
+	if (p_id == BUTTON_PLUGIN_EDIT) {
+		if (p_column == COLUMN_EDIT) {
+			String dir = item-&gt;get_metadata(COLUMN_NAME);
+			plugin_config_dialog-&gt;config(dir);
+			plugin_config_dialog-&gt;popup_centered();
+		}
+	}
+}</pre></details></section><section><h2 id="f5"><code>Vector&lt;String&gt; EditorPluginSettings::_get_plugins(const String &amp; p_dir)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/plugins/editor_plugin_settings.cpp#L192-L217">Строки 192–217</a> · Объявление или определение<p>Выражения возврата · <code>Vector&lt;String&gt;()</code>, <code>plugins</code></p><p>Вызовы в исходнике · <code>EditorPluginSettings::_get_plugins</code>, <code>DirAccess::create</code>, <code>da-&gt;change_dir</code>, <code>da-&gt;list_dir_begin</code>, <code>da-&gt;get_next</code>, <code>path.is_empty</code>, <code>da-&gt;current_is_dir</code>, <code>p_dir.path_join</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; EditorPluginSettings::_get_plugins(const String &amp;p_dir) {
+	Ref&lt;DirAccess&gt; da = DirAccess::create(DirAccess::ACCESS_RESOURCES);
+	Error err = da-&gt;change_dir(p_dir);
+	if (err != OK) {
+		return Vector&lt;String&gt;();
+	}
+
+	Vector&lt;String&gt; plugins;
+	da-&gt;list_dir_begin();
+	for (String path = da-&gt;get_next(); !path.is_empty(); path = da-&gt;get_next()) {
+		if (path[0] == &#x27;.&#x27; || !da-&gt;current_is_dir()) {
+			continue;
+		}
+
+		const String full_path = p_dir.path_join(path);
+		const String plugin_config = full_path.path_join(&quot;plugin.cfg&quot;);
+		if (FileAccess::exists(plugin_config)) {
+			plugins.push_back(plugin_config);
+		} else {
+			plugins.append_array(_get_plugins(full_path));
+		}
+	}
+
+	da-&gt;list_dir_end();
+	return plugins;
+}</pre></details></section><section><h2 id="f6"><code>EditorPluginSettings::EditorPluginSettings()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/plugins/editor_plugin_settings.cpp#L219-L292">Строки 219–292</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorPluginSettings::EditorPluginSettings</code>, <code>ProjectSettings::get_singleton</code>, <code>plugin_config_dialog-&gt;config</code>, <code>Engine::get_singleton</code>, <code>recovery_mode_icon-&gt;set_stretch_mode</code>, <code>c-&gt;add_child</code>, <code>recovery_mode_label-&gt;set_theme_type_variation</code>, <code>recovery_mode_label-&gt;set_h_size_flags</code></p><details><summary>Текст исходника</summary><pre>EditorPluginSettings::EditorPluginSettings() {
+	ProjectSettings::get_singleton()-&gt;add_hidden_prefix(&quot;editor_plugins/&quot;);
+
+	plugin_config_dialog = memnew(PluginConfigDialog);
+	plugin_config_dialog-&gt;config(&quot;&quot;);
+	add_child(plugin_config_dialog);
+
+	if (Engine::get_singleton()-&gt;is_recovery_mode_hint()) {
+		HBoxContainer *c = memnew(HBoxContainer);
+		add_child(c);
+
+		recovery_mode_icon = memnew(TextureRect);
+		recovery_mode_icon-&gt;set_stretch_mode(TextureRect::STRETCH_KEEP_ASPECT_CENTERED);
+		c-&gt;add_child(recovery_mode_icon);
+
+		Label *recovery_mode_label = memnew(Label(TTRC(&quot;Recovery mode is enabled. Enabled plugins will not run while this mode is active.&quot;)));
+		recovery_mode_label-&gt;set_theme_type_variation(&quot;HeaderSmall&quot;);
+		recovery_mode_label-&gt;set_h_size_flags(SIZE_EXPAND_FILL);
+		c-&gt;add_child(recovery_mode_label);
+
+		HSeparator *sep = memnew(HSeparator);
+		add_child(sep);
+	}
+
+	HBoxContainer *title_hb = memnew(HBoxContainer);
+	Label *label = memnew(Label(TTRC(&quot;Installed Plugins:&quot;)));
+	label-&gt;set_theme_type_variation(&quot;HeaderSmall&quot;);
+	title_hb-&gt;add_child(label);
+	title_hb-&gt;add_spacer();
+	Button *create_plugin_button = memnew(Button(TTRC(&quot;Create New Plugin&quot;)));
+	create_plugin_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;EditorPluginSettings::_create_clicked));
+	title_hb-&gt;add_child(create_plugin_button);
+	add_child(title_hb);
+
+	plugin_list = memnew(Tree);
+	plugin_list-&gt;set_v_size_flags(SIZE_EXPAND_FILL);
+	plugin_list-&gt;set_theme_type_variation(&quot;TreeTable&quot;);
+	plugin_list-&gt;set_hide_folding(true);
+	plugin_list-&gt;set_columns(COLUMN_MAX);
+	plugin_list-&gt;set_column_titles_visible(true);
+	plugin_list-&gt;set_column_title(COLUMN_STATUS, TTRC(&quot;Enabled&quot;));
+	plugin_list-&gt;set_column_title(COLUMN_NAME, TTRC(&quot;Name&quot;));
+	plugin_list-&gt;set_column_title(COLUMN_VERSION, TTRC(&quot;Version&quot;));
+	plugin_list-&gt;set_column_title(COLUMN_AUTHOR, TTRC(&quot;Author&quot;));
+	plugin_list-&gt;set_column_title(COLUMN_EDIT, TTRC(&quot;Edit&quot;));
+	plugin_list-&gt;set_column_title_alignment(COLUMN_STATUS, HORIZONTAL_ALIGNMENT_LEFT);
+	plugin_list-&gt;set_column_title_alignment(COLUMN_NAME, HORIZONTAL_ALIGNMENT_LEFT);
+	plugin_list-&gt;set_column_title_alignment(COLUMN_VERSION, HORIZONTAL_ALIGNMENT_LEFT);
+	plugin_list-&gt;set_column_title_alignment(COLUMN_AUTHOR, HORIZONTAL_ALIGNMENT_LEFT);
+	plugin_list-&gt;set_column_title_alignment(COLUMN_EDIT, HORIZONTAL_ALIGNMENT_LEFT);
+	plugin_list-&gt;set_column_expand(COLUMN_STATUS, false);
+	plugin_list-&gt;set_column_expand(COLUMN_NAME, true);
+	plugin_list-&gt;set_column_expand(COLUMN_VERSION, false);
+	plugin_list-&gt;set_column_expand(COLUMN_AUTHOR, false);
+	plugin_list-&gt;set_column_expand(COLUMN_EDIT, false);
+	plugin_list-&gt;set_column_clip_content(COLUMN_STATUS, true);
+	plugin_list-&gt;set_column_clip_content(COLUMN_NAME, true);
+	plugin_list-&gt;set_column_clip_content(COLUMN_VERSION, true);
+	plugin_list-&gt;set_column_clip_content(COLUMN_AUTHOR, true);
+	plugin_list-&gt;set_column_clip_content(COLUMN_EDIT, true);
+	plugin_list-&gt;set_column_custom_minimum_width(COLUMN_STATUS, 80 * EDSCALE);
+	plugin_list-&gt;set_column_custom_minimum_width(COLUMN_VERSION, 100 * EDSCALE);
+	plugin_list-&gt;set_column_custom_minimum_width(COLUMN_AUTHOR, 250 * EDSCALE);
+	plugin_list-&gt;set_column_custom_minimum_width(COLUMN_EDIT, 40 * EDSCALE);
+	plugin_list-&gt;set_hide_root(true);
+	plugin_list-&gt;connect(&quot;item_edited&quot;, callable_mp(this, &amp;EditorPluginSettings::_plugin_activity_changed), CONNECT_DEFERRED);
+
+	VBoxContainer *mc = memnew(VBoxContainer);
+	mc-&gt;add_child(plugin_list);
+	mc-&gt;set_v_size_flags(SIZE_EXPAND_FILL);
+	mc-&gt;set_h_size_flags(SIZE_EXPAND_FILL);
+
+	add_child(mc);
+}</pre></details></section></main></html>

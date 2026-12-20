@@ -1,0 +1,1080 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/rendering/rendering_light_culler.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/rendering/rendering_light_culler.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp">Файл в релизе</a><section><h2 id="f0"><code>String RenderingLightCuller::Data::plane_bitfield_to_string(unsigned int BF)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L61-L72">Строки 61–72</a> · Объявление или определение<p>Выражения возврата · <code>sz</code></p><p>Вызовы в исходнике · <code>Data::plane_bitfield_to_string</code></p><details><summary>Текст исходника</summary><pre>String RenderingLightCuller::Data::plane_bitfield_to_string(unsigned int BF) {
+	String sz;
+
+	for (int n = 0; n &lt; 6; n++) {
+		unsigned int bit = 1 &lt;&lt; n;
+		if (BF &amp; bit) {
+			sz += String(string_planes[n]) + &quot;, &quot;;
+		}
+	}
+
+	return sz;
+}</pre></details></section><section><h2 id="f1"><code>void RenderingLightCuller::prepare_directional_light(const RendererSceneCull::Instance * p_instance,int32_t p_directional_light_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L75-L87">Строки 75–87</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_directional_light_id &gt; 512);</code>, <code>DEV_ASSERT(p_directional_light_id &gt;= 0);</code></p><p>Вызовы в исходнике · <code>RenderingLightCuller::prepare_directional_light</code>, <code>directional_cull_planes.size</code>, <code>directional_cull_planes.resize</code></p><details><summary>Текст исходника</summary><pre>void RenderingLightCuller::prepare_directional_light(const RendererSceneCull::Instance *p_instance, int32_t p_directional_light_id) {
+	//data.directional_light = p_instance;
+	// Something is probably going wrong, we shouldn&#x27;t have this many directional lights...
+	ERR_FAIL_COND(p_directional_light_id &gt; 512);
+	DEV_ASSERT(p_directional_light_id &gt;= 0);
+
+	// First make sure we have enough directional lights to hold this one.
+	if (p_directional_light_id &gt;= (int32_t)data.directional_cull_planes.size()) {
+		data.directional_cull_planes.resize(p_directional_light_id + 1);
+	}
+
+	_prepare_light(*p_instance, p_directional_light_id);
+}</pre></details></section><section><h2 id="f2"><code>bool RenderingLightCuller::_prepare_light(const RendererSceneCull::Instance &amp; p_instance,int32_t p_directional_light_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L89-L229">Строки 89–229</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(false, &quot;Only directional lights with 1, 2, or 4 shadow cascades are supported.&quot;);</code>, <code>ERR_FAIL_COND_V(!success, false);</code></p><p>Выражения возврата · <code>true</code>, <code>visible</code></p><p>Вызовы в исходнике · <code>RenderingLightCuller::_prepare_light</code>, <code>data.is_active</code>, <code>RSG::light_storage-&gt;light_get_type</code>, <code>RSG::light_storage-&gt;light_get_param</code>, <code>RSG::light_storage-&gt;light_area_get_size</code>, <code>area_size.length</code>, <code>RSG::light_storage-&gt;light_directional_get_shadow_mode</code>, <code>RSG::light_storage-&gt;light_directional_get_blend_splits</code></p><details><summary>Текст исходника</summary><pre>bool RenderingLightCuller::_prepare_light(const RendererSceneCull::Instance &amp;p_instance, int32_t p_directional_light_id) {
+	if (!data.is_active()) {
+		return true;
+	}
+
+	LightSource lsource;
+	switch (RSG::light_storage-&gt;light_get_type(p_instance.base)) {
+		case RSE::LIGHT_SPOT:
+			lsource.type = LightSource::ST_SPOTLIGHT;
+			lsource.angle = RSG::light_storage-&gt;light_get_param(p_instance.base, RSE::LIGHT_PARAM_SPOT_ANGLE);
+			lsource.range = RSG::light_storage-&gt;light_get_param(p_instance.base, RSE::LIGHT_PARAM_RANGE);
+			break;
+		case RSE::LIGHT_OMNI:
+			lsource.type = LightSource::ST_OMNI;
+			lsource.range = RSG::light_storage-&gt;light_get_param(p_instance.base, RSE::LIGHT_PARAM_RANGE);
+			break;
+		case RSE::LIGHT_AREA: {
+			lsource.type = LightSource::ST_AREA;
+			lsource.area_size = RSG::light_storage-&gt;light_area_get_size(p_instance.base);
+			float half_diagonal = lsource.area_size.length() / 2.0;
+			lsource.range = RSG::light_storage-&gt;light_get_param(p_instance.base, RSE::LIGHT_PARAM_RANGE) + half_diagonal;
+		} break;
+		case RSE::LIGHT_DIRECTIONAL:
+			lsource.type = LightSource::ST_DIRECTIONAL;
+
+			lsource.range = RSG::light_storage-&gt;light_get_param(p_instance.base, RSE::LIGHT_PARAM_SHADOW_MAX_DISTANCE);
+			switch (RSG::light_storage-&gt;light_directional_get_shadow_mode(p_instance.base)) {
+				case RSE::LIGHT_DIRECTIONAL_SHADOW_ORTHOGONAL:
+					lsource.cascade_count = 1;
+					break;
+				case RSE::LIGHT_DIRECTIONAL_SHADOW_PARALLEL_2_SPLITS:
+					lsource.cascade_count = 2;
+					break;
+				case RSE::LIGHT_DIRECTIONAL_SHADOW_PARALLEL_4_SPLITS:
+					lsource.cascade_count = 4;
+					break;
+				default:
+					ERR_FAIL_V_MSG(false, &quot;Only directional lights with 1, 2, or 4 shadow cascades are supported.&quot;);
+					break;
+			}
+			lsource.cascade_splits[0] = RSG::light_storage-&gt;light_get_param(p_instance.base, RSE::LIGHT_PARAM_SHADOW_SPLIT_1_OFFSET);
+			lsource.cascade_splits[1] = RSG::light_storage-&gt;light_get_param(p_instance.base, RSE::LIGHT_PARAM_SHADOW_SPLIT_2_OFFSET);
+			lsource.cascade_splits[2] = RSG::light_storage-&gt;light_get_param(p_instance.base, RSE::LIGHT_PARAM_SHADOW_SPLIT_3_OFFSET);
+			lsource.blend_splits = RSG::light_storage-&gt;light_directional_get_blend_splits(p_instance.base);
+			break;
+	}
+
+	lsource.pos = p_instance.transform.origin;
+	lsource.dir = -p_instance.transform.basis.get_column(2);
+	lsource.dir.normalize();
+
+	// In reality there&#x27;s always going to be at least one cascade, but the compiler can&#x27;t know that.
+	// If SOMEHOW there&#x27;s actually 0 cascades though, I suppose there isn&#x27;t going to be anything visible after all.
+	bool visible = false;
+	if (p_directional_light_id == -1) {
+		visible = _add_light_camera_planes(data.regular_cull_planes, lsource, { &amp;data.frustum_planes[0], data.frustum_points });
+	} else {
+		int used_planes = 1 + lsource.cascade_count; // 2 for ortho (near+far), 3 for pssm2 (near+mid+far), 5 for pssm4 (near+3mids+far).
+		Plane boundary_planes[5];
+		{
+			constexpr const int MAX_PLANES = 5;
+			// Orthogonal cameras have fixed max shadow distance, determined by the camera far plane.
+			// That must be accounted for, or else GH-120457 happens.
+			// For perspective cameras, shadow far must also never be further than the camera far plane (otherwise things break).
+			float camera_far = data.camera_projection.get_z_far();
+			float shadow_far = data.camera_projection.is_orthogonal() ? camera_far : MIN(lsource.range, camera_far);
+			real_t plane_distances[MAX_PLANES] = {
+				data.camera_projection.get_z_near(),
+				lsource.cascade_splits[0] * shadow_far,
+				lsource.cascade_splits[1] * shadow_far,
+				lsource.cascade_splits[2] * shadow_far,
+				shadow_far,
+			};
+			// If not 4 cascades, replace last used cascade plane distance with max shadow range (shadow far plane distance).
+			plane_distances[used_planes - 1] = shadow_far;
+#ifdef LIGHT_CULLER_DEBUG_LOGGING
+			if (is_logging()) {
+				print_line(&quot;cascade split planes (first &quot; + itos(used_planes) + &quot; used): &quot; +
+						String(Variant(plane_distances[0])) + &quot;m, &quot; +
+						String(Variant(plane_distances[1])) + &quot;m, &quot; +
+						String(Variant(plane_distances[2])) + &quot;m, &quot; +
+						String(Variant(plane_distances[3])) + &quot;m, &quot; +
+						String(Variant(plane_distances[4])) + &quot;m&quot;);
+			}
+#endif
+			Vector3 camera_normal = data.camera_transform.basis.xform(Vector3(0, 0, 1)).normalized();
+			for (int i = 0; i &lt; used_planes; i++) {
+				real_t plane_distance = plane_distances[i];
+
+				//Plane compute
+				boundary_planes[i] = Plane(
+						camera_normal,
+						data.camera_transform.origin + camera_normal * -plane_distance);
+			}
+		}
+
+		for (int i = 0; i &lt; lsource.cascade_count; i++) {
+			/*
+			enum PlaneOrder {
+				PLANE_NEAR,
+				PLANE_FAR,
+				PLANE_LEFT,
+				PLANE_TOP,
+				PLANE_RIGHT,
+				PLANE_BOTTOM,
+				PLANE_TOTAL,
+			};
+			*/
+			Plane cull_planes[6] = {
+				boundary_planes[MAX(i - (lsource.blend_splits ? 1 : 0), 0)],
+				Plane(-boundary_planes[i + 1].normal, -boundary_planes[i + 1].d), // Normal flip to ensure far is outward-facing.
+				data.frustum_planes[2],
+				data.frustum_planes[3],
+				data.frustum_planes[4],
+				data.frustum_planes[5],
+			};
+
+#ifdef LIGHT_CULLER_DEBUG_LOGGING
+			if (is_logging()) {
+				for (int p = 0; p &lt; 6; p++) {
+					print_line(&quot;cascade &quot; + itos(i) + &quot; plane &quot; + itos(p) + &quot; : &quot; + String(cull_planes[p]));
+				}
+			}
+#endif
+
+			// Frustum point calculation
+			Vector3 frustum_points[8];
+			bool success = create_frustum_points(cull_planes, frustum_points);
+			ERR_FAIL_COND_V(!success, false);
+
+			// Replace frustum arguments with cascade&#x27;s.
+			LightCullPlanes &amp;destination = data.directional_cull_planes[p_directional_light_id].planes[i];
+			visible = _add_light_camera_planes(destination, lsource, { cull_planes, frustum_points });
+		}
+	}
+
+	if (data.light_culling_active) {
+		return visible;
+	}
+	return true;
+}</pre></details></section><section><h2 id="f3"><code>bool RenderingLightCuller::cull_directional_light(const RendererSceneCull::InstanceBounds &amp; p_bound,int32_t p_directional_light_id,int32_t p_cascade)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L231-L257">Строки 231–257</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_directional_light_id, (int32_t)data.directional_cull_planes.size(), true);</code></p><p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>RenderingLightCuller::cull_directional_light</code>, <code>data.is_active</code>, <code>directional_cull_planes.size</code>, <code>bb.project_range_in_plane</code></p><details><summary>Текст исходника</summary><pre>bool RenderingLightCuller::cull_directional_light(const RendererSceneCull::InstanceBounds &amp;p_bound, int32_t p_directional_light_id, int32_t p_cascade) {
+	if (!data.is_active() || !is_caster_culling_active()) {
+		return true;
+	}
+
+	ERR_FAIL_INDEX_V(p_directional_light_id, (int32_t)data.directional_cull_planes.size(), true);
+
+	LightCullPlanes &amp;cull_planes = data.directional_cull_planes[p_directional_light_id].planes[p_cascade];
+
+	Vector3 mins = Vector3(p_bound.bounds[0], p_bound.bounds[1], p_bound.bounds[2]);
+	Vector3 maxs = Vector3(p_bound.bounds[3], p_bound.bounds[4], p_bound.bounds[5]);
+	AABB bb(mins, maxs - mins);
+
+	real_t r_min, r_max;
+	for (int p = 0; p &lt; cull_planes.num_cull_planes; p++) {
+		bb.project_range_in_plane(cull_planes.cull_planes[p], r_min, r_max);
+		if (r_min &gt; 0.0f) {
+#ifdef LIGHT_CULLER_DEBUG_DIRECTIONAL_LIGHT
+			cull_planes.rejected_count++;
+#endif
+
+			return false;
+		}
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f4"><code>void RenderingLightCuller::cull_regular_light(PagedArray&lt;RendererSceneCull::Instance * &gt; &amp; r_instance_shadow_cull_result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L259-L328">Строки 259–328</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingLightCuller::cull_regular_light</code>, <code>data.is_active</code>, <code>r_instance_shadow_cull_result.size</code>, <code>list.size</code>, <code>bb.project_range_in_plane</code>, <code>list.remove_at_unordered</code></p><details><summary>Текст исходника</summary><pre>void RenderingLightCuller::cull_regular_light(PagedArray&lt;RendererSceneCull::Instance *&gt; &amp;r_instance_shadow_cull_result) {
+	if (!data.is_active() || !is_caster_culling_active()) {
+		return;
+	}
+
+	// If the light is out of range, no need to check anything, just return 0 casters.
+	// Ideally an out of range light should not even be drawn AT ALL (no shadow map, no PCF etc).
+	if (data.out_of_range) {
+		return;
+	}
+
+	// Shorter local alias.
+	PagedArray&lt;RendererSceneCull::Instance *&gt; &amp;list = r_instance_shadow_cull_result;
+
+#ifdef LIGHT_CULLER_DEBUG_LOGGING
+	uint32_t count_before = r_instance_shadow_cull_result.size();
+#endif
+
+	// Go through all the casters in the list (the list will hopefully shrink as we go).
+	for (int n = 0; n &lt; (int)list.size(); n++) {
+		// World space aabb.
+		const AABB &amp;bb = list[n]-&gt;transformed_aabb;
+
+#ifdef LIGHT_CULLER_DEBUG_LOGGING
+		if (is_logging()) {
+			print_line(&quot;bb : &quot; + String(bb));
+		}
+#endif
+
+		real_t r_min, r_max;
+		bool show = true;
+
+		for (int p = 0; p &lt; data.regular_cull_planes.num_cull_planes; p++) {
+			// As we only need r_min, could this be optimized?
+			bb.project_range_in_plane(data.regular_cull_planes.cull_planes[p], r_min, r_max);
+
+#ifdef LIGHT_CULLER_DEBUG_LOGGING
+			if (is_logging()) {
+				print_line(&quot;\tplane &quot; + itos(p) + &quot; : &quot; + String(data.regular_cull_planes.cull_planes[p]) + &quot; r_min &quot; + String(Variant(r_min)) + &quot; r_max &quot; + String(Variant(r_max)));
+			}
+#endif
+
+			if (r_min &gt; 0.0f) {
+				show = false;
+				break;
+			}
+		}
+
+		// Remove.
+		if (!show) {
+			list.remove_at_unordered(n);
+
+			// Repeat this element next iteration of the loop as it has been removed and replaced by the last.
+			n--;
+
+#ifdef LIGHT_CULLER_DEBUG_REGULAR_LIGHT
+			data.regular_rejected_count++;
+#endif
+		}
+	}
+
+#ifdef LIGHT_CULLER_DEBUG_LOGGING
+	uint32_t removed = r_instance_shadow_cull_result.size() - count_before;
+	if (removed) {
+		if (((data.debug_count) % 60) == 0) {
+			print_line(&quot;[&quot; + itos(data.debug_count) + &quot;] linear cull before &quot; + itos(count_before) + &quot; after &quot; + itos(r_instance_shadow_cull_result.size()));
+		}
+	}
+#endif
+}</pre></details></section><section><h2 id="f5"><code>void RenderingLightCuller::LightCullPlanes::add_cull_plane(const Plane &amp; p)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L330-L333">Строки 330–333</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(num_cull_planes &gt;= MAX_CULL_PLANES);</code></p><p>Вызовы в исходнике · <code>LightCullPlanes::add_cull_plane</code></p><details><summary>Текст исходника</summary><pre>void RenderingLightCuller::LightCullPlanes::add_cull_plane(const Plane &amp;p) {
+	ERR_FAIL_COND(num_cull_planes &gt;= MAX_CULL_PLANES);
+	cull_planes[num_cull_planes++] = p;
+}</pre></details></section><section><h2 id="f6"><code>bool RenderingLightCuller::add_light_camera_planes_directional(LightCullPlanes &amp; r_cull_planes,const LightSource &amp; p_light_source,const CullFrustumData &amp; p_cull_frustum)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L337-L425">Строки 337–425</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(lookup &gt;= LUT_SIZE, true);</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>RenderingLightCuller::add_light_camera_planes_directional</code>, <code>normal.dot</code>, <code>r_cull_planes.add_cull_plane</code>, <code>entry.size</code></p><details><summary>Текст исходника</summary><pre>bool RenderingLightCuller::add_light_camera_planes_directional(LightCullPlanes &amp;r_cull_planes, const LightSource &amp;p_light_source, const CullFrustumData &amp;p_cull_frustum) {
+	uint32_t lookup = 0;
+	r_cull_planes.num_cull_planes = 0;
+
+	const Plane *const cull_frustum_planes = p_cull_frustum.frustum_planes;
+
+	// Directional light, we will use dot against the light direction to determine back facing planes.
+	for (int n = 0; n &lt; 6; n++) {
+		float dot = cull_frustum_planes[n].normal.dot(p_light_source.dir);
+		if (dot &gt; 0.0f) {
+			lookup |= 1 &lt;&lt; n;
+
+			// Add backfacing camera frustum planes.
+			r_cull_planes.add_cull_plane(cull_frustum_planes[n]);
+		}
+	}
+
+	ERR_FAIL_COND_V(lookup &gt;= LUT_SIZE, true);
+
+	// Deal with special case... if the light is INSIDE the view frustum (i.e. all planes face away)
+	// then we will add the camera frustum planes to clip the light volume .. there is no need to
+	// render shadow casters outside the frustum as shadows can never re-enter the frustum.
+
+	// Should never happen with directional light?? This may be able to be removed.
+	if (lookup == 63) {
+		r_cull_planes.num_cull_planes = 0;
+		for (int n = 0; n &lt; 6; n++) {
+			r_cull_planes.add_cull_plane(cull_frustum_planes[n]);
+		}
+
+		return true;
+	}
+
+// Each edge forms a plane.
+#ifdef RENDERING_LIGHT_CULLER_CALCULATE_LUT
+	const LocalVector&lt;uint8_t&gt; &amp;entry = _calculated_LUT[lookup];
+
+	// each edge forms a plane
+	int n_edges = entry.size() - 1;
+#else
+	uint8_t *entry = &amp;data.LUT_entries[lookup][0];
+	int n_edges = data.LUT_entry_sizes[lookup] - 1;
+#endif
+
+	const Vector3 *const frustum_points = p_cull_frustum.frustum_points;
+
+	for (int e = 0; e &lt; n_edges; e++) {
+		int i0 = entry[e];
+		int i1 = entry[e + 1];
+
+		const Vector3 &amp;pt0 = frustum_points[i0];
+		const Vector3 &amp;pt1 = frustum_points[i1];
+
+		// Create a third point from the light direction.
+		Vector3 pt2 = pt0 - p_light_source.dir;
+
+		if (!_is_colinear_tri(pt0, pt1, pt2)) {
+			// Create plane from 3 points.
+			Plane p(pt0, pt1, pt2);
+			r_cull_planes.add_cull_plane(p);
+		}
+	}
+
+	// Last to 0 edge.
+	if (n_edges) {
+		int i0 = entry[n_edges]; // Last.
+		int i1 = entry[0]; // First.
+
+		const Vector3 &amp;pt0 = frustum_points[i0];
+		const Vector3 &amp;pt1 = frustum_points[i1];
+
+		// Create a third point from the light direction.
+		Vector3 pt2 = pt0 - p_light_source.dir;
+
+		if (!_is_colinear_tri(pt0, pt1, pt2)) {
+			// Create plane from 3 points.
+			Plane p(pt0, pt1, pt2);
+			r_cull_planes.add_cull_plane(p);
+		}
+	}
+
+#ifdef LIGHT_CULLER_DEBUG_LOGGING
+	if (is_logging()) {
+		print_line(&quot;lcam.pos is &quot; + String(p_light_source.pos));
+	}
+#endif
+
+	return true;
+}</pre></details></section><section><h2 id="f7"><code>bool RenderingLightCuller::_add_light_camera_planes(LightCullPlanes &amp; r_cull_planes,const LightSource &amp; p_light_source,const CullFrustumData &amp; p_cull_frustum)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L427-L602">Строки 427–602</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(lookup &gt;= LUT_SIZE, true);</code></p><p>Выражения возврата · <code>true</code>, <code>add_light_camera_planes_directional(r_cull_planes, p_light_source, p_cull_frustum)</code>, <code>false</code></p><p>Вызовы в исходнике · <code>RenderingLightCuller::_add_light_camera_planes</code>, <code>data.is_active</code>, <code>r_cull_planes.add_cull_plane</code>, <code>area_size.length</code>, <code>Math::tan</code>, <code>Math::deg_to_rad</code></p><details><summary>Текст исходника</summary><pre>bool RenderingLightCuller::_add_light_camera_planes(LightCullPlanes &amp;r_cull_planes, const LightSource &amp;p_light_source, const CullFrustumData &amp;p_cull_frustum) {
+	if (!data.is_active()) {
+		return true;
+	}
+
+	const Plane *const cull_frustum_planes = p_cull_frustum.frustum_planes;
+
+	switch (p_light_source.type) {
+		case LightSource::ST_SPOTLIGHT:
+		case LightSource::ST_OMNI:
+		case LightSource::ST_AREA:
+			break;
+		case LightSource::ST_DIRECTIONAL:
+			return add_light_camera_planes_directional(r_cull_planes, p_light_source, p_cull_frustum);
+			break;
+		default:
+			return false; // not yet supported
+			break;
+	}
+
+	// Start with 0 cull planes.
+	r_cull_planes.num_cull_planes = 0;
+	data.out_of_range = false;
+	uint32_t lookup = 0;
+
+	// Find which of the camera planes are facing away from the light.
+	// We can also test for the situation where the light max range means it cannot
+	// affect the camera frustum. This is absolutely worth doing because it is relatively
+	// cheap, and if the entire light can be culled this can vastly improve performance
+	// (much more than just culling casters).
+
+	// POINT LIGHT (spotlight, omni)
+	// Instead of using dot product to compare light direction to plane, we can simply
+	// find out which side of the plane the camera is on. By definition this marks the point at which the plane
+	// becomes invisible.
+
+	// OMNIS
+	if (p_light_source.type == LightSource::ST_OMNI) {
+		for (int n = 0; n &lt; 6; n++) {
+			float dist = cull_frustum_planes[n].distance_to(p_light_source.pos);
+			if (dist &lt; 0.0f) {
+				lookup |= 1 &lt;&lt; n;
+
+				// Add backfacing camera frustum planes.
+				r_cull_planes.add_cull_plane(cull_frustum_planes[n]);
+			} else {
+				// Is the light out of range?
+				// This is one of the tests. If the point source is more than range distance from a frustum plane, it can&#x27;t
+				// be seen.
+				if (dist &gt;= p_light_source.range) {
+					// If the light is out of range, no need to do anything else, everything will be culled.
+					data.out_of_range = true;
+					return false;
+				}
+			}
+		}
+	} else if (p_light_source.type == LightSource::ST_AREA) {
+		for (int n = 0; n &lt; 6; n++) {
+			float dist = data.frustum_planes[n].distance_to(p_light_source.pos);
+			float half_diagonal = p_light_source.area_size.length() / 2.0;
+			if (dist &lt; 0.0f) {
+				lookup |= 1 &lt;&lt; n;
+
+				// Add backfacing camera frustum planes.
+				r_cull_planes.add_cull_plane(data.frustum_planes[n]);
+			} else {
+				// Is the light out of range?
+				if (dist &gt;= p_light_source.range + half_diagonal) {
+					// If the light is out of range, no need to do anything else, everything will be culled.
+					data.out_of_range = true;
+					return false;
+				}
+			}
+		}
+	} else {
+		// SPOTLIGHTs, more complex to cull.
+		Vector3 pos_end = p_light_source.pos + (p_light_source.dir * p_light_source.range);
+
+		// This is the radius of the cone at distance 1.
+		float radius_at_dist_one = Math::tan(Math::deg_to_rad(p_light_source.angle));
+
+		// The worst case radius of the cone at the end point can be calculated
+		// (the radius will scale linearly with length along the cone).
+		float end_cone_radius = radius_at_dist_one * p_light_source.range;
+
+		for (int n = 0; n &lt; 6; n++) {
+			float dist = cull_frustum_planes[n].distance_to(p_light_source.pos);
+			if (dist &lt; 0.0f) {
+				// Either the plane is backfacing or we are inside the frustum.
+				lookup |= 1 &lt;&lt; n;
+
+				// Add backfacing camera frustum planes.
+				r_cull_planes.add_cull_plane(cull_frustum_planes[n]);
+			} else {
+				// The light is in front of the plane.
+
+				// Is the light out of range?
+				if (dist &gt;= p_light_source.range) {
+					data.out_of_range = true;
+					return false;
+				}
+
+				// For a spotlight, we can use an extra test
+				// at this point the cone start is in front of the plane...
+				// If the cone end point is further than the maximum possible distance to the plane
+				// we can guarantee that the cone does not cross the plane, and hence the cone
+				// is outside the frustum.
+				float dist_end = cull_frustum_planes[n].distance_to(pos_end);
+
+				if (dist_end &gt;= end_cone_radius) {
+					data.out_of_range = true;
+					return false;
+				}
+			}
+		}
+	}
+
+	// The lookup should be within the LUT, logic should prevent this.
+	ERR_FAIL_COND_V(lookup &gt;= LUT_SIZE, true);
+
+	// Deal with special case... if the light is INSIDE the view frustum (i.e. all planes face away)
+	// then we will add the camera frustum planes to clip the light volume .. there is no need to
+	// render shadow casters outside the frustum as shadows can never re-enter the frustum.
+	if (lookup == 63) {
+		r_cull_planes.num_cull_planes = 0;
+		for (int n = 0; n &lt; 6; n++) {
+			r_cull_planes.add_cull_plane(cull_frustum_planes[n]);
+		}
+
+		return true;
+	}
+
+	// Each edge forms a plane.
+	uint8_t *entry = &amp;data.LUT_entries[lookup][0];
+	int n_edges = data.LUT_entry_sizes[lookup] - 1;
+
+	const Vector3 *const frustum_points = p_cull_frustum.frustum_points;
+
+	const Vector3 &amp;pt2 = p_light_source.pos;
+
+	for (int e = 0; e &lt; n_edges; e++) {
+		int i0 = entry[e];
+		int i1 = entry[e + 1];
+		const Vector3 &amp;pt0 = frustum_points[i0];
+		const Vector3 &amp;pt1 = frustum_points[i1];
+
+		if (!_is_colinear_tri(pt0, pt1, pt2)) {
+			// Create plane from 3 points.
+			Plane p(pt0, pt1, pt2);
+			r_cull_planes.add_cull_plane(p);
+		}
+	}
+
+	// Last to 0 edge.
+	if (n_edges) {
+		int i0 = entry[n_edges]; // Last.
+		int i1 = entry[0]; // First.
+
+		const Vector3 &amp;pt0 = frustum_points[i0];
+		const Vector3 &amp;pt1 = frustum_points[i1];
+
+		if (!_is_colinear_tri(pt0, pt1, pt2)) {
+			// Create plane from 3 points.
+			Plane p(pt0, pt1, pt2);
+			r_cull_planes.add_cull_plane(p);
+		}
+	}
+
+#ifdef LIGHT_CULLER_DEBUG_LOGGING
+	if (is_logging()) {
+		print_line(&quot;lsource.pos is &quot; + String(p_light_source.pos));
+	}
+#endif
+
+	return true;
+}</pre></details></section><section><h2 id="f8"><code>bool RenderingLightCuller::prepare_camera(const Transform3D &amp; p_cam_transform,const Projection &amp; p_cam_matrix)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L604-L662">Строки 604–662</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>create_frustum_points(&amp;data.frustum_planes[0], data.frustum_points)</code></p><p>Вызовы в исходнике · <code>RenderingLightCuller::prepare_camera</code>, <code>Engine::get_singleton</code>, <code>data.is_active</code>, <code>p_cam_matrix.get_projection_planes</code>, <code>frustum_planes.size</code>, <code>directional_cull_planes.size</code>, <code>directional_cull_planes.resize</code></p><details><summary>Текст исходника</summary><pre>bool RenderingLightCuller::prepare_camera(const Transform3D &amp;p_cam_transform, const Projection &amp;p_cam_matrix) {
+	data.debug_count++;
+	if (data.debug_count &gt;= 120) {
+		data.debug_count = 0;
+	}
+
+	// For debug flash off and on.
+#ifdef LIGHT_CULLER_DEBUG_FLASH
+	if (!Engine::get_singleton()-&gt;is_editor_hint()) {
+		int dc = Engine::get_singleton()-&gt;get_process_frames() / LIGHT_CULLER_DEBUG_FLASH_FREQUENCY;
+		bool bnew_active;
+		bnew_active = (dc % 2) == 0;
+
+		if (bnew_active != data.light_culling_active) {
+			data.light_culling_active = bnew_active;
+			print_line(&quot;switching light culler &quot; + String(Variant(data.light_culling_active)));
+		}
+	}
+#endif
+
+	if (!data.is_active()) {
+		return false;
+	}
+	// These are needed later to build per-cascade cull frustums for directional lights.
+	data.camera_transform = p_cam_transform;
+	data.camera_projection = p_cam_matrix;
+
+	// Get the camera frustum planes in world space.
+	data.frustum_planes = p_cam_matrix.get_projection_planes(p_cam_transform);
+	DEV_CHECK_ONCE(data.frustum_planes.size() == 6);
+
+	data.regular_cull_planes.num_cull_planes = 0;
+
+#ifdef LIGHT_CULLER_DEBUG_DIRECTIONAL_LIGHT
+	if (is_logging()) {
+		for (uint32_t n = 0; n &lt; data.directional_cull_planes.size(); n++) {
+			print_line(&quot;LightCuller directional light &quot; + itos(n) + &quot; rejected &quot; + itos(data.directional_cull_planes[n].rejected_count) + &quot; instances.&quot;);
+		}
+	}
+#endif
+#ifdef LIGHT_CULLER_DEBUG_REGULAR_LIGHT
+	if (data.regular_rejected_count) {
+		print_line(&quot;LightCuller regular lights rejected &quot; + itos(data.regular_rejected_count) + &quot; instances.&quot;);
+	}
+	data.regular_rejected_count = 0;
+#endif
+
+	data.directional_cull_planes.resize(0);
+
+#ifdef LIGHT_CULLER_DEBUG_LOGGING
+	if (is_logging()) {
+		for (int p = 0; p &lt; 6; p++) {
+			print_line(&quot;plane &quot; + itos(p) + &quot; : &quot; + String(data.frustum_planes[p]));
+		}
+	}
+#endif
+
+	return create_frustum_points(&amp;data.frustum_planes[0], data.frustum_points);
+}</pre></details></section><section><h2 id="f9"><code>bool RenderingLightCuller::create_frustum_points(const Plane * p_frustum_planes,Vector3 * r_result) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L664-L691">Строки 664–691</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!res, false);</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>RenderingLightCuller::create_frustum_points</code></p><details><summary>Текст исходника</summary><pre>bool RenderingLightCuller::create_frustum_points(const Plane *p_frustum_planes, Vector3 *r_result) const {
+	// We want to calculate the frustum corners in a specific order.
+	const Projection::Planes intersections[8][3] = {
+		{ Projection::PLANE_FAR, Projection::PLANE_LEFT, Projection::PLANE_TOP },
+		{ Projection::PLANE_FAR, Projection::PLANE_LEFT, Projection::PLANE_BOTTOM },
+		{ Projection::PLANE_FAR, Projection::PLANE_RIGHT, Projection::PLANE_TOP },
+		{ Projection::PLANE_FAR, Projection::PLANE_RIGHT, Projection::PLANE_BOTTOM },
+		{ Projection::PLANE_NEAR, Projection::PLANE_LEFT, Projection::PLANE_TOP },
+		{ Projection::PLANE_NEAR, Projection::PLANE_LEFT, Projection::PLANE_BOTTOM },
+		{ Projection::PLANE_NEAR, Projection::PLANE_RIGHT, Projection::PLANE_TOP },
+		{ Projection::PLANE_NEAR, Projection::PLANE_RIGHT, Projection::PLANE_BOTTOM },
+	};
+
+	for (int i = 0; i &lt; 8; i++) {
+		// 3 plane intersection, gives us a point.
+		bool res = p_frustum_planes[intersections[i][0]].intersect_3(p_frustum_planes[intersections[i][1]], p_frustum_planes[intersections[i][2]], &amp;r_result[i]);
+
+		// What happens with a zero frustum? NYI - deal with this.
+		ERR_FAIL_COND_V(!res, false);
+
+#ifdef LIGHT_CULLER_DEBUG_LOGGING
+		if (is_logging()) {
+			print_line(&quot;point &quot; + itos(i) + &quot; -&gt; &quot; + String(result[i]));
+		}
+#endif
+	}
+	return true;
+}</pre></details></section><section><h2 id="f10"><code>RenderingLightCuller::RenderingLightCuller()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L693-L703">Строки 693–703</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingLightCuller::RenderingLightCuller</code>, <code>Engine::get_singleton</code></p><details><summary>Текст исходника</summary><pre>RenderingLightCuller::RenderingLightCuller() {
+	// Used to determine which frame to give debug output.
+	data.debug_count = -1;
+
+	// Uncomment below to switch off light culler in the editor.
+	// data.caster_culling_active = Engine::get_singleton()-&gt;is_editor_hint() == false;
+
+#ifdef RENDERING_LIGHT_CULLER_CALCULATE_LUT
+	create_LUT();
+#endif
+}</pre></details></section><section><h2 id="f11"><code>void RenderingLightCuller::create_LUT()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L785-L809">Строки 785–809</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingLightCuller::create_LUT</code></p><details><summary>Текст исходника</summary><pre>void RenderingLightCuller::create_LUT() {
+	// Each pair of planes that are opposite can have an edge.
+	for (int plane_0 = 0; plane_0 &lt; PLANE_TOTAL; plane_0++) {
+		// For each neighbor of the plane.
+		PlaneOrder neighs[4];
+		get_neighbouring_planes((PlaneOrder)plane_0, neighs);
+
+		for (int n = 0; n &lt; 4; n++) {
+			int plane_1 = neighs[n];
+
+			// If these are opposite we need to add the 2 points they share.
+			PointOrder pts[2];
+			get_corners_of_planes((PlaneOrder)plane_0, (PlaneOrder)plane_1, pts);
+
+			add_LUT(plane_0, plane_1, pts);
+		}
+	}
+
+	for (uint32_t n = 0; n &lt; LUT_SIZE; n++) {
+		compact_LUT_entry(n);
+	}
+
+	debug_print_LUT();
+	debug_print_LUT_as_table();
+}</pre></details></section><section><h2 id="f12"><code>void RenderingLightCuller::debug_print_LUT_as_table()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L813-L850">Строки 813–850</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingLightCuller::debug_print_LUT_as_table</code>, <code>entry.size</code></p><details><summary>Текст исходника</summary><pre>void RenderingLightCuller::debug_print_LUT_as_table() {
+	print_line(&quot;\nLIGHT VOLUME TABLE BEGIN\n&quot;);
+
+	print_line(&quot;Copy this to LUT_entry_sizes:\n&quot;);
+	String sz = &quot;{&quot;;
+	for (int n = 0; n &lt; LUT_SIZE; n++) {
+		const LocalVector&lt;uint8_t&gt; &amp;entry = _calculated_LUT[n];
+
+		sz += itos(entry.size()) + &quot;, &quot;;
+	}
+	sz += &quot;}&quot;;
+	print_line(sz);
+	print_line(&quot;\nCopy this to LUT_entries:\n&quot;);
+
+	for (int n = 0; n &lt; LUT_SIZE; n++) {
+		const LocalVector&lt;uint8_t&gt; &amp;entry = _calculated_LUT[n];
+
+		String sz = &quot;{&quot;;
+
+		// First is the number of points in the entry.
+		int s = entry.size();
+
+		for (int p = 0; p &lt; 8; p++) {
+			if (p &lt; s) {
+				sz += itos(entry[p]);
+			} else {
+				sz += &quot;0&quot;; // just a spacer
+			}
+
+			sz += &quot;, &quot;;
+		}
+
+		sz += &quot;},&quot;;
+		print_line(sz);
+	}
+
+	print_line(&quot;\nLIGHT VOLUME TABLE END\n&quot;);
+}</pre></details></section><section><h2 id="f13"><code>void RenderingLightCuller::debug_print_LUT()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L852-L866">Строки 852–866</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingLightCuller::debug_print_LUT</code>, <code>Data::plane_bitfield_to_string</code></p><details><summary>Текст исходника</summary><pre>void RenderingLightCuller::debug_print_LUT() {
+	for (int n = 0; n &lt; LUT_SIZE; n++) {
+		String sz;
+		sz = &quot;LUT&quot; + itos(n) + &quot;:\t&quot;;
+
+		sz += Data::plane_bitfield_to_string(n);
+		print_line(sz);
+
+		const LocalVector&lt;uint8_t&gt; &amp;entry = _calculated_LUT[n];
+
+		sz = &quot;\t&quot; + string_LUT_entry(entry);
+
+		print_line(sz);
+	}
+}</pre></details></section><section><h2 id="f14"><code>String RenderingLightCuller::string_LUT_entry(const LocalVector&lt;uint8_t&gt; &amp; p_entry)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L868-L880">Строки 868–880</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(val &lt; 8);</code></p><p>Выражения возврата · <code>string</code></p><p>Вызовы в исходнике · <code>RenderingLightCuller::string_LUT_entry</code>, <code>p_entry.size</code></p><details><summary>Текст исходника</summary><pre>String RenderingLightCuller::string_LUT_entry(const LocalVector&lt;uint8_t&gt; &amp;p_entry) {
+	String string;
+
+	for (uint32_t n = 0; n &lt; p_entry.size(); n++) {
+		uint8_t val = p_entry[n];
+		DEV_ASSERT(val &lt; 8);
+		const char *sz_point = Data::string_points[val];
+		string += sz_point;
+		string += &quot;, &quot;;
+	}
+
+	return string;
+}</pre></details></section><section><h2 id="f15"><code>String RenderingLightCuller::debug_string_LUT_entry(const LocalVector&lt;uint8_t&gt; &amp; p_entry,bool p_pair)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L882-L895">Строки 882–895</a> · Объявление или определение<p>Выражения возврата · <code>string</code></p><p>Вызовы в исходнике · <code>RenderingLightCuller::debug_string_LUT_entry</code>, <code>p_entry.size</code></p><details><summary>Текст исходника</summary><pre>String RenderingLightCuller::debug_string_LUT_entry(const LocalVector&lt;uint8_t&gt; &amp;p_entry, bool p_pair) {
+	String string;
+
+	for (uint32_t i = 0; i &lt; p_entry.size(); i++) {
+		int pt_order = p_entry[i];
+		if (p_pair &amp;&amp; ((i % 2) == 0)) {
+			string += itos(pt_order) + &quot;-&quot;;
+		} else {
+			string += itos(pt_order) + &quot;, &quot;;
+		}
+	}
+
+	return string;
+}</pre></details></section><section><h2 id="f16"><code>void RenderingLightCuller::add_LUT(int p_plane_0,int p_plane_1,PointOrder p_pts[2])</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L897-L918">Строки 897–918</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingLightCuller::add_LUT</code></p><details><summary>Текст исходника</summary><pre>void RenderingLightCuller::add_LUT(int p_plane_0, int p_plane_1, PointOrder p_pts[2]) {
+	// Note that some entries to the LUT will be &quot;impossible&quot; situations,
+	// because it contains all combinations of plane flips.
+	uint32_t bit0 = 1 &lt;&lt; p_plane_0;
+	uint32_t bit1 = 1 &lt;&lt; p_plane_1;
+
+	// All entries of the LUT that have plane 0 set and plane 1 not set.
+	for (uint32_t n = 0; n &lt; 64; n++) {
+		// If bit0 not set...
+		if (!(n &amp; bit0)) {
+			continue;
+		}
+
+		// If bit1 set...
+		if (n &amp; bit1) {
+			continue;
+		}
+
+		// Meets criteria.
+		add_LUT_entry(n, p_pts);
+	}
+}</pre></details></section><section><h2 id="f17"><code>void RenderingLightCuller::add_LUT_entry(uint32_t p_entry_id,PointOrder p_pts[2])</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L920-L926">Строки 920–926</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(p_entry_id &lt; LUT_SIZE);</code></p><p>Вызовы в исходнике · <code>RenderingLightCuller::add_LUT_entry</code>, <code>entry.push_back</code></p><details><summary>Текст исходника</summary><pre>void RenderingLightCuller::add_LUT_entry(uint32_t p_entry_id, PointOrder p_pts[2]) {
+	DEV_ASSERT(p_entry_id &lt; LUT_SIZE);
+	LocalVector&lt;uint8_t&gt; &amp;entry = _calculated_LUT[p_entry_id];
+
+	entry.push_back(p_pts[0]);
+	entry.push_back(p_pts[1]);
+}</pre></details></section><section><h2 id="f18"><code>void RenderingLightCuller::compact_LUT_entry(uint32_t p_entry_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L928-L1015">Строки 928–1015</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(p_entry_id &lt; LUT_SIZE);</code></p><p>Вызовы в исходнике · <code>RenderingLightCuller::compact_LUT_entry</code>, <code>entry.size</code>, <code>temp.push_back</code>, <code>temp.find</code>, <code>temp.insert</code>, <code>entry.clear</code></p><details><summary>Текст исходника</summary><pre>void RenderingLightCuller::compact_LUT_entry(uint32_t p_entry_id) {
+	DEV_ASSERT(p_entry_id &lt; LUT_SIZE);
+	LocalVector&lt;uint8_t&gt; &amp;entry = _calculated_LUT[p_entry_id];
+
+	int num_pairs = entry.size() / 2;
+
+	if (num_pairs == 0) {
+		return;
+	}
+
+	LocalVector&lt;uint8_t&gt; temp;
+
+	String string;
+	string = &quot;Compact LUT&quot; + itos(p_entry_id) + &quot;:\t&quot;;
+	string += debug_string_LUT_entry(entry, true);
+	print_line(string);
+
+	// Add first pair.
+	temp.push_back(entry[0]);
+	temp.push_back(entry[1]);
+	unsigned int BFpairs = 1;
+
+	string = debug_string_LUT_entry(temp) + &quot; -&gt; &quot;;
+	print_line(string);
+
+	// Attempt to add a pair each time.
+	for (int done = 1; done &lt; num_pairs; done++) {
+		string = &quot;done &quot; + itos(done) + &quot;: &quot;;
+		// Find a free pair.
+		for (int p = 1; p &lt; num_pairs; p++) {
+			unsigned int bit = 1 &lt;&lt; p;
+			// Is it done already?
+			if (BFpairs &amp; bit) {
+				continue;
+			}
+
+			// There must be at least 1 free pair.
+			// Attempt to add.
+			int a = entry[p * 2];
+			int b = entry[(p * 2) + 1];
+
+			string += &quot;[&quot; + itos(a) + &quot;-&quot; + itos(b) + &quot;], &quot;;
+
+			int found_a = temp.find(a);
+			int found_b = temp.find(b);
+
+			// Special case, if they are both already in the list, no need to add
+			// as this is a link from the tail to the head of the list.
+			if ((found_a != -1) &amp;&amp; (found_b != -1)) {
+				string += &quot;foundAB link &quot; + itos(found_a) + &quot;, &quot; + itos(found_b) + &quot; &quot;;
+				BFpairs |= bit;
+				goto found;
+			}
+
+			// Find a.
+			if (found_a != -1) {
+				string += &quot;foundA &quot; + itos(found_a) + &quot; &quot;;
+				temp.insert(found_a + 1, b);
+				BFpairs |= bit;
+				goto found;
+			}
+
+			// Find b.
+			if (found_b != -1) {
+				string += &quot;foundB &quot; + itos(found_b) + &quot; &quot;;
+				temp.insert(found_b, a);
+				BFpairs |= bit;
+				goto found;
+			}
+
+		} // Check each pair for adding.
+
+		// If we got here before finding a link, the whole set of planes is INVALID
+		// e.g. far and near plane only, does not create continuous sillouhette of edges.
+		print_line(&quot;\tINVALID&quot;);
+		entry.clear();
+		return;
+
+	found:;
+		print_line(string);
+		string = &quot;\ttemp now : &quot; + debug_string_LUT_entry(temp);
+		print_line(string);
+	}
+
+	// temp should now be the sorted entry .. delete the old one and replace by temp.
+	entry.clear();
+	entry = temp;
+}</pre></details></section><section><h2 id="f19"><code>void RenderingLightCuller::get_neighbouring_planes(PlaneOrder p_plane,PlaneOrder r_neigh_planes[4]) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L1017-L1055">Строки 1017–1055</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingLightCuller::get_neighbouring_planes</code></p><details><summary>Текст исходника</summary><pre>void RenderingLightCuller::get_neighbouring_planes(PlaneOrder p_plane, PlaneOrder r_neigh_planes[4]) const {
+	// Table of neighboring planes to each.
+	static const PlaneOrder neigh_table[PLANE_TOTAL][4] = {
+		{ // LSM_FP_NEAR
+				PLANE_LEFT,
+				PLANE_RIGHT,
+				PLANE_TOP,
+				PLANE_BOTTOM },
+		{ // LSM_FP_FAR
+				PLANE_LEFT,
+				PLANE_RIGHT,
+				PLANE_TOP,
+				PLANE_BOTTOM },
+		{ // LSM_FP_LEFT
+				PLANE_TOP,
+				PLANE_BOTTOM,
+				PLANE_NEAR,
+				PLANE_FAR },
+		{ // LSM_FP_TOP
+				PLANE_LEFT,
+				PLANE_RIGHT,
+				PLANE_NEAR,
+				PLANE_FAR },
+		{ // LSM_FP_RIGHT
+				PLANE_TOP,
+				PLANE_BOTTOM,
+				PLANE_NEAR,
+				PLANE_FAR },
+		{ // LSM_FP_BOTTOM
+				PLANE_LEFT,
+				PLANE_RIGHT,
+				PLANE_NEAR,
+				PLANE_FAR },
+	};
+
+	for (int n = 0; n &lt; 4; n++) {
+		r_neigh_planes[n] = neigh_table[p_plane][n];
+	}
+}</pre></details></section><section><h2 id="f20"><code>void RenderingLightCuller::get_corners_of_planes(PlaneOrder p_plane_a,PlaneOrder p_plane_b,PointOrder r_points[2]) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_light_culler.cpp#L1066-L1274">Строки 1066–1274</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingLightCuller::get_corners_of_planes</code></p><details><summary>Текст исходника</summary><pre>void RenderingLightCuller::get_corners_of_planes(PlaneOrder p_plane_a, PlaneOrder p_plane_b, PointOrder r_points[2]) const {
+	static const PointOrder fp_table[PLANE_TOTAL][PLANE_TOTAL][2] = {
+		{
+				// LSM_FP_NEAR
+				{
+						// LSM_FP_NEAR
+						PT_NEAR_LEFT_TOP, PT_NEAR_RIGHT_TOP // Invalid combination.
+				},
+				{
+						// LSM_FP_FAR
+						PT_FAR_RIGHT_TOP, PT_FAR_LEFT_TOP // Invalid combination.
+				},
+				{
+						// LSM_FP_LEFT
+						PT_NEAR_LEFT_TOP,
+						PT_NEAR_LEFT_BOTTOM,
+				},
+				{
+						// LSM_FP_TOP
+						PT_NEAR_RIGHT_TOP,
+						PT_NEAR_LEFT_TOP,
+				},
+				{
+						// LSM_FP_RIGHT
+						PT_NEAR_RIGHT_BOTTOM,
+						PT_NEAR_RIGHT_TOP,
+				},
+				{
+						// LSM_FP_BOTTOM
+						PT_NEAR_LEFT_BOTTOM,
+						PT_NEAR_RIGHT_BOTTOM,
+				},
+		},
+
+		{
+				// LSM_FP_FAR
+				{
+						// LSM_FP_NEAR
+						PT_FAR_LEFT_TOP, PT_FAR_RIGHT_TOP // Invalid combination.
+				},
+				{
+						// LSM_FP_FAR
+						PT_FAR_RIGHT_TOP, PT_FAR_LEFT_TOP // Invalid combination.
+				},
+				{
+						// LSM_FP_LEFT
+						PT_FAR_LEFT_BOTTOM,
+						PT_FAR_LEFT_TOP,
+				},
+				{
+						// LSM_FP_TOP
+						PT_FAR_LEFT_TOP,
+						PT_FAR_RIGHT_TOP,
+				},
+				{
+						// LSM_FP_RIGHT
+						PT_FAR_RIGHT_TOP,
+						PT_FAR_RIGHT_BOTTOM,
+				},
+				{
+						// LSM_FP_BOTTOM
+						PT_FAR_RIGHT_BOTTOM,
+						PT_FAR_LEFT_BOTTOM,
+				},
+		},
+
+		{
+				// LSM_FP_LEFT
+				{
+						// LSM_FP_NEAR
+						PT_NEAR_LEFT_BOTTOM,
+						PT_NEAR_LEFT_TOP,
+				},
+				{
+						// LSM_FP_FAR
+						PT_FAR_LEFT_TOP,
+						PT_FAR_LEFT_BOTTOM,
+				},
+				{
+						// LSM_FP_LEFT
+						PT_FAR_LEFT_BOTTOM, PT_FAR_LEFT_BOTTOM // Invalid combination.
+				},
+				{
+						// LSM_FP_TOP
+						PT_NEAR_LEFT_TOP,
+						PT_FAR_LEFT_TOP,
+				},
+				{
+						// LSM_FP_RIGHT
+						PT_FAR_LEFT_BOTTOM, PT_FAR_LEFT_BOTTOM // Invalid combination.
+				},
+				{
+						// LSM_FP_BOTTOM
+						PT_FAR_LEFT_BOTTOM,
+						PT_NEAR_LEFT_BOTTOM,
+				},
+		},
+
+		{
+				// LSM_FP_TOP
+				{
+						// LSM_FP_NEAR
+						PT_NEAR_LEFT_TOP,
+						PT_NEAR_RIGHT_TOP,
+				},
+				{
+						// LSM_FP_FAR
+						PT_FAR_RIGHT_TOP,
+						PT_FAR_LEFT_TOP,
+				},
+				{
+						// LSM_FP_LEFT
+						PT_FAR_LEFT_TOP,
+						PT_NEAR_LEFT_TOP,
+				},
+				{
+						// LSM_FP_TOP
+						PT_NEAR_LEFT_TOP, PT_FAR_LEFT_TOP // Invalid combination.
+				},
+				{
+						// LSM_FP_RIGHT
+						PT_NEAR_RIGHT_TOP,
+						PT_FAR_RIGHT_TOP,
+				},
+				{
+						// LSM_FP_BOTTOM
+						PT_FAR_LEFT_BOTTOM, PT_NEAR_LEFT_BOTTOM // Invalid combination.
+				},
+		},
+
+		{
+				// LSM_FP_RIGHT
+				{
+						// LSM_FP_NEAR
+						PT_NEAR_RIGHT_TOP,
+						PT_NEAR_RIGHT_BOTTOM,
+				},
+				{
+						// LSM_FP_FAR
+						PT_FAR_RIGHT_BOTTOM,
+						PT_FAR_RIGHT_TOP,
+				},
+				{
+						// LSM_FP_LEFT
+						PT_FAR_RIGHT_BOTTOM, PT_FAR_RIGHT_BOTTOM // Invalid combination.
+				},
+				{
+						// LSM_FP_TOP
+						PT_FAR_RIGHT_TOP,
+						PT_NEAR_RIGHT_TOP,
+				},
+				{
+						// LSM_FP_RIGHT
+						PT_FAR_RIGHT_BOTTOM, PT_FAR_RIGHT_BOTTOM // Invalid combination.
+				},
+				{
+						// LSM_FP_BOTTOM
+						PT_NEAR_RIGHT_BOTTOM,
+						PT_FAR_RIGHT_BOTTOM,
+				},
+		},
+
+		// ==
+
+		//	P_NEAR,
+		//	P_FAR,
+		//	P_LEFT,
+		//	P_TOP,
+		//	P_RIGHT,
+		//	P_BOTTOM,
+
+		{
+				// LSM_FP_BOTTOM
+				{
+						// LSM_FP_NEAR
+						PT_NEAR_RIGHT_BOTTOM,
+						PT_NEAR_LEFT_BOTTOM,
+				},
+				{
+						// LSM_FP_FAR
+						PT_FAR_LEFT_BOTTOM,
+						PT_FAR_RIGHT_BOTTOM,
+				},
+				{
+						// LSM_FP_LEFT
+						PT_NEAR_LEFT_BOTTOM,
+						PT_FAR_LEFT_BOTTOM,
+				},
+				{
+						// LSM_FP_TOP
+						PT_NEAR_LEFT_BOTTOM, PT_FAR_LEFT_BOTTOM // Invalid combination.
+				},
+				{
+						// LSM_FP_RIGHT
+						PT_FAR_RIGHT_BOTTOM,
+						PT_NEAR_RIGHT_BOTTOM,
+				},
+				{
+						// LSM_FP_BOTTOM
+						PT_FAR_LEFT_BOTTOM, PT_NEAR_LEFT_BOTTOM // Invalid combination.
+				},
+		},
+
+		// ==
+
+	};
+	r_points[0] = fp_table[p_plane_a][p_plane_b][0];
+	r_points[1] = fp_table[p_plane_a][p_plane_b][1];
+}</pre></details></section></main></html>

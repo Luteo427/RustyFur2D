@@ -1,0 +1,144 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/rendering/renderer_scene_occlusion_cull.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/rendering/renderer_scene_occlusion_cull.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.cpp">Файл в релизе</a><section><h2 id="f0"><code>void RendererSceneOcclusionCull::HZBuffer::clear()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.cpp#L40-L56">Строки 40–56</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(RenderingServer::get_singleton());</code></p><p>Вызовы в исходнике · <code>HZBuffer::clear</code>, <code>sizes.is_empty</code>, <code>data.clear</code>, <code>sizes.clear</code>, <code>mips.clear</code>, <code>debug_data.clear</code>, <code>debug_image.is_valid</code>, <code>debug_image.unref</code></p><details><summary>Текст исходника</summary><pre>void RendererSceneOcclusionCull::HZBuffer::clear() {
+	if (sizes.is_empty()) {
+		return; // Already cleared
+	}
+
+	data.clear();
+	sizes.clear();
+	mips.clear();
+
+	debug_data.clear();
+	if (debug_image.is_valid()) {
+		debug_image.unref();
+	}
+
+	ERR_FAIL_NULL(RenderingServer::get_singleton());
+	RS::get_singleton()-&gt;free_rid(debug_texture);
+}</pre></details></section><section><h2 id="f1"><code>void RendererSceneOcclusionCull::HZBuffer::resize(const Size2i &amp; p_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.cpp#L58-L116">Строки 58–116</a> · Объявление или определение<p>Вызовы в исходнике · <code>HZBuffer::resize</code>, <code>sizes.is_empty</code>, <code>data.resize</code>, <code>mips.resize</code>, <code>sizes.resize</code>, <code>data.ptr</code>, <code>debug_data.resize</code>, <code>debug_texture.is_valid</code></p><details><summary>Текст исходника</summary><pre>void RendererSceneOcclusionCull::HZBuffer::resize(const Size2i &amp;p_size) {
+	occlusion_buffer_size = p_size;
+
+	if (p_size == Size2i()) {
+		clear();
+		return;
+	}
+
+	if (!sizes.is_empty() &amp;&amp; p_size == sizes[0]) {
+		return; // Size didn&#x27;t change
+	}
+
+	int mip_count = 0;
+	int data_size = 0;
+	int w = p_size.x;
+	int h = p_size.y;
+
+	while (true) {
+		data_size += h * w;
+
+		w = MAX(1, w &gt;&gt; 1);
+		h = MAX(1, h &gt;&gt; 1);
+
+		mip_count++;
+
+		if (w == 1U &amp;&amp; h == 1U) {
+			data_size += 1U;
+			mip_count++;
+			break;
+		}
+	}
+
+	data.resize(data_size);
+	mips.resize(mip_count);
+	sizes.resize(mip_count);
+
+	w = p_size.x;
+	h = p_size.y;
+	float *ptr = data.ptr();
+
+	for (int i = 0; i &lt; mip_count; i++) {
+		sizes[i] = Size2i(w, h);
+		mips[i] = ptr;
+
+		ptr = &amp;ptr[w * h];
+		w = MAX(1, w &gt;&gt; 1);
+		h = MAX(1, h &gt;&gt; 1);
+	}
+
+	for (int i = 0; i &lt; data_size; i++) {
+		data[i] = FLT_MAX;
+	}
+
+	debug_data.resize(sizes[0].x * sizes[0].y);
+	if (debug_texture.is_valid()) {
+		RS::get_singleton()-&gt;free_rid(debug_texture);
+		debug_texture = RID();
+	}
+}</pre></details></section><section><h2 id="f2"><code>void RendererSceneOcclusionCull::HZBuffer::update_mips()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.cpp#L118-L164">Строки 118–164</a> · Объявление или определение<p>Вызовы в исходнике · <code>HZBuffer::update_mips</code>, <code>Engine::get_singleton</code>, <code>sizes.is_empty</code>, <code>mips.size</code></p><details><summary>Текст исходника</summary><pre>void RendererSceneOcclusionCull::HZBuffer::update_mips() {
+	// Keep this up to date as a local to be used for occlusion timers.
+	occlusion_frame = Engine::get_singleton()-&gt;get_frames_drawn();
+
+	if (sizes.is_empty()) {
+		return;
+	}
+
+	for (uint32_t mip = 1; mip &lt; mips.size(); mip++) {
+		for (int y = 0; y &lt; sizes[mip].y; y++) {
+			for (int x = 0; x &lt; sizes[mip].x; x++) {
+				int prev_x = x * 2;
+				int prev_y = y * 2;
+
+				int prev_w = sizes[mip - 1].width;
+				int prev_h = sizes[mip - 1].height;
+
+				bool odd_w = (prev_w % 2) != 0;
+				bool odd_h = (prev_h % 2) != 0;
+
+#define CHECK_OFFSET(xx, yy) max_depth = MAX(max_depth, mips[mip - 1][MIN(prev_h - 1, prev_y + (yy)) * prev_w + MIN(prev_w - 1, prev_x + (xx))])
+
+				float max_depth = mips[mip - 1][prev_y * sizes[mip - 1].x + prev_x];
+				CHECK_OFFSET(0, 1);
+				CHECK_OFFSET(1, 0);
+				CHECK_OFFSET(1, 1);
+
+				if (odd_w) {
+					CHECK_OFFSET(2, 0);
+					CHECK_OFFSET(2, 1);
+				}
+
+				if (odd_h) {
+					CHECK_OFFSET(0, 2);
+					CHECK_OFFSET(1, 2);
+				}
+
+				if (odd_w &amp;&amp; odd_h) {
+					CHECK_OFFSET(2, 2);
+				}
+
+				mips[mip][y * sizes[mip].x + x] = max_depth;
+#undef CHECK_OFFSET
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f3"><code>CHECK_OFFSET(xx,yy)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.cpp#L138">Строки 138–138</a> · Функциональный макрос<details><summary>Текст исходника</summary><pre>#define CHECK_OFFSET(xx, yy) max_depth = MAX(max_depth, mips[mip - 1][MIN(prev_h - 1, prev_y + (yy)) * prev_w + MIN(prev_w - 1, prev_x + (xx))])</pre></details></section><section><h2 id="f4"><code>RID RendererSceneOcclusionCull::HZBuffer::get_debug_texture()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_scene_occlusion_cull.cpp#L166-L189">Строки 166–189</a> · Объявление или определение<p>Выражения возврата · <code>RID()</code>, <code>debug_texture</code></p><p>Вызовы в исходнике · <code>HZBuffer::get_debug_texture</code>, <code>sizes.is_empty</code>, <code>debug_image.is_null</code>, <code>debug_image.instantiate</code>, <code>debug_data.ptrw</code>, <code>debug_data.size</code>, <code>Math::log</code>, <code>debug_image-&gt;set_data</code></p><details><summary>Текст исходника</summary><pre>RID RendererSceneOcclusionCull::HZBuffer::get_debug_texture() {
+	if (sizes.is_empty() || sizes[0] == Size2i()) {
+		return RID();
+	}
+
+	if (debug_image.is_null()) {
+		debug_image.instantiate();
+	}
+
+	unsigned char *ptrw = debug_data.ptrw();
+	for (int i = 0; i &lt; debug_data.size(); i++) {
+		ptrw[i] = MIN(Math::log(1.0 + mips[0][i]) / Math::log(1.0 + debug_tex_range), 1.0) * 255;
+	}
+
+	debug_image-&gt;set_data(sizes[0].x, sizes[0].y, false, Image::FORMAT_L8, debug_data);
+
+	if (debug_texture.is_null()) {
+		debug_texture = RS::get_singleton()-&gt;texture_2d_create(debug_image);
+	} else {
+		RenderingServer::get_singleton()-&gt;texture_2d_update(debug_texture, debug_image);
+	}
+
+	return debug_texture;
+}</pre></details></section></main></html>

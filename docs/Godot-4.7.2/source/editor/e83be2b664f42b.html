@@ -1,0 +1,176 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/scene/3d/root_motion_editor_plugin.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/scene/3d/root_motion_editor_plugin.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/root_motion_editor_plugin.cpp">Файл в релизе</a><section><h2 id="f0"><code>void EditorPropertyRootMotion::_confirmed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/root_motion_editor_plugin.cpp#L42-L52">Строки 42–52</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorPropertyRootMotion::_confirmed</code>, <code>filters-&gt;get_selected</code>, <code>ti-&gt;get_metadata</code>, <code>filter_dialog-&gt;hide</code></p><details><summary>Текст исходника</summary><pre>void EditorPropertyRootMotion::_confirmed() {
+	TreeItem *ti = filters-&gt;get_selected();
+	if (!ti) {
+		return;
+	}
+
+	NodePath path = ti-&gt;get_metadata(0);
+	emit_changed(get_edited_property(), path);
+	update_property();
+	filter_dialog-&gt;hide(); //may come from activated
+}</pre></details></section><section><h2 id="f1"><code>void EditorPropertyRootMotion::_node_assign()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/root_motion_editor_plugin.cpp#L54-L158">Строки 54–158</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorPropertyRootMotion::_node_assign</code>, <code>EditorNode::get_singleton</code>, <code>mixer-&gt;get_node</code>, <code>mixer-&gt;get_root_node</code>, <code>mixer-&gt;get_sorted_animation_list</code>, <code>mixer-&gt;get_animation</code>, <code>anim-&gt;get_track_count</code>, <code>anim-&gt;track_get_path</code></p><details><summary>Текст исходника</summary><pre>void EditorPropertyRootMotion::_node_assign() {
+	AnimationMixer *mixer = Object::cast_to&lt;AnimationMixer&gt;(get_edited_object());
+	if (!mixer) {
+		EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;Path to AnimationMixer is invalid&quot;));
+		return;
+	}
+
+	Node *base = mixer-&gt;get_node(mixer-&gt;get_root_node());
+
+	if (!base) {
+		EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;AnimationMixer has no valid root node path, so unable to retrieve track names.&quot;));
+		return;
+	}
+
+	HashSet&lt;String&gt; paths;
+	{
+		for (const StringName &amp;E : mixer-&gt;get_sorted_animation_list()) {
+			Ref&lt;Animation&gt; anim = mixer-&gt;get_animation(E);
+			for (int i = 0; i &lt; anim-&gt;get_track_count(); i++) {
+				String pathname = anim-&gt;track_get_path(i).get_concatenated_names();
+				if (!paths.has(pathname)) {
+					paths.insert(pathname);
+				}
+			}
+		}
+	}
+
+	filters-&gt;clear();
+	TreeItem *root = filters-&gt;create_item();
+
+	HashMap&lt;String, TreeItem *&gt; parenthood;
+
+	for (const String &amp;E : paths) {
+		NodePath path = E;
+		TreeItem *ti = nullptr;
+		String accum;
+		for (int i = 0; i &lt; path.get_name_count(); i++) {
+			String name = path.get_name(i);
+			if (!accum.is_empty()) {
+				accum += &quot;/&quot;;
+			}
+			accum += name;
+			if (!parenthood.has(accum)) {
+				if (ti) {
+					ti = filters-&gt;create_item(ti);
+				} else {
+					ti = filters-&gt;create_item(root);
+				}
+				parenthood[accum] = ti;
+				ti-&gt;set_text(0, name);
+				ti-&gt;set_selectable(0, false);
+				ti-&gt;set_editable(0, false);
+
+				if (base-&gt;has_node(accum)) {
+					Node *node = base-&gt;get_node(accum);
+					ti-&gt;set_icon(0, EditorNode::get_singleton()-&gt;get_object_icon(node));
+				}
+
+			} else {
+				ti = parenthood[accum];
+			}
+		}
+
+		Node *node = nullptr;
+		if (base-&gt;has_node(accum)) {
+			node = base-&gt;get_node(accum);
+		}
+		if (!node) {
+			continue; //no node, can&#x27;t edit
+		}
+
+		Skeleton3D *skeleton = Object::cast_to&lt;Skeleton3D&gt;(node);
+		if (skeleton) {
+			HashMap&lt;int, TreeItem *&gt; items;
+			items.insert(-1, ti);
+			Ref&lt;Texture&gt; bone_icon = get_editor_theme_icon(SNAME(&quot;Bone&quot;));
+			Vector&lt;int&gt; bones_to_process = skeleton-&gt;get_parentless_bones();
+			while (bones_to_process.size() &gt; 0) {
+				int current_bone_idx = bones_to_process[0];
+				bones_to_process.erase(current_bone_idx);
+
+				Vector&lt;int&gt; current_bone_child_bones = skeleton-&gt;get_bone_children(current_bone_idx);
+				int child_bone_size = current_bone_child_bones.size();
+				for (int i = 0; i &lt; child_bone_size; i++) {
+					bones_to_process.push_back(current_bone_child_bones[i]);
+				}
+
+				const int parent_idx = skeleton-&gt;get_bone_parent(current_bone_idx);
+				TreeItem *parent_item = items.find(parent_idx)-&gt;value;
+
+				TreeItem *joint_item = filters-&gt;create_item(parent_item);
+				items.insert(current_bone_idx, joint_item);
+
+				joint_item-&gt;set_text(0, skeleton-&gt;get_bone_name(current_bone_idx));
+				joint_item-&gt;set_icon(0, bone_icon);
+				joint_item-&gt;set_selectable(0, true);
+				joint_item-&gt;set_metadata(0, accum + &quot;:&quot; + skeleton-&gt;get_bone_name(current_bone_idx));
+				joint_item-&gt;set_collapsed(true);
+			}
+		}
+	}
+
+	filters-&gt;ensure_cursor_is_visible();
+	filter_dialog-&gt;popup_centered(Size2(500, 500) * EDSCALE);
+}</pre></details></section><section><h2 id="f2"><code>void EditorPropertyRootMotion::_node_clear()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/root_motion_editor_plugin.cpp#L160-L163">Строки 160–163</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorPropertyRootMotion::_node_clear</code></p><details><summary>Текст исходника</summary><pre>void EditorPropertyRootMotion::_node_clear() {
+	emit_changed(get_edited_property(), NodePath());
+	update_property();
+}</pre></details></section><section><h2 id="f3"><code>void EditorPropertyRootMotion::update_property()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/root_motion_editor_plugin.cpp#L165-L177">Строки 165–177</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorPropertyRootMotion::update_property</code>, <code>assign-&gt;set_tooltip_text</code>, <code>assign-&gt;set_button_icon</code>, <code>assign-&gt;set_text</code>, <code>assign-&gt;set_flat</code></p><details><summary>Текст исходника</summary><pre>void EditorPropertyRootMotion::update_property() {
+	NodePath p = get_edited_property_value();
+	assign-&gt;set_tooltip_text(String(p));
+	if (p == NodePath()) {
+		assign-&gt;set_button_icon(Ref&lt;Texture2D&gt;());
+		assign-&gt;set_text(TTR(&quot;Assign...&quot;));
+		assign-&gt;set_flat(false);
+		return;
+	}
+
+	assign-&gt;set_button_icon(Ref&lt;Texture2D&gt;());
+	assign-&gt;set_text(String(p));
+}</pre></details></section><section><h2 id="f4"><code>void EditorPropertyRootMotion::setup(const NodePath &amp; p_base_hint)</code></h2><p>Записывает <code>p_base_hint</code> в <code>base_hint</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/root_motion_editor_plugin.cpp#L179-L181">Строки 179–181</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorPropertyRootMotion::setup</code></p><details><summary>Текст исходника</summary><pre>void EditorPropertyRootMotion::setup(const NodePath &amp;p_base_hint) {
+	base_hint = p_base_hint;
+}</pre></details></section><section><h2 id="f5"><code>void EditorPropertyRootMotion::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/root_motion_editor_plugin.cpp#L183-L190">Строки 183–190</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorPropertyRootMotion::_notification</code>, <code>clear-&gt;set_button_icon</code></p><details><summary>Текст исходника</summary><pre>void EditorPropertyRootMotion::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_THEME_CHANGED: {
+			Ref&lt;Texture2D&gt; t = get_editor_theme_icon(SNAME(&quot;Clear&quot;));
+			clear-&gt;set_button_icon(t);
+		} break;
+	}
+}</pre></details></section><section><h2 id="f6"><code>EditorPropertyRootMotion::EditorPropertyRootMotion()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/root_motion_editor_plugin.cpp#L192-L219">Строки 192–219</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorPropertyRootMotion::EditorPropertyRootMotion</code>, <code>assign-&gt;set_accessibility_name</code>, <code>assign-&gt;set_h_size_flags</code>, <code>assign-&gt;set_clip_text</code>, <code>assign-&gt;connect</code>, <code>hbc-&gt;add_child</code>, <code>clear-&gt;set_accessibility_name</code>, <code>clear-&gt;connect</code></p><details><summary>Текст исходника</summary><pre>EditorPropertyRootMotion::EditorPropertyRootMotion() {
+	HBoxContainer *hbc = memnew(HBoxContainer);
+	add_child(hbc);
+	assign = memnew(Button);
+	assign-&gt;set_accessibility_name(TTRC(&quot;Assign&quot;));
+	assign-&gt;set_h_size_flags(SIZE_EXPAND_FILL);
+	assign-&gt;set_clip_text(true);
+	assign-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;EditorPropertyRootMotion::_node_assign));
+	hbc-&gt;add_child(assign);
+
+	clear = memnew(Button);
+	clear-&gt;set_accessibility_name(TTRC(&quot;Clear&quot;));
+	clear-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;EditorPropertyRootMotion::_node_clear));
+	hbc-&gt;add_child(clear);
+
+	filter_dialog = memnew(ConfirmationDialog);
+	add_child(filter_dialog);
+	filter_dialog-&gt;set_title(TTR(&quot;Edit Filtered Tracks:&quot;));
+	filter_dialog-&gt;connect(SceneStringName(confirmed), callable_mp(this, &amp;EditorPropertyRootMotion::_confirmed));
+
+	filters = memnew(Tree);
+	filter_dialog-&gt;add_child(filters);
+	filters-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	filters-&gt;set_v_size_flags(SIZE_EXPAND_FILL);
+	filters-&gt;set_hide_root(true);
+	filters-&gt;connect(&quot;item_activated&quot;, callable_mp(this, &amp;EditorPropertyRootMotion::_confirmed));
+	//filters-&gt;connect(&quot;item_edited&quot;, this, &quot;_filter_edited&quot;);
+}</pre></details></section><section><h2 id="f7"><code>bool EditorInspectorRootMotionPlugin::can_handle(Object * p_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/root_motion_editor_plugin.cpp#L223-L225">Строки 223–225</a> · Объявление или определение<p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>EditorInspectorRootMotionPlugin::can_handle</code></p><details><summary>Текст исходника</summary><pre>bool EditorInspectorRootMotionPlugin::can_handle(Object *p_object) {
+	return true; // Can handle everything.
+}</pre></details></section><section><h2 id="f8"><code>bool EditorInspectorRootMotionPlugin::parse_property(Object * p_object,const Variant::Type p_type,const String &amp; p_path,const PropertyHint p_hint,const String &amp; p_hint_text,const BitField&lt;PropertyUsageFlags&gt; p_usage,const bool p_wide)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/root_motion_editor_plugin.cpp#L227-L235">Строки 227–235</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>EditorInspectorRootMotionPlugin::parse_property</code>, <code>p_object-&gt;is_class</code></p><details><summary>Текст исходника</summary><pre>bool EditorInspectorRootMotionPlugin::parse_property(Object *p_object, const Variant::Type p_type, const String &amp;p_path, const PropertyHint p_hint, const String &amp;p_hint_text, const BitField&lt;PropertyUsageFlags&gt; p_usage, const bool p_wide) {
+	if (p_path == &quot;root_motion_track&quot; &amp;&amp; p_object-&gt;is_class(&quot;AnimationMixer&quot;) &amp;&amp; p_type == Variant::NODE_PATH) {
+		EditorPropertyRootMotion *editor = memnew(EditorPropertyRootMotion);
+		add_property_editor(p_path, editor);
+		return true;
+	}
+
+	return false;
+}</pre></details></section></main></html>

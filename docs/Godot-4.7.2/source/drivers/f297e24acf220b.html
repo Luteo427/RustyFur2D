@@ -1,0 +1,121 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/unix/file_access_unix_pipe.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/unix/file_access_unix_pipe.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/file_access_unix_pipe.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error FileAccessUnixPipe::open_existing(int p_rfd,int p_wfd,bool p_blocking)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/file_access_unix_pipe.cpp#L50-L67">Строки 50–67</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fd[0] &gt;= 0 || fd[1] &gt;= 0, ERR_ALREADY_IN_USE, &quot;Pipe is already in use.&quot;);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>FileAccessUnixPipe::open_existing</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessUnixPipe::open_existing(int p_rfd, int p_wfd, bool p_blocking) {
+	// Open pipe using handles created by pipe(fd) call in the OS.execute_with_pipe.
+	_close();
+
+	path_src = String();
+	unlink_on_close = false;
+	ERR_FAIL_COND_V_MSG(fd[0] &gt;= 0 || fd[1] &gt;= 0, ERR_ALREADY_IN_USE, &quot;Pipe is already in use.&quot;);
+	fd[0] = p_rfd;
+	fd[1] = p_wfd;
+
+	if (!p_blocking) {
+		fcntl(fd[0], F_SETFL, fcntl(fd[0], F_GETFL) | O_NONBLOCK);
+		fcntl(fd[1], F_SETFL, fcntl(fd[1], F_GETFL) | O_NONBLOCK);
+	}
+
+	last_error = OK;
+	return OK;
+}</pre></details></section><section><h2 id="f1"><code>Error FileAccessUnixPipe::open_internal(const String &amp; p_path,int p_mode_flags)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/file_access_unix_pipe.cpp#L69-L109">Строки 69–109</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fd[0] &gt;= 0 || fd[1] &gt;= 0, ERR_ALREADY_IN_USE, &quot;Pipe is already in use.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(!S_ISFIFO(st.st_mode), ERR_ALREADY_IN_USE, &quot;Pipe name is already used by file.&quot;);</code></p><p>Выражения возврата · <code>last_error</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>FileAccessUnixPipe::open_internal</code>, <code>p_path.replace</code>, <code>path.utf8</code>, <code>path_utf8.get_data</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessUnixPipe::open_internal(const String &amp;p_path, int p_mode_flags) {
+	_close();
+
+	path_src = p_path;
+	ERR_FAIL_COND_V_MSG(fd[0] &gt;= 0 || fd[1] &gt;= 0, ERR_ALREADY_IN_USE, &quot;Pipe is already in use.&quot;);
+
+	path = String(&quot;/tmp/&quot;) + p_path.replace(&quot;pipe://&quot;, &quot;&quot;).replace_char(&#x27;/&#x27;, &#x27;_&#x27;);
+	const CharString path_utf8 = path.utf8();
+
+	struct stat st = {};
+	int err = stat(path_utf8.get_data(), &amp;st);
+	if (err) {
+		if (mkfifo(path_utf8.get_data(), 0600) != 0) {
+			last_error = ERR_FILE_CANT_OPEN;
+			return last_error;
+		}
+		unlink_on_close = true;
+	} else {
+		ERR_FAIL_COND_V_MSG(!S_ISFIFO(st.st_mode), ERR_ALREADY_IN_USE, &quot;Pipe name is already used by file.&quot;);
+	}
+
+	int f = ::open(path_utf8.get_data(), O_RDWR | O_CLOEXEC | O_NONBLOCK);
+	if (f &lt; 0) {
+		switch (errno) {
+			case ENOENT: {
+				last_error = ERR_FILE_NOT_FOUND;
+			} break;
+			default: {
+				last_error = ERR_FILE_CANT_OPEN;
+			} break;
+		}
+		return last_error;
+	}
+
+	// Set close on exec to avoid leaking it to subprocesses.
+	fd[0] = f;
+	fd[1] = f;
+
+	last_error = OK;
+	return OK;
+}</pre></details></section><section><h2 id="f2"><code>void FileAccessUnixPipe::_close()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/file_access_unix_pipe.cpp#L111-L127">Строки 111–127</a> · Объявление или определение<p>Вызовы в исходнике · <code>FileAccessUnixPipe::_close</code>, <code>path.utf8</code></p><details><summary>Текст исходника</summary><pre>void FileAccessUnixPipe::_close() {
+	if (fd[0] &lt; 0) {
+		return;
+	}
+
+	if (fd[1] != fd[0]) {
+		::close(fd[1]);
+	}
+	::close(fd[0]);
+	fd[0] = -1;
+	fd[1] = -1;
+
+	if (unlink_on_close) {
+		::unlink(path.utf8().ptr());
+	}
+	unlink_on_close = false;
+}</pre></details></section><section><h2 id="f3"><code>bool FileAccessUnixPipe::is_open() const</code></h2><p>Возвращает <code>(fd[0] &gt;= 0 || fd[1] &gt;= 0)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/file_access_unix_pipe.cpp#L129-L131">Строки 129–131</a> · Объявление или определение<p>Выражения возврата · <code>(fd[0] &gt;= 0 || fd[1] &gt;= 0)</code></p><p>Вызовы в исходнике · <code>FileAccessUnixPipe::is_open</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessUnixPipe::is_open() const {
+	return (fd[0] &gt;= 0 || fd[1] &gt;= 0);
+}</pre></details></section><section><h2 id="f4"><code>String FileAccessUnixPipe::get_path() const</code></h2><p>Возвращает <code>path_src</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/file_access_unix_pipe.cpp#L133-L135">Строки 133–135</a> · Объявление или определение<p>Выражения возврата · <code>path_src</code></p><p>Вызовы в исходнике · <code>FileAccessUnixPipe::get_path</code></p><details><summary>Текст исходника</summary><pre>String FileAccessUnixPipe::get_path() const {
+	return path_src;
+}</pre></details></section><section><h2 id="f5"><code>String FileAccessUnixPipe::get_path_absolute() const</code></h2><p>Возвращает <code>path_src</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/file_access_unix_pipe.cpp#L137-L139">Строки 137–139</a> · Объявление или определение<p>Выражения возврата · <code>path_src</code></p><p>Вызовы в исходнике · <code>FileAccessUnixPipe::get_path_absolute</code></p><details><summary>Текст исходника</summary><pre>String FileAccessUnixPipe::get_path_absolute() const {
+	return path_src;
+}</pre></details></section><section><h2 id="f6"><code>uint64_t FileAccessUnixPipe::get_length() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/file_access_unix_pipe.cpp#L141-L147">Строки 141–147</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fd[0] &lt; 0, 0, &quot;Pipe must be opened before use.&quot;);</code>, <code>ERR_FAIL_COND_V(ioctl(fd[0], FIONREAD, &amp;buf_rem) != 0, 0);</code></p><p>Выражения возврата · <code>buf_rem</code></p><p>Вызовы в исходнике · <code>FileAccessUnixPipe::get_length</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessUnixPipe::get_length() const {
+	ERR_FAIL_COND_V_MSG(fd[0] &lt; 0, 0, &quot;Pipe must be opened before use.&quot;);
+
+	int buf_rem = 0;
+	ERR_FAIL_COND_V(ioctl(fd[0], FIONREAD, &amp;buf_rem) != 0, 0);
+	return buf_rem;
+}</pre></details></section><section><h2 id="f7"><code>uint64_t FileAccessUnixPipe::get_buffer(uint8_t * p_dst,uint64_t p_length) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/file_access_unix_pipe.cpp#L149-L163">Строки 149–163</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fd[0] &lt; 0, -1, &quot;Pipe must be opened before use.&quot;);</code>, <code>ERR_FAIL_COND_V(!p_dst &amp;&amp; p_length &gt; 0, -1);</code></p><p>Выражения возврата · <code>read</code></p><p>Вызовы в исходнике · <code>FileAccessUnixPipe::get_buffer</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessUnixPipe::get_buffer(uint8_t *p_dst, uint64_t p_length) const {
+	ERR_FAIL_COND_V_MSG(fd[0] &lt; 0, -1, &quot;Pipe must be opened before use.&quot;);
+	ERR_FAIL_COND_V(!p_dst &amp;&amp; p_length &gt; 0, -1);
+
+	ssize_t read = ::read(fd[0], p_dst, p_length);
+	if (read == -1) {
+		last_error = ERR_FILE_CANT_READ;
+		read = 0;
+	} else if (read != (ssize_t)p_length) {
+		last_error = ERR_FILE_CANT_READ;
+	} else {
+		last_error = OK;
+	}
+	return read;
+}</pre></details></section><section><h2 id="f8"><code>Error FileAccessUnixPipe::get_error() const</code></h2><p>Возвращает <code>last_error</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/file_access_unix_pipe.cpp#L165-L167">Строки 165–167</a> · Объявление или определение<p>Выражения возврата · <code>last_error</code></p><p>Вызовы в исходнике · <code>FileAccessUnixPipe::get_error</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessUnixPipe::get_error() const {
+	return last_error;
+}</pre></details></section><section><h2 id="f9"><code>bool FileAccessUnixPipe::store_buffer(const uint8_t * p_src,uint64_t p_length)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/file_access_unix_pipe.cpp#L169-L184">Строки 169–184</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fd[1] &lt; 0, false, &quot;Pipe must be opened before use.&quot;);</code>, <code>ERR_FAIL_COND_V(!p_src &amp;&amp; p_length &gt; 0, false);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>FileAccessUnixPipe::store_buffer</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessUnixPipe::store_buffer(const uint8_t *p_src, uint64_t p_length) {
+	ERR_FAIL_COND_V_MSG(fd[1] &lt; 0, false, &quot;Pipe must be opened before use.&quot;);
+	ERR_FAIL_COND_V(!p_src &amp;&amp; p_length &gt; 0, false);
+
+	sighandler_t sig_pipe = signal(SIGPIPE, SIG_IGN);
+	ssize_t ret = ::write(fd[1], p_src, p_length);
+	signal(SIGPIPE, sig_pipe);
+
+	if (ret != (ssize_t)p_length) {
+		last_error = ERR_FILE_CANT_WRITE;
+		return false;
+	} else {
+		last_error = OK;
+		return true;
+	}
+}</pre></details></section><section><h2 id="f10"><code>void FileAccessUnixPipe::close()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/file_access_unix_pipe.cpp#L186-L188">Строки 186–188</a> · Объявление или определение<p>Вызовы в исходнике · <code>FileAccessUnixPipe::close</code></p><details><summary>Текст исходника</summary><pre>void FileAccessUnixPipe::close() {
+	_close();
+}</pre></details></section><section><h2 id="f11"><code>FileAccessUnixPipe::~FileAccessUnixPipe()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/unix/file_access_unix_pipe.cpp#L190-L192">Строки 190–192</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>FileAccessUnixPipe::~FileAccessUnixPipe() {
+	_close();
+}</pre></details></section></main></html>

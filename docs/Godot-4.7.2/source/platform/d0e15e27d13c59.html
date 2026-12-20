@@ -1,0 +1,213 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/linuxbsd/crash_handler_linuxbsd.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/linuxbsd/crash_handler_linuxbsd.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/crash_handler_linuxbsd.cpp">Файл в релизе</a><section><h2 id="f0"><code>String find_addr2line_executable()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/crash_handler_linuxbsd.cpp#L56-L79">Строки 56–79</a> · Объявление или определение<p>Выражения возврата · <code>cargo_addr2line</code>, <code>String(&quot;llvm-addr2line&quot;)</code>, <code>String(&quot;addr2line&quot;)</code></p><p>Вызовы в исходнике · <code>args.push_back</code>, <code>OS::get_singleton</code>, <code>os-&gt;has_environment</code>, <code>os-&gt;get_environment</code>, <code>os-&gt;execute</code></p><details><summary>Текст исходника</summary><pre>inline String find_addr2line_executable() {
+	List&lt;String&gt; args;
+	args.push_back(&quot;--version&quot;);
+	String output;
+	OS *os = OS::get_singleton();
+	int ret = 0;
+	Error err = OK;
+	// First, check for addr2line in the home directory&#x27;s cargo bin.
+	if (os-&gt;has_environment(&quot;HOME&quot;)) {
+		// Faster implementation from gimli-rs/addr2line.
+		const String cargo_addr2line = os-&gt;get_environment(&quot;HOME&quot;).path_join(String(&quot;/.cargo/bin/addr2line&quot;));
+		err = os-&gt;execute(cargo_addr2line, args, &amp;output, &amp;ret);
+		if (err == OK &amp;&amp; ret == 0) {
+			return cargo_addr2line;
+		}
+	}
+	// Otherwise, check for llvm-addr2line.
+	err = os-&gt;execute(String(&quot;llvm-addr2line&quot;), args, &amp;output, &amp;ret);
+	if (err == OK &amp;&amp; ret == 0) {
+		return String(&quot;llvm-addr2line&quot;);
+	}
+	// Fallback guess if none of the above returned a definitive result.
+	return String(&quot;addr2line&quot;);
+}</pre></details></section><section><h2 id="f1"><code>void handle_crash(int sig)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/crash_handler_linuxbsd.cpp#L81-L248">Строки 81–248</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS::get_singleton</code>, <code>std::_Exit</code>, <code>FileAccess::exists</code>, <code>ProjectSettings::get_singleton</code>, <code>args.push_back</code>, <code>addr2line_output.substr</code>, <code>addr2line_output.length</code>, <code>output.strip_edges</code></p><details><summary>Текст исходника</summary><pre>static void handle_crash(int sig) {
+	signal(SIGSEGV, SIG_DFL);
+	signal(SIGFPE, SIG_DFL);
+	signal(SIGILL, SIG_DFL);
+
+	if (OS::get_singleton() == nullptr) {
+		abort();
+	}
+
+	if (OS::get_singleton()-&gt;is_crash_handler_silent()) {
+		std::_Exit(0);
+	}
+
+	void *bt_buffer[256];
+	size_t size = backtrace(bt_buffer, 256);
+	String _execpath = OS::get_singleton()-&gt;get_executable_path();
+
+	if (FileAccess::exists(_execpath + &quot;.debugsymbols&quot;)) {
+		_execpath = _execpath + &quot;.debugsymbols&quot;;
+	}
+
+	String msg;
+	if (ProjectSettings::get_singleton()) {
+		msg = GLOBAL_GET(&quot;debug/settings/crash_handler/message&quot;);
+	}
+
+	// Tell MainLoop about the crash. This can be handled by users too in Node.
+	if (OS::get_singleton()-&gt;get_main_loop()) {
+		OS::get_singleton()-&gt;get_main_loop()-&gt;notification(MainLoop::NOTIFICATION_CRASH);
+	}
+
+	// Dump the backtrace to stderr with a message to the user
+	print_error(&quot;\n================================================================&quot;);
+	print_error(vformat(&quot;%s: Program crashed with signal %d&quot;, __FUNCTION__, sig));
+
+	// Print the engine version just before, so that people are reminded to include the version in backtrace reports.
+	if (String(GODOT_VERSION_HASH).is_empty()) {
+		print_error(vformat(&quot;Engine version: %s&quot;, GODOT_VERSION_FULL_NAME));
+	} else {
+		print_error(vformat(&quot;Engine version: %s (%s)&quot;, GODOT_VERSION_FULL_NAME, GODOT_VERSION_HASH));
+	}
+	print_error(vformat(&quot;Dumping the backtrace. %s&quot;, msg));
+	char **strings = backtrace_symbols(bt_buffer, size);
+	// PIE executable relocation, zero for non-PIE executables
+#ifdef __GLIBC__
+	// This is a glibc only thing apparently.
+	uintptr_t relocation = _r_debug.r_map-&gt;l_addr;
+#else
+	// Non glibc systems apparently don&#x27;t give PIE relocation info.
+	uintptr_t relocation = 0;
+#endif //__GLIBC__
+
+	void *load_addr = nullptr;
+	{
+		Dl_info info;
+		if (dladdr(bt_buffer[size - 1], &amp;info)) {
+			load_addr = info.dli_fbase;
+		}
+	}
+
+	print_error(vformat(&quot;Load address: %x\n&quot;, (uint64_t)load_addr));
+
+	if (strings) {
+		int ret;
+		const String exe_name = find_addr2line_executable();
+
+		List&lt;String&gt; args;
+		for (size_t i = 0; i &lt; size; i++) {
+			char str[1024];
+			snprintf(str, 1024, &quot;%p&quot;, (void *)((uintptr_t)bt_buffer[i] - relocation));
+			args.push_back(str);
+		}
+		args.push_back(&quot;-e&quot;);
+		args.push_back(_execpath);
+		args.push_back(&quot;-f&quot;);
+		args.push_back(&quot;-p&quot;);
+		args.push_back(&quot;-C&quot;);
+
+		// Try to get the file/line number using addr2line
+		String addr2line_output;
+		Error err = OS::get_singleton()-&gt;execute(exe_name, args, &amp;addr2line_output, &amp;ret);
+		if (err == OK) {
+			Vector&lt;String&gt; addr2line_results = addr2line_output.substr(0, addr2line_output.length() - 1).split(&quot;\n&quot;, false);
+
+			for (size_t i = 1; i &lt; size; i++) {
+				String output = addr2line_results[i].replace(&quot;/./&quot;, &quot;/&quot;);
+				String mod_name = &quot;main&quot;;
+				uint64_t mod_off = (uint64_t)load_addr;
+				bool addr2line_fail = output.strip_edges().ends_with(&quot;??:0&quot;);
+				if (addr2line_fail) {
+					output = String(strings[i]);
+				}
+
+				Dl_info info;
+				if (dladdr(bt_buffer[i], &amp;info)) {
+					mod_off = (uint64_t)info.dli_fbase;
+					if (mod_off != (uint64_t)load_addr) {
+						mod_name = String(info.dli_fname).get_file();
+					}
+					if (addr2line_fail &amp;&amp; info.dli_sname &amp;&amp; info.dli_sname[0] == &#x27;_&#x27;) {
+						int status = 0;
+						char *demangled = abi::__cxa_demangle(info.dli_sname, nullptr, nullptr, &amp;status);
+
+						if (status == 0 &amp;&amp; demangled) {
+							output = String(demangled);
+						}
+
+						if (demangled) {
+							free(demangled);
+						}
+					}
+				} else {
+					mod_name = &quot;&lt;unknown module&gt;&quot;;
+				}
+
+				// Simplify printed file paths to remove redundant `/./` sections (e.g. `/opt/godot/./core` -&gt; `/opt/godot/core`).
+				print_error(vformat(&quot;[%d] %x (%s+%x) - %s&quot;, (int64_t)i, (uint64_t)bt_buffer[i], mod_name, (uint64_t)bt_buffer[i] - mod_off, output));
+			}
+		} else {
+			// Otherwise fall back to trace symbols.
+			for (size_t i = 1; i &lt; size; i++) {
+				String output = String(strings[i]);
+				String mod_name = &quot;main&quot;;
+				uint64_t mod_off = (uint64_t)load_addr;
+
+				Dl_info info;
+				// Try to demangle the function name to provide a more readable one.
+				if (dladdr(bt_buffer[i], &amp;info)) {
+					mod_off = (uint64_t)info.dli_fbase;
+					if (mod_off != (uint64_t)load_addr) {
+						mod_name = String(info.dli_fname).get_file();
+					}
+					if (info.dli_sname &amp;&amp; info.dli_sname[0] == &#x27;_&#x27;) {
+						int status = 0;
+						char *demangled = abi::__cxa_demangle(info.dli_sname, nullptr, nullptr, &amp;status);
+
+						if (status == 0 &amp;&amp; demangled) {
+							output = String(demangled);
+						}
+
+						if (demangled) {
+							free(demangled);
+						}
+					}
+				} else {
+					mod_name = &quot;&lt;unknown module&gt;&quot;;
+				}
+
+				print_error(vformat(&quot;[%d] %x (%s+%x) - %s&quot;, (int64_t)i, (uint64_t)bt_buffer[i], mod_name, (uint64_t)bt_buffer[i] - mod_off, output));
+			}
+		}
+
+		free(strings);
+	}
+	print_error(&quot;-- END OF C++ BACKTRACE --&quot;);
+	print_error(&quot;================================================================&quot;);
+
+	for (const Ref&lt;ScriptBacktrace&gt; &amp;backtrace : ScriptServer::capture_script_backtraces(false)) {
+		if (!backtrace-&gt;is_empty()) {
+			print_error(backtrace-&gt;format());
+			print_error(vformat(&quot;-- END OF %s BACKTRACE --&quot;, backtrace-&gt;get_language_name().to_upper()));
+			print_error(&quot;================================================================&quot;);
+		}
+	}
+
+	// Abort to pass the error to the OS
+	abort();
+}</pre></details></section><section><h2 id="f2"><code>CrashHandler::CrashHandler()</code></h2><p>Записывает <code>false</code> в <code>disabled</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/crash_handler_linuxbsd.cpp#L251-L253">Строки 251–253</a> · Объявление или определение<p>Вызовы в исходнике · <code>CrashHandler::CrashHandler</code></p><details><summary>Текст исходника</summary><pre>CrashHandler::CrashHandler() {
+	disabled = false;
+}</pre></details></section><section><h2 id="f3"><code>CrashHandler::~CrashHandler()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/crash_handler_linuxbsd.cpp#L255-L257">Строки 255–257</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>CrashHandler::~CrashHandler() {
+	disable();
+}</pre></details></section><section><h2 id="f4"><code>void CrashHandler::disable()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/crash_handler_linuxbsd.cpp#L259-L271">Строки 259–271</a> · Объявление или определение<p>Вызовы в исходнике · <code>CrashHandler::disable</code></p><details><summary>Текст исходника</summary><pre>void CrashHandler::disable() {
+	if (disabled) {
+		return;
+	}
+
+#ifdef CRASH_HANDLER_ENABLED
+	signal(SIGSEGV, SIG_DFL);
+	signal(SIGFPE, SIG_DFL);
+	signal(SIGILL, SIG_DFL);
+#endif
+
+	disabled = true;
+}</pre></details></section><section><h2 id="f5"><code>void CrashHandler::initialize()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/crash_handler_linuxbsd.cpp#L273-L279">Строки 273–279</a> · Объявление или определение<p>Вызовы в исходнике · <code>CrashHandler::initialize</code></p><details><summary>Текст исходника</summary><pre>void CrashHandler::initialize() {
+#ifdef CRASH_HANDLER_ENABLED
+	signal(SIGSEGV, handle_crash);
+	signal(SIGFPE, handle_crash);
+	signal(SIGILL, handle_crash);
+#endif
+}</pre></details></section></main></html>

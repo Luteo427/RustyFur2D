@@ -1,0 +1,981 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/gui/create_dialog.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/gui/create_dialog.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp">Файл в релизе</a><section><h2 id="f0"><code>void CreateDialog::popup_create(bool p_dont_clear,bool p_replace_mode,const String &amp; p_current_type,const String &amp; p_current_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L50-L91">Строки 50–91</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::popup_create</code>, <code>EditorSettings::get_singleton</code>, <code>search_options-&gt;has_theme_icon</code>, <code>search_box-&gt;select_all</code>, <code>search_box-&gt;clear</code>, <code>search_box-&gt;set_text</code>, <code>search_box-&gt;grab_focus</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::popup_create(bool p_dont_clear, bool p_replace_mode, const String &amp;p_current_type, const String &amp;p_current_name) {
+	_fill_type_list();
+
+	types_enabled[TYPE_BUILT_IN] = EditorSettings::get_singleton()-&gt;get_project_metadata(&quot;create_dialog&quot;, &quot;built_in_enabled&quot;, true);
+	types_enabled[TYPE_CUSTOM] = EditorSettings::get_singleton()-&gt;get_project_metadata(&quot;create_dialog&quot;, &quot;custom_enabled&quot;, true);
+	types_enabled[TYPE_EDITOR] = EditorSettings::get_singleton()-&gt;get_project_metadata(&quot;create_dialog&quot;, &quot;editor_enabled&quot;, false);
+	_update_filter_button_state();
+
+	icon_fallback = search_options-&gt;has_theme_icon(base_type, EditorStringName(EditorIcons)) ? base_type : &quot;Object&quot;;
+
+	if (p_dont_clear) {
+		search_box-&gt;select_all();
+	} else {
+		search_box-&gt;clear();
+	}
+
+	if (p_replace_mode) {
+		search_box-&gt;set_text(p_current_type);
+	}
+
+	search_box-&gt;grab_focus();
+	_update_search();
+
+	if (p_replace_mode) {
+		set_title(vformat(TTR(&quot;Change Type of \&quot;%s\&quot;&quot;), p_current_name));
+		set_ok_button_text(TTR(&quot;Change&quot;));
+	} else {
+		set_title(vformat(TTR(&quot;Create New %s&quot;), base_type));
+		set_ok_button_text(TTR(&quot;Create&quot;));
+	}
+
+	_load_favorites_and_history();
+	_save_and_update_favorite_list();
+
+	// Restore valid window bounds or pop up at default size.
+	Rect2 saved_size = EditorSettings::get_singleton()-&gt;get_project_metadata(&quot;dialog_bounds&quot;, &quot;create_new_node&quot;, Rect2());
+	if (saved_size != Rect2()) {
+		popup(saved_size);
+	} else {
+		popup_centered_clamped(Size2(900, 700) * EDSCALE, 0.8);
+	}
+}</pre></details></section><section><h2 id="f1"><code>void CreateDialog::for_inherit()</code></h2><p>Записывает <code>true</code> в <code>allow_abstract_scripts</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L93-L95">Строки 93–95</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::for_inherit</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::for_inherit() {
+	allow_abstract_scripts = true;
+}</pre></details></section><section><h2 id="f2"><code>void CreateDialog::_fill_type_list()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L97-L146">Строки 97–146</a> · Объявление или определение<p>Выражения возврата · <code>compare(l.type_name, r.type_name)</code></p><p>Вызовы в исходнике · <code>CreateDialog::_fill_type_list</code>, <code>ClassDB::get_class_list</code>, <code>ScriptServer::get_global_class_list</code>, <code>EditorNode::get_editor_data</code>, <code>EditorHelp::get_doc_data</code>, <code>class_docs_list.getptr</code>, <code>keywords.split</code>, <code>search_keywords.size</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_fill_type_list() {
+	LocalVector&lt;StringName&gt; complete_type_list;
+	ClassDB::get_class_list(complete_type_list);
+	ScriptServer::get_global_class_list(complete_type_list);
+
+	EditorData &amp;ed = EditorNode::get_editor_data();
+	HashMap&lt;String, DocData::ClassDoc&gt; &amp;class_docs_list = EditorHelp::get_doc_data()-&gt;class_list;
+
+	for (const StringName &amp;type : complete_type_list) {
+		if (!_should_hide_type(type)) {
+			TypeInfo type_info;
+			type_info.type_name = type;
+
+			const DocData::ClassDoc *class_docs = class_docs_list.getptr(type);
+			if (class_docs) {
+				type_info.search_keywords = class_docs-&gt;keywords.split(&quot;,&quot;);
+
+				for (int i = 0; i &lt; type_info.search_keywords.size(); i++) {
+					type_info.search_keywords.set(i, type_info.search_keywords[i].strip_edges());
+				}
+			}
+
+			type_info_list.push_back(type_info);
+
+			if (!ed.get_custom_types().has(type)) {
+				continue;
+			}
+
+			const Vector&lt;EditorData::CustomType&gt; &amp;ct = ed.get_custom_types()[type];
+			for (int i = 0; i &lt; ct.size(); i++) {
+				custom_type_parents[ct[i].name] = type;
+				custom_type_indices[ct[i].name] = i;
+
+				TypeInfo custom_type_info;
+				custom_type_info.type_name = ct[i].name;
+				type_info_list.push_back(custom_type_info);
+			}
+		}
+	}
+
+	struct TypeInfoCompare {
+		StringName::AlphCompare compare;
+
+		_FORCE_INLINE_ bool operator()(const TypeInfo &amp;l, const TypeInfo &amp;r) const {
+			return compare(l.type_name, r.type_name);
+		}
+	};
+
+	type_info_list.sort_custom&lt;TypeInfoCompare&gt;();
+}</pre></details></section><section><h2 id="f3"><code>_FORCE_INLINE_ bool CreateDialog::_fill_type_list::TypeInfoCompare::operator ()(const TypeInfo &amp; l,const TypeInfo &amp; r) const</code></h2><p>Возвращает <code>compare(l.type_name, r.type_name)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L140-L142">Строки 140–142</a> · Объявление или определение<p>Выражения возврата · <code>compare(l.type_name, r.type_name)</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator()(const TypeInfo &amp;l, const TypeInfo &amp;r) const {
+			return compare(l.type_name, r.type_name);
+		}</pre></details></section><section><h2 id="f4"><code>operator()(const TypeInfo &amp;l, const TypeInfo &amp;r)</code></h2><p>Возвращает <code>compare(l.type_name, r.type_name)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L140-L142">Строки 140–142</a> · Объявление или определение<p>Выражения возврата · <code>compare(l.type_name, r.type_name)</code></p><details><summary>Текст исходника</summary><pre>		_FORCE_INLINE_ bool operator()(const TypeInfo &amp;l, const TypeInfo &amp;r) const {
+			return compare(l.type_name, r.type_name);
+		}</pre></details></section><section><h2 id="f5"><code>bool CreateDialog::_is_type_preferred(const String &amp; p_type) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L148-L154">Строки 148–154</a> · Объявление или определение<p>Выражения возврата · <code>ClassDB::is_parent_class(p_type, preferred_search_result_type)</code>, <code>EditorNode::get_editor_data().script_class_is_parent(p_type, preferred_search_result_type)</code></p><p>Вызовы в исходнике · <code>CreateDialog::_is_type_preferred</code>, <code>ClassDB::class_exists</code>, <code>ClassDB::is_parent_class</code>, <code>EditorNode::get_editor_data</code></p><details><summary>Текст исходника</summary><pre>bool CreateDialog::_is_type_preferred(const String &amp;p_type) const {
+	if (ClassDB::class_exists(p_type)) {
+		return ClassDB::is_parent_class(p_type, preferred_search_result_type);
+	}
+
+	return EditorNode::get_editor_data().script_class_is_parent(p_type, preferred_search_result_type);
+}</pre></details></section><section><h2 id="f6"><code>void CreateDialog::_script_button_clicked(TreeItem * p_item,int p_column,int p_button_id,MouseButton p_mouse_button_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L156-L172">Строки 156–172</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(scr.is_null(), vformat(&quot;Could not load the script from resource path: %s&quot;, scr_path));</code></p><p>Вызовы в исходнике · <code>CreateDialog::_script_button_clicked</code>, <code>ScriptServer::get_global_class_path</code>, <code>p_item-&gt;get_text</code>, <code>ResourceLoader::load</code>, <code>scr.is_null</code>, <code>EditorNode::get_singleton</code>, <code>scr.ptr</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_script_button_clicked(TreeItem *p_item, int p_column, int p_button_id, MouseButton p_mouse_button_index) {
+	if (p_mouse_button_index != MouseButton::LEFT) {
+		return;
+	}
+	// The id of opening-script button is 1.
+	if (p_button_id != 1) {
+		return;
+	}
+
+	String scr_path = ScriptServer::get_global_class_path(p_item-&gt;get_text(0));
+	Ref&lt;Script&gt; scr = ResourceLoader::load(scr_path, &quot;Script&quot;);
+	ERR_FAIL_COND_MSG(scr.is_null(), vformat(&quot;Could not load the script from resource path: %s&quot;, scr_path));
+	EditorNode::get_singleton()-&gt;push_item_no_inspector(scr.ptr());
+
+	hide();
+	_cleanup();
+}</pre></details></section><section><h2 id="f7"><code>bool CreateDialog::_is_class_disabled_by_feature_profile(const StringName &amp; p_class) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L174-L178">Строки 174–178</a> · Объявление или определение<p>Выражения возврата · <code>profile.is_valid() &amp;&amp; profile-&gt;is_class_disabled(p_class)</code></p><p>Вызовы в исходнике · <code>CreateDialog::_is_class_disabled_by_feature_profile</code>, <code>EditorFeatureProfileManager::get_singleton</code>, <code>profile.is_valid</code>, <code>profile-&gt;is_class_disabled</code></p><details><summary>Текст исходника</summary><pre>bool CreateDialog::_is_class_disabled_by_feature_profile(const StringName &amp;p_class) const {
+	Ref&lt;EditorFeatureProfile&gt; profile = EditorFeatureProfileManager::get_singleton()-&gt;get_current_profile();
+
+	return profile.is_valid() &amp;&amp; profile-&gt;is_class_disabled(p_class);
+}</pre></details></section><section><h2 id="f8"><code>bool CreateDialog::_should_hide_type(const StringName &amp; p_type) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L180-L243">Строки 180–243</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>!EditorNode::get_singleton()-&gt;is_addon_plugin_enabled(plugin_path)</code>, <code>scr.is_null() || (!allow_abstract_scripts &amp;&amp; scr-&gt;is_abstract())</code>, <code>false</code></p><p>Вызовы в исходнике · <code>CreateDialog::_should_hide_type</code>, <code>ClassDB::class_exists</code>, <code>ClassDB::can_instantiate</code>, <code>ClassDB::is_virtual</code>, <code>ClassDB::is_parent_class</code>, <code>ClassDB::is_class_exposed</code>, <code>ScriptServer::is_global_class</code>, <code>EditorNode::get_editor_data</code></p><details><summary>Текст исходника</summary><pre>bool CreateDialog::_should_hide_type(const StringName &amp;p_type) const {
+	if (_is_class_disabled_by_feature_profile(p_type)) {
+		return true;
+	}
+
+	if (ClassDB::class_exists(p_type)) {
+		if (!ClassDB::can_instantiate(p_type) || ClassDB::is_virtual(p_type)) {
+			return true; // Can&#x27;t create abstract or virtual class.
+		}
+
+		if (!ClassDB::is_parent_class(p_type, base_type)) {
+			return true; // Wrong inheritance.
+		}
+
+		if (!ClassDB::is_class_exposed(p_type)) {
+			return true; // Unexposed types.
+		}
+
+		for (const StringName &amp;E : type_blacklist) {
+			if (ClassDB::is_parent_class(p_type, E)) {
+				return true; // Parent type is blacklisted.
+			}
+		}
+		for (const StringName &amp;F : custom_type_blocklist) {
+			if (ClassDB::is_parent_class(p_type, F)) {
+				return true; // Parent type is excluded in custom type blocklist.
+			}
+		}
+	} else {
+		if (!ScriptServer::is_global_class(p_type)) {
+			return true;
+		}
+		if (!EditorNode::get_editor_data().script_class_is_parent(p_type, base_type)) {
+			return true; // Wrong inheritance.
+		}
+
+		StringName native_type = ScriptServer::get_global_class_native_base(p_type);
+		if (ClassDB::class_exists(native_type)) {
+			if (!ClassDB::can_instantiate(native_type)) {
+				return true;
+			} else if (custom_type_blocklist.has(p_type) || custom_type_blocklist.has(native_type)) {
+				return true;
+			}
+		}
+
+		String script_path = ScriptServer::get_global_class_path(p_type);
+		if (script_path.begins_with(&quot;res://addons/&quot;)) {
+			int i = script_path.find_char(&#x27;/&#x27;, 13); // 13 is length of &quot;res://addons/&quot;.
+			while (i &gt; -1) {
+				const String plugin_path = script_path.substr(0, i).path_join(&quot;plugin.cfg&quot;);
+				if (FileAccess::exists(plugin_path)) {
+					return !EditorNode::get_singleton()-&gt;is_addon_plugin_enabled(plugin_path);
+				}
+				i = script_path.find_char(&#x27;/&#x27;, i + 1);
+			}
+		}
+		// Abstract scripts cannot be instantiated.
+		String path = ScriptServer::get_global_class_path(p_type);
+		Ref&lt;Script&gt; scr = ResourceLoader::load(path, &quot;Script&quot;);
+		return scr.is_null() || (!allow_abstract_scripts &amp;&amp; scr-&gt;is_abstract());
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f9"><code>void CreateDialog::_update_search()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L245-L342">Строки 245–342</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_update_search</code>, <code>search_options-&gt;clear</code>, <code>search_options_types.clear</code>, <code>search_options-&gt;create_item</code>, <code>root-&gt;set_text</code>, <code>root-&gt;set_icon</code>, <code>search_options-&gt;get_editor_theme_icon</code>, <code>ClassDB::class_exists</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_update_search() {
+	search_options-&gt;clear();
+	search_options_types.clear();
+
+	TreeItem *root = search_options-&gt;create_item();
+	root-&gt;set_text(0, base_type);
+	root-&gt;set_icon(0, search_options-&gt;get_editor_theme_icon(icon_fallback));
+	search_options_types[base_type] = root;
+	_configure_search_option_item(root, base_type, ClassDB::class_exists(base_type) ? TypeCategory::CPP_TYPE : TypeCategory::OTHER_TYPE, &quot;&quot;);
+
+	const String search_text = search_box-&gt;get_text();
+	bool type_filter_enabled = search_text.is_empty();
+
+	selectable_types.clear();
+	if (type_filter_enabled) {
+		for (const TypeInfo &amp;candidate : type_info_list) {
+			bool is_script_type = !ClassDB::class_exists(candidate.type_name);
+			bool is_extension = !is_script_type &amp;&amp; ClassDB::is_gdextension(candidate.type_name);
+			bool is_editor = false;
+			if (!is_script_type) {
+				const ClassDB::APIType api_type = ClassDB::get_api_type(candidate.type_name);
+				is_editor = (api_type == ClassDB::API_EDITOR || api_type == ClassDB::API_EDITOR_EXTENSION);
+			}
+
+			bool valid = false;
+			if (is_script_type) {
+				valid = types_enabled[TYPE_CUSTOM];
+			} else if (is_extension) {
+				if (is_editor) {
+					valid = types_enabled[TYPE_EDITOR];
+				} else {
+					valid = types_enabled[TYPE_CUSTOM];
+				}
+			} else {
+				// Native type.
+				if (is_editor) {
+					valid = types_enabled[TYPE_EDITOR];
+				} else {
+					valid = types_enabled[TYPE_BUILT_IN];
+				}
+			}
+
+			if (valid) {
+				selectable_types.insert(candidate.type_name);
+			}
+		}
+	}
+
+	float highest_score = 0.0f;
+	StringName best_match;
+
+	for (const TypeInfo &amp;candidate : type_info_list) {
+		if (type_filter_enabled &amp;&amp; !selectable_types.has(candidate.type_name)) {
+			continue;
+		}
+		String match_keyword;
+
+		// First check if the name matches. If it does not, try the search keywords.
+		float score = _score_type(candidate.type_name, search_text);
+		if (score &lt; 0.0f) {
+			for (const String &amp;keyword : candidate.search_keywords) {
+				score = _score_type(keyword, search_text);
+
+				// Reduce the score of keywords, since they are an indirect match.
+				score *= 0.1f;
+
+				if (score &gt;= 0.0f) {
+					match_keyword = keyword;
+					break;
+				}
+			}
+		}
+
+		// Search did not match.
+		if (score &lt; 0.0f) {
+			continue;
+		}
+
+		_add_type(candidate.type_name, ClassDB::class_exists(candidate.type_name) ? TypeCategory::CPP_TYPE : TypeCategory::OTHER_TYPE, match_keyword);
+
+		if (score &gt; highest_score) {
+			highest_score = score;
+			best_match = candidate.type_name;
+		}
+	}
+
+	// Select the best result.
+	if (search_text.is_empty()) {
+		select_type(base_type);
+	} else if (best_match != StringName()) {
+		select_type(best_match);
+	} else {
+		favorite-&gt;set_disabled(true);
+		help_bit-&gt;set_custom_text(String(), String(), vformat(TTR(&quot;No results for \&quot;%s\&quot;.&quot;), search_text.replace(&quot;[&quot;, &quot;[lb]&quot;)));
+		get_ok_button()-&gt;set_disabled(true);
+		search_options-&gt;deselect_all();
+	}
+}</pre></details></section><section><h2 id="f10"><code>void CreateDialog::_add_type(const StringName &amp; p_type,TypeCategory p_type_category,const String &amp; p_match_keyword)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L344-L400">Строки 344–400</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!ResourceLoader::exists(p_type, &quot;Script&quot;));</code>, <code>ERR_FAIL_COND(scr.is_null());</code>, <code>ERR_FAIL_COND(inherits == StringName());</code></p><p>Вызовы в исходнике · <code>CreateDialog::_add_type</code>, <code>search_options_types.has</code>, <code>ClassDB::get_parent_class</code>, <code>ResourceLoader::exists</code>, <code>ResourceLoader::load</code>, <code>scr.is_null</code>, <code>scr-&gt;get_base_script</code>, <code>base.is_null</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_add_type(const StringName &amp;p_type, TypeCategory p_type_category, const String &amp;p_match_keyword) {
+	if (search_options_types.has(p_type)) {
+		return;
+	}
+
+	TypeCategory inherited_type = TypeCategory::OTHER_TYPE;
+
+	StringName inherits;
+	if (p_type_category == TypeCategory::CPP_TYPE) {
+		inherits = ClassDB::get_parent_class(p_type);
+		inherited_type = TypeCategory::CPP_TYPE;
+	} else {
+		if (p_type_category == TypeCategory::PATH_TYPE) {
+			ERR_FAIL_COND(!ResourceLoader::exists(p_type, &quot;Script&quot;));
+			Ref&lt;Script&gt; scr = ResourceLoader::load(p_type, &quot;Script&quot;);
+			ERR_FAIL_COND(scr.is_null());
+
+			Ref&lt;Script&gt; base = scr-&gt;get_base_script();
+			if (base.is_null()) {
+				// Must be a native base type.
+				StringName extends = scr-&gt;get_instance_base_type();
+				if (extends == StringName()) {
+					// Not a valid script (has compile errors), we therefore ignore it as it can not be instantiated anyway (when selected).
+					return;
+				}
+
+				inherits = extends;
+				inherited_type = TypeCategory::CPP_TYPE;
+			} else {
+				inherits = base-&gt;get_global_name();
+
+				if (inherits == StringName()) {
+					inherits = base-&gt;get_path();
+					inherited_type = TypeCategory::PATH_TYPE;
+				}
+			}
+		} else if (ScriptServer::is_global_class(p_type)) {
+			inherits = ScriptServer::get_global_class_base(p_type);
+			bool is_native_class = ClassDB::class_exists(inherits);
+			inherited_type = is_native_class ? TypeCategory::CPP_TYPE : TypeCategory::OTHER_TYPE;
+		} else {
+			inherits = custom_type_parents[p_type];
+			if (ClassDB::class_exists(inherits)) {
+				inherited_type = TypeCategory::CPP_TYPE;
+			}
+		}
+	}
+
+	// Should never happen, but just in case...
+	ERR_FAIL_COND(inherits == StringName());
+
+	_add_type(inherits, inherited_type, &quot;&quot;);
+
+	TreeItem *item = search_options-&gt;create_item(search_options_types[inherits]);
+	search_options_types[p_type] = item;
+	_configure_search_option_item(item, p_type, p_type_category, p_match_keyword);
+}</pre></details></section><section><h2 id="f11"><code>void CreateDialog::_configure_search_option_item(TreeItem * r_item,const StringName &amp; p_type,TypeCategory p_type_category,const String &amp; p_match_keyword)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L402-L494">Строки 402–494</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_configure_search_option_item</code>, <code>ScriptServer::is_global_class</code>, <code>ScriptServer::is_global_class_abstract</code>, <code>ScriptServer::is_global_class_tool</code>, <code>ScriptServer::get_global_class_path</code>, <code>r_item-&gt;add_button</code>, <code>r_item-&gt;set_meta</code>, <code>r_item-&gt;get_button_count</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_configure_search_option_item(TreeItem *r_item, const StringName &amp;p_type, TypeCategory p_type_category, const String &amp;p_match_keyword) {
+	bool script_type = ScriptServer::is_global_class(p_type);
+	bool is_abstract = false;
+	bool is_custom_type = false;
+	String type_name;
+	String text;
+	if (p_type_category == TypeCategory::CPP_TYPE) {
+		type_name = p_type;
+		text = p_type;
+	} else if (p_type_category == TypeCategory::PATH_TYPE) {
+		type_name = &quot;\&quot;&quot; + p_type + &quot;\&quot;&quot;;
+		text = &quot;\&quot;&quot; + p_type + &quot;\&quot;&quot;;
+	} else if (script_type) {
+		is_custom_type = true;
+		type_name = p_type;
+		text = p_type;
+
+		if (!allow_abstract_scripts) {
+			is_abstract = ScriptServer::is_global_class_abstract(p_type);
+		}
+
+		String tooltip = TTR(&quot;Script path: %s&quot;);
+		bool is_tool = ScriptServer::is_global_class_tool(p_type);
+		if (is_tool) {
+			tooltip = TTR(&quot;The script will run in the editor.&quot;) + &quot;\n&quot; + tooltip;
+		}
+		const String script_path = ScriptServer::get_global_class_path(p_type);
+		r_item-&gt;add_button(0, get_editor_theme_icon(SNAME(&quot;Script&quot;)), 1, false, vformat(tooltip, script_path));
+		r_item-&gt;set_meta(SNAME(&quot;_script_path&quot;), script_path);
+		if (is_tool) {
+			int button_index = r_item-&gt;get_button_count(0) - 1;
+			r_item-&gt;set_button_color(0, button_index, get_theme_color(SNAME(&quot;accent_color&quot;), EditorStringName(Editor)));
+		}
+	} else {
+		is_custom_type = true;
+		type_name = custom_type_parents[p_type];
+		text = p_type;
+	}
+
+	if (!p_match_keyword.is_empty()) {
+		text += &quot;      - &quot; + vformat(TTR(&quot;Matches the \&quot;%s\&quot; keyword.&quot;), p_match_keyword);
+	}
+	r_item-&gt;set_text(0, text);
+
+	Array meta;
+	meta.append(is_custom_type);
+	meta.append(type_name);
+	r_item-&gt;set_metadata(0, meta);
+
+	bool can_instantiate = (p_type_category == TypeCategory::CPP_TYPE &amp;&amp; ClassDB::can_instantiate(p_type)) ||
+			(p_type_category == TypeCategory::OTHER_TYPE &amp;&amp; !(!allow_abstract_scripts &amp;&amp; is_abstract));
+	bool instantiable = can_instantiate &amp;&amp; !(ClassDB::class_exists(p_type) &amp;&amp; ClassDB::is_virtual(p_type));
+
+	r_item-&gt;set_meta(SNAME(&quot;__instantiable&quot;), instantiable);
+
+	r_item-&gt;set_icon(0, EditorNode::get_singleton()-&gt;get_class_icon(p_type));
+	if (!instantiable) {
+		r_item-&gt;set_custom_color(0, search_options-&gt;get_theme_color(SNAME(&quot;font_disabled_color&quot;), EditorStringName(Editor)));
+	}
+
+	HashMap&lt;String, DocData::ClassDoc&gt;::Iterator class_doc = EditorHelp::get_doc_data()-&gt;class_list.find(p_type);
+
+	bool is_deprecated = (class_doc &amp;&amp; class_doc-&gt;value.is_deprecated);
+	bool is_experimental = (class_doc &amp;&amp; class_doc-&gt;value.is_experimental);
+
+	if (is_deprecated) {
+		r_item-&gt;add_button(0, get_editor_theme_icon(&quot;StatusError&quot;), 0, false, TTR(&quot;This class is marked as deprecated.&quot;));
+	} else if (is_experimental) {
+		r_item-&gt;add_button(0, get_editor_theme_icon(&quot;NodeWarning&quot;), 0, false, TTR(&quot;This class is marked as experimental.&quot;));
+	}
+
+	if (!search_box-&gt;get_text().is_empty()) {
+		r_item-&gt;set_collapsed(false);
+	} else {
+		// Don&#x27;t collapse the root node or an abstract node on the first tree level.
+		bool should_collapse = p_type != base_type &amp;&amp; (r_item-&gt;get_parent()-&gt;get_text(0) != base_type || can_instantiate);
+
+		if (should_collapse &amp;&amp; bool(EDITOR_GET(&quot;docks/scene_tree/start_create_dialog_fully_expanded&quot;))) {
+			should_collapse = false; // Collapse all nodes anyway.
+		}
+		r_item-&gt;set_collapsed(should_collapse);
+	}
+
+	const String &amp;description = DTR(class_doc ? class_doc-&gt;value.brief_description : &quot;&quot;);
+	r_item-&gt;set_tooltip_text(0, description);
+
+	if (p_type_category == TypeCategory::OTHER_TYPE &amp;&amp; !script_type) {
+		Ref&lt;Texture2D&gt; icon = EditorNode::get_editor_data().get_custom_types()[custom_type_parents[p_type]][custom_type_indices[p_type]].icon;
+		if (icon.is_valid()) {
+			r_item-&gt;set_icon(0, icon);
+		}
+	}
+}</pre></details></section><section><h2 id="f12"><code>float CreateDialog::_score_type(const String &amp; p_type,const String &amp; p_search) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L496-L539">Строки 496–539</a> · Объявление или определение<p>Выражения возврата · <code>0.0f</code>, <code>-1.0f</code>, <code>1.0f</code>, <code>score</code></p><p>Вызовы в исходнике · <code>CreateDialog::_score_type</code>, <code>p_search.is_empty</code>, <code>p_search.is_subsequence_ofn</code>, <code>p_type.length</code>, <code>p_type.findn</code>, <code>p_search.length</code>, <code>favorite_list.has</code>, <code>recent-&gt;get_item_count</code></p><details><summary>Текст исходника</summary><pre>float CreateDialog::_score_type(const String &amp;p_type, const String &amp;p_search) const {
+	if (p_search.is_empty()) {
+		return 0.0f;
+	}
+
+	// Determine the best match for a non-empty search.
+	if (!p_search.is_subsequence_ofn(p_type)) {
+		return -1.0f;
+	}
+
+	if (p_type == p_search) {
+		// Always favor an exact match (case-sensitive), since clicking a favorite will set the search text to the type.
+		return 1.0f;
+	}
+
+	float inverse_length = 1.f / float(p_type.length());
+
+	// Favor types where search term is a substring close to the start of the type.
+	float w = 0.5f;
+	int pos = p_type.findn(p_search);
+	float score = (pos &gt; -1) ? 1.0f - w * MIN(1, 3 * pos * inverse_length) : MAX(0.f, .9f - w);
+
+	// Favor shorter items: they resemble the search term more.
+	w = 0.9f;
+	score *= (1 - w) + w * MIN(1.0f, p_search.length() * inverse_length);
+
+	score *= _is_type_preferred(p_type) ? 1.0f : 0.9f;
+
+	// Add score for being a favorite type.
+	score *= favorite_list.has(p_type) ? 1.0f : 0.8f;
+
+	// Look through at most 5 recent items
+	bool in_recent = false;
+	constexpr int RECENT_COMPLETION_SIZE = 5;
+	for (int i = 0; i &lt; MIN(RECENT_COMPLETION_SIZE - 1, recent-&gt;get_item_count()); i++) {
+		if (recent-&gt;get_item_text(i) == p_type) {
+			in_recent = true;
+			break;
+		}
+	}
+	score *= in_recent ? 1.0f : 0.9f;
+
+	return score;
+}</pre></details></section><section><h2 id="f13"><code>void CreateDialog::_cleanup()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L541-L548">Строки 541–548</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_cleanup</code>, <code>type_info_list.clear</code>, <code>favorite_list.clear</code>, <code>favorites-&gt;clear</code>, <code>recent-&gt;clear</code>, <code>custom_type_parents.clear</code>, <code>custom_type_indices.clear</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_cleanup() {
+	type_info_list.clear();
+	favorite_list.clear();
+	favorites-&gt;clear();
+	recent-&gt;clear();
+	custom_type_parents.clear();
+	custom_type_indices.clear();
+}</pre></details></section><section><h2 id="f14"><code>void CreateDialog::_confirmed()</code></h2><p>Сигналы в теле · <code>create</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L550-L580">Строки 550–580</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_confirmed</code>, <code>selected_item.is_empty</code>, <code>search_options-&gt;get_selected</code>, <code>selected-&gt;get_meta</code>, <code>FileAccess::open</code>, <code>EditorPaths::get_singleton</code>, <code>f.is_valid</code>, <code>f-&gt;store_line</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_confirmed() {
+	String selected_item = get_selected_type_name();
+	if (selected_item.is_empty()) {
+		return;
+	}
+
+	TreeItem *selected = search_options-&gt;get_selected();
+	if (!selected-&gt;get_meta(&quot;__instantiable&quot;, true)) {
+		return;
+	}
+
+	{
+		Ref&lt;FileAccess&gt; f = FileAccess::open(EditorPaths::get_singleton()-&gt;get_project_settings_dir().path_join(&quot;create_recent.&quot; + base_type), FileAccess::WRITE);
+		if (f.is_valid()) {
+			f-&gt;store_line(selected_item);
+
+			constexpr int RECENT_HISTORY_SIZE = 15;
+			for (int i = 0; i &lt; MIN(RECENT_HISTORY_SIZE - 1, recent-&gt;get_item_count()); i++) {
+				if (recent-&gt;get_item_text(i) != selected_item) {
+					f-&gt;store_line(recent-&gt;get_item_text(i));
+				}
+			}
+		}
+	}
+
+	// To prevent, emitting an error from the transient window (shader dialog for example) hide this dialog before emitting the &quot;create&quot; signal.
+	hide();
+
+	emit_signal(SNAME(&quot;create&quot;));
+	_cleanup();
+}</pre></details></section><section><h2 id="f15"><code>void CreateDialog::_reset_filters()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L582-L594">Строки 582–594</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_reset_filters</code>, <code>reset_filters_button-&gt;hide</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_reset_filters() {
+	if (!types_enabled[TYPE_BUILT_IN]) {
+		_type_filter_toggled(TYPE_BUILT_IN, false);
+	}
+	if (!types_enabled[TYPE_CUSTOM]) {
+		_type_filter_toggled(TYPE_CUSTOM, false);
+	}
+	if (types_enabled[TYPE_EDITOR]) {
+		_type_filter_toggled(TYPE_EDITOR, false);
+	}
+	reset_filters_button-&gt;hide();
+	_update_search();
+}</pre></details></section><section><h2 id="f16"><code>void CreateDialog::_update_filter_button_state()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L596-L605">Строки 596–605</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_update_filter_button_state</code>, <code>search_box-&gt;get_text</code>, <code>filters_button-&gt;set_disabled</code>, <code>filters_button-&gt;get_popup</code>, <code>reset_filters_button-&gt;set_visible</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_update_filter_button_state() {
+	const bool is_searching = !search_box-&gt;get_text().is_empty();
+	filters_button-&gt;set_disabled(is_searching);
+	if (!is_searching) {
+		filters_button-&gt;get_popup()-&gt;set_item_checked(TYPE_BUILT_IN, types_enabled[TYPE_BUILT_IN]);
+		filters_button-&gt;get_popup()-&gt;set_item_checked(TYPE_CUSTOM, types_enabled[TYPE_CUSTOM]);
+		filters_button-&gt;get_popup()-&gt;set_item_checked(TYPE_EDITOR, types_enabled[TYPE_EDITOR]);
+	}
+	reset_filters_button-&gt;set_visible(!is_searching &amp;&amp; (!types_enabled[TYPE_BUILT_IN] || !types_enabled[TYPE_CUSTOM] || types_enabled[TYPE_EDITOR]));
+}</pre></details></section><section><h2 id="f17"><code>void CreateDialog::_text_changed(const String &amp; p_newtext)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L607-L610">Строки 607–610</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_text_changed</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_text_changed(const String &amp;p_newtext) {
+	_update_filter_button_state();
+	_update_search();
+}</pre></details></section><section><h2 id="f18"><code>void CreateDialog::_sbox_input(const Ref&lt;InputEvent&gt; &amp; p_event)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L612-L624">Строки 612–624</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_sbox_input</code>, <code>key.is_valid</code>, <code>key-&gt;is_action_pressed</code>, <code>search_options-&gt;get_selected</code>, <code>ti-&gt;set_collapsed</code>, <code>ti-&gt;is_collapsed</code>, <code>search_box-&gt;accept_event</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_sbox_input(const Ref&lt;InputEvent&gt; &amp;p_event) {
+	// Redirect navigational key events to the tree.
+	Ref&lt;InputEventKey&gt; key = p_event;
+	if (key.is_valid()) {
+		if (key-&gt;is_action_pressed(&quot;ui_select&quot;, true)) {
+			TreeItem *ti = search_options-&gt;get_selected();
+			if (ti) {
+				ti-&gt;set_collapsed(!ti-&gt;is_collapsed());
+			}
+			search_box-&gt;accept_event();
+		}
+	}
+}</pre></details></section><section><h2 id="f19"><code>void CreateDialog::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L626-L670">Строки 626–670</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_notification</code>, <code>EditorSettings::get_singleton</code>, <code>search_box-&gt;select_all</code>, <code>search_options-&gt;add_theme_constant_override</code>, <code>favorites-&gt;add_theme_constant_override</code>, <code>recent-&gt;set_fixed_icon_size</code>, <code>favorite-&gt;set_button_icon</code>, <code>reset_filters_button-&gt;set_button_icon</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_notification(int p_what) {
+	switch (p_what) {
+		case EditorSettings::NOTIFICATION_EDITOR_SETTINGS_CHANGED: {
+			if (!EditorSettings::get_singleton()-&gt;check_changed_settings_in_group(&quot;docks/scene_tree&quot;)) {
+				break;
+			}
+
+			[[fallthrough]];
+		}
+
+		case NOTIFICATION_READY: {
+			if (is_visible()) {
+				_update_search();
+			}
+		} break;
+
+		case NOTIFICATION_ENTER_TREE: {
+			connect(SceneStringName(confirmed), callable_mp(this, &amp;CreateDialog::_confirmed));
+		} break;
+
+		case NOTIFICATION_EXIT_TREE: {
+			disconnect(SceneStringName(confirmed), callable_mp(this, &amp;CreateDialog::_confirmed));
+		} break;
+
+		case NOTIFICATION_VISIBILITY_CHANGED: {
+			if (is_visible()) {
+				callable_mp((Control *)search_box, &amp;Control::grab_focus).call_deferred(false); // Still not visible.
+				search_box-&gt;select_all();
+			} else {
+				EditorSettings::get_singleton()-&gt;set_project_metadata(&quot;dialog_bounds&quot;, &quot;create_new_node&quot;, Rect2(get_position(), get_size()));
+			}
+		} break;
+
+		case NOTIFICATION_THEME_CHANGED: {
+			const int icon_width = get_theme_constant(SNAME(&quot;class_icon_size&quot;), EditorStringName(Editor));
+			search_options-&gt;add_theme_constant_override(&quot;icon_max_width&quot;, icon_width);
+			favorites-&gt;add_theme_constant_override(&quot;icon_max_width&quot;, icon_width);
+			recent-&gt;set_fixed_icon_size(Size2(icon_width, icon_width));
+
+			favorite-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;Favorites&quot;)));
+			reset_filters_button-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;Reload&quot;)));
+			filters_button-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;GuiDropdown&quot;)));
+		} break;
+	}
+}</pre></details></section><section><h2 id="f20"><code>void CreateDialog::select_type(const String &amp; p_type,bool p_center_on_item)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L672-L693">Строки 672–693</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::select_type</code>, <code>search_options_types.has</code>, <code>to_select-&gt;select</code>, <code>search_options-&gt;scroll_to_item</code>, <code>help_bit-&gt;parse_symbol</code>, <code>favorite-&gt;set_disabled</code>, <code>favorite-&gt;set_pressed</code>, <code>favorite_list.has</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::select_type(const String &amp;p_type, bool p_center_on_item) {
+	if (!search_options_types.has(p_type)) {
+		return;
+	}
+
+	TreeItem *to_select = search_options_types[p_type];
+	to_select-&gt;select(0);
+	search_options-&gt;scroll_to_item(to_select, p_center_on_item);
+
+	help_bit-&gt;parse_symbol(&quot;class|&quot; + p_type + &quot;|&quot;);
+
+	favorite-&gt;set_disabled(false);
+	favorite-&gt;set_pressed(favorite_list.has(p_type));
+
+	if (to_select-&gt;get_meta(&quot;__instantiable&quot;, true)) {
+		get_ok_button()-&gt;set_disabled(false);
+		get_ok_button()-&gt;set_tooltip_text(String());
+	} else {
+		get_ok_button()-&gt;set_disabled(true);
+		get_ok_button()-&gt;set_tooltip_text(TTR(&quot;The selected class can&#x27;t be instantiated.&quot;));
+	}
+}</pre></details></section><section><h2 id="f21"><code>void CreateDialog::select_base()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L695-L700">Строки 695–700</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::select_base</code>, <code>search_options_types.is_empty</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::select_base() {
+	if (search_options_types.is_empty()) {
+		_update_search();
+	}
+	select_type(base_type, false);
+}</pre></details></section><section><h2 id="f22"><code>String CreateDialog::get_selected_type()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L702-L720">Строки 702–720</a> · Объявление или определение<p>Выражения возврата · <code>String()</code>, <code>type</code>, <code>custom_type-&gt;script-&gt;get_path()</code>, <code>String(selected-&gt;get_meta(&quot;_script_path&quot;, &quot;&quot;))</code></p><p>Вызовы в исходнике · <code>CreateDialog::get_selected_type</code>, <code>search_options-&gt;get_selected</code>, <code>selected-&gt;get_text</code>, <code>ClassDB::class_exists</code>, <code>EditorNode::get_editor_data</code>, <code>script-&gt;get_path</code>, <code>EditorPlugin::add_custom_type</code>, <code>selected-&gt;get_meta</code></p><details><summary>Текст исходника</summary><pre>String CreateDialog::get_selected_type() {
+	TreeItem *selected = search_options-&gt;get_selected();
+
+	if (!selected) {
+		return String();
+	}
+
+	String type = selected-&gt;get_text(0).get_slicec(&#x27; &#x27;, 0);
+	if (ClassDB::class_exists(type)) {
+		return type; // CPP type - from the core or GDExtensions
+	}
+
+	const EditorData::CustomType *custom_type = EditorNode::get_editor_data().get_custom_type_by_name(type);
+	if (custom_type != nullptr) {
+		return custom_type-&gt;script-&gt;get_path(); // Types via EditorPlugin::add_custom_type()
+	}
+
+	return String(selected-&gt;get_meta(&quot;_script_path&quot;, &quot;&quot;)); // Script types
+}</pre></details></section><section><h2 id="f23"><code>String CreateDialog::get_selected_type_name()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L722-L728">Строки 722–728</a> · Объявление или определение<p>Выражения возврата · <code>String()</code>, <code>selected-&gt;get_text(0).get_slicec(&#x27; &#x27;, 0)</code></p><p>Вызовы в исходнике · <code>CreateDialog::get_selected_type_name</code>, <code>search_options-&gt;get_selected</code>, <code>selected-&gt;get_text</code></p><details><summary>Текст исходника</summary><pre>String CreateDialog::get_selected_type_name() {
+	TreeItem *selected = search_options-&gt;get_selected();
+	if (!selected) {
+		return String();
+	}
+	return selected-&gt;get_text(0).get_slicec(&#x27; &#x27;, 0);
+}</pre></details></section><section><h2 id="f24"><code>void CreateDialog::set_base_type(const String &amp; p_base)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L730-L733">Строки 730–733</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::set_base_type</code>, <code>ClassDB::is_parent_class</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::set_base_type(const String &amp;p_base) {
+	base_type = p_base;
+	is_base_type_node = ClassDB::is_parent_class(p_base, &quot;Node&quot;);
+}</pre></details></section><section><h2 id="f25"><code>Variant CreateDialog::instantiate_selected()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L735-L764">Строки 735–764</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(meta.size() != 2, Variant());</code></p><p>Выражения возврата · <code>Variant()</code>, <code>obj</code></p><p>Вызовы в исходнике · <code>CreateDialog::instantiate_selected</code>, <code>search_options-&gt;get_selected</code>, <code>selected-&gt;get_metadata</code>, <code>meta.size</code>, <code>ScriptServer::is_global_class</code>, <code>EditorNode::get_editor_data</code>, <code>n-&gt;set_name</code>, <code>selected-&gt;get_text</code></p><details><summary>Текст исходника</summary><pre>Variant CreateDialog::instantiate_selected() {
+	TreeItem *selected = search_options-&gt;get_selected();
+
+	if (!selected) {
+		return Variant();
+	}
+
+	Array meta = selected-&gt;get_metadata(0).operator Array();
+	ERR_FAIL_COND_V(meta.size() != 2, Variant());
+
+	bool is_custom_type = meta[0].operator bool();
+	String type_name = meta[1].operator String();
+	Variant obj;
+	if (is_custom_type) {
+		if (ScriptServer::is_global_class(type_name)) {
+			obj = EditorNode::get_editor_data().script_class_instance(type_name);
+			Node *n = Object::cast_to&lt;Node&gt;(obj);
+			if (n) {
+				n-&gt;set_name(type_name);
+			}
+		} else {
+			obj = EditorNode::get_editor_data().instantiate_custom_type(selected-&gt;get_text(0), type_name);
+		}
+	} else {
+		obj = ClassDB::instantiate(type_name);
+	}
+	EditorNode::get_editor_data().instantiate_object_properties(obj);
+
+	return obj;
+}</pre></details></section><section><h2 id="f26"><code>void CreateDialog::_item_selected()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L766-L768">Строки 766–768</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_item_selected</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_item_selected() {
+	select_type(get_selected_type_name(), false);
+}</pre></details></section><section><h2 id="f27"><code>void CreateDialog::_hide_requested()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L770-L772">Строки 770–772</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_hide_requested</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_hide_requested() {
+	_cancel_pressed(); // From AcceptDialog.
+}</pre></details></section><section><h2 id="f28"><code>void CreateDialog::cancel_pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L774-L776">Строки 774–776</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::cancel_pressed</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::cancel_pressed() {
+	_cleanup();
+}</pre></details></section><section><h2 id="f29"><code>void CreateDialog::_type_filter_toggled(int p_type,bool p_search)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L778-L799">Строки 778–799</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_type_filter_toggled</code>, <code>filters_button-&gt;get_popup</code>, <code>EditorSettings::get_singleton</code>, <code>reset_filters_button-&gt;set_visible</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_type_filter_toggled(int p_type, bool p_search) {
+	filters_button-&gt;get_popup()-&gt;toggle_item_checked(p_type);
+	bool is_checked = filters_button-&gt;get_popup()-&gt;is_item_checked(p_type);
+
+	switch (p_type) {
+		case TYPE_BUILT_IN:
+			EditorSettings::get_singleton()-&gt;set_project_metadata(&quot;create_dialog&quot;, &quot;built_in_enabled&quot;, is_checked);
+			break;
+		case TYPE_CUSTOM:
+			EditorSettings::get_singleton()-&gt;set_project_metadata(&quot;create_dialog&quot;, &quot;custom_enabled&quot;, is_checked);
+			break;
+		case TYPE_EDITOR:
+			EditorSettings::get_singleton()-&gt;set_project_metadata(&quot;create_dialog&quot;, &quot;editor_enabled&quot;, is_checked);
+			break;
+	}
+	types_enabled[p_type] = is_checked;
+
+	if (p_search) {
+		reset_filters_button-&gt;set_visible(!types_enabled[TYPE_BUILT_IN] || !types_enabled[TYPE_CUSTOM] || types_enabled[TYPE_EDITOR]);
+		_update_search();
+	}
+}</pre></details></section><section><h2 id="f30"><code>void CreateDialog::_favorite_toggled()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L801-L818">Строки 801–818</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_favorite_toggled</code>, <code>search_options-&gt;get_selected</code>, <code>favorite_list.has</code>, <code>favorite_list.erase</code>, <code>favorite-&gt;set_pressed</code>, <code>favorite_list.push_back</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_favorite_toggled() {
+	TreeItem *item = search_options-&gt;get_selected();
+	if (!item) {
+		return;
+	}
+
+	String name = get_selected_type_name();
+
+	if (favorite_list.has(name)) {
+		favorite_list.erase(name);
+		favorite-&gt;set_pressed(false);
+	} else {
+		favorite_list.push_back(name);
+		favorite-&gt;set_pressed(true);
+	}
+
+	_save_and_update_favorite_list();
+}</pre></details></section><section><h2 id="f31"><code>void CreateDialog::_history_selected(int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L820-L824">Строки 820–824</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_history_selected</code>, <code>search_box-&gt;set_text</code>, <code>recent-&gt;get_item_text</code>, <code>favorites-&gt;deselect_all</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_history_selected(int p_idx) {
+	search_box-&gt;set_text(recent-&gt;get_item_text(p_idx));
+	favorites-&gt;deselect_all();
+	_update_search();
+}</pre></details></section><section><h2 id="f32"><code>void CreateDialog::_favorite_selected()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L826-L835">Строки 826–835</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_favorite_selected</code>, <code>favorites-&gt;get_selected</code>, <code>search_box-&gt;set_text</code>, <code>item-&gt;get_text</code>, <code>recent-&gt;deselect_all</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_favorite_selected() {
+	TreeItem *item = favorites-&gt;get_selected();
+	if (!item) {
+		return;
+	}
+
+	search_box-&gt;set_text(item-&gt;get_text(0));
+	recent-&gt;deselect_all();
+	_update_search();
+}</pre></details></section><section><h2 id="f33"><code>void CreateDialog::_history_activated(int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L837-L840">Строки 837–840</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_history_activated</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_history_activated(int p_idx) {
+	_history_selected(p_idx);
+	_confirmed();
+}</pre></details></section><section><h2 id="f34"><code>void CreateDialog::_favorite_activated()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L842-L845">Строки 842–845</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_favorite_activated</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_favorite_activated() {
+	_favorite_selected();
+	_confirmed();
+}</pre></details></section><section><h2 id="f35"><code>Variant CreateDialog::get_drag_data_fw(const Point2 &amp; p_point,Control * p_from)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L847-L865">Строки 847–865</a> · Объявление или определение<p>Выражения возврата · <code>d</code>, <code>Variant()</code></p><p>Вызовы в исходнике · <code>CreateDialog::get_drag_data_fw</code>, <code>favorites-&gt;get_selected</code>, <code>favorites-&gt;get_item_at_position</code>, <code>ti-&gt;get_text</code>, <code>tb-&gt;set_flat</code>, <code>tb-&gt;set_button_icon</code>, <code>ti-&gt;get_icon</code>, <code>tb-&gt;set_text</code></p><details><summary>Текст исходника</summary><pre>Variant CreateDialog::get_drag_data_fw(const Point2 &amp;p_point, Control *p_from) {
+	TreeItem *ti = (p_point == Vector2(Math::INF, Math::INF)) ? favorites-&gt;get_selected() : favorites-&gt;get_item_at_position(p_point);
+	if (ti) {
+		Dictionary d;
+		d[&quot;type&quot;] = &quot;create_favorite_drag&quot;;
+		d[&quot;class&quot;] = ti-&gt;get_text(0);
+
+		Button *tb = memnew(Button);
+		tb-&gt;set_flat(true);
+		tb-&gt;set_button_icon(ti-&gt;get_icon(0));
+		tb-&gt;set_text(ti-&gt;get_text(0));
+		tb-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+		favorites-&gt;set_drag_preview(tb);
+
+		return d;
+	}
+
+	return Variant();
+}</pre></details></section><section><h2 id="f36"><code>bool CreateDialog::can_drop_data_fw(const Point2 &amp; p_point,const Variant &amp; p_data,Control * p_from) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L867-L875">Строки 867–875</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>CreateDialog::can_drop_data_fw</code>, <code>d.has</code>, <code>favorites-&gt;set_drop_mode_flags</code></p><details><summary>Текст исходника</summary><pre>bool CreateDialog::can_drop_data_fw(const Point2 &amp;p_point, const Variant &amp;p_data, Control *p_from) const {
+	Dictionary d = p_data;
+	if (d.has(&quot;type&quot;) &amp;&amp; String(d[&quot;type&quot;]) == &quot;create_favorite_drag&quot;) {
+		favorites-&gt;set_drop_mode_flags(Tree::DROP_MODE_INBETWEEN);
+		return true;
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f37"><code>void CreateDialog::drop_data_fw(const Point2 &amp; p_point,const Variant &amp; p_data,Control * p_from)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L877-L919">Строки 877–919</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::drop_data_fw</code>, <code>favorites-&gt;get_selected</code>, <code>favorites-&gt;get_item_at_position</code>, <code>ti-&gt;get_text</code>, <code>favorites-&gt;get_drop_section_at_position</code>, <code>favorites-&gt;get_item_rect</code>, <code>favorite_list.find</code>, <code>favorite_list.remove_at</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::drop_data_fw(const Point2 &amp;p_point, const Variant &amp;p_data, Control *p_from) {
+	Dictionary d = p_data;
+
+	TreeItem *ti = (p_point == Vector2(Math::INF, Math::INF)) ? favorites-&gt;get_selected() : favorites-&gt;get_item_at_position(p_point);
+	if (!ti) {
+		return;
+	}
+
+	String drop_at = ti-&gt;get_text(0);
+	int ds = (p_point == Vector2(Math::INF, Math::INF)) ? favorites-&gt;get_drop_section_at_position(favorites-&gt;get_item_rect(ti).position) : favorites-&gt;get_drop_section_at_position(p_point);
+
+	int drop_idx = favorite_list.find(drop_at);
+	if (drop_idx &lt; 0) {
+		return;
+	}
+
+	String type = d[&quot;class&quot;];
+
+	int from_idx = favorite_list.find(type);
+	if (from_idx &lt; 0) {
+		return;
+	}
+
+	if (drop_idx == from_idx) {
+		ds = -1; //cause it will be gone
+	} else if (drop_idx &gt; from_idx) {
+		drop_idx--;
+	}
+
+	favorite_list.remove_at(from_idx);
+
+	if (ds &lt; 0) {
+		favorite_list.insert(drop_idx, type);
+	} else {
+		if (drop_idx &gt;= favorite_list.size() - 1) {
+			favorite_list.push_back(type);
+		} else {
+			favorite_list.insert(drop_idx + 1, type);
+		}
+	}
+
+	_save_and_update_favorite_list();
+}</pre></details></section><section><h2 id="f38"><code>void CreateDialog::_save_and_update_favorite_list()</code></h2><p>Сигналы в теле · <code>favorites_updated</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L921-L946">Строки 921–946</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_save_and_update_favorite_list</code>, <code>favorites-&gt;clear</code>, <code>favorites-&gt;create_item</code>, <code>FileAccess::open</code>, <code>EditorPaths::get_singleton</code>, <code>f.is_valid</code>, <code>EditorNode::get_editor_data</code>, <code>f-&gt;store_line</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_save_and_update_favorite_list() {
+	favorites-&gt;clear();
+	TreeItem *root = favorites-&gt;create_item();
+
+	{
+		Ref&lt;FileAccess&gt; f = FileAccess::open(EditorPaths::get_singleton()-&gt;get_project_settings_dir().path_join(&quot;favorites.&quot; + base_type), FileAccess::WRITE);
+		if (f.is_valid()) {
+			for (const String &amp;name : favorite_list) {
+				if (!EditorNode::get_editor_data().is_type_recognized(name)) {
+					continue;
+				}
+				f-&gt;store_line(name);
+
+				if (_is_class_disabled_by_feature_profile(name)) {
+					continue;
+				}
+
+				TreeItem *ti = favorites-&gt;create_item(root);
+				ti-&gt;set_text(0, name);
+				ti-&gt;set_icon(0, EditorNode::get_singleton()-&gt;get_class_icon(name));
+			}
+		}
+	}
+
+	emit_signal(SNAME(&quot;favorites_updated&quot;));
+}</pre></details></section><section><h2 id="f39"><code>void CreateDialog::_load_favorites_and_history()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L948-L971">Строки 948–971</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_load_favorites_and_history</code>, <code>EditorPaths::get_singleton</code>, <code>FileAccess::open</code>, <code>dir.path_join</code>, <code>f.is_valid</code>, <code>f-&gt;eof_reached</code>, <code>f-&gt;get_line</code>, <code>EditorNode::get_editor_data</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_load_favorites_and_history() {
+	String dir = EditorPaths::get_singleton()-&gt;get_project_settings_dir();
+	Ref&lt;FileAccess&gt; f = FileAccess::open(dir.path_join(&quot;create_recent.&quot; + base_type), FileAccess::READ);
+	if (f.is_valid()) {
+		while (!f-&gt;eof_reached()) {
+			String name = f-&gt;get_line().strip_edges();
+
+			if (EditorNode::get_editor_data().is_type_recognized(name) &amp;&amp; !_is_class_disabled_by_feature_profile(name)) {
+				recent-&gt;add_item(name, EditorNode::get_singleton()-&gt;get_class_icon(name));
+			}
+		}
+	}
+
+	f = FileAccess::open(dir.path_join(&quot;favorites.&quot; + base_type), FileAccess::READ);
+	if (f.is_valid()) {
+		while (!f-&gt;eof_reached()) {
+			String name = f-&gt;get_line().strip_edges();
+
+			if (!name.is_empty()) {
+				favorite_list.push_back(name);
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f40"><code>void CreateDialog::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L973-L976">Строки 973–976</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::_bind_methods</code></p><details><summary>Текст исходника</summary><pre>void CreateDialog::_bind_methods() {
+	ADD_SIGNAL(MethodInfo(&quot;create&quot;));
+	ADD_SIGNAL(MethodInfo(&quot;favorites_updated&quot;));
+}</pre></details></section><section><h2 id="f41"><code>CreateDialog::CreateDialog()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/create_dialog.cpp#L978-L1104">Строки 978–1104</a> · Объявление или определение<p>Вызовы в исходнике · <code>CreateDialog::CreateDialog</code>, <code>type_blacklist.insert</code>, <code>hsc-&gt;add_child</code>, <code>fav_vb-&gt;set_custom_minimum_size</code>, <code>fav_vb-&gt;set_v_size_flags</code>, <code>vsc-&gt;add_child</code>, <code>favorites-&gt;set_accessibility_name</code>, <code>favorites-&gt;set_auto_translate_mode</code></p><details><summary>Текст исходника</summary><pre>CreateDialog::CreateDialog() {
+	base_type = &quot;Object&quot;;
+	preferred_search_result_type = &quot;&quot;;
+
+	type_blacklist.insert(&quot;MissingNode&quot;);
+	type_blacklist.insert(&quot;MissingResource&quot;);
+
+	HSplitContainer *hsc = memnew(HSplitContainer);
+	add_child(hsc);
+
+	VSplitContainer *vsc = memnew(VSplitContainer);
+	hsc-&gt;add_child(vsc);
+
+	VSplitContainer *vsc_right = memnew(VSplitContainer);
+	hsc-&gt;add_child(vsc_right);
+
+	VBoxContainer *fav_vb = memnew(VBoxContainer);
+	fav_vb-&gt;set_custom_minimum_size(Size2(150, 100) * EDSCALE);
+	fav_vb-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	vsc-&gt;add_child(fav_vb);
+
+	favorites = memnew(Tree);
+	favorites-&gt;set_accessibility_name(TTRC(&quot;Favorites:&quot;));
+	favorites-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	favorites-&gt;set_hide_root(true);
+	favorites-&gt;set_hide_folding(true);
+	favorites-&gt;set_allow_reselect(true);
+	favorites-&gt;connect(&quot;cell_selected&quot;, callable_mp(this, &amp;CreateDialog::_favorite_selected));
+	favorites-&gt;connect(&quot;item_activated&quot;, callable_mp(this, &amp;CreateDialog::_favorite_activated));
+	favorites-&gt;add_theme_constant_override(&quot;draw_guides&quot;, 1);
+	favorites-&gt;set_theme_type_variation(&quot;TreeSecondary&quot;);
+	SET_DRAG_FORWARDING_GCD(favorites, CreateDialog);
+	fav_vb-&gt;add_margin_child(TTR(&quot;Favorites:&quot;), favorites, true);
+
+	VBoxContainer *rec_vb = memnew(VBoxContainer);
+	vsc-&gt;add_child(rec_vb);
+	rec_vb-&gt;set_custom_minimum_size(Size2(150, 100) * EDSCALE);
+	rec_vb-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+
+	recent = memnew(ItemList);
+	recent-&gt;set_accessibility_name(TTRC(&quot;Recent:&quot;));
+	recent-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	rec_vb-&gt;add_margin_child(TTR(&quot;Recent:&quot;), recent, true);
+	recent-&gt;set_allow_reselect(true);
+	recent-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;CreateDialog::_history_selected));
+	recent-&gt;connect(&quot;item_activated&quot;, callable_mp(this, &amp;CreateDialog::_history_activated));
+	recent-&gt;add_theme_constant_override(&quot;draw_guides&quot;, 1);
+	recent-&gt;set_theme_type_variation(&quot;ItemListSecondary&quot;);
+
+	VBoxContainer *vbc = memnew(VBoxContainer);
+	vbc-&gt;set_custom_minimum_size(Size2(300, 0) * EDSCALE);
+	vbc-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	vbc-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	vsc_right-&gt;add_child(vbc);
+
+	search_box = memnew(FilterLineEdit);
+	search_box-&gt;set_accessibility_name(TTRC(&quot;Search&quot;));
+	search_box-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	search_box-&gt;connect(SceneStringName(text_changed), callable_mp(this, &amp;CreateDialog::_text_changed));
+
+	HBoxContainer *search_hb = memnew(HBoxContainer);
+	search_hb-&gt;add_child(search_box);
+
+	favorite = memnew(Button);
+	favorite-&gt;set_toggle_mode(true);
+	favorite-&gt;set_tooltip_text(TTR(&quot;(Un)favorite selected item.&quot;));
+	favorite-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;CreateDialog::_favorite_toggled));
+	search_hb-&gt;add_child(favorite);
+	vbc-&gt;add_margin_child(TTR(&quot;Search:&quot;), search_hb);
+
+	HBoxContainer *matches_hb = memnew(HBoxContainer);
+	vbc-&gt;add_child(matches_hb);
+
+	Label *matches_label = memnew(Label(TTRC(&quot;Matches:&quot;)));
+	matches_label-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	matches_label-&gt;set_theme_type_variation(&quot;HeaderSmall&quot;);
+	matches_hb-&gt;add_child(matches_label);
+
+	reset_filters_button = memnew(Button);
+	reset_filters_button-&gt;set_tooltip_text(TTRC(&quot;Reset filters.&quot;));
+	reset_filters_button-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	reset_filters_button-&gt;set_h_size_flags(Control::SIZE_SHRINK_END);
+	matches_hb-&gt;add_child(reset_filters_button);
+	reset_filters_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;CreateDialog::_reset_filters));
+
+	filters_button = memnew(MenuButton);
+	filters_button-&gt;set_flat(false);
+	filters_button-&gt;set_icon_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
+	filters_button-&gt;set_theme_type_variation(&quot;FlatMenuButton&quot;);
+	filters_button-&gt;set_text(TTRC(&quot;Filters&quot;));
+	filters_button-&gt;set_h_size_flags(Control::SIZE_SHRINK_END);
+	matches_hb-&gt;add_child(filters_button);
+
+	PopupMenu *filter_popup = filters_button-&gt;get_popup();
+	filter_popup-&gt;add_check_item(TTRC(&quot;Show Built-in&quot;), TYPE_BUILT_IN);
+	filter_popup-&gt;add_check_item(TTRC(&quot;Show Custom&quot;), TYPE_CUSTOM);
+	filter_popup-&gt;add_check_item(TTRC(&quot;Show Editor&quot;), TYPE_EDITOR);
+	filter_popup-&gt;set_hide_on_checkable_item_selection(false);
+	filter_popup-&gt;connect(SceneStringName(id_pressed), callable_mp(this, &amp;CreateDialog::_type_filter_toggled).bind(true));
+
+	search_options = memnew(Tree);
+	search_box-&gt;set_forward_control(search_options);
+	search_options-&gt;set_accessibility_name(TTRC(&quot;Matches:&quot;));
+	search_options-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	search_options-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	search_options-&gt;set_theme_type_variation(&quot;TreeSecondary&quot;);
+	vbc-&gt;add_child(search_options);
+	search_options-&gt;connect(&quot;item_activated&quot;, callable_mp(this, &amp;CreateDialog::_confirmed));
+	search_options-&gt;connect(&quot;cell_selected&quot;, callable_mp(this, &amp;CreateDialog::_item_selected));
+	search_options-&gt;connect(&quot;button_clicked&quot;, callable_mp(this, &amp;CreateDialog::_script_button_clicked));
+
+	help_bit = memnew(EditorHelpBit);
+	help_bit-&gt;set_accessibility_name(TTRC(&quot;Description:&quot;));
+	help_bit-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	help_bit-&gt;set_content_height_limits(80 * EDSCALE, 80 * EDSCALE);
+	help_bit-&gt;connect(&quot;request_hide&quot;, callable_mp(this, &amp;CreateDialog::_hide_requested));
+
+	VBoxContainer *vbc_desc = memnew(VBoxContainer);
+	vbc_desc-&gt;set_custom_minimum_size(Size2(300, 0) * EDSCALE);
+	vbc_desc-&gt;add_margin_child(TTR(&quot;Description:&quot;), help_bit, true);
+
+	vsc_right-&gt;add_child(vbc_desc);
+
+	register_text_enter(search_box);
+	set_hide_on_ok(false);
+	set_clamp_to_embedder(true);
+}</pre></details></section></main></html>

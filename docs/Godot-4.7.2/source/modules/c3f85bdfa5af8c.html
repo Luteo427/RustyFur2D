@@ -1,0 +1,630 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/gdscript/tests/gdscript_test_runner.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/gdscript/tests/gdscript_test_runner.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp">Файл в релизе</a><section><h2 id="f0"><code>void GDScriptTests::init_autoloads()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L53-L113">Строки 53–113</a> · Объявление или определение<p>Вызовы в исходнике · <code>ProjectSettings::get_singleton</code>, <code>ScriptServer::get_language_count</code>, <code>ScriptServer::get_language</code>, <code>ResourceLoader::get_resource_type</code>, <code>scn.instantiate</code>, <code>scn-&gt;set_path</code>, <code>ResourceUID::ensure_path</code>, <code>scn-&gt;reload_from_file</code></p><details><summary>Текст исходника</summary><pre>void init_autoloads() {
+	HashMap&lt;StringName, ProjectSettings::AutoloadInfo&gt; autoloads(ProjectSettings::get_singleton()-&gt;get_autoload_list());
+
+	// First pass, add the constants so they exist before any script is loaded.
+	for (const KeyValue&lt;StringName, ProjectSettings::AutoloadInfo&gt; &amp;E : ProjectSettings::get_singleton()-&gt;get_autoload_list()) {
+		const ProjectSettings::AutoloadInfo &amp;info = E.value;
+
+		if (info.is_singleton) {
+			for (int i = 0; i &lt; ScriptServer::get_language_count(); i++) {
+				ScriptServer::get_language(i)-&gt;add_global_constant(info.name, Variant());
+			}
+		}
+	}
+
+	// Second pass, load into global constants.
+	for (const KeyValue&lt;StringName, ProjectSettings::AutoloadInfo&gt; &amp;E : ProjectSettings::get_singleton()-&gt;get_autoload_list()) {
+		const ProjectSettings::AutoloadInfo &amp;info = E.value;
+
+		if (!info.is_singleton) {
+			// Skip non-singletons since we don&#x27;t have a scene tree here anyway.
+			continue;
+		}
+
+		Node *n = nullptr;
+		if (ResourceLoader::get_resource_type(info.path) == &quot;PackedScene&quot;) {
+			// Cache the scene reference before loading it (for cyclic references)
+			Ref&lt;PackedScene&gt; scn;
+			scn.instantiate();
+			scn-&gt;set_path(ResourceUID::ensure_path(info.path));
+			scn-&gt;reload_from_file();
+			ERR_CONTINUE_MSG(scn.is_null(), vformat(&quot;Failed to instantiate an autoload, can&#x27;t load from path: %s.&quot;, info.path));
+
+			if (scn.is_valid()) {
+				n = scn-&gt;instantiate();
+			}
+		} else {
+			Ref&lt;Resource&gt; res = ResourceLoader::load(info.path);
+			ERR_CONTINUE_MSG(res.is_null(), vformat(&quot;Failed to instantiate an autoload, can&#x27;t load from path: %s.&quot;, info.path));
+
+			Ref&lt;Script&gt; scr = res;
+			if (scr.is_valid()) {
+				StringName ibt = scr-&gt;get_instance_base_type();
+				bool valid_type = ClassDB::is_parent_class(ibt, &quot;Node&quot;);
+				ERR_CONTINUE_MSG(!valid_type, vformat(&quot;Failed to instantiate an autoload, script &#x27;%s&#x27; does not inherit from &#x27;Node&#x27;.&quot;, info.path));
+
+				Object *obj = ClassDB::instantiate(ibt);
+				ERR_CONTINUE_MSG(!obj, vformat(&quot;Failed to instantiate an autoload, cannot instantiate &#x27;%s&#x27;.&quot;, ibt));
+
+				n = Object::cast_to&lt;Node&gt;(obj);
+				n-&gt;set_script(scr);
+			}
+		}
+
+		ERR_CONTINUE_MSG(!n, vformat(&quot;Failed to instantiate an autoload, path is not pointing to a scene or a script: %s.&quot;, info.path));
+		n-&gt;set_name(info.name);
+
+		for (int i = 0; i &lt; ScriptServer::get_language_count(); i++) {
+			ScriptServer::get_language(i)-&gt;add_global_constant(info.name, n);
+		}
+	}
+}</pre></details></section><section><h2 id="f1"><code>void GDScriptTests::init_language(const String &amp; p_base_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L115-L127">Строки 115–127</a> · Объявление или определение<p>Вызовы в исходнике · <code>ProjectSettings::get_singleton</code>, <code>GDScriptLanguage::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void init_language(const String &amp;p_base_path) {
+	// Setup project settings since it&#x27;s needed by the languages to get the global scripts.
+	// This also sets up the base resource path.
+	Error err = ProjectSettings::get_singleton()-&gt;setup(p_base_path, String(), true);
+	if (err) {
+		print_line(&quot;Could not load project settings.&quot;);
+		// Keep going since some scripts still work without this.
+	}
+
+	// Initialize the language for the test routine.
+	GDScriptLanguage::get_singleton()-&gt;init();
+	init_autoloads();
+}</pre></details></section><section><h2 id="f2"><code>void GDScriptTests::finish_language()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L129-L132">Строки 129–132</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptLanguage::get_singleton</code>, <code>ScriptServer::global_classes_clear</code></p><details><summary>Текст исходника</summary><pre>void finish_language() {
+	GDScriptLanguage::get_singleton()-&gt;finish();
+	ScriptServer::global_classes_clear();
+}</pre></details></section><section><h2 id="f3"><code>GDScriptTests::GDScriptTestRunner::GDScriptTestRunner(const String &amp; p_source_dir,bool p_init_language,bool p_print_filenames,bool p_use_binary_tokens)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L136-L171">Строки 136–171</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptTestRunner::GDScriptTestRunner</code>, <code>source_dir.ends_with</code>, <code>ProjectSettings::get_singleton</code>, <code>GDScriptWarning::get_setting_path_from_code</code>, <code>GDScriptParser::update_project_settings</code></p><details><summary>Текст исходника</summary><pre>GDScriptTestRunner::GDScriptTestRunner(const String &amp;p_source_dir, bool p_init_language, bool p_print_filenames, bool p_use_binary_tokens) {
+	test_function_name = StringName(&quot;test&quot;);
+	do_init_languages = p_init_language;
+	print_filenames = p_print_filenames;
+	binary_tokens = p_use_binary_tokens;
+
+	source_dir = p_source_dir;
+	if (!source_dir.ends_with(&quot;/&quot;)) {
+		source_dir += &quot;/&quot;;
+	}
+
+	if (do_init_languages) {
+		init_language(p_source_dir);
+	}
+
+#ifdef DEBUG_ENABLED
+	// Set all warning levels to &quot;Warn&quot; in order to test them properly, even the ones that default to error.
+	ProjectSettings::get_singleton()-&gt;set_setting(&quot;debug/gdscript/warnings/enable&quot;, true);
+	for (int i = 0; i &lt; (int)GDScriptWarning::WARNING_MAX; i++) {
+		if (i == GDScriptWarning::UNTYPED_DECLARATION || i == GDScriptWarning::INFERRED_DECLARATION) {
+			// TODO: Add ability for test scripts to specify which warnings to enable/disable for testing.
+			continue;
+		}
+		const String setting_path = GDScriptWarning::get_setting_path_from_code((GDScriptWarning::Code)i);
+		ProjectSettings::get_singleton()-&gt;set_setting(setting_path, (int)GDScriptWarning::WARN);
+	}
+
+	// Force the call, since the language is initialized **before** applying project settings
+	// and the `settings_changed` signal is emitted with `call_deferred()`.
+	GDScriptParser::update_project_settings();
+#endif // DEBUG_ENABLED
+
+	// Enable printing to show results.
+	CoreGlobals::print_line_enabled = true;
+	CoreGlobals::print_error_enabled = true;
+}</pre></details></section><section><h2 id="f4"><code>GDScriptTests::GDScriptTestRunner::~GDScriptTestRunner()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L173-L178">Строки 173–178</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>GDScriptTestRunner::~GDScriptTestRunner() {
+	test_function_name = StringName();
+	if (do_init_languages) {
+		finish_language();
+	}
+}</pre></details></section><section><h2 id="f5"><code>String GDScriptTests::strip_warnings(const String &amp; p_expected)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L181-L192">Строки 181–192</a> · Объявление или определение<p>Выражения возврата · <code>expected_no_warnings.strip_edges() + &quot;\n&quot;</code></p><p>Вызовы в исходнике · <code>p_expected.split</code>, <code>line.begins_with</code>, <code>expected_no_warnings.strip_edges</code></p><details><summary>Текст исходника</summary><pre>static String strip_warnings(const String &amp;p_expected) {
+	// On release builds we don&#x27;t have warnings. Here we remove them from the output before comparison
+	// so it doesn&#x27;t fail just because of difference in warnings.
+	String expected_no_warnings;
+	for (String line : p_expected.split(&quot;\n&quot;)) {
+		if (line.begins_with(&quot;~~ &quot;)) {
+			continue;
+		}
+		expected_no_warnings += line + &quot;\n&quot;;
+	}
+	return expected_no_warnings.strip_edges() + &quot;\n&quot;;
+}</pre></details></section><section><h2 id="f6"><code>int GDScriptTests::GDScriptTestRunner::run_tests()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L195-L228">Строки 195–228</a> · Объявление или определение<p>Выражения возврата · <code>-1</code>, <code>failed</code></p><p>Вызовы в исходнике · <code>GDScriptTestRunner::run_tests</code>, <code>tests.size</code>, <code>test.get_source_relative_filepath</code>, <code>test.run_test</code>, <code>FileAccess::get_file_as_string</code>, <code>test.get_output_file</code>, <code>test.get_source_file</code></p><details><summary>Текст исходника</summary><pre>int GDScriptTestRunner::run_tests() {
+	if (!make_tests()) {
+		FAIL(&quot;An error occurred while making the tests.&quot;);
+		return -1;
+	}
+
+	if (!generate_class_index()) {
+		FAIL(&quot;An error occurred while generating class index.&quot;);
+		return -1;
+	}
+
+	int failed = 0;
+	for (int i = 0; i &lt; tests.size(); i++) {
+		GDScriptTest test = tests[i];
+		if (print_filenames) {
+			print_line(test.get_source_relative_filepath());
+		}
+		GDScriptTest::TestResult result = test.run_test();
+
+		String expected = FileAccess::get_file_as_string(test.get_output_file());
+#ifndef DEBUG_ENABLED
+		expected = strip_warnings(expected);
+#endif
+		INFO(test.get_source_file());
+		if (!result.passed) {
+			INFO(expected);
+			failed++;
+		}
+
+		CHECK_MESSAGE(result.passed, (result.passed ? String() : result.output));
+	}
+
+	return failed;
+}</pre></details></section><section><h2 id="f7"><code>bool GDScriptTests::GDScriptTestRunner::generate_outputs()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L230-L260">Строки 230–260</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>GDScriptTestRunner::generate_outputs</code>, <code>tests.size</code>, <code>test.get_source_relative_filepath</code>, <code>OS::get_singleton</code>, <code>test.generate_output</code>, <code>test.get_source_file</code></p><details><summary>Текст исходника</summary><pre>bool GDScriptTestRunner::generate_outputs() {
+	is_generating = true;
+
+	if (!make_tests()) {
+		print_line(&quot;Failed to generate a test output.&quot;);
+		return false;
+	}
+
+	if (!generate_class_index()) {
+		return false;
+	}
+
+	for (int i = 0; i &lt; tests.size(); i++) {
+		GDScriptTest test = tests[i];
+		if (print_filenames) {
+			print_line(test.get_source_relative_filepath());
+		} else {
+			OS::get_singleton()-&gt;print(&quot;.&quot;);
+		}
+
+		bool result = test.generate_output();
+
+		if (!result) {
+			print_line(&quot;\nCould not generate output for &quot; + test.get_source_file());
+			return false;
+		}
+	}
+	print_line(&quot;\nGenerated output files for &quot; + itos(tests.size()) + &quot; tests successfully.&quot;);
+
+	return true;
+}</pre></details></section><section><h2 id="f8"><code>bool GDScriptTests::GDScriptTestRunner::make_tests_for_dir(const String &amp; p_dir)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L262-L336">Строки 262–336</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(!is_generating &amp;&amp; !dir-&gt;file_exists(out_file), false, &quot;Could not find output file for &quot; + next);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>GDScriptTestRunner::make_tests_for_dir</code>, <code>DirAccess::open</code>, <code>dir-&gt;get_current_dir</code>, <code>dir-&gt;list_dir_begin</code>, <code>dir-&gt;get_next</code>, <code>next.is_empty</code>, <code>dir-&gt;current_is_dir</code>, <code>current_dir.path_join</code></p><details><summary>Текст исходника</summary><pre>bool GDScriptTestRunner::make_tests_for_dir(const String &amp;p_dir) {
+	Error err = OK;
+	Ref&lt;DirAccess&gt; dir(DirAccess::open(p_dir, &amp;err));
+
+	if (err != OK) {
+		return false;
+	}
+
+	String current_dir = dir-&gt;get_current_dir();
+
+	dir-&gt;list_dir_begin();
+	String next = dir-&gt;get_next();
+
+	while (!next.is_empty()) {
+		if (dir-&gt;current_is_dir()) {
+			if (next == &quot;.&quot; || next == &quot;..&quot; || next == &quot;completion&quot; || next == &quot;lsp&quot;) {
+				next = dir-&gt;get_next();
+				continue;
+			}
+			if (!make_tests_for_dir(current_dir.path_join(next))) {
+				return false;
+			}
+		} else {
+			// `*.notest.gd` files are skipped.
+			if (next.ends_with(&quot;.notest.gd&quot;)) {
+				next = dir-&gt;get_next();
+				continue;
+			} else if (binary_tokens &amp;&amp; next.ends_with(&quot;.textonly.gd&quot;)) {
+				next = dir-&gt;get_next();
+				continue;
+			} else if (next.has_extension(&quot;gd&quot;)) {
+#ifndef DEBUG_ENABLED
+				// On release builds, skip tests marked as debug only.
+				Error open_err = OK;
+				Ref&lt;FileAccess&gt; script_file(FileAccess::open(current_dir.path_join(next), FileAccess::READ, &amp;open_err));
+				if (open_err != OK) {
+					ERR_PRINT(vformat(R&quot;(Couldn&#x27;t open test file &quot;%s&quot;.)&quot;, next));
+					next = dir-&gt;get_next();
+					continue;
+				} else {
+					if (script_file-&gt;get_line() == &quot;#debug-only&quot;) {
+						next = dir-&gt;get_next();
+						continue;
+					}
+				}
+#endif
+
+				String out_file = next.get_basename() + &quot;.out&quot;;
+				ERR_FAIL_COND_V_MSG(!is_generating &amp;&amp; !dir-&gt;file_exists(out_file), false, &quot;Could not find output file for &quot; + next);
+
+				if (next.ends_with(&quot;.bin.gd&quot;)) {
+					// Test text mode first.
+					GDScriptTest text_test(current_dir.path_join(next), current_dir.path_join(out_file), source_dir);
+					tests.push_back(text_test);
+					// Test binary mode even without `--use-binary-tokens`.
+					GDScriptTest bin_test(current_dir.path_join(next), current_dir.path_join(out_file), source_dir);
+					bin_test.set_tokenizer_mode(GDScriptTest::TOKENIZER_BUFFER);
+					tests.push_back(bin_test);
+				} else {
+					GDScriptTest test(current_dir.path_join(next), current_dir.path_join(out_file), source_dir);
+					if (binary_tokens) {
+						test.set_tokenizer_mode(GDScriptTest::TOKENIZER_BUFFER);
+					}
+					tests.push_back(test);
+				}
+			}
+		}
+
+		next = dir-&gt;get_next();
+	}
+
+	dir-&gt;list_dir_end();
+
+	return true;
+}</pre></details></section><section><h2 id="f9"><code>bool GDScriptTests::GDScriptTestRunner::make_tests()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L338-L346">Строки 338–346</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(err != OK, false, &quot;Could not open specified test directory.&quot;);</code></p><p>Выражения возврата · <code>make_tests_for_dir(dir-&gt;get_current_dir())</code></p><p>Вызовы в исходнике · <code>GDScriptTestRunner::make_tests</code>, <code>DirAccess::open</code>, <code>dir-&gt;get_current_dir</code></p><details><summary>Текст исходника</summary><pre>bool GDScriptTestRunner::make_tests() {
+	Error err = OK;
+	Ref&lt;DirAccess&gt; dir(DirAccess::open(source_dir, &amp;err));
+
+	ERR_FAIL_COND_V_MSG(err != OK, false, &quot;Could not open specified test directory.&quot;);
+
+	source_dir = dir-&gt;get_current_dir() + &quot;/&quot;; // Make it absolute path.
+	return make_tests_for_dir(dir-&gt;get_current_dir());
+}</pre></details></section><section><h2 id="f10"><code>bool GDScriptTests::generate_class_index_recursive(const String &amp; p_dir)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L348-L397">Строки 348–397</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>DirAccess::open</code>, <code>dir-&gt;get_current_dir</code>, <code>dir-&gt;list_dir_begin</code>, <code>dir-&gt;get_next</code>, <code>GDScriptLanguage::get_singleton</code>, <code>next.is_empty</code>, <code>dir-&gt;current_is_dir</code>, <code>current_dir.path_join</code></p><details><summary>Текст исходника</summary><pre>static bool generate_class_index_recursive(const String &amp;p_dir) {
+	Error err = OK;
+	Ref&lt;DirAccess&gt; dir(DirAccess::open(p_dir, &amp;err));
+
+	if (err != OK) {
+		return false;
+	}
+
+	String current_dir = dir-&gt;get_current_dir();
+
+	dir-&gt;list_dir_begin();
+	String next = dir-&gt;get_next();
+
+	StringName gdscript_name = GDScriptLanguage::get_singleton()-&gt;get_name();
+	while (!next.is_empty()) {
+		if (dir-&gt;current_is_dir()) {
+			if (next == &quot;.&quot; || next == &quot;..&quot; || next == &quot;completion&quot; || next == &quot;lsp&quot;) {
+				next = dir-&gt;get_next();
+				continue;
+			}
+			if (!generate_class_index_recursive(current_dir.path_join(next))) {
+				return false;
+			}
+		} else {
+			if (!next.ends_with(&quot;.gd&quot;)) {
+				next = dir-&gt;get_next();
+				continue;
+			}
+			String base_type;
+			String source_file = current_dir.path_join(next);
+			bool is_abstract = false;
+			bool is_tool = false;
+			String class_name = GDScriptLanguage::get_singleton()-&gt;get_global_class_name(source_file, &amp;base_type, nullptr, &amp;is_abstract, &amp;is_tool);
+			if (class_name.is_empty()) {
+				next = dir-&gt;get_next();
+				continue;
+			}
+			ERR_FAIL_COND_V_MSG(ScriptServer::is_global_class(class_name), false,
+					&quot;Class name &#x27;&quot; + class_name + &quot;&#x27; from &quot; + source_file + &quot; is already used in &quot; + ScriptServer::get_global_class_path(class_name));
+
+			ScriptServer::add_global_class(class_name, base_type, gdscript_name, source_file, is_abstract, is_tool);
+		}
+
+		next = dir-&gt;get_next();
+	}
+
+	dir-&gt;list_dir_end();
+
+	return true;
+}</pre></details></section><section><h2 id="f11"><code>bool GDScriptTests::GDScriptTestRunner::generate_class_index()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L399-L407">Строки 399–407</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(err != OK, false, &quot;Could not open specified test directory.&quot;);</code></p><p>Выражения возврата · <code>generate_class_index_recursive(dir-&gt;get_current_dir())</code></p><p>Вызовы в исходнике · <code>GDScriptTestRunner::generate_class_index</code>, <code>DirAccess::open</code>, <code>dir-&gt;get_current_dir</code></p><details><summary>Текст исходника</summary><pre>bool GDScriptTestRunner::generate_class_index() {
+	Error err = OK;
+	Ref&lt;DirAccess&gt; dir(DirAccess::open(source_dir, &amp;err));
+
+	ERR_FAIL_COND_V_MSG(err != OK, false, &quot;Could not open specified test directory.&quot;);
+
+	source_dir = dir-&gt;get_current_dir() + &quot;/&quot;; // Make it absolute path.
+	return generate_class_index_recursive(dir-&gt;get_current_dir());
+}</pre></details></section><section><h2 id="f12"><code>GDScriptTests::GDScriptTest::GDScriptTest(const String &amp; p_source_path,const String &amp; p_output_path,const String &amp; p_base_dir)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L409-L415">Строки 409–415</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptTest::GDScriptTest</code></p><details><summary>Текст исходника</summary><pre>GDScriptTest::GDScriptTest(const String &amp;p_source_path, const String &amp;p_output_path, const String &amp;p_base_dir) {
+	source_file = p_source_path;
+	output_file = p_output_path;
+	base_dir = p_base_dir;
+	_print_handler.printfunc = print_handler;
+	_error_handler.errfunc = error_handler;
+}</pre></details></section><section><h2 id="f13"><code>void GDScriptTests::GDScriptTestRunner::handle_cmdline()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L417-L437">Строки 417–437</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptTestRunner::handle_cmdline</code>, <code>OS::get_singleton</code>, <code>cmdline_args.front</code>, <code>E-&gt;next</code>, <code>E-&gt;get</code>, <code>cmdline_args.find</code>, <code>runner.generate_outputs</code></p><details><summary>Текст исходника</summary><pre>void GDScriptTestRunner::handle_cmdline() {
+	List&lt;String&gt; cmdline_args = OS::get_singleton()-&gt;get_cmdline_args();
+
+	for (List&lt;String&gt;::Element *E = cmdline_args.front(); E; E = E-&gt;next()) {
+		String &amp;cmd = E-&gt;get();
+		if (cmd == &quot;--gdscript-generate-tests&quot;) {
+			String path;
+			if (E-&gt;next()) {
+				path = E-&gt;next()-&gt;get();
+			} else {
+				path = &quot;modules/gdscript/tests/scripts&quot;;
+			}
+
+			GDScriptTestRunner runner(path, false, cmdline_args.find(&quot;--print-filenames&quot;) != nullptr);
+
+			bool completed = runner.generate_outputs();
+			int failed = completed ? 0 : -1;
+			exit(failed);
+		}
+	}
+}</pre></details></section><section><h2 id="f14"><code>void GDScriptTests::GDScriptTest::enable_stdout()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L439-L443">Строки 439–443</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptTest::enable_stdout</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void GDScriptTest::enable_stdout() {
+	// TODO: this could likely be handled by doctest or `tests/test_macros.h`.
+	OS::get_singleton()-&gt;set_stdout_enabled(true);
+	OS::get_singleton()-&gt;set_stderr_enabled(true);
+}</pre></details></section><section><h2 id="f15"><code>void GDScriptTests::GDScriptTest::disable_stdout()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L445-L449">Строки 445–449</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptTest::disable_stdout</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void GDScriptTest::disable_stdout() {
+	// TODO: this could likely be handled by doctest or `tests/test_macros.h`.
+	OS::get_singleton()-&gt;set_stdout_enabled(false);
+	OS::get_singleton()-&gt;set_stderr_enabled(false);
+}</pre></details></section><section><h2 id="f16"><code>void GDScriptTests::GDScriptTest::print_handler(void * p_this,const String &amp; p_message,bool p_error,bool p_rich)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L451-L454">Строки 451–454</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptTest::print_handler</code></p><details><summary>Текст исходника</summary><pre>void GDScriptTest::print_handler(void *p_this, const String &amp;p_message, bool p_error, bool p_rich) {
+	TestResult *result = (TestResult *)p_this;
+	result-&gt;output += p_message + &quot;\n&quot;;
+}</pre></details></section><section><h2 id="f17"><code>void GDScriptTests::GDScriptTest::error_handler(void * p_this,const char * p_function,const char * p_file,int p_line,const char * p_error,const char * p_explanation,bool p_editor_notify,ErrorHandlerType p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L456-L481">Строки 456–481</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDScriptTest::error_handler</code>, <code>String::utf8</code>, <code>error_string.append</code>, <code>error_string.as_string</code></p><details><summary>Текст исходника</summary><pre>void GDScriptTest::error_handler(void *p_this, const char *p_function, const char *p_file, int p_line, const char *p_error, const char *p_explanation, bool p_editor_notify, ErrorHandlerType p_type) {
+	ErrorHandlerData *data = (ErrorHandlerData *)p_this;
+	GDScriptTest *self = data-&gt;self;
+	TestResult *result = data-&gt;result;
+
+	result-&gt;status = GDTEST_RUNTIME_ERROR;
+
+	String header = _error_handler_type_string(p_type);
+
+	// Only include the file, line, and function for script errors,
+	// otherwise the test outputs changes based on the platform/compiler.
+	if (p_type == ERR_HANDLER_SCRIPT) {
+		header += vformat(&quot; at %s:%d on %s()&quot;,
+				String::utf8(p_file).trim_prefix(self-&gt;base_dir).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;),
+				p_line,
+				String::utf8(p_function));
+	}
+
+	StringBuilder error_string;
+	error_string.append(vformat(&quot;&gt;&gt; %s: %s\n&quot;, header, String::utf8(p_error)));
+	if (strlen(p_explanation) &gt; 0) {
+		error_string.append(vformat(&quot;&gt;&gt;   %s\n&quot;, String::utf8(p_explanation)));
+	}
+
+	result-&gt;output += error_string.as_string();
+}</pre></details></section><section><h2 id="f18"><code>bool GDScriptTests::GDScriptTest::check_output(const String &amp; p_output) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L483-L497">Строки 483–497</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(err != OK, false, &quot;Error when opening the output file.&quot;);</code></p><p>Выражения возврата · <code>got == expected</code></p><p>Вызовы в исходнике · <code>GDScriptTest::check_output</code>, <code>FileAccess::get_file_as_string</code>, <code>p_output.strip_edges</code></p><details><summary>Текст исходника</summary><pre>bool GDScriptTest::check_output(const String &amp;p_output) const {
+	Error err = OK;
+	String expected = FileAccess::get_file_as_string(output_file, &amp;err);
+
+	ERR_FAIL_COND_V_MSG(err != OK, false, &quot;Error when opening the output file.&quot;);
+
+	String got = p_output.strip_edges(); // TODO: may be hacky.
+	got += &quot;\n&quot;; // Make sure to insert newline for CI static checks.
+
+#ifndef DEBUG_ENABLED
+	expected = strip_warnings(expected);
+#endif
+
+	return got == expected;
+}</pre></details></section><section><h2 id="f19"><code>String GDScriptTests::GDScriptTest::get_text_for_status(GDScriptTest::TestStatus p_status) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L499-L515">Строки 499–515</a> · Объявление или определение<p>Выражения возврата · <code>&quot;GDTEST_OK&quot;</code>, <code>&quot;GDTEST_LOAD_ERROR&quot;</code>, <code>&quot;GDTEST_PARSER_ERROR&quot;</code>, <code>&quot;GDTEST_ANALYZER_ERROR&quot;</code></p><p>Вызовы в исходнике · <code>GDScriptTest::get_text_for_status</code></p><details><summary>Текст исходника</summary><pre>String GDScriptTest::get_text_for_status(GDScriptTest::TestStatus p_status) const {
+	switch (p_status) {
+		case GDTEST_OK:
+			return &quot;GDTEST_OK&quot;;
+		case GDTEST_LOAD_ERROR:
+			return &quot;GDTEST_LOAD_ERROR&quot;;
+		case GDTEST_PARSER_ERROR:
+			return &quot;GDTEST_PARSER_ERROR&quot;;
+		case GDTEST_ANALYZER_ERROR:
+			return &quot;GDTEST_ANALYZER_ERROR&quot;;
+		case GDTEST_COMPILER_ERROR:
+			return &quot;GDTEST_COMPILER_ERROR&quot;;
+		case GDTEST_RUNTIME_ERROR:
+			return &quot;GDTEST_RUNTIME_ERROR&quot;;
+	}
+	return &quot;&quot;;
+}</pre></details></section><section><h2 id="f20"><code>GDScriptTest::TestResult GDScriptTests::GDScriptTest::execute_test_code(bool p_is_generating)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L517-L702">Строки 517–702</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(result, &quot;\nCould not load source code for: &#x27;&quot; + source_file + &quot;&#x27;&quot;);</code>, <code>ERR_FAIL_V_MSG(result, &quot;\nCould not find test function on: &#x27;&quot; + source_file + &quot;&#x27;&quot;);</code>, <code>ERR_FAIL_V_MSG(result, &quot;\nCould not reload script: &#x27;&quot; + source_file + &quot;&#x27;&quot;);</code>, <code>ERR_FAIL_V_MSG(result, &quot;\nCould not call test function on: &#x27;&quot; + source_file + &quot;&#x27;&quot;);</code></p><p>Выражения возврата · <code>result</code>, <code>p_a.start_line &lt; p_b.start_line</code></p><p>Вызовы в исходнике · <code>GDScriptTest::execute_test_code</code>, <code>script.instantiate</code>, <code>script-&gt;set_path</code>, <code>script-&gt;load_source_code</code>, <code>FileAccess::get_file_as_string</code>, <code>GDScriptTokenizerBuffer::parse_code_string</code>, <code>script-&gt;set_binary_tokens_source</code>, <code>parser.parse</code></p><details><summary>Текст исходника</summary><pre>GDScriptTest::TestResult GDScriptTest::execute_test_code(bool p_is_generating) {
+	disable_stdout();
+
+	TestResult result;
+	result.status = GDTEST_OK;
+	result.output = String();
+	result.passed = false;
+
+	Error err = OK;
+
+	// Create script.
+	Ref&lt;GDScript&gt; script;
+	script.instantiate();
+	script-&gt;set_path(source_file);
+	if (tokenizer_mode == TOKENIZER_TEXT) {
+		err = script-&gt;load_source_code(source_file);
+	} else {
+		String code = FileAccess::get_file_as_string(source_file, &amp;err);
+		if (!err) {
+			Vector&lt;uint8_t&gt; buffer = GDScriptTokenizerBuffer::parse_code_string(code, GDScriptTokenizerBuffer::COMPRESS_ZSTD);
+			script-&gt;set_binary_tokens_source(buffer);
+		}
+	}
+	if (err != OK) {
+		enable_stdout();
+		result.status = GDTEST_LOAD_ERROR;
+		result.passed = false;
+		ERR_FAIL_V_MSG(result, &quot;\nCould not load source code for: &#x27;&quot; + source_file + &quot;&#x27;&quot;);
+	}
+
+	// Test parsing.
+	GDScriptParser parser;
+	if (tokenizer_mode == TOKENIZER_TEXT) {
+		err = parser.parse(script-&gt;get_source_code(), source_file, false);
+	} else {
+		err = parser.parse_binary(script-&gt;get_binary_tokens_source(), source_file);
+	}
+	if (err != OK) {
+		enable_stdout();
+		result.status = GDTEST_PARSER_ERROR;
+		result.output = get_text_for_status(result.status) + &quot;\n&quot;;
+
+		const List&lt;GDScriptParser::ParserError&gt; &amp;errors = parser.get_errors();
+		if (!errors.is_empty()) {
+			// Only the first error since the following might be cascading.
+			result.output += errors.front()-&gt;get().message + &quot;\n&quot;; // TODO: line, column?
+		}
+		if (!p_is_generating) {
+			result.passed = check_output(result.output);
+		}
+		return result;
+	}
+
+	// Test type-checking.
+	GDScriptAnalyzer analyzer(&amp;parser);
+	err = analyzer.analyze();
+	if (err != OK) {
+		enable_stdout();
+		result.status = GDTEST_ANALYZER_ERROR;
+		result.output = get_text_for_status(result.status) + &quot;\n&quot;;
+
+		// Errors are stored in the order they were added, which may not match the source code.
+		// Here we sort only by lines, preserving the original order for columns.
+		// So, within a single line, the primary error is printed first, not cascading ones.
+		struct SortErrors {
+			_FORCE_INLINE_ bool operator()(const GDScriptParser::ParserError &amp;p_a, const GDScriptParser::ParserError &amp;p_b) const {
+				return p_a.start_line &lt; p_b.start_line;
+			}
+		};
+
+		List&lt;GDScriptParser::ParserError&gt; errors = List&lt;GDScriptParser::ParserError&gt;(parser.get_errors());
+		errors.sort_custom&lt;SortErrors&gt;();
+
+		StringBuilder error_string;
+		for (const GDScriptParser::ParserError &amp;error : errors) {
+			error_string.append(vformat(&quot;&gt;&gt; ERROR at line %d: %s\n&quot;, error.start_line, error.message));
+		}
+		result.output += error_string.as_string();
+		if (!p_is_generating) {
+			result.passed = check_output(result.output);
+		}
+		return result;
+	}
+
+#ifdef DEBUG_ENABLED
+	StringBuilder warning_string;
+	for (const GDScriptWarning &amp;warning : parser.get_warnings()) {
+		warning_string.append(vformat(&quot;~~ WARNING at line %d: (%s) %s\n&quot;, warning.start_line, warning.get_name(), warning.get_message()));
+	}
+	result.output += warning_string.as_string();
+#endif
+
+	// Test compiling.
+	GDScriptCompiler compiler;
+	err = compiler.compile(&amp;parser, script.ptr(), false);
+	if (err != OK) {
+		enable_stdout();
+		result.status = GDTEST_COMPILER_ERROR;
+		result.output = get_text_for_status(result.status) + &quot;\n&quot;;
+		result.output += compiler.get_error() + &quot;\n&quot;;
+		if (!p_is_generating) {
+			result.passed = check_output(result.output);
+		}
+		return result;
+	}
+
+	// `*.norun.gd` files are allowed to not contain a `test()` function (no runtime testing).
+	if (source_file.ends_with(&quot;.norun.gd&quot;)) {
+		enable_stdout();
+		result.status = GDTEST_OK;
+		result.output = get_text_for_status(result.status) + &quot;\n&quot; + result.output;
+		if (!p_is_generating) {
+			result.passed = check_output(result.output);
+		}
+		return result;
+	}
+
+	// Test running.
+	const HashMap&lt;StringName, GDScriptFunction *&gt;::ConstIterator test_function_element = script-&gt;get_member_functions().find(GDScriptTestRunner::test_function_name);
+	if (!test_function_element) {
+		enable_stdout();
+		result.status = GDTEST_LOAD_ERROR;
+		result.output = &quot;&quot;;
+		result.passed = false;
+		ERR_FAIL_V_MSG(result, &quot;\nCould not find test function on: &#x27;&quot; + source_file + &quot;&#x27;&quot;);
+	}
+
+	// Setup output handlers.
+	ErrorHandlerData error_data(&amp;result, this);
+
+	_print_handler.userdata = &amp;result;
+	_error_handler.userdata = &amp;error_data;
+	add_print_handler(&amp;_print_handler);
+	add_error_handler(&amp;_error_handler);
+
+	err = script-&gt;reload();
+	if (err) {
+		enable_stdout();
+		result.status = GDTEST_LOAD_ERROR;
+		result.output = &quot;&quot;;
+		result.passed = false;
+		remove_print_handler(&amp;_print_handler);
+		remove_error_handler(&amp;_error_handler);
+		ERR_FAIL_V_MSG(result, &quot;\nCould not reload script: &#x27;&quot; + source_file + &quot;&#x27;&quot;);
+	}
+
+	// Create object instance for test.
+	Object *obj = ClassDB::instantiate(script-&gt;get_native()-&gt;get_name());
+	Ref&lt;RefCounted&gt; obj_ref;
+	if (obj-&gt;is_ref_counted()) {
+		obj_ref = Ref&lt;RefCounted&gt;(Object::cast_to&lt;RefCounted&gt;(obj));
+	}
+	obj-&gt;set_script(script);
+	GDScriptInstance *instance = static_cast&lt;GDScriptInstance *&gt;(obj-&gt;get_script_instance());
+
+	// Call test function.
+	Callable::CallError call_err;
+	instance-&gt;callp(GDScriptTestRunner::test_function_name, nullptr, 0, call_err);
+
+	// Tear down output handlers.
+	remove_print_handler(&amp;_print_handler);
+	remove_error_handler(&amp;_error_handler);
+
+	// Check results.
+	if (call_err.error != Callable::CallError::CALL_OK) {
+		enable_stdout();
+		result.status = GDTEST_LOAD_ERROR;
+		result.passed = false;
+		ERR_FAIL_V_MSG(result, &quot;\nCould not call test function on: &#x27;&quot; + source_file + &quot;&#x27;&quot;);
+	}
+
+	result.output = get_text_for_status(result.status) + &quot;\n&quot; + result.output;
+	if (!p_is_generating) {
+		result.passed = check_output(result.output);
+	}
+
+	if (obj_ref.is_null()) {
+		memdelete(obj);
+	}
+
+	enable_stdout();
+
+	GDScriptCache::remove_script(script-&gt;get_path());
+
+	return result;
+}</pre></details></section><section><h2 id="f21"><code>_FORCE_INLINE_ bool GDScriptTests::GDScriptTest::execute_test_code::SortErrors::operator ()(const GDScriptParser::ParserError &amp; p_a,const GDScriptParser::ParserError &amp; p_b) const</code></h2><p>Возвращает <code>p_a.start_line &lt; p_b.start_line</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L582-L584">Строки 582–584</a> · Объявление или определение<p>Выражения возврата · <code>p_a.start_line &lt; p_b.start_line</code></p><details><summary>Текст исходника</summary><pre>			_FORCE_INLINE_ bool operator()(const GDScriptParser::ParserError &amp;p_a, const GDScriptParser::ParserError &amp;p_b) const {
+				return p_a.start_line &lt; p_b.start_line;
+			}</pre></details></section><section><h2 id="f22"><code>operator()(const GDScriptParser::ParserError &amp;p_a, const GDScriptParser::ParserError &amp;p_b)</code></h2><p>Возвращает <code>p_a.start_line &lt; p_b.start_line</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L582-L584">Строки 582–584</a> · Объявление или определение<p>Выражения возврата · <code>p_a.start_line &lt; p_b.start_line</code></p><details><summary>Текст исходника</summary><pre>			_FORCE_INLINE_ bool operator()(const GDScriptParser::ParserError &amp;p_a, const GDScriptParser::ParserError &amp;p_b) const {
+				return p_a.start_line &lt; p_b.start_line;
+			}</pre></details></section><section><h2 id="f23"><code>GDScriptTest::TestResult GDScriptTests::GDScriptTest::run_test()</code></h2><p>Возвращает <code>execute_test_code(false)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L704-L706">Строки 704–706</a> · Объявление или определение<p>Выражения возврата · <code>execute_test_code(false)</code></p><p>Вызовы в исходнике · <code>GDScriptTest::run_test</code></p><details><summary>Текст исходника</summary><pre>GDScriptTest::TestResult GDScriptTest::run_test() {
+	return execute_test_code(false);
+}</pre></details></section><section><h2 id="f24"><code>bool GDScriptTests::GDScriptTest::generate_output()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gdscript/tests/gdscript_test_runner.cpp#L708-L726">Строки 708–726</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>GDScriptTest::generate_output</code>, <code>FileAccess::open</code>, <code>output.strip_edges</code>, <code>out_file-&gt;store_string</code></p><details><summary>Текст исходника</summary><pre>bool GDScriptTest::generate_output() {
+	TestResult result = execute_test_code(true);
+	if (result.status == GDTEST_LOAD_ERROR) {
+		return false;
+	}
+
+	Error err = OK;
+	Ref&lt;FileAccess&gt; out_file = FileAccess::open(output_file, FileAccess::WRITE, &amp;err);
+	if (err != OK) {
+		return false;
+	}
+
+	String output = result.output.strip_edges(); // TODO: may be hacky.
+	output += &quot;\n&quot;; // Make sure to insert newline for CI static checks.
+
+	out_file-&gt;store_string(output);
+
+	return true;
+}</pre></details></section></main></html>

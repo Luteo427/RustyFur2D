@@ -1,0 +1,299 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WebXRInterface · Godot 4.7.2</title><link rel="stylesheet" href="../reader/docs.css"><nav><a href="../index.html">Поиск по Godot 4.7.2</a> · <a href="../README.html">Содержание</a></nav><main><h1>WebXRInterface</h1>
+<p><a href="README.html">Указатель типов</a></p>
+<p>Наследование от ближайшего предка к корню — <a href="type-XRInterface.html">XRInterface</a> → <a href="type-RefCounted.html">RefCounted</a> → <a href="type-Object.html">Object</a></p>
+<p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/webxr/doc_classes/WebXRInterface.xml">Исходная карточка</a></p>
+<p>Интерфейс XR с использованием WebXR.</p>
+<p>WebXR — это открытый стандарт, позволяющий создавать приложения VR и AR, работающие в веб-браузере.
+Таким образом, этот интерфейс доступен только при работе в веб-экспорте.
+WebXR поддерживает широкий спектр устройств, от очень мощных (например, Valve Index, HTC Vive, Oculus Rift и Quest) до гораздо менее мощных (например, Google Cardboard, Oculus Go, GearVR или простые смартфоны).
+Поскольку WebXR основан на JavaScript, он широко использует обратные вызовы, что означает, что <a href="type-WebXRInterface.html">WebXRInterface</a> вынужден использовать сигналы, тогда как другие интерфейсы XR вместо этого использовали бы функции, которые возвращают результат немедленно. Это делает <a href="type-WebXRInterface.html">WebXRInterface</a> намного более сложным для инициализации, чем другие интерфейсы XR.
+Вот минимальный код, необходимый для запуска сеанса погружения в VR:</p>
+<pre><code>extends Node3D
+
+var webxr_interface
+var vr_supported = false
+
+func _ready():
+	# Мы предполагаем, что этот узел имеет кнопку в качестве дочернего элемента.
+	# Эта кнопка позволяет пользователю дать согласие на вход в режим погружения в виртуальную реальность.
+	$Button.pressed.connect(self._on_button_pressed)
+
+	webxr_interface = XRServer.find_interface(&quot;WebXR&quot;)
+	if webxr_interface:
+		# WebXR использует много асинхронных обратных вызовов, поэтому мы подключаемся к различным
+		# сигналам для их приема.
+		webxr_interface.session_supported.connect(self._webxr_session_supported)
+		webxr_interface.session_started.connect(self._webxr_session_started)
+		webxr_interface.session_ended.connect(self._webxr_session_ended)
+		webxr_interface.session_failed.connect(self._webxr_session_failed)
+
+		# Это возвращает немедленно - наш метод _webxr_session_supported()
+		# (который мы подключили к сигналу &quot;session_supported&quot; выше) будет
+		# вызван позже, чтобы сообщить нам, поддерживается он или нет.
+		webxr_interface.is_session_supported(&quot;immersive-vr&quot;)
+
+func _webxr_session_supported(session_mode, supported):
+	if session_mode == 'immersive-vr':
+		vr_supported = supported
+
+func _on_button_pressed():
+	if not vr_supported:
+		OS.alert(&quot;Ваш браузер не поддерживает VR&quot;)
+		return
+
+	# Мы хотим сеанс погружения в виртуальную реальность, а не в дополненную реальность ('immersive-ar') или
+	# простое средство просмотра 3DoF ('viewer').
+	webxr_interface.session_mode = 'immersive-vr'
+	# «bounded-floor» — масштаб комнаты, «local-floor» — опыт стоя
+	# или сидя (при наличии гарнитуры 3DoF вы оказываетесь на высоте 1,6 м над землей),
+	# в то время как «local» помещает вас в XROrigin.
+	# Этот список означает, что сначала будет предпринята попытка запросить «bounded-floor»,
+	# затем будет выполнен возврат к «local-floor» и, в конечном итоге, «local», если ничего другого
+	# не поддерживается.
+	webxr_interface.requested_reference_space_types = 'bounded-floor, local-floor, local'
+	# Чтобы использовать 'local-floor' или 'bounded-floor', мы также должны
+	# пометить функции как обязательные или необязательные. Включив 'hand-tracking'
+	# как необязательную функцию, она будет включена, если поддерживается.
+	webxr_interface.required_features = 'local-floor'
+	webxr_interface.optional_features = 'bounded-floor, hand-tracking'
+
+	# Это вернет false, если мы даже не сможем запросить сеанс,
+	# однако, он все еще может асинхронно завершиться неудачей позже в процессе, поэтому мы
+	# узнаем, действительно ли он был успешным или неудачным, только когда вызываются наши
+	# методы _webxr_session_started() или _webxr_session_failed().
+	if not webxr_interface.initialize():
+		OS.alert(&quot;Не удалось инициализировать&quot;)
+		return
+
+func _webxr_session_started():
+	$Button.visible = false
+	# Это дает команду Godot начать рендеринг на гарнитуре.
+	get_viewport().use_xr = true
+	# Это будет тип опорного пространства, который вы в конечном итоге получили из
+	# типов, которые вы запросили выше. Это полезно, если вы хотите, чтобы игра
+	# работала немного по-разному в 'bounded-floor' и 'local-floor'.
+	print(&quot;Тип референса пространства: &quot;, webxr_interface.reference_space_type)
+	# Это будет список функций, которые были успешно включены
+	# (за исключением браузеров, которые не поддерживают это свойство).
+	print(&quot;Включенные функции: &quot;, webxr_interface.enabled_features)
+
+func _webxr_session_ended():
+	$Button.visible = true
+	# Если пользователь выходит из режима погружения, мы говорим Godot снова
+	# отобразить веб-страницу.
+	get_viewport().use_xr = false
+
+func _webxr_session_failed(message):
+	OS.alert(&quot;Не удалось инициализировать: &quot; + message)
+</code></pre>
+<p>Есть несколько способов обработки ввода «контроллера»:</p>
+<ul>
+<li>Использование узлов <a href="type-XRController3D.html">XRController3D</a> и их сигналов <code>XRController3D.button_pressed</code> и <code>XRController3D.button_released</code>. Так обычно обрабатываются контроллеры в приложениях XR в Godot, однако это будет работать только с продвинутыми контроллерами VR, такими как контроллеры Oculus Touch или Index, например.</li>
+<li>Использование сигналов <code>select</code>, <code>squeeze</code> и связанных с ними сигналов. Этот метод будет работать как для продвинутых контроллеров VR, так и для нетрадиционных источников ввода, таких как нажатие на экран, голосовая команда или нажатие кнопки на самом устройстве.
+Вы можете использовать оба метода, чтобы разрешить вашей игре или приложению поддерживать более широкий или узкий набор устройств и методов ввода или разрешить более продвинутое взаимодействие с более продвинутыми устройствами.</li>
+</ul>
+<p>core · Создание экземпляра через ClassDB отключено · Объект со счётчиком ссылок</p>
+<h2>Руководства</h2>
+<ul>
+<li><a href="https://www.snopekgames.com/tutorial/2023/how-make-vr-game-webxr-godot-4">How to make a VR game for WebXR with Godot 4</a></li>
+</ul>
+<h2>Методы</h2>
+<a id="entry-7cc3eb16341616"></a>
+<h3><code>get_available_display_refresh_rates() → Array</code></h3>
+<p>Модификаторы <code>const</code></p>
+<p>Возвращает частоту обновления дисплея, поддерживаемую текущим HMD. Возвращается только в том случае, если эта функция поддерживается веб-браузером и после инициализации интерфейса.</p>
+<a id="entry-66d807cc7a6d22"></a>
+<h3><code>get_display_refresh_rate() → float</code></h3>
+<p>Модификаторы <code>const</code></p>
+<p>Возвращает частоту обновления дисплея для текущего HMD. Поддерживается не всеми HMD и браузерами. Может не сообщать точное значение до использования <code>set_display_refresh_rate</code>.</p>
+<a id="entry-b11ec2ea4c0b1c"></a>
+<h3><code>get_input_source_target_ray_mode(input_source_id: int) → int</code></h3>
+<p>Модификаторы <code>const</code></p>
+<p>Перечисление результата <code>WebXRInterface.TargetRayMode</code></p>
+<p>Возвращает режим целевого луча для заданного <code>input_source_id</code>.
+Это может помочь интерпретировать ввод, поступающий из этого источника ввода. Для получения дополнительной информации см. <a href="https://developer.mozilla.org/en-US/docs/Web/API/XRInputSource/targetRayMode">XRInputSource.targetRayMode</a>.</p>
+<a id="entry-563fcb456597e1"></a>
+<h3><code>get_input_source_tracker(input_source_id: int) → XRControllerTracker</code></h3>
+<p>Модификаторы <code>const</code></p>
+<p>Получает <a href="type-XRControllerTracker.html">XRControllerTracker</a> для заданного <code>input_source_id</code>.
+В контексте WebXR источником ввода может быть усовершенствованный контроллер VR, такой как контроллеры Oculus Touch или Index, или даже нажатие на экран, произнесенная голосовая команда или нажатие кнопки на самом устройстве. При использовании нетрадиционного источника ввода интерпретируйте положение и ориентацию <a href="type-XRPositionalTracker.html">XRPositionalTracker</a> как луч, указывающий на объект, с которым пользователь хочет взаимодействовать.
+Используйте этот метод, чтобы получить информацию об источнике ввода, который вызвал один из этих сигналов:</p>
+<ul>
+<li><code>selectstart</code></li>
+<li><code>select</code></li>
+<li><code>selectend</code></li>
+<li><code>squeezestart</code></li>
+<li><code>squeeze</code></li>
+<li><code>squeezestart</code></li>
+</ul>
+<a id="entry-3e84a915d66999"></a>
+<h3><code>is_input_source_active(input_source_id: int) → bool</code></h3>
+<p>Модификаторы <code>const</code></p>
+<p>Возвращает <code>true</code>, если есть активный источник ввода с указанным <code>input_source_id</code>.</p>
+<a id="entry-bc9e12d25ad970"></a>
+<h3><code>is_session_supported(session_mode: String) → void</code></h3>
+<p>Проверяет, поддерживается ли заданный <code>session_mode</code> браузером пользователя.
+Возможные значения берутся из <a href="https://developer.mozilla.org/en-US/docs/Web/API/XRSessionMode">WebXR's XRSessionMode</a>, включая: <code>&quot;immersive-vr&quot;</code>, <code>&quot;immersive-ar&quot;</code> и <code>&quot;inline&quot;</code>.
+Этот метод ничего не возвращает, вместо этого он выдает сигнал <code>session_supported</code> с результатом.</p>
+<a id="entry-858792d686778f"></a>
+<h3><code>set_display_refresh_rate(refresh_rate: float) → void</code></h3>
+<p>Устанавливает частоту обновления дисплея для текущего HMD. Поддерживается не всеми HMD и браузерами. Вступит в силу не сразу, пока не будет выдан <code>display_refresh_rate_changed</code>.</p>
+<h2>Свойства</h2>
+<a id="entry-5774986381db68"></a>
+<h3><code>enabled_features</code></h3>
+<p>Тип <code>String</code> · Чтение <code>get_enabled_features</code></p>
+<p>Разделенный запятыми список функций, которые были успешно включены <code>XRInterface.initialize</code> при настройке сеанса WebXR.
+Сюда могут входить функции, запрошенные путем установки <code>required_features</code> и <code>optional_features</code>, и будут доступны только после отправки <code>session_started</code>.
+<strong>Примечание:</strong> Это может не поддерживаться всеми веб-браузерами, в этом случае это будет пустая строка.</p>
+<a id="entry-efb898bc2c96f8"></a>
+<h3><code>optional_features</code></h3>
+<p>Тип <code>String</code> · Запись <code>set_optional_features</code> · Чтение <code>get_optional_features</code></p>
+<p>Список дополнительных функций, разделённых запятыми, используемых <code>XRInterface.initialize</code> при настройке сеанса WebXR.
+Если браузер или устройство пользователя не поддерживает одну из указанных функций, инициализация будет продолжена, но запрошенная функция будет недоступна.
+Это никак не повлияет на интерфейс, если он уже инициализирован.
+Список возможных значений см. в документации MDN о <a href="https://developer.mozilla.org/en-US/docs/Web/API/XRSystem/requestSession#session_features">функциях сеанса WebXR</a>.</p>
+<a id="entry-f76a229f7be078"></a>
+<h3><code>reference_space_type</code></h3>
+<p>Тип <code>String</code> · Чтение <code>get_reference_space_type</code></p>
+<p>Тип пространства ссылок (из списка запрошенных типов, установленных в свойстве <code>asked_reference_space_types</code>), который в конечном итоге использовался <code>XRInterface.initialize</code> при настройке сеанса WebXR.
+Возможные значения берутся из <a href="https://developer.mozilla.org/en-US/docs/Web/API/XRReferenceSpaceType">WebXR's XRReferenceSpaceType</a>. Если вы хотите использовать определенный тип пространства ссылок, он должен быть указан либо в <code>required_features</code>, либо в <code>Optional_features</code>.</p>
+<a id="entry-3e684b47a73e14"></a>
+<h3><code>requested_reference_space_types</code></h3>
+<p>Тип <code>String</code> · Запись <code>set_requested_reference_space_types</code> · Чтение <code>get_requested_reference_space_types</code></p>
+<p>Список типов ссылочных пространств, разделённых запятыми, используемых методом <code>XRInterface.initialize</code> при настройке сеанса WebXR.
+Типы ссылочных пространств запрашиваются по порядку, и будет использоваться первый тип, поддерживаемый устройством или браузером пользователя. Свойство <code>reference_space_type</code> содержит выбранный тип ссылочного пространства.
+Это не влияет на интерфейс, если он уже инициализирован.
+Возможные значения берутся из <a href="https://developer.mozilla.org/en-US/docs/Web/API/XRReferenceSpaceType">WebXR's XRReferenceSpaceType</a>. Если вы хотите использовать определённый тип ссылочного пространства, он должен быть указан либо в <code>required_features</code>, либо в <code>optional_features</code>.</p>
+<a id="entry-c5be7e2211acc1"></a>
+<h3><code>required_features</code></h3>
+<p>Тип <code>String</code> · Запись <code>set_required_features</code> · Чтение <code>get_required_features</code></p>
+<p>Разделённый запятыми список обязательных функций, используемых <code>XRInterface.initialize</code> при настройке сеанса WebXR.
+Если браузер или устройство пользователя не поддерживает одну из указанных функций, инициализация завершится ошибкой и будет выдан сигнал <code>session_failed</code>.
+Это никак не повлияет на интерфейс, если он уже инициализирован.
+Список возможных значений см. в документации MDN о <a href="https://developer.mozilla.org/en-US/docs/Web/API/XRSystem/requestSession#session_features">функциях сеанса WebXR</a>.</p>
+<a id="entry-6486455f37b00a"></a>
+<h3><code>session_mode</code></h3>
+<p>Тип <code>String</code> · Запись <code>set_session_mode</code> · Чтение <code>get_session_mode</code></p>
+<p>Режим сеанса, используемый <code>XRInterface.initialize</code> при настройке сеанса WebXR.
+Это не оказывает никакого влияния на интерфейс, если он уже инициализирован.
+Возможные значения берутся из <a href="https://developer.mozilla.org/en-US/docs/Web/API/XRSessionMode">WebXR's XRSessionMode</a>, включая: <code>&quot;immersive-vr&quot;</code>, <code>&quot;immersive-ar&quot;</code> и <code>&quot;inline&quot;</code>.</p>
+<a id="entry-b184f1a6b80333"></a>
+<h3><code>visibility_state</code></h3>
+<p>Тип <code>String</code> · Чтение <code>get_visibility_state</code></p>
+<p>Указывает, видны ли пользователю изображения сеанса WebXR.
+Возможные значения берутся из <a href="https://developer.mozilla.org/en-US/docs/Web/API/XRVisibilityState">WebXR XRVisibilityState</a>, включая <code>&quot;hidden&quot;</code>, <code>&quot;visible&quot;</code> и <code>&quot;visible-blurred&quot;</code>.</p>
+<h2>Сигналы</h2>
+<a id="entry-edc6a8a20a7dec"></a>
+<h3><code>display_refresh_rate_changed()</code></h3>
+<p>Возникает после изменения частоты обновления дисплея.</p>
+<a id="entry-571cdd0e69f974"></a>
+<h3><code>reference_space_reset()</code></h3>
+<p>Вызывается для указания на то, что ссылочное пространство было сброшено или перенастроено.
+Когда (и будет ли) это срабатывать, зависит от браузера или устройства пользователя, но может включать в себя, когда пользователь изменил размеры своего игрового пространства (к которому вы можете получить доступ через <code>XRInterface.get_play_area</code>) или нажал/удержал кнопку для рецентрирования своего положения.
+См. <a href="https://developer.mozilla.org/en-US/docs/Web/API/XRReferenceSpace/reset_event">WebXR's XRReferenceSpace событие сброса</a> для получения дополнительной информации.</p>
+<a id="entry-07e4f6d6a338d4"></a>
+<h3><code>select(input_source_id: int)</code></h3>
+<p>Выдается после того, как один из источников ввода завершил свое «основное действие».
+Используйте <code>get_input_source_tracker</code> и <code>get_input_source_target_ray_mode</code>, чтобы получить больше информации об источнике ввода.</p>
+<a id="entry-1783b121af71ba"></a>
+<h3><code>selectend(input_source_id: int)</code></h3>
+<p>Выдается, когда один из источников ввода завершил свое «основное действие».
+Используйте <code>get_input_source_tracker</code> и <code>get_input_source_target_ray_mode</code>, чтобы получить больше информации об источнике ввода.</p>
+<a id="entry-c4edf70c4fb6a3"></a>
+<h3><code>selectstart(input_source_id: int)</code></h3>
+<p>Выдается, когда один из источников ввода начал свое «основное действие».
+Используйте <code>get_input_source_tracker</code> и <code>get_input_source_target_ray_mode</code>, чтобы получить больше информации об источнике ввода.</p>
+<a id="entry-f9fcfc1d949d13"></a>
+<h3><code>session_ended()</code></h3>
+<p>Вызывается, когда пользователь завершает сеанс WebXR (что можно сделать с помощью пользовательского интерфейса из браузера или устройства).
+В этот момент вам следует выполнить <code>get_viewport().use_xr = false</code>, чтобы указать Godot возобновить рендеринг на экране.</p>
+<a id="entry-39d7977ec21116"></a>
+<h3><code>session_failed(message: String)</code></h3>
+<p>Выдается <code>XRInterface.initialize</code>, если сеанс не запускается.
+<code>message</code> может содержать сообщение об ошибке от WebXR или пустую строку, если сообщение отсутствует.</p>
+<a id="entry-1cd515c0314a41"></a>
+<h3><code>session_started()</code></h3>
+<p>Выдается <code>XRInterface.initialize</code>, если сеанс успешно запущен.
+На этом этапе можно безопасно выполнить <code>get_viewport().use_xr = true</code>, чтобы указать Godot начать рендеринг на устройстве XR.</p>
+<a id="entry-47ab81bffd373d"></a>
+<h3><code>session_supported(session_mode: String, supported: bool)</code></h3>
+<p>Создается <code>is_session_supported</code> для указания того, поддерживается ли заданный <code>session_mode</code> или нет.</p>
+<a id="entry-ea09102456c995"></a>
+<h3><code>squeeze(input_source_id: int)</code></h3>
+<p>Выдается после того, как один из источников ввода завершил свое «основное действие сжатия».
+Используйте <code>get_input_source_tracker</code> и <code>get_input_source_target_ray_mode</code>, чтобы получить больше информации об источнике ввода.</p>
+<a id="entry-6ff15592bdd163"></a>
+<h3><code>squeezeend(input_source_id: int)</code></h3>
+<p>Выдается, когда один из источников ввода завершил свое «основное действие сжатия».
+Используйте <code>get_input_source_tracker</code> и <code>get_input_source_target_ray_mode</code>, чтобы получить больше информации об источнике ввода.</p>
+<a id="entry-8c118e4cb83cfa"></a>
+<h3><code>squeezestart(input_source_id: int)</code></h3>
+<p>Выдается, когда один из источников ввода начал свое «основное действие сжатия».
+Используйте <code>get_input_source_tracker</code> и <code>get_input_source_target_ray_mode</code>, чтобы получить больше информации об источнике ввода.</p>
+<a id="entry-fa25772904f5d0"></a>
+<h3><code>visibility_state_changed()</code></h3>
+<p>Вызывается при изменении <code>visibility_state</code>.</p>
+<h2>Константы и перечисления</h2>
+<a id="entry-3c2e612429b5bd"></a>
+<h3><code>TARGET_RAY_MODE_UNKNOWN</code></h3>
+<p>Значение <code>0</code> · Перечисление <code>TargetRayMode</code></p>
+<p>Мы не знаем целевой режим луча.</p>
+<a id="entry-7302740b2fe1c6"></a>
+<h3><code>TARGET_RAY_MODE_GAZE</code></h3>
+<p>Значение <code>1</code> · Перечисление <code>TargetRayMode</code></p>
+<p>Луч цели исходит из глаз наблюдателя и указывает в направлении его взгляда.</p>
+<a id="entry-f955c7c441dd35"></a>
+<h3><code>TARGET_RAY_MODE_TRACKED_POINTER</code></h3>
+<p>Значение <code>2</code> · Перечисление <code>TargetRayMode</code></p>
+<p>Направляет луч от портативной указки, скорее всего, сенсорного контроллера виртуальной реальности.</p>
+<a id="entry-0b94c79c5c37bb"></a>
+<h3><code>TARGET_RAY_MODE_SCREEN</code></h3>
+<p>Значение <code>3</code> · Перечисление <code>TargetRayMode</code></p>
+<p>Направляет луч с сенсорного экрана, мыши или другого тактильного устройства ввода.</p>
+<h2>Дополнительные методы в дампе Windows</h2>
+<a id="entry-470b3009cab1a6"></a>
+<h3><code>set_session_mode(session_mode: String) → void</code></h3>
+<p>Записывает значение свойства <code>session_mode</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<a id="entry-23d9581bf8c430"></a>
+<h3><code>get_session_mode() → String</code></h3>
+<p>Возвращает значение свойства <code>session_mode</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<p>Модификаторы · const</p>
+<a id="entry-7c66932878d0bd"></a>
+<h3><code>set_required_features(required_features: String) → void</code></h3>
+<p>Записывает значение свойства <code>required_features</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<a id="entry-d2a8ab9d622e5c"></a>
+<h3><code>get_required_features() → String</code></h3>
+<p>Возвращает значение свойства <code>required_features</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<p>Модификаторы · const</p>
+<a id="entry-9628c1370026e8"></a>
+<h3><code>set_optional_features(optional_features: String) → void</code></h3>
+<p>Записывает значение свойства <code>optional_features</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<a id="entry-ebc88009138d09"></a>
+<h3><code>get_optional_features() → String</code></h3>
+<p>Возвращает значение свойства <code>optional_features</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<p>Модификаторы · const</p>
+<a id="entry-5604265a086719"></a>
+<h3><code>get_reference_space_type() → String</code></h3>
+<p>Возвращает значение свойства <code>reference_space_type</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<p>Модификаторы · const</p>
+<a id="entry-9e8eb1562bae75"></a>
+<h3><code>get_enabled_features() → String</code></h3>
+<p>Возвращает значение свойства <code>enabled_features</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<p>Модификаторы · const</p>
+<a id="entry-d91aa99b5f53cf"></a>
+<h3><code>set_requested_reference_space_types(requested_reference_space_types: String) → void</code></h3>
+<p>Записывает значение свойства <code>requested_reference_space_types</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<a id="entry-ce817b407c774e"></a>
+<h3><code>get_requested_reference_space_types() → String</code></h3>
+<p>Возвращает значение свойства <code>requested_reference_space_types</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<p>Модификаторы · const</p>
+<a id="entry-07c275e42c2ca7"></a>
+<h3><code>get_visibility_state() → String</code></h3>
+<p>Возвращает значение свойства <code>visibility_state</code>. Ограничения и смысл значения приведены в описании свойства выше.</p>
+<p>Модификаторы · const</p>
+<h2>Реализация в исходниках</h2>
+<ul>
+<li><a href="../source/modules/0c1abcbc7e6d15.html">modules/webxr/webxr_interface.compat.inc</a></li>
+<li><a href="../source/modules/afdc8d466d7758.html">modules/webxr/webxr_interface.cpp</a></li>
+</ul>
+</main></html>

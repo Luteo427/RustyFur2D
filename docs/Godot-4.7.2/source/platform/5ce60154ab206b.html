@@ -1,0 +1,205 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/web/export/editor_http_server.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/web/export/editor_http_server.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/editor_http_server.cpp">Файл в релизе</a><section><h2 id="f0"><code>void EditorHTTPServer::_server_thread_poll(void * data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/editor_http_server.cpp#L37-L46">Строки 37–46</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorHTTPServer::_server_thread_poll</code>, <code>server_quit.is_set</code>, <code>OS::get_singleton</code>, <code>web_server-&gt;_poll</code></p><details><summary>Текст исходника</summary><pre>void EditorHTTPServer::_server_thread_poll(void *data) {
+	EditorHTTPServer *web_server = static_cast&lt;EditorHTTPServer *&gt;(data);
+	while (!web_server-&gt;server_quit.is_set()) {
+		OS::get_singleton()-&gt;delay_usec(6900);
+		{
+			MutexLock lock(web_server-&gt;server_lock);
+			web_server-&gt;_poll();
+		}
+	}
+}</pre></details></section><section><h2 id="f1"><code>void EditorHTTPServer::_clear_client()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/editor_http_server.cpp#L48-L55">Строки 48–55</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorHTTPServer::_clear_client</code></p><details><summary>Текст исходника</summary><pre>void EditorHTTPServer::_clear_client() {
+	peer = Ref&lt;StreamPeer&gt;();
+	tls = Ref&lt;StreamPeerTLS&gt;();
+	tcp = Ref&lt;StreamPeerTCP&gt;();
+	memset(req_buf, 0, sizeof(req_buf));
+	time = 0;
+	req_pos = 0;
+}</pre></details></section><section><h2 id="f2"><code>void EditorHTTPServer::_set_internal_certs(Ref&lt;Crypto&gt; p_crypto)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/editor_http_server.cpp#L57-L75">Строки 57–75</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorHTTPServer::_set_internal_certs</code>, <code>EditorPaths::get_singleton</code>, <code>cache_path.path_join</code>, <code>FileAccess::exists</code>, <code>CryptoKey::create</code>, <code>X509Certificate::create</code>, <code>key-&gt;load</code>, <code>cert-&gt;load</code></p><details><summary>Текст исходника</summary><pre>void EditorHTTPServer::_set_internal_certs(Ref&lt;Crypto&gt; p_crypto) {
+	const String cache_path = EditorPaths::get_singleton()-&gt;get_cache_dir();
+	const String key_path = cache_path.path_join(&quot;html5_server.key&quot;);
+	const String crt_path = cache_path.path_join(&quot;html5_server.crt&quot;);
+	bool regen = !FileAccess::exists(key_path) || !FileAccess::exists(crt_path);
+	if (!regen) {
+		key = Ref&lt;CryptoKey&gt;(CryptoKey::create());
+		cert = Ref&lt;X509Certificate&gt;(X509Certificate::create());
+		if (key-&gt;load(key_path) != OK || cert-&gt;load(crt_path) != OK) {
+			regen = true;
+		}
+	}
+	if (regen) {
+		key = p_crypto-&gt;generate_rsa(2048);
+		key-&gt;save(key_path);
+		cert = p_crypto-&gt;generate_self_signed_certificate(key, &quot;CN=godot-debug.local,O=A Game Dev,C=XXA&quot;, &quot;20140101000000&quot;, &quot;20340101000000&quot;);
+		cert-&gt;save(crt_path);
+	}
+}</pre></details></section><section><h2 id="f3"><code>void EditorHTTPServer::_send_response()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/editor_http_server.cpp#L77-L133">Строки 77–133</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(len &lt; 4, &quot;Not enough response headers, got: &quot; + itos(len) + &quot;, expected &gt;= 4.&quot;);</code>, <code>ERR_FAIL_COND_MSG(req.size() &lt; 2, &quot;Invalid protocol or status code.&quot;);</code>, <code>ERR_FAIL_COND_MSG(req[0] != &quot;GET&quot; || req[2] != &quot;HTTP/1.1&quot;, &quot;Invalid method or HTTP version.&quot;);</code>, <code>ERR_FAIL_COND(f.is_null());</code></p><p>Вызовы в исходнике · <code>EditorHTTPServer::_send_response</code>, <code>psa.size</code>, <code>req.size</code>, <code>path.get_file</code>, <code>path.get_extension</code>, <code>EditorPaths::get_singleton</code>, <code>cache_path.path_join</code>, <code>mimes.has</code></p><details><summary>Текст исходника</summary><pre>void EditorHTTPServer::_send_response() {
+	Vector&lt;String&gt; psa = String((char *)req_buf).split(&quot;\r\n&quot;);
+	int len = psa.size();
+	ERR_FAIL_COND_MSG(len &lt; 4, &quot;Not enough response headers, got: &quot; + itos(len) + &quot;, expected &gt;= 4.&quot;);
+
+	Vector&lt;String&gt; req = psa[0].split(&quot; &quot;, false);
+	ERR_FAIL_COND_MSG(req.size() &lt; 2, &quot;Invalid protocol or status code.&quot;);
+
+	// Wrong protocol
+	ERR_FAIL_COND_MSG(req[0] != &quot;GET&quot; || req[2] != &quot;HTTP/1.1&quot;, &quot;Invalid method or HTTP version.&quot;);
+
+	const int query_index = req[1].find_char(&#x27;?&#x27;);
+	const String path = (query_index == -1) ? req[1] : req[1].substr(0, query_index);
+
+	const String req_file = path.get_file();
+	const String req_ext = path.get_extension();
+	const String cache_path = EditorPaths::get_singleton()-&gt;get_temp_dir().path_join(&quot;web&quot;);
+	const String filepath = cache_path.path_join(req_file);
+
+	if (!mimes.has(req_ext) || !FileAccess::exists(filepath)) {
+		String s = &quot;HTTP/1.1 404 Not Found\r\n&quot;;
+		s += &quot;Connection: Close\r\n&quot;;
+		s += &quot;\r\n&quot;;
+		CharString cs = s.utf8();
+		peer-&gt;put_data((const uint8_t *)cs.get_data(), cs.size() - 1);
+		return;
+	}
+	const String ctype = mimes[req_ext];
+
+	Ref&lt;FileAccess&gt; f = FileAccess::open(filepath, FileAccess::READ);
+	ERR_FAIL_COND(f.is_null());
+	String s = &quot;HTTP/1.1 200 OK\r\n&quot;;
+	s += &quot;Connection: Close\r\n&quot;;
+	s += &quot;Content-Type: &quot; + ctype + &quot;\r\n&quot;;
+	s += &quot;Access-Control-Allow-Origin: *\r\n&quot;;
+	s += &quot;Cross-Origin-Opener-Policy: same-origin\r\n&quot;;
+	s += &quot;Cross-Origin-Embedder-Policy: require-corp\r\n&quot;;
+	s += &quot;Cache-Control: no-store, max-age=0\r\n&quot;;
+	s += &quot;\r\n&quot;;
+	CharString cs = s.utf8();
+	Error err = peer-&gt;put_data((const uint8_t *)cs.get_data(), cs.size() - 1);
+	if (err != OK) {
+		ERR_FAIL();
+	}
+
+	while (true) {
+		uint8_t bytes[4096];
+		uint64_t read = f-&gt;get_buffer(bytes, 4096);
+		if (read == 0) {
+			break;
+		}
+		err = peer-&gt;put_data(bytes, read);
+		if (err != OK) {
+			ERR_FAIL();
+		}
+	}
+}</pre></details></section><section><h2 id="f4"><code>void EditorHTTPServer::_poll()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/editor_http_server.cpp#L135-L197">Строки 135–197</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(req_pos &gt;= 4096);</code></p><p>Вызовы в исходнике · <code>EditorHTTPServer::_poll</code>, <code>server-&gt;is_listening</code>, <code>tcp.is_null</code>, <code>server-&gt;is_connection_available</code>, <code>server-&gt;take_connection</code>, <code>OS::get_singleton</code>, <code>tcp-&gt;get_status</code>, <code>tls.is_null</code></p><details><summary>Текст исходника</summary><pre>void EditorHTTPServer::_poll() {
+	if (!server-&gt;is_listening()) {
+		return;
+	}
+	if (tcp.is_null()) {
+		if (!server-&gt;is_connection_available()) {
+			return;
+		}
+		tcp = server-&gt;take_connection();
+		peer = tcp;
+		time = OS::get_singleton()-&gt;get_ticks_usec();
+	}
+	if (OS::get_singleton()-&gt;get_ticks_usec() - time &gt; 1000000) {
+		_clear_client();
+		return;
+	}
+	if (tcp-&gt;get_status() != StreamPeerTCP::STATUS_CONNECTED) {
+		return;
+	}
+
+	if (use_tls) {
+		if (tls.is_null()) {
+			tls = Ref&lt;StreamPeerTLS&gt;(StreamPeerTLS::create());
+			peer = tls;
+			if (tls-&gt;accept_stream(tcp, TLSOptions::server(key, cert)) != OK) {
+				_clear_client();
+				return;
+			}
+		}
+		tls-&gt;poll();
+		if (tls-&gt;get_status() == StreamPeerTLS::STATUS_HANDSHAKING) {
+			// Still handshaking, keep waiting.
+			return;
+		}
+		if (tls-&gt;get_status() != StreamPeerTLS::STATUS_CONNECTED) {
+			_clear_client();
+			return;
+		}
+	}
+
+	while (true) {
+		char *r = (char *)req_buf;
+		int l = req_pos - 1;
+		if (l &gt; 3 &amp;&amp; r[l] == &#x27;\n&#x27; &amp;&amp; r[l - 1] == &#x27;\r&#x27; &amp;&amp; r[l - 2] == &#x27;\n&#x27; &amp;&amp; r[l - 3] == &#x27;\r&#x27;) {
+			_send_response();
+			_clear_client();
+			return;
+		}
+
+		int read = 0;
+		ERR_FAIL_COND(req_pos &gt;= 4096);
+		Error err = peer-&gt;get_partial_data(&amp;req_buf[req_pos], 1, read);
+		if (err != OK) {
+			// Got an error
+			_clear_client();
+			return;
+		} else if (read != 1) {
+			// Busy, wait next poll
+			return;
+		}
+		req_pos += read;
+	}
+}</pre></details></section><section><h2 id="f5"><code>void EditorHTTPServer::stop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/editor_http_server.cpp#L199-L208">Строки 199–208</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorHTTPServer::stop</code>, <code>server_quit.set</code>, <code>server_thread.is_started</code>, <code>server_thread.wait_to_finish</code>, <code>server.is_valid</code>, <code>server-&gt;stop</code></p><details><summary>Текст исходника</summary><pre>void EditorHTTPServer::stop() {
+	server_quit.set();
+	if (server_thread.is_started()) {
+		server_thread.wait_to_finish();
+	}
+	if (server.is_valid()) {
+		server-&gt;stop();
+	}
+	_clear_client();
+}</pre></details></section><section><h2 id="f6"><code>Error EditorHTTPServer::listen(int p_port,IPAddress p_address,bool p_use_tls,String p_tls_key,String p_tls_cert)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/editor_http_server.cpp#L210-L238">Строки 210–238</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(err != OK, err);</code></p><p>Выражения возврата · <code>ERR_ALREADY_IN_USE</code>, <code>ERR_UNAVAILABLE</code>, <code>err</code></p><p>Вызовы в исходнике · <code>EditorHTTPServer::listen</code>, <code>server-&gt;is_listening</code>, <code>Crypto::create</code>, <code>crypto.is_null</code>, <code>p_tls_key.is_empty</code>, <code>p_tls_cert.is_empty</code>, <code>CryptoKey::create</code>, <code>key-&gt;load</code></p><details><summary>Текст исходника</summary><pre>Error EditorHTTPServer::listen(int p_port, IPAddress p_address, bool p_use_tls, String p_tls_key, String p_tls_cert) {
+	MutexLock lock(server_lock);
+	if (server-&gt;is_listening()) {
+		return ERR_ALREADY_IN_USE;
+	}
+	use_tls = p_use_tls;
+	if (use_tls) {
+		Ref&lt;Crypto&gt; crypto = Crypto::create();
+		if (crypto.is_null()) {
+			return ERR_UNAVAILABLE;
+		}
+		if (!p_tls_key.is_empty() &amp;&amp; !p_tls_cert.is_empty()) {
+			key = Ref&lt;CryptoKey&gt;(CryptoKey::create());
+			Error err = key-&gt;load(p_tls_key);
+			ERR_FAIL_COND_V(err != OK, err);
+			cert = Ref&lt;X509Certificate&gt;(X509Certificate::create());
+			err = cert-&gt;load(p_tls_cert);
+			ERR_FAIL_COND_V(err != OK, err);
+		} else {
+			_set_internal_certs(crypto);
+		}
+	}
+	Error err = server-&gt;listen(p_port, p_address);
+	if (err == OK) {
+		server_quit.clear();
+		server_thread.start(_server_thread_poll, this);
+	}
+	return err;
+}</pre></details></section><section><h2 id="f7"><code>bool EditorHTTPServer::is_listening() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/editor_http_server.cpp#L240-L243">Строки 240–243</a> · Объявление или определение<p>Выражения возврата · <code>server-&gt;is_listening()</code></p><p>Вызовы в исходнике · <code>EditorHTTPServer::is_listening</code>, <code>server-&gt;is_listening</code></p><details><summary>Текст исходника</summary><pre>bool EditorHTTPServer::is_listening() const {
+	MutexLock lock(server_lock);
+	return server-&gt;is_listening();
+}</pre></details></section><section><h2 id="f8"><code>EditorHTTPServer::EditorHTTPServer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/editor_http_server.cpp#L245-L255">Строки 245–255</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorHTTPServer::EditorHTTPServer</code>, <code>server.instantiate</code></p><details><summary>Текст исходника</summary><pre>EditorHTTPServer::EditorHTTPServer() {
+	mimes[&quot;html&quot;] = &quot;text/html&quot;;
+	mimes[&quot;js&quot;] = &quot;application/javascript&quot;;
+	mimes[&quot;json&quot;] = &quot;application/json&quot;;
+	mimes[&quot;pck&quot;] = &quot;application/octet-stream&quot;;
+	mimes[&quot;png&quot;] = &quot;image/png&quot;;
+	mimes[&quot;svg&quot;] = &quot;image/svg&quot;;
+	mimes[&quot;wasm&quot;] = &quot;application/wasm&quot;;
+	server.instantiate();
+	stop();
+}</pre></details></section><section><h2 id="f9"><code>EditorHTTPServer::~EditorHTTPServer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/web/export/editor_http_server.cpp#L257-L259">Строки 257–259</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>EditorHTTPServer::~EditorHTTPServer() {
+	stop();
+}</pre></details></section></main></html>

@@ -1,0 +1,134 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/editor_builders.py</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/editor_builders.py</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_builders.py">Файл в релизе</a><section><h2 id="f0"><code>doc_data_class_path_builder(target, source, env)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_builders.py#L12-L29">Строки 12–29</a> · Объявление или определение<p>Вызовы в исходнике · <code>paths.items</code>, <code>methods.generated_wrapper</code>, <code>file.write</code></p><details><summary>Текст исходника</summary><pre>def doc_data_class_path_builder(target, source, env):
+    paths = dict(sorted(source[0].read().items()))
+    data = &quot;\n&quot;.join([f&#x27;\t{{&quot;{key}&quot;, &quot;{value}&quot;}},&#x27; for key, value in paths.items()])
+    with methods.generated_wrapper(str(target[0])) as file:
+        file.write(
+            f&quot;&quot;&quot;\
+struct _DocDataClassPath {{
+	const char *name;
+	const char *path;
+}};
+
+inline constexpr int _doc_data_class_path_count = {len(paths)};
+inline constexpr _DocDataClassPath _doc_data_class_paths[{len(paths) + 1}] = {{
+	{data}
+	{{nullptr, nullptr}},
+}};
+&quot;&quot;&quot;
+        )</pre></details></section><section><h2 id="f1"><code>register_exporters_builder(target, source, env)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_builders.py#L32-L52">Строки 32–52</a> · Объявление или определение<p>Вызовы в исходнике · <code>methods.generated_wrapper</code>, <code>file.write</code></p><details><summary>Текст исходника</summary><pre>def register_exporters_builder(target, source, env):
+    platforms = source[0].read()
+    exp_inc = &quot;\n&quot;.join([f&#x27;#include &quot;platform/{p}/export/export.h&quot;&#x27; for p in platforms])
+    exp_reg = &quot;\n\t&quot;.join([f&quot;register_{p}_exporter();&quot; for p in platforms])
+    exp_type = &quot;\n\t&quot;.join([f&quot;register_{p}_exporter_types();&quot; for p in platforms])
+    with methods.generated_wrapper(str(target[0])) as file:
+        file.write(
+            f&quot;&quot;&quot;\
+#include &quot;register_exporters.h&quot;
+
+{exp_inc}
+
+void register_exporters() {{
+	{exp_reg}
+}}
+
+void register_exporter_types() {{
+	{exp_type}
+}}
+&quot;&quot;&quot;
+        )</pre></details></section><section><h2 id="f2"><code>make_doc_header(target, source, env)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_builders.py#L55-L68">Строки 55–68</a> · Объявление или определение<p>Вызовы в исходнике · <code>methods.get_buffer</code>, <code>methods.compress_buffer</code>, <code>methods.generated_wrapper</code>, <code>file.write</code>, <code>methods.format_buffer</code></p><details><summary>Текст исходника</summary><pre>def make_doc_header(target, source, env):
+    buffer = b&quot;&quot;.join([methods.get_buffer(src) for src in map(str, source)])
+    decomp_size = len(buffer)
+    buffer = methods.compress_buffer(buffer)
+
+    with methods.generated_wrapper(str(target[0])) as file:
+        file.write(f&quot;&quot;&quot;\
+inline constexpr const char *_doc_data_hash = &quot;{hash(buffer)}&quot;;
+inline constexpr int _doc_data_compressed_size = {len(buffer)};
+inline constexpr int _doc_data_uncompressed_size = {decomp_size};
+inline constexpr const unsigned char _doc_data_compressed[] = {{
+{methods.format_buffer(buffer, 1)}
+}};
+&quot;&quot;&quot;)</pre></details></section><section><h2 id="f3"><code>make_translations(target, source, env)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_builders.py#L71-L154">Строки 71–154</a> · Объявление или определение<p>Вызовы в исходнике · <code>path.basename</code>, <code>path.splitext</code>, <code>env.Detect</code>, <code>methods.print_warning</code>, <code>methods.generated_wrapper</code>, <code>path.join</code>, <code>tempfile.gettempdir</code>, <code>uuid.uuid4</code></p><details><summary>Текст исходника</summary><pre>def make_translations(target, source, env):
+    target_h, target_cpp = str(target[0]), str(target[1])
+
+    category = os.path.basename(target_h).split(&quot;_&quot;)[0]
+    sorted_paths = sorted([src.abspath for src in source], key=lambda path: os.path.splitext(os.path.basename(path))[0])
+
+    xl_names = []
+    msgfmt = env.Detect(&quot;msgfmt&quot;)
+    if not msgfmt:
+        methods.print_warning(&quot;msgfmt not found, using .po files instead of .mo&quot;)
+
+    with methods.generated_wrapper(target_cpp) as file:
+        for path in sorted_paths:
+            name = os.path.splitext(os.path.basename(path))[0]
+            # msgfmt erases non-translated messages, so avoid using it if exporting the POT.
+            if msgfmt and name != category:
+                mo_path = os.path.join(tempfile.gettempdir(), uuid.uuid4().hex + &quot;.mo&quot;)
+                cmd = f&#x27;{msgfmt} &quot;{path}&quot; --no-hash -o &quot;{mo_path}&quot;&#x27;
+                try:
+                    subprocess.Popen(cmd, shell=True, stderr=subprocess.PIPE).communicate()
+                    buffer = methods.get_buffer(mo_path)
+                except OSError as e:
+                    methods.print_warning(
+                        &quot;msgfmt execution failed, using .po file instead of .mo: path=%r; [%s] %s&quot;
+                        % (path, e.__class__.__name__, e)
+                    )
+                    buffer = methods.get_buffer(path)
+                finally:
+                    try:
+                        if os.path.exists(mo_path):
+                            os.remove(mo_path)
+                    except OSError as e:
+                        # Do not fail the entire build if it cannot delete a temporary file.
+                        methods.print_warning(
+                            &quot;Could not delete temporary .mo file: path=%r; [%s] %s&quot; % (mo_path, e.__class__.__name__, e)
+                        )
+            else:
+                buffer = methods.get_buffer(path)
+                if name == category:
+                    name = &quot;source&quot;
+
+            decomp_size = len(buffer)
+            buffer = methods.compress_buffer(buffer)
+
+            file.write(f&quot;&quot;&quot;\
+inline constexpr const unsigned char _{category}_translation_{name}_compressed[] = {{
+{methods.format_buffer(buffer, 1)}
+}};
+
+&quot;&quot;&quot;)
+
+            xl_names.append([name, len(buffer), decomp_size])
+
+        file.write(f&quot;&quot;&quot;\
+#include &quot;{target_h}&quot;
+
+const EditorTranslationList _{category}_translations[] = {{
+&quot;&quot;&quot;)
+
+        for x in xl_names:
+            file.write(f&#x27;\t{{ &quot;{x[0]}&quot;, {x[1]}, {x[2]}, _{category}_translation_{x[0]}_compressed }},\n&#x27;)
+
+        file.write(&quot;&quot;&quot;\
+	{ nullptr, 0, 0, nullptr },
+};
+&quot;&quot;&quot;)
+
+    with methods.generated_wrapper(target_h) as file:
+        file.write(f&quot;&quot;&quot;\
+
+#ifndef EDITOR_TRANSLATION_LIST
+#define EDITOR_TRANSLATION_LIST
+
+struct EditorTranslationList {{
+	const char* lang;
+	int comp_size;
+	int uncomp_size;
+	const unsigned char* data;
+}};
+
+#endif // EDITOR_TRANSLATION_LIST
+
+extern const EditorTranslationList _{category}_translations[];
+&quot;&quot;&quot;)</pre></details></section></main></html>

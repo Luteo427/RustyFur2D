@@ -1,0 +1,247 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/multiplayer/scene_cache_interface.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/multiplayer/scene_cache_interface.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_cache_interface.cpp">Файл в релизе</a><section><h2 id="f0"><code>SceneCacheInterface::NodeCache &amp; SceneCacheInterface::_track(Node * p_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_cache_interface.cpp#L41-L49">Строки 41–49</a> · Объявление или определение<p>Выражения возврата · <code>nodes_cache[oid]</code></p><p>Вызовы в исходнике · <code>SceneCacheInterface::_track</code>, <code>p_node-&gt;get_instance_id</code>, <code>nodes_cache.getptr</code>, <code>p_node-&gt;connect</code></p><details><summary>Текст исходника</summary><pre>SceneCacheInterface::NodeCache &amp;SceneCacheInterface::_track(Node *p_node) {
+	const ObjectID oid = p_node-&gt;get_instance_id();
+	NodeCache *nc = nodes_cache.getptr(oid);
+	if (!nc) {
+		nodes_cache[oid] = NodeCache();
+		p_node-&gt;connect(SceneStringName(tree_exited), callable_mp(this, &amp;SceneCacheInterface::_remove_node_cache).bind(oid), Object::CONNECT_ONE_SHOT);
+	}
+	return nodes_cache[oid];
+}</pre></details></section><section><h2 id="f1"><code>void SceneCacheInterface::_remove_node_cache(ObjectID p_oid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_cache_interface.cpp#L51-L73">Строки 51–73</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneCacheInterface::_remove_node_cache</code>, <code>nodes_cache.getptr</code>, <code>assigned_ids.erase</code>, <code>peers_info.getptr</code>, <code>recv_nodes.erase</code>, <code>sent_nodes.erase</code>, <code>nodes_cache.erase</code></p><details><summary>Текст исходника</summary><pre>void SceneCacheInterface::_remove_node_cache(ObjectID p_oid) {
+	NodeCache *nc = nodes_cache.getptr(p_oid);
+	if (!nc) {
+		return;
+	}
+	if (nc-&gt;cache_id) {
+		assigned_ids.erase(nc-&gt;cache_id);
+	}
+#if 0
+	// TODO: Find a way to cleanup recv_nodes without breaking visibility and RPCs interactions.
+	for (KeyValue&lt;int, int&gt; &amp;E : nc-&gt;recv_ids) {
+		PeerInfo *pinfo = peers_info.getptr(E.key);
+		ERR_CONTINUE(!pinfo);
+		pinfo-&gt;recv_nodes.erase(E.value);
+	}
+#endif
+	for (KeyValue&lt;int, bool&gt; &amp;E : nc-&gt;confirmed_peers) {
+		PeerInfo *pinfo = peers_info.getptr(E.key);
+		ERR_CONTINUE(!pinfo);
+		pinfo-&gt;sent_nodes.erase(p_oid);
+	}
+	nodes_cache.erase(p_oid);
+}</pre></details></section><section><h2 id="f2"><code>void SceneCacheInterface::on_peer_change(int p_id,bool p_connected)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_cache_interface.cpp#L75-L96">Строки 75–96</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(pinfo);</code></p><p>Вызовы в исходнике · <code>SceneCacheInterface::on_peer_change</code>, <code>peers_info.insert</code>, <code>peers_info.getptr</code>, <code>nodes_cache.getptr</code>, <code>recv_ids.erase</code>, <code>confirmed_peers.erase</code>, <code>peers_info.erase</code></p><details><summary>Текст исходника</summary><pre>void SceneCacheInterface::on_peer_change(int p_id, bool p_connected) {
+	if (p_connected) {
+		peers_info.insert(p_id, PeerInfo());
+	} else {
+		PeerInfo *pinfo = peers_info.getptr(p_id);
+		ERR_FAIL_NULL(pinfo); // Bug.
+		for (KeyValue&lt;int, RecvNode&gt; E : pinfo-&gt;recv_nodes) {
+			NodeCache *nc = nodes_cache.getptr(E.value.oid);
+			if (!nc) {
+				// Node might have already been deleted locally.
+				continue;
+			}
+			nc-&gt;recv_ids.erase(p_id);
+		}
+		for (const ObjectID &amp;oid : pinfo-&gt;sent_nodes) {
+			NodeCache *nc = nodes_cache.getptr(oid);
+			ERR_CONTINUE(!nc);
+			nc-&gt;confirmed_peers.erase(p_id);
+		}
+		peers_info.erase(p_id);
+	}
+}</pre></details></section><section><h2 id="f3"><code>void SceneCacheInterface::process_simplify_path(int p_from,const uint8_t * p_packet,int p_packet_len)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_cache_interface.cpp#L98-L141">Строки 98–141</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!peers_info.has(p_from));</code>, <code>ERR_FAIL_COND_MSG(p_packet_len &lt; 38, &quot;Invalid packet received. Size too small.&quot;);</code>, <code>ERR_FAIL_NULL(root_node);</code>, <code>ERR_FAIL_COND_MSG(peers_info[p_from].recv_nodes.has(id), vformat(&quot;Duplicate remote cache ID %d for peer %d&quot;, id, p_from));</code></p><p>Вызовы в исходнике · <code>SceneCacheInterface::process_simplify_path</code>, <code>peers_info.has</code>, <code>SceneTree::get_singleton</code>, <code>multiplayer-&gt;get_root_path</code>, <code>String::utf8</code>, <code>recv_nodes.has</code>, <code>root_node-&gt;get_node</code>, <code>multiplayer-&gt;get_rpc_md5</code></p><details><summary>Текст исходника</summary><pre>void SceneCacheInterface::process_simplify_path(int p_from, const uint8_t *p_packet, int p_packet_len) {
+	ERR_FAIL_COND(!peers_info.has(p_from)); // Bug.
+	ERR_FAIL_COND_MSG(p_packet_len &lt; 38, &quot;Invalid packet received. Size too small.&quot;);
+	Node *root_node = SceneTree::get_singleton()-&gt;get_root()-&gt;get_node(multiplayer-&gt;get_root_path());
+	ERR_FAIL_NULL(root_node);
+	int ofs = 1;
+
+	String methods_md5 = String::utf8((const char *)(p_packet + ofs), 32);
+	ofs += 33;
+
+	int id = decode_uint32(&amp;p_packet[ofs]);
+	ofs += 4;
+
+	ERR_FAIL_COND_MSG(peers_info[p_from].recv_nodes.has(id), vformat(&quot;Duplicate remote cache ID %d for peer %d&quot;, id, p_from));
+
+	String paths = String::utf8((const char *)(p_packet + ofs), p_packet_len - ofs);
+
+	const NodePath path = paths;
+
+	Node *node = root_node-&gt;get_node(path);
+	ERR_FAIL_NULL(node);
+	const bool valid_rpc_checksum = multiplayer-&gt;get_rpc_md5(node) == methods_md5;
+	if (valid_rpc_checksum == false) {
+		ERR_PRINT(&quot;The rpc node checksum failed. Make sure to have the same methods on both nodes. Node path: &quot; + String(path));
+	}
+
+	peers_info[p_from].recv_nodes.insert(id, RecvNode(node-&gt;get_instance_id(), path));
+	NodeCache &amp;cache = _track(node);
+	cache.recv_ids.insert(p_from, id);
+
+	// Send ack.
+	Vector&lt;uint8_t&gt; packet;
+	packet.resize(1 + 1 + 4);
+	packet.write[0] = SceneMultiplayer::NETWORK_COMMAND_CONFIRM_PATH;
+	packet.write[1] = valid_rpc_checksum;
+	encode_uint32(id, &amp;packet.write[2]);
+
+	Ref&lt;MultiplayerPeer&gt; multiplayer_peer = multiplayer-&gt;get_multiplayer_peer();
+	ERR_FAIL_COND(multiplayer_peer.is_null());
+
+	multiplayer_peer-&gt;set_transfer_channel(0);
+	multiplayer_peer-&gt;set_transfer_mode(MultiplayerPeer::TRANSFER_MODE_RELIABLE);
+	multiplayer-&gt;send_command(p_from, packet.ptr(), packet.size());
+}</pre></details></section><section><h2 id="f4"><code>void SceneCacheInterface::process_confirm_path(int p_from,const uint8_t * p_packet,int p_packet_len)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_cache_interface.cpp#L143-L168">Строки 143–168</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_packet_len != 6, &quot;Invalid packet received. Size too small.&quot;);</code>, <code>ERR_FAIL_NULL(root_node);</code>, <code>ERR_FAIL_NULL(node);</code>, <code>ERR_FAIL_NULL(cache);</code></p><p>Вызовы в исходнике · <code>SceneCacheInterface::process_confirm_path</code>, <code>SceneTree::get_singleton</code>, <code>multiplayer-&gt;get_root_path</code>, <code>assigned_ids.getptr</code>, <code>node-&gt;get_path</code>, <code>nodes_cache.getptr</code>, <code>confirmed_peers.getptr</code></p><details><summary>Текст исходника</summary><pre>void SceneCacheInterface::process_confirm_path(int p_from, const uint8_t *p_packet, int p_packet_len) {
+	ERR_FAIL_COND_MSG(p_packet_len != 6, &quot;Invalid packet received. Size too small.&quot;);
+	Node *root_node = SceneTree::get_singleton()-&gt;get_root()-&gt;get_node(multiplayer-&gt;get_root_path());
+	ERR_FAIL_NULL(root_node);
+
+	const bool valid_rpc_checksum = p_packet[1];
+	int id = decode_uint32(&amp;p_packet[2]);
+
+	const ObjectID *oid = assigned_ids.getptr(id);
+	if (oid == nullptr) {
+		return; // May be trying to confirm a node that was removed.
+	}
+
+	if (valid_rpc_checksum == false) {
+		const Node *node = ObjectDB::get_instance&lt;Node&gt;(*oid);
+		ERR_FAIL_NULL(node); // Bug.
+		ERR_PRINT(&quot;The rpc node checksum failed. Make sure to have the same methods on both nodes. Node path: &quot; + String(node-&gt;get_path()));
+	}
+
+	NodeCache *cache = nodes_cache.getptr(*oid);
+	ERR_FAIL_NULL(cache); // Bug.
+
+	bool *confirmed = cache-&gt;confirmed_peers.getptr(p_from);
+	ERR_FAIL_NULL_MSG(confirmed, &quot;Invalid packet received. Tries to confirm a node which was not requested.&quot;);
+	*confirmed = true;
+}</pre></details></section><section><h2 id="f5"><code>Error SceneCacheInterface::_send_confirm_path(Node * p_node,NodeCache &amp; p_cache,const List&lt;int&gt; &amp; p_peers)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_cache_interface.cpp#L170-L207">Строки 170–207</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(multiplayer_peer.is_null(), ERR_BUG);</code>, <code>ERR_FAIL_COND_V(err != OK, err);</code></p><p>Выражения возврата · <code>err</code></p><p>Вызовы в исходнике · <code>SceneCacheInterface::_send_confirm_path</code>, <code>multiplayer-&gt;get_root_path</code>, <code>p_node-&gt;get_path</code>, <code>path.get_data</code>, <code>multiplayer-&gt;get_rpc_md5</code>, <code>packet.resize</code>, <code>methods_md5.utf8</code>, <code>multiplayer-&gt;get_multiplayer_peer</code></p><details><summary>Текст исходника</summary><pre>Error SceneCacheInterface::_send_confirm_path(Node *p_node, NodeCache &amp;p_cache, const List&lt;int&gt; &amp;p_peers) {
+	// Encode function name.
+	const CharString path = String(multiplayer-&gt;get_root_path().rel_path_to(p_node-&gt;get_path())).utf8();
+	const int path_len = encode_cstring(path.get_data(), nullptr);
+
+	// Extract MD5 from rpc methods list.
+	const String methods_md5 = multiplayer-&gt;get_rpc_md5(p_node);
+	const int methods_md5_len = 33; // 32 + 1 for the `0` that is added by the encoder.
+
+	Vector&lt;uint8_t&gt; packet;
+	packet.resize(1 + 4 + path_len + methods_md5_len);
+	int ofs = 0;
+
+	packet.write[ofs] = SceneMultiplayer::NETWORK_COMMAND_SIMPLIFY_PATH;
+	ofs += 1;
+
+	ofs += encode_cstring(methods_md5.utf8().get_data(), &amp;packet.write[ofs]);
+
+	ofs += encode_uint32(p_cache.cache_id, &amp;packet.write[ofs]);
+
+	ofs += encode_cstring(path.get_data(), &amp;packet.write[ofs]);
+
+	Ref&lt;MultiplayerPeer&gt; multiplayer_peer = multiplayer-&gt;get_multiplayer_peer();
+	ERR_FAIL_COND_V(multiplayer_peer.is_null(), ERR_BUG);
+
+	Error err = OK;
+	for (int peer_id : p_peers) {
+		multiplayer_peer-&gt;set_transfer_channel(0);
+		multiplayer_peer-&gt;set_transfer_mode(MultiplayerPeer::TRANSFER_MODE_RELIABLE);
+		err = multiplayer-&gt;send_command(peer_id, packet.ptr(), packet.size());
+		ERR_FAIL_COND_V(err != OK, err);
+		// Insert into confirmed, but as false since it was not confirmed.
+		p_cache.confirmed_peers.insert(peer_id, false);
+		ERR_CONTINUE(!peers_info.has(peer_id));
+		peers_info[peer_id].sent_nodes.insert(p_node-&gt;get_instance_id());
+	}
+	return err;
+}</pre></details></section><section><h2 id="f6"><code>bool SceneCacheInterface::is_cache_confirmed(Node * p_node,int p_peer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_cache_interface.cpp#L209-L215">Строки 209–215</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(p_node, false);</code></p><p>Выражения возврата · <code>confirmed &amp;&amp; *confirmed</code></p><p>Вызовы в исходнике · <code>SceneCacheInterface::is_cache_confirmed</code>, <code>p_node-&gt;get_instance_id</code>, <code>nodes_cache.getptr</code>, <code>confirmed_peers.getptr</code></p><details><summary>Текст исходника</summary><pre>bool SceneCacheInterface::is_cache_confirmed(Node *p_node, int p_peer) {
+	ERR_FAIL_NULL_V(p_node, false);
+	const ObjectID oid = p_node-&gt;get_instance_id();
+	NodeCache *cache = nodes_cache.getptr(oid);
+	bool *confirmed = cache ? cache-&gt;confirmed_peers.getptr(p_peer) : nullptr;
+	return confirmed &amp;&amp; *confirmed;
+}</pre></details></section><section><h2 id="f7"><code>int SceneCacheInterface::make_object_cache(Object * p_obj)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_cache_interface.cpp#L217-L226">Строки 217–226</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(node, -1);</code></p><p>Выражения возврата · <code>cache.cache_id</code></p><p>Вызовы в исходнике · <code>SceneCacheInterface::make_object_cache</code>, <code>p_obj-&gt;get_instance_id</code></p><details><summary>Текст исходника</summary><pre>int SceneCacheInterface::make_object_cache(Object *p_obj) {
+	Node *node = Object::cast_to&lt;Node&gt;(p_obj);
+	ERR_FAIL_NULL_V(node, -1);
+	NodeCache &amp;cache = _track(node);
+	if (cache.cache_id == 0) {
+		cache.cache_id = last_send_cache_id++;
+		assigned_ids[cache.cache_id] = p_obj-&gt;get_instance_id();
+	}
+	return cache.cache_id;
+}</pre></details></section><section><h2 id="f8"><code>bool SceneCacheInterface::send_object_cache(Object * p_obj,int p_peer_id,int &amp; r_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_cache_interface.cpp#L228-L275">Строки 228–275</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(node, false);</code>, <code>ERR_FAIL_COND_V_MSG(!peers_info.has(p_peer_id), false, &quot;Peer doesn&#x27;t exist: &quot; + itos(p_peer_id));</code></p><p>Выражения возврата · <code>has_all_peers</code></p><p>Вызовы в исходнике · <code>SceneCacheInterface::send_object_cache</code>, <code>p_obj-&gt;get_instance_id</code>, <code>peers_info.has</code>, <code>confirmed_peers.getptr</code>, <code>peers_to_add.push_back</code>, <code>peers_to_add.size</code></p><details><summary>Текст исходника</summary><pre>bool SceneCacheInterface::send_object_cache(Object *p_obj, int p_peer_id, int &amp;r_id) {
+	Node *node = Object::cast_to&lt;Node&gt;(p_obj);
+	ERR_FAIL_NULL_V(node, false);
+	// See if the path is cached.
+	NodeCache &amp;cache = _track(node);
+	if (cache.cache_id == 0) {
+		cache.cache_id = last_send_cache_id++;
+		assigned_ids[cache.cache_id] = p_obj-&gt;get_instance_id();
+	}
+	r_id = cache.cache_id;
+
+	bool has_all_peers = true;
+	List&lt;int&gt; peers_to_add; // If one is missing, take note to add it.
+
+	if (p_peer_id &gt; 0) {
+		// Fast single peer check.
+		ERR_FAIL_COND_V_MSG(!peers_info.has(p_peer_id), false, &quot;Peer doesn&#x27;t exist: &quot; + itos(p_peer_id));
+
+		bool *confirmed = cache.confirmed_peers.getptr(p_peer_id);
+		if (!confirmed) {
+			peers_to_add.push_back(p_peer_id); // Need to also be notified.
+			has_all_peers = false;
+		} else if (!(*confirmed)) {
+			has_all_peers = false;
+		}
+	} else {
+		// Long and painful.
+		for (KeyValue&lt;int, PeerInfo&gt; &amp;E : peers_info) {
+			if (p_peer_id &lt; 0 &amp;&amp; E.key == -p_peer_id) {
+				continue; // Continue, excluded.
+			}
+
+			bool *confirmed = cache.confirmed_peers.getptr(E.key);
+			if (!confirmed) {
+				peers_to_add.push_back(E.key); // Need to also be notified.
+				has_all_peers = false;
+			} else if (!(*confirmed)) {
+				has_all_peers = false;
+			}
+		}
+	}
+
+	if (peers_to_add.size()) {
+		_send_confirm_path(node, cache, peers_to_add);
+	}
+
+	return has_all_peers;
+}</pre></details></section><section><h2 id="f9"><code>Object * SceneCacheInterface::get_cached_object(int p_from,uint32_t p_cache_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_cache_interface.cpp#L277-L295">Строки 277–295</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(pinfo, nullptr);</code>, <code>ERR_FAIL_NULL_V_MSG(recv_node, nullptr, vformat(&quot;ID %d not found in cache of peer %d.&quot;, p_cache_id, p_from));</code>, <code>ERR_FAIL_NULL_V(root_node, nullptr);</code>, <code>ERR_FAIL_NULL_V_MSG(node, nullptr, vformat(&quot;Failed to get cached node from peer %d with cache ID %d.&quot;, p_from, p_cache_id));</code></p><p>Выражения возврата · <code>node</code></p><p>Вызовы в исходнике · <code>SceneCacheInterface::get_cached_object</code>, <code>peers_info.getptr</code>, <code>recv_nodes.getptr</code>, <code>SceneTree::get_singleton</code>, <code>multiplayer-&gt;get_root_path</code>, <code>root_node-&gt;get_node</code>, <code>node-&gt;get_instance_id</code></p><details><summary>Текст исходника</summary><pre>Object *SceneCacheInterface::get_cached_object(int p_from, uint32_t p_cache_id) {
+	PeerInfo *pinfo = peers_info.getptr(p_from);
+	ERR_FAIL_NULL_V(pinfo, nullptr);
+
+	RecvNode *recv_node = pinfo-&gt;recv_nodes.getptr(p_cache_id);
+	ERR_FAIL_NULL_V_MSG(recv_node, nullptr, vformat(&quot;ID %d not found in cache of peer %d.&quot;, p_cache_id, p_from));
+	Node *node = ObjectDB::get_instance&lt;Node&gt;(recv_node-&gt;oid);
+	if (!node) {
+		// Fallback to path lookup.
+		Node *root_node = SceneTree::get_singleton()-&gt;get_root()-&gt;get_node(multiplayer-&gt;get_root_path());
+		ERR_FAIL_NULL_V(root_node, nullptr);
+		node = root_node-&gt;get_node(recv_node-&gt;path);
+		if (node) {
+			recv_node-&gt;oid = node-&gt;get_instance_id();
+		}
+	}
+	ERR_FAIL_NULL_V_MSG(node, nullptr, vformat(&quot;Failed to get cached node from peer %d with cache ID %d.&quot;, p_from, p_cache_id));
+	return node;
+}</pre></details></section><section><h2 id="f10"><code>void SceneCacheInterface::clear()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_cache_interface.cpp#L297-L307">Строки 297–307</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneCacheInterface::clear</code>, <code>ObjectDB::get_instance</code>, <code>obj-&gt;disconnect</code>, <code>peers_info.clear</code>, <code>nodes_cache.clear</code>, <code>assigned_ids.clear</code></p><details><summary>Текст исходника</summary><pre>void SceneCacheInterface::clear() {
+	for (KeyValue&lt;ObjectID, NodeCache&gt; &amp;E : nodes_cache) {
+		Object *obj = ObjectDB::get_instance(E.key);
+		ERR_CONTINUE(!obj);
+		obj-&gt;disconnect(SceneStringName(tree_exited), callable_mp(this, &amp;SceneCacheInterface::_remove_node_cache));
+	}
+	peers_info.clear();
+	nodes_cache.clear();
+	assigned_ids.clear();
+	last_send_cache_id = 1;
+}</pre></details></section></main></html>

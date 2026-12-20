@@ -1,0 +1,2587 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/windows/os_windows.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/windows/os_windows.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp">Файл в релизе</a><section><h2 id="f0"><code>void NoHotPatch()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L103">Строки 103–103</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>__declspec(dllexport) void NoHotPatch() {} // Disable Nahimic code injection.</pre></details></section><section><h2 id="f1"><code>String fix_path(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L120-L135">Строки 120–135</a> · Объявление или определение<p>Выражения возврата · <code>path</code></p><p>Вызовы в исходнике · <code>p_path.is_relative_path</code>, <code>current_dir_name.resize_uninitialized</code>, <code>current_dir_name.size</code>, <code>current_dir_name.ptrw</code>, <code>String::utf16</code>, <code>current_dir_name.get_data</code>, <code>path.simplify_path</code>, <code>path.replace_char</code></p><details><summary>Текст исходника</summary><pre>static String fix_path(const String &amp;p_path) {
+	String path = p_path;
+	if (p_path.is_relative_path()) {
+		Char16String current_dir_name;
+		size_t str_len = GetCurrentDirectoryW(0, nullptr);
+		current_dir_name.resize_uninitialized(str_len + 1);
+		GetCurrentDirectoryW(current_dir_name.size(), (LPWSTR)current_dir_name.ptrw());
+		path = String::utf16((const char16_t *)current_dir_name.get_data()).trim_prefix(R&quot;(\\?\)&quot;).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;).path_join(path);
+	}
+	path = path.simplify_path();
+	path = path.replace_char(&#x27;/&#x27;, &#x27;\\&#x27;);
+	if (path.size() &gt;= MAX_PATH &amp;&amp; !path.is_network_share_path() &amp;&amp; !path.begins_with(R&quot;(\\?\)&quot;)) {
+		path = R&quot;(\\?\)&quot; + path;
+	}
+	return path;
+}</pre></details></section><section><h2 id="f2"><code>String format_error_message(DWORD id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L137-L147">Строки 137–147</a> · Объявление или определение<p>Выражения возврата · <code>msg.remove_chars(&quot;\r\n&quot;)</code></p><p>Вызовы в исходнике · <code>String::utf16</code>, <code>msg.remove_chars</code></p><details><summary>Текст исходника</summary><pre>static String format_error_message(DWORD id) {
+	LPWSTR messageBuffer = nullptr;
+	size_t size = FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+			nullptr, id, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPWSTR)&amp;messageBuffer, 0, nullptr);
+
+	String msg = &quot;Error &quot; + itos(id) + &quot;: &quot; + String::utf16((const char16_t *)messageBuffer, size);
+
+	LocalFree(messageBuffer);
+
+	return msg.remove_chars(&quot;\r\n&quot;);
+}</pre></details></section><section><h2 id="f3"><code>void RedirectStream(const char * p_file_name,const char * p_mode,FILE * p_cpp_stream,const DWORD p_std_handle)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L149-L159">Строки 149–159</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>void RedirectStream(const char *p_file_name, const char *p_mode, FILE *p_cpp_stream, const DWORD p_std_handle) {
+	const HANDLE h_existing = GetStdHandle(p_std_handle);
+	if (h_existing != INVALID_HANDLE_VALUE) { // Redirect only if attached console have a valid handle.
+		const HANDLE h_cpp = reinterpret_cast&lt;HANDLE&gt;(_get_osfhandle(_fileno(p_cpp_stream)));
+		if (h_cpp == INVALID_HANDLE_VALUE) { // Redirect only if it&#x27;s not already redirected to the pipe or file.
+			FILE *fp = p_cpp_stream;
+			freopen_s(&amp;fp, p_file_name, p_mode, p_cpp_stream); // Redirect stream.
+			setvbuf(p_cpp_stream, nullptr, _IONBF, 0); // Disable stream buffering.
+		}
+	}
+}</pre></details></section><section><h2 id="f4"><code>void RedirectIOToConsole()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L161-L184">Строки 161–184</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>void RedirectIOToConsole() {
+	// Save current handles.
+	HANDLE h_stdin = GetStdHandle(STD_INPUT_HANDLE);
+	HANDLE h_stdout = GetStdHandle(STD_OUTPUT_HANDLE);
+	HANDLE h_stderr = GetStdHandle(STD_ERROR_HANDLE);
+
+	if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+		// Restore redirection (Note: if not redirected it&#x27;s NULL handles not INVALID_HANDLE_VALUE).
+		if (h_stdin != nullptr) {
+			SetStdHandle(STD_INPUT_HANDLE, h_stdin);
+		}
+		if (h_stdout != nullptr) {
+			SetStdHandle(STD_OUTPUT_HANDLE, h_stdout);
+		}
+		if (h_stderr != nullptr) {
+			SetStdHandle(STD_ERROR_HANDLE, h_stderr);
+		}
+
+		// Update file handles.
+		RedirectStream(&quot;CONIN$&quot;, &quot;r&quot;, stdin, STD_INPUT_HANDLE);
+		RedirectStream(&quot;CONOUT$&quot;, &quot;w&quot;, stdout, STD_OUTPUT_HANDLE);
+		RedirectStream(&quot;CONOUT$&quot;, &quot;w&quot;, stderr, STD_ERROR_HANDLE);
+	}
+}</pre></details></section><section><h2 id="f5"><code>bool OS_Windows::is_using_con_wrapper() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L186-L230">Строки 186–230</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>found_conwrap_exe</code></p><p>Вызовы в исходнике · <code>OS_Windows::is_using_con_wrapper</code>, <code>exe_name.get_base_dir</code>, <code>exe_name.get_file</code>, <code>String::utf16</code>, <code>exe_dir.path_join</code></p><details><summary>Текст исходника</summary><pre>bool OS_Windows::is_using_con_wrapper() const {
+	static String exe_renames[] = {
+		&quot;.console.exe&quot;,
+		&quot;_console.exe&quot;,
+		&quot; console.exe&quot;,
+		&quot;console.exe&quot;,
+		String(),
+	};
+
+	bool found_exe = false;
+	bool found_conwrap_exe = false;
+	String exe_name = get_executable_path().to_lower();
+	String exe_dir = exe_name.get_base_dir();
+	String exe_fname = exe_name.get_file().get_basename();
+
+	DWORD pids[256];
+	DWORD count = GetConsoleProcessList(&amp;pids[0], 256);
+	for (DWORD i = 0; i &lt; count; i++) {
+		HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pids[i]);
+		if (process != nullptr) {
+			WCHAR proc_name[MAX_PATH];
+			DWORD len = MAX_PATH;
+			if (QueryFullProcessImageNameW(process, 0, &amp;proc_name[0], &amp;len)) {
+				String name = String::utf16((const char16_t *)&amp;proc_name[0], len).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;).to_lower();
+				if (name == exe_name) {
+					found_exe = true;
+				}
+				for (int j = 0; !exe_renames[j].is_empty(); j++) {
+					if (name == exe_dir.path_join(exe_fname + exe_renames[j])) {
+						found_conwrap_exe = true;
+					}
+				}
+			}
+			CloseHandle(process);
+			if (found_conwrap_exe &amp;&amp; found_exe) {
+				break;
+			}
+		}
+	}
+	if (!found_exe) {
+		return true; // Unable to read console info, assume true.
+	}
+
+	return found_conwrap_exe;
+}</pre></details></section><section><h2 id="f6"><code>BOOL WINAPI HandlerRoutine(_In_ DWORD dwCtrlType)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L232-L245">Строки 232–245</a> · Объявление или определение<p>Выражения возврата · <code>FALSE</code>, <code>TRUE</code></p><p>Вызовы в исходнике · <code>EngineDebugger::is_active</code>, <code>EngineDebugger::get_script_debugger</code></p><details><summary>Текст исходника</summary><pre>BOOL WINAPI HandlerRoutine(_In_ DWORD dwCtrlType) {
+	if (!EngineDebugger::is_active()) {
+		return FALSE;
+	}
+
+	switch (dwCtrlType) {
+		case CTRL_C_EVENT:
+			EngineDebugger::get_script_debugger()-&gt;set_depth(-1);
+			EngineDebugger::get_script_debugger()-&gt;set_lines_left(1);
+			return TRUE;
+		default:
+			return FALSE;
+	}
+}</pre></details></section><section><h2 id="f7"><code>void OS_Windows::alert(const String &amp; p_alert,const String &amp; p_title)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L247-L249">Строки 247–249</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::alert</code>, <code>p_alert.utf16</code>, <code>p_title.utf16</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::alert(const String &amp;p_alert, const String &amp;p_title) {
+	MessageBoxW(nullptr, (LPCWSTR)(p_alert.utf16().get_data()), (LPCWSTR)(p_title.utf16().get_data()), MB_OK | MB_ICONEXCLAMATION | MB_TASKMODAL);
+}</pre></details></section><section><h2 id="f8"><code>void OS_Windows::initialize_debugging()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L251-L253">Строки 251–253</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::initialize_debugging</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::initialize_debugging() {
+	SetConsoleCtrlHandler(HandlerRoutine, TRUE);
+}</pre></details></section><section><h2 id="f9"><code>void _error_handler(void * p_self,const char * p_func,const char * p_file,int p_line,const char * p_error,const char * p_errorexp,bool p_editor_notify,ErrorHandlerType p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L256-L265">Строки 256–265</a> · Объявление или определение<p>Вызовы в исходнике · <code>String::utf8</code>, <code>err_str.utf16</code></p><details><summary>Текст исходника</summary><pre>static void _error_handler(void *p_self, const char *p_func, const char *p_file, int p_line, const char *p_error, const char *p_errorexp, bool p_editor_notify, ErrorHandlerType p_type) {
+	String err_str;
+	if (p_errorexp &amp;&amp; p_errorexp[0]) {
+		err_str = String::utf8(p_errorexp) + &quot;\n&quot;;
+	} else {
+		err_str = String::utf8(p_file) + &quot;:&quot; + itos(p_line) + &quot; - &quot; + String::utf8(p_error) + &quot;\n&quot;;
+	}
+
+	OutputDebugStringW((LPCWSTR)err_str.utf16().ptr());
+}</pre></details></section><section><h2 id="f10"><code>void OS_Windows::initialize()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L268-L344">Строки 268–344</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::initialize</code>, <code>crash_handler.initialize</code>, <code>NetSocketWinSock::make_default</code>, <code>process_map-&gt;insert</code>, <code>IPWindows::make_default</code>, <code>dwrite_factory-&gt;GetSystemFontCollection</code>, <code>dwrite_factory-&gt;QueryInterface</code>, <code>dwrite_factory2-&gt;GetSystemFontFallback</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::initialize() {
+	crash_handler.initialize();
+
+#ifdef WINDOWS_DEBUG_OUTPUT_ENABLED
+	error_handlers.errfunc = _error_handler;
+	error_handlers.userdata = this;
+	add_error_handler(&amp;error_handlers);
+#endif
+
+#ifdef THREADS_ENABLED
+	init_thread_win();
+#endif
+
+	FileAccess::make_default&lt;FileAccessWindows&gt;(FileAccess::ACCESS_RESOURCES);
+	FileAccess::make_default&lt;FileAccessWindows&gt;(FileAccess::ACCESS_USERDATA);
+	FileAccess::make_default&lt;FileAccessWindows&gt;(FileAccess::ACCESS_FILESYSTEM);
+	FileAccess::make_default&lt;FileAccessWindowsPipe&gt;(FileAccess::ACCESS_PIPE);
+	DirAccess::make_default&lt;DirAccessWindows&gt;(DirAccess::ACCESS_RESOURCES);
+	DirAccess::make_default&lt;DirAccessWindows&gt;(DirAccess::ACCESS_USERDATA);
+	DirAccess::make_default&lt;DirAccessWindows&gt;(DirAccess::ACCESS_FILESYSTEM);
+
+	NetSocketWinSock::make_default();
+
+	// We need to know how often the clock is updated
+	QueryPerformanceFrequency((LARGE_INTEGER *)&amp;ticks_per_second);
+	QueryPerformanceCounter((LARGE_INTEGER *)&amp;ticks_start);
+
+#if WINAPI_FAMILY == WINAPI_FAMILY_DESKTOP_APP
+	// set minimum resolution for periodic timers, otherwise Sleep(n) may wait at least as
+	//  long as the windows scheduler resolution (~16-30ms) even for calls like Sleep(1)
+	TIMECAPS time_caps;
+	if (timeGetDevCaps(&amp;time_caps, sizeof(time_caps)) == MMSYSERR_NOERROR) {
+		delay_resolution = time_caps.wPeriodMin * 1000;
+		timeBeginPeriod(time_caps.wPeriodMin);
+	} else {
+		ERR_PRINT(&quot;Unable to detect sleep timer resolution.&quot;);
+		delay_resolution = 1000;
+		timeBeginPeriod(1);
+	}
+#else
+	delay_resolution = 1000;
+#endif
+
+	process_map = memnew((HashMap&lt;ProcessID, ProcessInfo&gt;));
+
+	// Add current Godot PID to the list of known PIDs
+	ProcessInfo current_pi = {};
+	PROCESS_INFORMATION current_pi_pi = {};
+	current_pi.pi = current_pi_pi;
+	current_pi.pi.hProcess = GetCurrentProcess();
+	process_map-&gt;insert(GetCurrentProcessId(), current_pi);
+
+	IPWindows::make_default();
+	main_loop = nullptr;
+
+	HRESULT hr = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast&lt;IUnknown **&gt;(&amp;dwrite_factory));
+	if (SUCCEEDED(hr)) {
+		hr = dwrite_factory-&gt;GetSystemFontCollection(&amp;font_collection, false);
+		if (SUCCEEDED(hr)) {
+			dwrite_init = true;
+			hr = dwrite_factory-&gt;QueryInterface(&amp;dwrite_factory2);
+			if (SUCCEEDED(hr)) {
+				hr = dwrite_factory2-&gt;GetSystemFontFallback(&amp;system_font_fallback);
+				if (SUCCEEDED(hr)) {
+					dwrite2_init = true;
+				}
+			}
+		}
+	}
+	if (!dwrite_init) {
+		print_verbose(&quot;Unable to load IDWriteFactory, system font support is disabled.&quot;);
+	} else if (!dwrite2_init) {
+		print_verbose(&quot;Unable to load IDWriteFactory2, automatic system font fallback is disabled.&quot;);
+	}
+
+	FileAccessWindows::initialize();
+}</pre></details></section><section><h2 id="f11"><code>void OS_Windows::delete_main_loop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L346-L351">Строки 346–351</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::delete_main_loop</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::delete_main_loop() {
+	if (main_loop) {
+		memdelete(main_loop);
+	}
+	main_loop = nullptr;
+}</pre></details></section><section><h2 id="f12"><code>void OS_Windows::set_main_loop(MainLoop * p_main_loop)</code></h2><p>Записывает <code>p_main_loop</code> в <code>main_loop</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L353-L355">Строки 353–355</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::set_main_loop</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::set_main_loop(MainLoop *p_main_loop) {
+	main_loop = p_main_loop;
+}</pre></details></section><section><h2 id="f13"><code>void OS_Windows::finalize()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L357-L383">Строки 357–383</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::finalize</code>, <code>dwrite_factory2-&gt;Release</code>, <code>font_collection-&gt;Release</code>, <code>system_font_fallback-&gt;Release</code>, <code>dwrite_factory-&gt;Release</code>, <code>driver_midi.close</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::finalize() {
+	if (dwrite_factory2) {
+		dwrite_factory2-&gt;Release();
+		dwrite_factory2 = nullptr;
+	}
+	if (font_collection) {
+		font_collection-&gt;Release();
+		font_collection = nullptr;
+	}
+	if (system_font_fallback) {
+		system_font_fallback-&gt;Release();
+		system_font_fallback = nullptr;
+	}
+	if (dwrite_factory) {
+		dwrite_factory-&gt;Release();
+		dwrite_factory = nullptr;
+	}
+#ifdef WINMIDI_ENABLED
+	driver_midi.close();
+#endif
+
+	if (main_loop) {
+		memdelete(main_loop);
+	}
+
+	main_loop = nullptr;
+}</pre></details></section><section><h2 id="f14"><code>void OS_Windows::finalize_core()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L385-L402">Строки 385–402</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::finalize_core</code>, <code>temp_libraries.is_empty</code>, <code>temp_libraries.last</code>, <code>FileAccessWindows::finalize</code>, <code>NetSocketWinSock::cleanup</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::finalize_core() {
+	while (!temp_libraries.is_empty()) {
+		_remove_temp_library(temp_libraries.last()-&gt;key);
+	}
+
+	FileAccessWindows::finalize();
+
+#if WINAPI_FAMILY == WINAPI_FAMILY_DESKTOP_APP
+	timeEndPeriod(1);
+#endif
+
+	memdelete(process_map);
+	NetSocketWinSock::cleanup();
+
+#ifdef WINDOWS_DEBUG_OUTPUT_ENABLED
+	remove_error_handler(&amp;error_handlers);
+#endif
+}</pre></details></section><section><h2 id="f15"><code>Error OS_Windows::get_entropy(uint8_t * r_buffer,int p_bytes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L404-L408">Строки 404–408</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(status, FAILED);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_entropy</code></p><details><summary>Текст исходника</summary><pre>Error OS_Windows::get_entropy(uint8_t *r_buffer, int p_bytes) {
+	NTSTATUS status = BCryptGenRandom(nullptr, r_buffer, p_bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+	ERR_FAIL_COND_V(status, FAILED);
+	return OK;
+}</pre></details></section><section><h2 id="f16"><code>void debug_dynamic_library_check_dependencies(const String &amp; p_path,HashSet&lt;String&gt; &amp; r_checked,HashSet&lt;String&gt; &amp; r_missing)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L411-L474">Строки 411–474</a> · Объявление или определение<p>Вызовы в исходнике · <code>r_checked.has</code>, <code>r_checked.insert</code>, <code>p_path.utf16</code>, <code>name.begins_with</code>, <code>name.utf16</code>, <code>String::utf16</code>, <code>p_path.get_base_dir</code>, <code>r_missing.insert</code></p><details><summary>Текст исходника</summary><pre>void debug_dynamic_library_check_dependencies(const String &amp;p_path, HashSet&lt;String&gt; &amp;r_checked, HashSet&lt;String&gt; &amp;r_missing) {
+	if (r_checked.has(p_path)) {
+		return;
+	}
+	r_checked.insert(p_path);
+
+	LOADED_IMAGE loaded_image;
+	HANDLE file = CreateFileW((LPCWSTR)p_path.utf16().get_data(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+	if (file != INVALID_HANDLE_VALUE) {
+		HANDLE file_mapping = CreateFileMappingW(file, nullptr, PAGE_READONLY | SEC_COMMIT, 0, 0, nullptr);
+		if (file_mapping != INVALID_HANDLE_VALUE) {
+			PVOID mapping = MapViewOfFile(file_mapping, FILE_MAP_READ, 0, 0, 0);
+			if (mapping) {
+				PIMAGE_DOS_HEADER dos_header = (PIMAGE_DOS_HEADER)mapping;
+				PIMAGE_NT_HEADERS nt_header = nullptr;
+				if (dos_header-&gt;e_magic == IMAGE_DOS_SIGNATURE) {
+					PCHAR nt_header_ptr;
+					nt_header_ptr = ((PCHAR)mapping) + dos_header-&gt;e_lfanew;
+					nt_header = (PIMAGE_NT_HEADERS)nt_header_ptr;
+					if (nt_header-&gt;Signature != IMAGE_NT_SIGNATURE) {
+						nt_header = nullptr;
+					}
+				}
+				if (nt_header) {
+					loaded_image.ModuleName = nullptr;
+					loaded_image.hFile = file;
+					loaded_image.MappedAddress = (PUCHAR)mapping;
+					loaded_image.FileHeader = nt_header;
+					loaded_image.Sections = (PIMAGE_SECTION_HEADER)((LPBYTE)&amp;nt_header-&gt;OptionalHeader + nt_header-&gt;FileHeader.SizeOfOptionalHeader);
+					loaded_image.NumberOfSections = nt_header-&gt;FileHeader.NumberOfSections;
+					loaded_image.SizeOfImage = GetFileSize(file, nullptr);
+					loaded_image.Characteristics = nt_header-&gt;FileHeader.Characteristics;
+					loaded_image.LastRvaSection = loaded_image.Sections;
+					loaded_image.fSystemImage = false;
+					loaded_image.fDOSImage = false;
+					loaded_image.Links.Flink = &amp;loaded_image.Links;
+					loaded_image.Links.Blink = &amp;loaded_image.Links;
+
+					ULONG size = 0;
+					const IMAGE_IMPORT_DESCRIPTOR *import_desc = (const IMAGE_IMPORT_DESCRIPTOR *)ImageDirectoryEntryToData((HMODULE)loaded_image.MappedAddress, false, IMAGE_DIRECTORY_ENTRY_IMPORT, &amp;size);
+					if (import_desc) {
+						for (; import_desc-&gt;Name &amp;&amp; import_desc-&gt;FirstThunk; import_desc++) {
+							char16_t full_name_wc[32767];
+							const char *name_cs = (const char *)ImageRvaToVa(loaded_image.FileHeader, loaded_image.MappedAddress, import_desc-&gt;Name, nullptr);
+							String name = String(name_cs);
+							if (name.begins_with(&quot;api-ms-win-&quot;)) {
+								r_checked.insert(name);
+							} else if (SearchPathW(nullptr, (LPCWSTR)name.utf16().get_data(), nullptr, 32767, (LPWSTR)full_name_wc, nullptr)) {
+								debug_dynamic_library_check_dependencies(String::utf16(full_name_wc), r_checked, r_missing);
+							} else if (SearchPathW((LPCWSTR)(p_path.get_base_dir().utf16().get_data()), (LPCWSTR)name.utf16().get_data(), nullptr, 32767, (LPWSTR)full_name_wc, nullptr)) {
+								debug_dynamic_library_check_dependencies(String::utf16(full_name_wc), r_checked, r_missing);
+							} else {
+								r_missing.insert(name);
+							}
+						}
+					}
+				}
+				UnmapViewOfFile(mapping);
+			}
+			CloseHandle(file_mapping);
+		}
+		CloseHandle(file);
+	}
+}</pre></details></section><section><h2 id="f17"><code>Error OS_Windows::open_dynamic_library(const String &amp; p_path,void * &amp; p_library_handle,GDExtensionData * p_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L477-L567">Строки 477–567</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!FileAccess::exists(path), ERR_FILE_NOT_FOUND);</code>, <code>ERR_FAIL_V_MSG(ERR_CANT_OPEN, vformat(&quot;Can&#x27;t open dynamic library: %s. Missing dependencies: %s. Error: %s.&quot;, p_path, missing, format_error_message(err_code)));</code>, <code>ERR_FAIL_V_MSG(ERR_CANT_OPEN, vformat(&quot;Can&#x27;t open dynamic library: %s. Error: %s.&quot;, p_path, format_error_message(err_code)));</code>, <code>ERR_FAIL_NULL_V_MSG(p_library_handle, ERR_CANT_OPEN, vformat(&quot;Can&#x27;t open dynamic library: %s. Error: %s.&quot;, p_path, format_error_message(GetLastError())));</code></p><p>Выражения возврата · <code>ERR_CANT_CREATE</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>OS_Windows::open_dynamic_library</code>, <code>FileAccess::exists</code>, <code>p_path.get_file</code>, <code>path.get_base_dir</code>, <code>path.get_file</code>, <code>DirAccess::remove_absolute</code>, <code>DirAccess::copy_absolute</code>, <code>FileAccess::set_hidden_attribute</code></p><details><summary>Текст исходника</summary><pre>Error OS_Windows::open_dynamic_library(const String &amp;p_path, void *&amp;p_library_handle, GDExtensionData *p_data) {
+	String path = p_path;
+
+	if (!FileAccess::exists(path)) {
+		//this code exists so gdextension can load .dll files from within the executable path
+		path = get_executable_path().get_base_dir().path_join(p_path.get_file());
+		ERR_FAIL_COND_V(!FileAccess::exists(path), ERR_FILE_NOT_FOUND);
+	}
+	// Path to load from may be different from original if we make copies.
+	String load_path = path;
+
+	// Here we want a copy to be loaded.
+	// This is so the original file isn&#x27;t locked and can be updated by a compiler.
+	if (p_data != nullptr &amp;&amp; p_data-&gt;generate_temp_files) {
+		// Copy the file to the same directory as the original with a prefix in the name.
+		// This is so relative path to dependencies are satisfied.
+		load_path = path.get_base_dir().path_join(&quot;~&quot; + path.get_file());
+
+		// If there&#x27;s a left-over copy (possibly from a crash) then delete it first.
+		if (FileAccess::exists(load_path)) {
+			DirAccess::remove_absolute(load_path);
+		}
+
+		Error copy_err = DirAccess::copy_absolute(path, load_path);
+		if (copy_err) {
+			ERR_PRINT(&quot;Error copying library: &quot; + path);
+			return ERR_CANT_CREATE;
+		}
+
+		FileAccess::set_hidden_attribute(load_path, true);
+
+		Error pdb_err = WindowsUtils::copy_and_rename_pdb(load_path);
+		if (pdb_err != OK &amp;&amp; pdb_err != ERR_SKIP) {
+			WARN_PRINT(vformat(&quot;Failed to rename the PDB file. The original PDB file for &#x27;%s&#x27; will be loaded.&quot;, path));
+		}
+	}
+
+	DLL_DIRECTORY_COOKIE cookie = nullptr;
+
+	String dll_path = fix_path(load_path);
+	String dll_dir = fix_path(ProjectSettings::get_singleton()-&gt;globalize_path(load_path.get_base_dir()));
+	if (p_data != nullptr &amp;&amp; p_data-&gt;also_set_library_path) {
+		cookie = AddDllDirectory((LPCWSTR)(dll_dir.utf16().get_data()));
+	}
+
+	p_library_handle = (void *)LoadLibraryExW((LPCWSTR)(dll_path.utf16().get_data()), nullptr, (p_data != nullptr &amp;&amp; p_data-&gt;also_set_library_path) ? LOAD_LIBRARY_SEARCH_DEFAULT_DIRS : 0);
+	if (!p_library_handle) {
+		if (p_data != nullptr &amp;&amp; p_data-&gt;generate_temp_files) {
+			DirAccess::remove_absolute(load_path);
+		}
+
+#ifdef DEBUG_ENABLED
+		DWORD err_code = GetLastError();
+
+		HashSet&lt;String&gt; checked_libs;
+		HashSet&lt;String&gt; missing_libs;
+		debug_dynamic_library_check_dependencies(dll_path, checked_libs, missing_libs);
+		if (!missing_libs.is_empty()) {
+			String missing;
+			for (const String &amp;E : missing_libs) {
+				if (!missing.is_empty()) {
+					missing += &quot;, &quot;;
+				}
+				missing += E;
+			}
+			ERR_FAIL_V_MSG(ERR_CANT_OPEN, vformat(&quot;Can&#x27;t open dynamic library: %s. Missing dependencies: %s. Error: %s.&quot;, p_path, missing, format_error_message(err_code)));
+		} else {
+			ERR_FAIL_V_MSG(ERR_CANT_OPEN, vformat(&quot;Can&#x27;t open dynamic library: %s. Error: %s.&quot;, p_path, format_error_message(err_code)));
+		}
+#endif
+	}
+
+#ifndef DEBUG_ENABLED
+	ERR_FAIL_NULL_V_MSG(p_library_handle, ERR_CANT_OPEN, vformat(&quot;Can&#x27;t open dynamic library: %s. Error: %s.&quot;, p_path, format_error_message(GetLastError())));
+#endif
+
+	if (cookie) {
+		RemoveDllDirectory(cookie);
+	}
+
+	if (p_data != nullptr &amp;&amp; p_data-&gt;r_resolved_path != nullptr) {
+		*p_data-&gt;r_resolved_path = path;
+	}
+
+	if (p_data != nullptr &amp;&amp; p_data-&gt;generate_temp_files) {
+		// Save the copied path so it can be deleted later.
+		temp_libraries[p_library_handle] = load_path;
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f18"><code>Error OS_Windows::close_dynamic_library(void * p_library_handle)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L569-L578">Строки 569–578</a> · Объявление или определение<p>Выражения возврата · <code>FAILED</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>OS_Windows::close_dynamic_library</code></p><details><summary>Текст исходника</summary><pre>Error OS_Windows::close_dynamic_library(void *p_library_handle) {
+	if (!FreeLibrary((HMODULE)p_library_handle)) {
+		return FAILED;
+	}
+
+	// Delete temporary copy of library if it exists.
+	_remove_temp_library(p_library_handle);
+
+	return OK;
+}</pre></details></section><section><h2 id="f19"><code>void OS_Windows::_remove_temp_library(void * p_library_handle)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L580-L587">Строки 580–587</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::_remove_temp_library</code>, <code>temp_libraries.has</code>, <code>DirAccess::remove_absolute</code>, <code>WindowsUtils::remove_temp_pdbs</code>, <code>temp_libraries.erase</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::_remove_temp_library(void *p_library_handle) {
+	if (temp_libraries.has(p_library_handle)) {
+		String path = temp_libraries[p_library_handle];
+		DirAccess::remove_absolute(path);
+		WindowsUtils::remove_temp_pdbs(path);
+		temp_libraries.erase(p_library_handle);
+	}
+}</pre></details></section><section><h2 id="f20"><code>Error OS_Windows::get_dynamic_library_symbol_handle(void * p_library_handle,const String &amp; p_name,void * &amp; p_symbol_handle,bool p_optional)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L589-L599">Строки 589–599</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(ERR_CANT_RESOLVE, vformat(&quot;Can&#x27;t resolve symbol %s, error: \&quot;%s\&quot;.&quot;, p_name, format_error_message(GetLastError())));</code></p><p>Выражения возврата · <code>ERR_CANT_RESOLVE</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_dynamic_library_symbol_handle</code>, <code>p_name.utf8</code></p><details><summary>Текст исходника</summary><pre>Error OS_Windows::get_dynamic_library_symbol_handle(void *p_library_handle, const String &amp;p_name, void *&amp;p_symbol_handle, bool p_optional) {
+	p_symbol_handle = (void *)GetProcAddress((HMODULE)p_library_handle, p_name.utf8().get_data());
+	if (!p_symbol_handle) {
+		if (!p_optional) {
+			ERR_FAIL_V_MSG(ERR_CANT_RESOLVE, vformat(&quot;Can&#x27;t resolve symbol %s, error: \&quot;%s\&quot;.&quot;, p_name, format_error_message(GetLastError())));
+		} else {
+			return ERR_CANT_RESOLVE;
+		}
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f21"><code>String OS_Windows::get_name() const</code></h2><p>Возвращает <code>&quot;Windows&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L601-L603">Строки 601–603</a> · Объявление или определение<p>Выражения возврата · <code>&quot;Windows&quot;</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_name</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_name() const {
+	return &quot;Windows&quot;;
+}</pre></details></section><section><h2 id="f22"><code>String OS_Windows::get_distribution_name() const</code></h2><p>Возвращает <code>get_name()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L605-L607">Строки 605–607</a> · Объявление или определение<p>Выражения возврата · <code>get_name()</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_distribution_name</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_distribution_name() const {
+	return get_name();
+}</pre></details></section><section><h2 id="f23"><code>String OS_Windows::get_version() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L609-L620">Строки 609–620</a> · Объявление или определение<p>Выражения возврата · <code>vformat(&quot;%d.%d.%d&quot;, (int64_t)fow.dwMajorVersion, (int64_t)fow.dwMinorVersion, (int64_t)fow.dwBuildNumber)</code>, <code>&quot;&quot;</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_version</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_version() const {
+	RtlGetVersionPtr version_ptr = (RtlGetVersionPtr)(void *)GetProcAddress(GetModuleHandle(&quot;ntdll.dll&quot;), &quot;RtlGetVersion&quot;);
+	if (version_ptr != nullptr) {
+		RTL_OSVERSIONINFOEXW fow;
+		ZeroMemory(&amp;fow, sizeof(fow));
+		fow.dwOSVersionInfoSize = sizeof(fow);
+		if (version_ptr(&amp;fow) == 0x00000000) {
+			return vformat(&quot;%d.%d.%d&quot;, (int64_t)fow.dwMajorVersion, (int64_t)fow.dwMinorVersion, (int64_t)fow.dwBuildNumber);
+		}
+	}
+	return &quot;&quot;;
+}</pre></details></section><section><h2 id="f24"><code>String OS_Windows::get_version_alias() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L622-L660">Строки 622–660</a> · Объявление или определение<p>Выражения возврата · <code>vformat(&quot;%s (build %d)&quot;, windows_string, (int64_t)fow.dwBuildNumber)</code>, <code>&quot;&quot;</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_version_alias</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_version_alias() const {
+	RtlGetVersionPtr version_ptr = (RtlGetVersionPtr)(void *)GetProcAddress(GetModuleHandle(&quot;ntdll.dll&quot;), &quot;RtlGetVersion&quot;);
+	if (version_ptr != nullptr) {
+		RTL_OSVERSIONINFOEXW fow;
+		ZeroMemory(&amp;fow, sizeof(fow));
+		fow.dwOSVersionInfoSize = sizeof(fow);
+		if (version_ptr(&amp;fow) == 0x00000000) {
+			String windows_string;
+			if (fow.wProductType != VER_NT_WORKSTATION &amp;&amp; fow.dwMajorVersion == 10 &amp;&amp; fow.dwBuildNumber &gt;= 26100) {
+				windows_string = &quot;Server 2025&quot;;
+			} else if (fow.dwMajorVersion == 10 &amp;&amp; fow.dwBuildNumber &gt;= 20348) {
+				// Builds above 20348 correspond to Windows 11 / Windows Server 2022.
+				// Their major version numbers are still 10 though, not 11.
+				if (fow.wProductType != VER_NT_WORKSTATION) {
+					windows_string += &quot;Server 2022&quot;;
+				} else {
+					windows_string += &quot;11&quot;;
+				}
+			} else if (fow.dwMajorVersion == 10) {
+				if (fow.wProductType != VER_NT_WORKSTATION &amp;&amp; fow.dwBuildNumber &gt;= 17763) {
+					windows_string += &quot;Server 2019&quot;;
+				} else {
+					if (fow.wProductType != VER_NT_WORKSTATION) {
+						windows_string += &quot;Server 2016&quot;;
+					} else {
+						windows_string += &quot;10&quot;;
+					}
+				}
+			} else {
+				windows_string += &quot;Unknown&quot;;
+			}
+			// Windows versions older than 10 cannot run Godot.
+
+			return vformat(&quot;%s (build %d)&quot;, windows_string, (int64_t)fow.dwBuildNumber);
+		}
+	}
+
+	return &quot;&quot;;
+}</pre></details></section><section><h2 id="f25"><code>Vector&lt;String&gt; OS_Windows::_get_video_adapter_driver_info_reg(const String &amp; p_name) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L662-L730">Строки 662–730</a> · Объявление или определение<p>Выражения возврата · <code>Vector&lt;String&gt;()</code>, <code>info</code></p><p>Вызовы в исходнике · <code>OS_Windows::_get_video_adapter_driver_info_reg</code>, <code>subkey.utf16</code>, <code>String::utf16</code>, <code>id.is_empty</code>, <code>driver_version.is_empty</code>, <code>info.push_back</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; OS_Windows::_get_video_adapter_driver_info_reg(const String &amp;p_name) const {
+	Vector&lt;String&gt; info;
+
+	String subkey = &quot;SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}&quot;;
+	HKEY hkey = nullptr;
+	LSTATUS result = RegOpenKeyExW(HKEY_LOCAL_MACHINE, (LPCWSTR)subkey.utf16().get_data(), 0, KEY_READ, &amp;hkey);
+	if (result != ERROR_SUCCESS) {
+		return Vector&lt;String&gt;();
+	}
+
+	DWORD subkeys = 0;
+	result = RegQueryInfoKeyW(hkey, nullptr, nullptr, nullptr, &amp;subkeys, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+	if (result != ERROR_SUCCESS) {
+		RegCloseKey(hkey);
+		return Vector&lt;String&gt;();
+	}
+	for (DWORD i = 0; i &lt; subkeys; i++) {
+		WCHAR key_name[MAX_PATH] = L&quot;&quot;;
+		DWORD key_name_size = MAX_PATH;
+		result = RegEnumKeyExW(hkey, i, key_name, &amp;key_name_size, nullptr, nullptr, nullptr, nullptr);
+		if (result != ERROR_SUCCESS) {
+			continue;
+		}
+		String id = String::utf16((const char16_t *)key_name, key_name_size);
+		if (!id.is_empty()) {
+			HKEY sub_hkey = nullptr;
+			result = RegOpenKeyExW(HKEY_LOCAL_MACHINE, (LPCWSTR)(subkey + &quot;\\&quot; + id).utf16().get_data(), 0, KEY_QUERY_VALUE, &amp;sub_hkey);
+			if (result != ERROR_SUCCESS) {
+				continue;
+			}
+
+			WCHAR buffer[4096];
+			DWORD buffer_len = 4096;
+			DWORD vtype = REG_SZ;
+			if (RegQueryValueExW(sub_hkey, L&quot;DriverDesc&quot;, nullptr, &amp;vtype, (LPBYTE)buffer, &amp;buffer_len) != ERROR_SUCCESS || buffer_len == 0) {
+				buffer_len = 4096;
+				if (RegQueryValueExW(sub_hkey, L&quot;HardwareInformation.AdapterString&quot;, nullptr, &amp;vtype, (LPBYTE)buffer, &amp;buffer_len) != ERROR_SUCCESS || buffer_len == 0) {
+					RegCloseKey(sub_hkey);
+					continue;
+				}
+			}
+
+			String driver_name = String::utf16((const char16_t *)buffer, buffer_len).strip_edges();
+			if (driver_name == p_name) {
+				String driver_provider = driver_name;
+				String driver_version;
+
+				buffer_len = 4096;
+				if (RegQueryValueExW(sub_hkey, L&quot;ProviderName&quot;, nullptr, &amp;vtype, (LPBYTE)buffer, &amp;buffer_len) == ERROR_SUCCESS &amp;&amp; buffer_len != 0) {
+					driver_provider = String::utf16((const char16_t *)buffer, buffer_len).strip_edges();
+				}
+				buffer_len = 4096;
+				if (RegQueryValueExW(sub_hkey, L&quot;DriverVersion&quot;, nullptr, &amp;vtype, (LPBYTE)buffer, &amp;buffer_len) == ERROR_SUCCESS &amp;&amp; buffer_len != 0) {
+					driver_version = String::utf16((const char16_t *)buffer, buffer_len).strip_edges();
+				}
+				if (!driver_version.is_empty()) {
+					info.push_back(driver_provider);
+					info.push_back(driver_version);
+
+					RegCloseKey(sub_hkey);
+					break;
+				}
+			}
+			RegCloseKey(sub_hkey);
+		}
+	}
+	RegCloseKey(hkey);
+	return info;
+}</pre></details></section><section><h2 id="f26"><code>Vector&lt;String&gt; OS_Windows::_get_video_adapter_driver_info_wmi(const String &amp; p_name) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L732-L821">Строки 732–821</a> · Объявление или определение<p>Выражения возврата · <code>Vector&lt;String&gt;()</code>, <code>info</code></p><p>Вызовы в исходнике · <code>OS_Windows::_get_video_adapter_driver_info_wmi</code>, <code>wbemLocator-&gt;ConnectServer</code>, <code>gpu_device_class_query.utf16</code>, <code>wbemServices-&gt;ExecQuery</code>, <code>iter-&gt;Next</code>, <code>d_name.is_empty</code>, <code>info.push_back</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; OS_Windows::_get_video_adapter_driver_info_wmi(const String &amp;p_name) const {
+	Vector&lt;String&gt; info;
+
+	REFCLSID clsid = CLSID_WbemLocator; // Unmarshaler CLSID
+	REFIID uuid = IID_IWbemLocator; // Interface UUID
+	IWbemLocator *wbemLocator = nullptr; // to get the services
+	IWbemServices *wbemServices = nullptr; // to get the class
+	IEnumWbemClassObject *iter = nullptr;
+	IWbemClassObject *pnpSDriverObject[1]; // contains driver name, version, etc.
+	String driver_name;
+	String driver_version;
+
+	HRESULT hr = CoCreateInstance(clsid, nullptr, CLSCTX_INPROC_SERVER, uuid, (LPVOID *)&amp;wbemLocator);
+	if (hr != S_OK) {
+		return Vector&lt;String&gt;();
+	}
+	BSTR resource_name = SysAllocString(L&quot;root\\CIMV2&quot;);
+	hr = wbemLocator-&gt;ConnectServer(resource_name, nullptr, nullptr, nullptr, 0, nullptr, nullptr, &amp;wbemServices);
+	SysFreeString(resource_name);
+
+	SAFE_RELEASE(wbemLocator) // from now on, use `wbemServices`
+	if (hr != S_OK) {
+		SAFE_RELEASE(wbemServices)
+		return Vector&lt;String&gt;();
+	}
+
+	const String gpu_device_class_query = vformat(&quot;SELECT * FROM Win32_PnPSignedDriver WHERE DeviceName = \&quot;%s\&quot;&quot;, p_name);
+	BSTR query = SysAllocString((const WCHAR *)gpu_device_class_query.utf16().get_data());
+	BSTR query_lang = SysAllocString(L&quot;WQL&quot;);
+	hr = wbemServices-&gt;ExecQuery(query_lang, query, WBEM_FLAG_RETURN_IMMEDIATELY | WBEM_FLAG_FORWARD_ONLY, nullptr, &amp;iter);
+	SysFreeString(query_lang);
+	SysFreeString(query);
+	if (hr == S_OK) {
+		ULONG resultCount;
+		hr = iter-&gt;Next(5000, 1, pnpSDriverObject, &amp;resultCount); // Get exactly 1. Wait max 5 seconds.
+
+		if (hr == S_OK &amp;&amp; resultCount &gt; 0) {
+			VARIANT dn;
+			VariantInit(&amp;dn);
+
+			BSTR object_name = SysAllocString(L&quot;DriverName&quot;);
+			hr = pnpSDriverObject[0]-&gt;Get(object_name, 0, &amp;dn, nullptr, nullptr);
+			SysFreeString(object_name);
+			if (hr == S_OK &amp;&amp; dn.vt == VT_BSTR) {
+				String d_name = String(V_BSTR(&amp;dn));
+				if (d_name.is_empty()) {
+					object_name = SysAllocString(L&quot;DriverProviderName&quot;);
+					hr = pnpSDriverObject[0]-&gt;Get(object_name, 0, &amp;dn, nullptr, nullptr);
+					SysFreeString(object_name);
+					if (hr == S_OK) {
+						driver_name = String(V_BSTR(&amp;dn));
+					}
+				} else {
+					driver_name = d_name;
+				}
+			} else {
+				object_name = SysAllocString(L&quot;DriverProviderName&quot;);
+				hr = pnpSDriverObject[0]-&gt;Get(object_name, 0, &amp;dn, nullptr, nullptr);
+				SysFreeString(object_name);
+				if (hr == S_OK &amp;&amp; dn.vt == VT_BSTR) {
+					driver_name = String(V_BSTR(&amp;dn));
+				} else {
+					driver_name = &quot;Unknown&quot;;
+				}
+			}
+
+			VARIANT dv;
+			VariantInit(&amp;dv);
+			object_name = SysAllocString(L&quot;DriverVersion&quot;);
+			hr = pnpSDriverObject[0]-&gt;Get(object_name, 0, &amp;dv, nullptr, nullptr);
+			SysFreeString(object_name);
+			if (hr == S_OK &amp;&amp; dv.vt == VT_BSTR) {
+				driver_version = String(V_BSTR(&amp;dv));
+			} else {
+				driver_version = &quot;Unknown&quot;;
+			}
+			for (ULONG i = 0; i &lt; resultCount; i++) {
+				SAFE_RELEASE(pnpSDriverObject[i])
+			}
+		}
+	}
+
+	SAFE_RELEASE(wbemServices)
+	SAFE_RELEASE(iter)
+
+	info.push_back(driver_name);
+	info.push_back(driver_version);
+
+	return info;
+}</pre></details></section><section><h2 id="f27"><code>Vector&lt;String&gt; OS_Windows::get_video_adapter_driver_info() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L823-L843">Строки 823–843</a> · Объявление или определение<p>Выражения возврата · <code>Vector&lt;String&gt;()</code>, <code>info</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_video_adapter_driver_info</code>, <code>RenderingServer::get_singleton</code>, <code>info.is_empty</code>, <code>device_name.is_empty</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; OS_Windows::get_video_adapter_driver_info() const {
+	if (RenderingServer::get_singleton() == nullptr) {
+		return Vector&lt;String&gt;();
+	}
+
+	static Vector&lt;String&gt; info;
+	if (!info.is_empty()) {
+		return info;
+	}
+
+	const String device_name = RenderingServer::get_singleton()-&gt;get_video_adapter_name();
+	if (device_name.is_empty()) {
+		return Vector&lt;String&gt;();
+	}
+
+	info = _get_video_adapter_driver_info_reg(device_name);
+	if (info.is_empty()) {
+		info = _get_video_adapter_driver_info_wmi(device_name);
+	}
+	return info;
+}</pre></details></section><section><h2 id="f28"><code>bool OS_Windows::get_user_prefers_integrated_gpu() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L845-L909">Строки 845–909</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_user_prefers_integrated_gpu</code>, <code>buffer.resize</code>, <code>buffer.ptrw</code>, <code>String::utf16</code>, <code>buffer.ptr</code>, <code>flags.split</code></p><details><summary>Текст исходника</summary><pre>bool OS_Windows::get_user_prefers_integrated_gpu() const {
+	// On Windows 10, the preferred GPU configured in Windows Settings is
+	// stored in the registry under the key
+	// `HKEY_CURRENT_USER\SOFTWARE\Microsoft\DirectX\UserGpuPreferences`
+	// with the name being the app ID or EXE path. The value is in the form of
+	// `GpuPreference=1;`, with the value being 1 for integrated GPU and 2
+	// for discrete GPU. On Windows 11, there may be more flags, separated
+	// by semicolons.
+
+	// If this is a packaged app, use the &quot;application user model ID&quot;.
+	// Otherwise, use the EXE path.
+	WCHAR value_name[32768];
+	bool is_packaged = false;
+	{
+		HMODULE kernel32 = GetModuleHandleW(L&quot;kernel32.dll&quot;);
+		if (kernel32) {
+			using GetCurrentApplicationUserModelIdPtr = LONG(WINAPI *)(UINT32 * length, PWSTR id);
+			GetCurrentApplicationUserModelIdPtr GetCurrentApplicationUserModelId = (GetCurrentApplicationUserModelIdPtr)(void *)GetProcAddress(kernel32, &quot;GetCurrentApplicationUserModelId&quot;);
+
+			if (GetCurrentApplicationUserModelId) {
+				UINT32 length = std_size(value_name);
+				LONG result = GetCurrentApplicationUserModelId(&amp;length, value_name);
+				if (result == ERROR_SUCCESS) {
+					is_packaged = true;
+				}
+			}
+		}
+	}
+	if (!is_packaged &amp;&amp; GetModuleFileNameW(nullptr, value_name, sizeof(value_name) / sizeof(value_name[0])) &gt;= sizeof(value_name) / sizeof(value_name[0])) {
+		// Paths should never be longer than 32767, but just in case.
+		return false;
+	}
+
+	LPCWSTR subkey = L&quot;SOFTWARE\\Microsoft\\DirectX\\UserGpuPreferences&quot;;
+	HKEY hkey = nullptr;
+	LSTATUS result = RegOpenKeyExW(HKEY_CURRENT_USER, subkey, 0, KEY_READ, &amp;hkey);
+	if (result != ERROR_SUCCESS) {
+		return false;
+	}
+
+	DWORD size = 0;
+	result = RegGetValueW(hkey, nullptr, value_name, RRF_RT_REG_SZ, nullptr, nullptr, &amp;size);
+	if (result != ERROR_SUCCESS || size == 0) {
+		RegCloseKey(hkey);
+		return false;
+	}
+
+	Vector&lt;WCHAR&gt; buffer;
+	buffer.resize(size / sizeof(WCHAR));
+	result = RegGetValueW(hkey, nullptr, value_name, RRF_RT_REG_SZ, nullptr, (LPBYTE)buffer.ptrw(), &amp;size);
+	if (result != ERROR_SUCCESS) {
+		RegCloseKey(hkey);
+		return false;
+	}
+
+	RegCloseKey(hkey);
+	const String flags = String::utf16((const char16_t *)buffer.ptr(), size / sizeof(WCHAR));
+
+	for (const String &amp;flag : flags.split(&quot;;&quot;, false)) {
+		if (flag == &quot;GpuPreference=1&quot;) {
+			return true;
+		}
+	}
+	return false;
+}</pre></details></section><section><h2 id="f29"><code>OS::DateTime OS_Windows::get_datetime(bool p_utc) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L911-L936">Строки 911–936</a> · Объявление или определение<p>Выражения возврата · <code>dt</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_datetime</code></p><details><summary>Текст исходника</summary><pre>OS::DateTime OS_Windows::get_datetime(bool p_utc) const {
+	SYSTEMTIME systemtime;
+	if (p_utc) {
+		GetSystemTime(&amp;systemtime);
+	} else {
+		GetLocalTime(&amp;systemtime);
+	}
+
+	//Get DST information from Windows, but only if p_utc is false.
+	TIME_ZONE_INFORMATION info;
+	bool is_daylight = false;
+	if (!p_utc &amp;&amp; GetTimeZoneInformation(&amp;info) == TIME_ZONE_ID_DAYLIGHT) {
+		is_daylight = true;
+	}
+
+	DateTime dt;
+	dt.year = systemtime.wYear;
+	dt.month = Month(systemtime.wMonth);
+	dt.day = systemtime.wDay;
+	dt.weekday = Weekday(systemtime.wDayOfWeek);
+	dt.hour = systemtime.wHour;
+	dt.minute = systemtime.wMinute;
+	dt.second = systemtime.wSecond;
+	dt.dst = is_daylight;
+	return dt;
+}</pre></details></section><section><h2 id="f30"><code>OS::TimeZoneInfo OS_Windows::get_time_zone_info() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L938-L959">Строки 938–959</a> · Объявление или определение<p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_time_zone_info</code></p><details><summary>Текст исходника</summary><pre>OS::TimeZoneInfo OS_Windows::get_time_zone_info() const {
+	TIME_ZONE_INFORMATION info;
+	bool is_daylight = false;
+	if (GetTimeZoneInformation(&amp;info) == TIME_ZONE_ID_DAYLIGHT) {
+		is_daylight = true;
+	}
+
+	// Daylight Bias needs to be added to the bias if DST is in effect, or else it will not properly update.
+	TimeZoneInfo ret;
+	if (is_daylight) {
+		ret.name = info.DaylightName;
+		ret.bias = info.Bias + info.DaylightBias;
+	} else {
+		ret.name = info.StandardName;
+		ret.bias = info.Bias + info.StandardBias;
+	}
+
+	// Bias value returned by GetTimeZoneInformation is inverted of what we expect
+	// For example, on GMT-3 GetTimeZoneInformation return a Bias of 180, so invert the value to get -180
+	ret.bias = -ret.bias;
+	return ret;
+}</pre></details></section><section><h2 id="f31"><code>double OS_Windows::get_unix_time() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L961-L976">Строки 961–976</a> · Объявление или определение<p>Выражения возврата · <code>(double)(ticks_time - TICKS_TO_UNIX_EPOCH) / WINDOWS_TICKS_PER_SECOND</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_unix_time</code></p><details><summary>Текст исходника</summary><pre>double OS_Windows::get_unix_time() const {
+	// 1 Windows tick is 100ns
+	const uint64_t WINDOWS_TICKS_PER_SECOND = 10000000;
+	const uint64_t TICKS_TO_UNIX_EPOCH = 116444736000000000LL;
+
+	SYSTEMTIME st;
+	GetSystemTime(&amp;st);
+	FILETIME ft;
+	SystemTimeToFileTime(&amp;st, &amp;ft);
+	uint64_t ticks_time;
+	ticks_time = ft.dwHighDateTime;
+	ticks_time &lt;&lt;= 32;
+	ticks_time |= ft.dwLowDateTime;
+
+	return (double)(ticks_time - TICKS_TO_UNIX_EPOCH) / WINDOWS_TICKS_PER_SECOND;
+}</pre></details></section><section><h2 id="f32"><code>void OS_Windows::delay_usec(uint32_t p_usec) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L978-L984">Строки 978–984</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::delay_usec</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::delay_usec(uint32_t p_usec) const {
+	if (p_usec &lt; 1000) {
+		Sleep(1);
+	} else {
+		Sleep(p_usec / 1000);
+	}
+}</pre></details></section><section><h2 id="f33"><code>uint64_t OS_Windows::get_ticks_usec() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L986-L1014">Строки 986–1014</a> · Объявление или определение<p>Выражения возврата · <code>time</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_ticks_usec</code></p><details><summary>Текст исходника</summary><pre>uint64_t OS_Windows::get_ticks_usec() const {
+	uint64_t ticks;
+
+	// This is the number of clock ticks since start
+	QueryPerformanceCounter((LARGE_INTEGER *)&amp;ticks);
+	// Subtract the ticks at game start to get
+	// the ticks since the game started
+	ticks -= ticks_start;
+
+	// Divide by frequency to get the time in seconds
+	// original calculation shown below is subject to overflow
+	// with high ticks_per_second and a number of days since the last reboot.
+	// time = ticks * 1000000L / ticks_per_second;
+
+	// we can prevent this by either using 128 bit math
+	// or separating into a calculation for seconds, and the fraction
+	uint64_t seconds = ticks / ticks_per_second;
+
+	// compiler will optimize these two into one divide
+	uint64_t leftover = ticks % ticks_per_second;
+
+	// remainder
+	uint64_t time = (leftover * 1000000L) / ticks_per_second;
+
+	// seconds
+	time += seconds * 1000000L;
+
+	return time;
+}</pre></details></section><section><h2 id="f34"><code>String OS_Windows::_quote_command_line_argument(const String &amp; p_text) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1016-L1024">Строки 1016–1024</a> · Объявление или определение<p>Выражения возврата · <code>&quot;\&quot;&quot; + p_text + &quot;\&quot;&quot;</code>, <code>p_text</code></p><p>Вызовы в исходнике · <code>OS_Windows::_quote_command_line_argument</code>, <code>p_text.size</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::_quote_command_line_argument(const String &amp;p_text) const {
+	for (int i = 0; i &lt; p_text.size(); i++) {
+		char32_t c = p_text[i];
+		if (c == &#x27; &#x27; || c == &#x27;&amp;&#x27; || c == &#x27;(&#x27; || c == &#x27;)&#x27; || c == &#x27;[&#x27; || c == &#x27;]&#x27; || c == &#x27;{&#x27; || c == &#x27;}&#x27; || c == &#x27;^&#x27; || c == &#x27;=&#x27; || c == &#x27;;&#x27; || c == &#x27;!&#x27; || c == &#x27;\&#x27;&#x27; || c == &#x27;+&#x27; || c == &#x27;,&#x27; || c == &#x27;`&#x27; || c == &#x27;~&#x27;) {
+			return &quot;\&quot;&quot; + p_text + &quot;\&quot;&quot;;
+		}
+	}
+	return p_text;
+}</pre></details></section><section><h2 id="f35"><code>void _append_to_pipe(char * p_bytes,int p_size,String * r_pipe,Mutex * p_pipe_mutex)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1026-L1049">Строки 1026–1049</a> · Объявление или определение<p>Вызовы в исходнике · <code>wchars.resize</code>, <code>wchars.ptr</code>, <code>wchars.clear</code>, <code>p_pipe_mutex-&gt;lock</code>, <code>wchars.is_empty</code>, <code>String::utf8</code>, <code>String::utf16</code>, <code>p_pipe_mutex-&gt;unlock</code></p><details><summary>Текст исходника</summary><pre>static void _append_to_pipe(char *p_bytes, int p_size, String *r_pipe, Mutex *p_pipe_mutex) {
+	// Try to convert from default ANSI code page to Unicode.
+	LocalVector&lt;wchar_t&gt; wchars;
+	int total_wchars = MultiByteToWideChar(CP_ACP, 0, p_bytes, p_size, nullptr, 0);
+	if (total_wchars &gt; 0) {
+		wchars.resize(total_wchars);
+		if (MultiByteToWideChar(CP_ACP, 0, p_bytes, p_size, wchars.ptr(), total_wchars) == 0) {
+			wchars.clear();
+		}
+	}
+
+	if (p_pipe_mutex) {
+		p_pipe_mutex-&gt;lock();
+	}
+	if (wchars.is_empty()) {
+		// Let&#x27;s hope it&#x27;s compatible with UTF-8.
+		(*r_pipe) += String::utf8(p_bytes, p_size);
+	} else {
+		(*r_pipe) += String::utf16((char16_t *)wchars.ptr(), total_wchars);
+	}
+	if (p_pipe_mutex) {
+		p_pipe_mutex-&gt;unlock();
+	}
+}</pre></details></section><section><h2 id="f36"><code>void OS_Windows::_init_encodings()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1051-L1207">Строки 1051–1207</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::_init_encodings</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::_init_encodings() {
+	encodings[&quot;&quot;] = 0;
+	encodings[&quot;CP_ACP&quot;] = 0;
+	encodings[&quot;CP_OEMCP&quot;] = 1;
+	encodings[&quot;CP_MACCP&quot;] = 2;
+	encodings[&quot;CP_THREAD_ACP&quot;] = 3;
+	encodings[&quot;CP_SYMBOL&quot;] = 42;
+	encodings[&quot;IBM037&quot;] = 37;
+	encodings[&quot;IBM437&quot;] = 437;
+	encodings[&quot;IBM500&quot;] = 500;
+	encodings[&quot;ASMO-708&quot;] = 708;
+	encodings[&quot;ASMO-449&quot;] = 709;
+	encodings[&quot;DOS-710&quot;] = 710;
+	encodings[&quot;DOS-720&quot;] = 720;
+	encodings[&quot;IBM737&quot;] = 737;
+	encodings[&quot;IBM775&quot;] = 775;
+	encodings[&quot;IBM850&quot;] = 850;
+	encodings[&quot;IBM852&quot;] = 852;
+	encodings[&quot;IBM855&quot;] = 855;
+	encodings[&quot;IBM857&quot;] = 857;
+	encodings[&quot;IBM00858&quot;] = 858;
+	encodings[&quot;IBM860&quot;] = 860;
+	encodings[&quot;IBM861&quot;] = 861;
+	encodings[&quot;DOS-862&quot;] = 862;
+	encodings[&quot;IBM863&quot;] = 863;
+	encodings[&quot;IBM864&quot;] = 864;
+	encodings[&quot;IBM865&quot;] = 865;
+	encodings[&quot;CP866&quot;] = 866;
+	encodings[&quot;IBM869&quot;] = 869;
+	encodings[&quot;IBM870&quot;] = 870;
+	encodings[&quot;WINDOWS-874&quot;] = 874;
+	encodings[&quot;CP875&quot;] = 875;
+	encodings[&quot;SHIFT_JIS&quot;] = 932;
+	encodings[&quot;GB2312&quot;] = 936;
+	encodings[&quot;KS_C_5601-1987&quot;] = 949;
+	encodings[&quot;BIG5&quot;] = 950;
+	encodings[&quot;IBM1026&quot;] = 1026;
+	encodings[&quot;IBM01047&quot;] = 1047;
+	encodings[&quot;IBM01140&quot;] = 1140;
+	encodings[&quot;IBM01141&quot;] = 1141;
+	encodings[&quot;IBM01142&quot;] = 1142;
+	encodings[&quot;IBM01143&quot;] = 1143;
+	encodings[&quot;IBM01144&quot;] = 1144;
+	encodings[&quot;IBM01145&quot;] = 1145;
+	encodings[&quot;IBM01146&quot;] = 1146;
+	encodings[&quot;IBM01147&quot;] = 1147;
+	encodings[&quot;IBM01148&quot;] = 1148;
+	encodings[&quot;IBM01149&quot;] = 1149;
+	encodings[&quot;UTF-16&quot;] = 1200;
+	encodings[&quot;UNICODEFFFE&quot;] = 1201;
+	encodings[&quot;WINDOWS-1250&quot;] = 1250;
+	encodings[&quot;WINDOWS-1251&quot;] = 1251;
+	encodings[&quot;WINDOWS-1252&quot;] = 1252;
+	encodings[&quot;WINDOWS-1253&quot;] = 1253;
+	encodings[&quot;WINDOWS-1254&quot;] = 1254;
+	encodings[&quot;WINDOWS-1255&quot;] = 1255;
+	encodings[&quot;WINDOWS-1256&quot;] = 1256;
+	encodings[&quot;WINDOWS-1257&quot;] = 1257;
+	encodings[&quot;WINDOWS-1258&quot;] = 1258;
+	encodings[&quot;JOHAB&quot;] = 1361;
+	encodings[&quot;MACINTOSH&quot;] = 10000;
+	encodings[&quot;X-MAC-JAPANESE&quot;] = 10001;
+	encodings[&quot;X-MAC-CHINESETRAD&quot;] = 10002;
+	encodings[&quot;X-MAC-KOREAN&quot;] = 10003;
+	encodings[&quot;X-MAC-ARABIC&quot;] = 10004;
+	encodings[&quot;X-MAC-HEBREW&quot;] = 10005;
+	encodings[&quot;X-MAC-GREEK&quot;] = 10006;
+	encodings[&quot;X-MAC-CYRILLIC&quot;] = 10007;
+	encodings[&quot;X-MAC-CHINESESIMP&quot;] = 10008;
+	encodings[&quot;X-MAC-ROMANIAN&quot;] = 10010;
+	encodings[&quot;X-MAC-UKRAINIAN&quot;] = 10017;
+	encodings[&quot;X-MAC-THAI&quot;] = 10021;
+	encodings[&quot;X-MAC-CE&quot;] = 10029;
+	encodings[&quot;X-MAC-ICELANDIC&quot;] = 10079;
+	encodings[&quot;X-MAC-TURKISH&quot;] = 10081;
+	encodings[&quot;X-MAC-CROATIAN&quot;] = 10082;
+	encodings[&quot;UTF-32&quot;] = 12000;
+	encodings[&quot;UTF-32BE&quot;] = 12001;
+	encodings[&quot;X-CHINESE_CNS&quot;] = 20000;
+	encodings[&quot;X-CP20001&quot;] = 20001;
+	encodings[&quot;X_CHINESE-ETEN&quot;] = 20002;
+	encodings[&quot;X-CP20003&quot;] = 20003;
+	encodings[&quot;X-CP20004&quot;] = 20004;
+	encodings[&quot;X-CP20005&quot;] = 20005;
+	encodings[&quot;X-IA5&quot;] = 20105;
+	encodings[&quot;X-IA5-GERMAN&quot;] = 20106;
+	encodings[&quot;X-IA5-SWEDISH&quot;] = 20107;
+	encodings[&quot;X-IA5-NORWEGIAN&quot;] = 20108;
+	encodings[&quot;US-ASCII&quot;] = 20127;
+	encodings[&quot;X-CP20261&quot;] = 20261;
+	encodings[&quot;X-CP20269&quot;] = 20269;
+	encodings[&quot;IBM273&quot;] = 20273;
+	encodings[&quot;IBM277&quot;] = 20277;
+	encodings[&quot;IBM278&quot;] = 20278;
+	encodings[&quot;IBM280&quot;] = 20280;
+	encodings[&quot;IBM284&quot;] = 20284;
+	encodings[&quot;IBM285&quot;] = 20285;
+	encodings[&quot;IBM290&quot;] = 20290;
+	encodings[&quot;IBM297&quot;] = 20297;
+	encodings[&quot;IBM420&quot;] = 20420;
+	encodings[&quot;IBM423&quot;] = 20423;
+	encodings[&quot;IBM424&quot;] = 20424;
+	encodings[&quot;X-EBCDIC-KOREANEXTENDED&quot;] = 20833;
+	encodings[&quot;IBM-THAI&quot;] = 20838;
+	encodings[&quot;KOI8-R&quot;] = 20866;
+	encodings[&quot;IBM871&quot;] = 20871;
+	encodings[&quot;IBM880&quot;] = 20880;
+	encodings[&quot;IBM905&quot;] = 20905;
+	encodings[&quot;IBM00924&quot;] = 20924;
+	encodings[&quot;EUC-JP&quot;] = 20932;
+	encodings[&quot;X-CP20936&quot;] = 20936;
+	encodings[&quot;X-CP20949&quot;] = 20949;
+	encodings[&quot;CP1025&quot;] = 21025;
+	encodings[&quot;KOI8-U&quot;] = 21866;
+	encodings[&quot;ISO-8859-1&quot;] = 28591;
+	encodings[&quot;ISO-8859-2&quot;] = 28592;
+	encodings[&quot;ISO-8859-3&quot;] = 28593;
+	encodings[&quot;ISO-8859-4&quot;] = 28594;
+	encodings[&quot;ISO-8859-5&quot;] = 28595;
+	encodings[&quot;ISO-8859-6&quot;] = 28596;
+	encodings[&quot;ISO-8859-7&quot;] = 28597;
+	encodings[&quot;ISO-8859-8&quot;] = 28598;
+	encodings[&quot;ISO-8859-9&quot;] = 28599;
+	encodings[&quot;ISO-8859-13&quot;] = 28603;
+	encodings[&quot;ISO-8859-15&quot;] = 28605;
+	encodings[&quot;X-EUROPA&quot;] = 29001;
+	encodings[&quot;ISO-8859-8-I&quot;] = 38598;
+	encodings[&quot;ISO-2022-JP&quot;] = 50220;
+	encodings[&quot;CSISO2022JP&quot;] = 50221;
+	encodings[&quot;ISO-2022-JP&quot;] = 50222;
+	encodings[&quot;ISO-2022-KR&quot;] = 50225;
+	encodings[&quot;X-CP50227&quot;] = 50227;
+	encodings[&quot;EBCDIC-JP&quot;] = 50930;
+	encodings[&quot;EBCDIC-US-JP&quot;] = 50931;
+	encodings[&quot;EBCDIC-KR&quot;] = 50933;
+	encodings[&quot;EBCDIC-CN-eXT&quot;] = 50935;
+	encodings[&quot;EBCDIC-CN&quot;] = 50936;
+	encodings[&quot;EBCDIC-US-CN&quot;] = 50937;
+	encodings[&quot;EBCDIC-JP-EXT&quot;] = 50939;
+	encodings[&quot;EUC-JP&quot;] = 51932;
+	encodings[&quot;EUC-CN&quot;] = 51936;
+	encodings[&quot;EUC-KR&quot;] = 51949;
+	encodings[&quot;HZ-GB-2312&quot;] = 52936;
+	encodings[&quot;GB18030&quot;] = 54936;
+	encodings[&quot;X-ISCII-DE&quot;] = 57002;
+	encodings[&quot;X-ISCII-BE&quot;] = 57003;
+	encodings[&quot;X-ISCII-TA&quot;] = 57004;
+	encodings[&quot;X-ISCII-TE&quot;] = 57005;
+	encodings[&quot;X-ISCII-AS&quot;] = 57006;
+	encodings[&quot;X-ISCII-OR&quot;] = 57007;
+	encodings[&quot;X-ISCII-KA&quot;] = 57008;
+	encodings[&quot;X-ISCII-MA&quot;] = 57009;
+	encodings[&quot;X-ISCII-GU&quot;] = 57010;
+	encodings[&quot;X-ISCII-PA&quot;] = 57011;
+	encodings[&quot;UTF-7&quot;] = 65000;
+	encodings[&quot;UTF-8&quot;] = 65001;
+}</pre></details></section><section><h2 id="f37"><code>String OS_Windows::multibyte_to_string(const String &amp; p_encoding,const PackedByteArray &amp; p_array) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1209-L1226">Строки 1209–1226</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V_MSG(encoding, String(), &quot;Conversion failed: Unknown encoding&quot;);</code>, <code>ERR_FAIL_V_MSG(String(), vformat(&quot;Conversion failed: %s&quot;, format_error_message(err_code)));</code></p><p>Выражения возврата · <code>String::utf16((const char16_t *)wchars.ptr(), wchars.size())</code></p><p>Вызовы в исходнике · <code>OS_Windows::multibyte_to_string</code>, <code>encodings.getptr</code>, <code>p_encoding.to_upper</code>, <code>p_array.ptr</code>, <code>p_array.size</code>, <code>wchars.resize</code>, <code>wchars.ptr</code>, <code>String::utf16</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::multibyte_to_string(const String &amp;p_encoding, const PackedByteArray &amp;p_array) const {
+	const int *encoding = encodings.getptr(p_encoding.to_upper());
+	ERR_FAIL_NULL_V_MSG(encoding, String(), &quot;Conversion failed: Unknown encoding&quot;);
+
+	LocalVector&lt;wchar_t&gt; wchars;
+	int total_wchars = MultiByteToWideChar(*encoding, 0, (const char *)p_array.ptr(), p_array.size(), nullptr, 0);
+	if (total_wchars == 0) {
+		DWORD err_code = GetLastError();
+		ERR_FAIL_V_MSG(String(), vformat(&quot;Conversion failed: %s&quot;, format_error_message(err_code)));
+	}
+	wchars.resize(total_wchars);
+	if (MultiByteToWideChar(*encoding, 0, (const char *)p_array.ptr(), p_array.size(), wchars.ptr(), total_wchars) == 0) {
+		DWORD err_code = GetLastError();
+		ERR_FAIL_V_MSG(String(), vformat(&quot;Conversion failed: %s&quot;, format_error_message(err_code)));
+	}
+
+	return String::utf16((const char16_t *)wchars.ptr(), wchars.size());
+}</pre></details></section><section><h2 id="f38"><code>PackedByteArray OS_Windows::string_to_multibyte(const String &amp; p_encoding,const String &amp; p_string) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1228-L1247">Строки 1228–1247</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V_MSG(encoding, PackedByteArray(), &quot;Conversion failed: Unknown encoding&quot;);</code>, <code>ERR_FAIL_V_MSG(PackedByteArray(), vformat(&quot;Conversion failed: %s&quot;, format_error_message(err_code)));</code></p><p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>OS_Windows::string_to_multibyte</code>, <code>encodings.getptr</code>, <code>p_encoding.to_upper</code>, <code>p_string.utf16</code>, <code>charstr.ptr</code>, <code>charstr.size</code>, <code>ret.resize</code>, <code>ret.ptrw</code></p><details><summary>Текст исходника</summary><pre>PackedByteArray OS_Windows::string_to_multibyte(const String &amp;p_encoding, const String &amp;p_string) const {
+	const int *encoding = encodings.getptr(p_encoding.to_upper());
+	ERR_FAIL_NULL_V_MSG(encoding, PackedByteArray(), &quot;Conversion failed: Unknown encoding&quot;);
+
+	Char16String charstr = p_string.utf16();
+	PackedByteArray ret;
+	int total_mbchars = WideCharToMultiByte(*encoding, 0, (const wchar_t *)charstr.ptr(), charstr.size(), nullptr, 0, nullptr, nullptr);
+	if (total_mbchars == 0) {
+		DWORD err_code = GetLastError();
+		ERR_FAIL_V_MSG(PackedByteArray(), vformat(&quot;Conversion failed: %s&quot;, format_error_message(err_code)));
+	}
+
+	ret.resize(total_mbchars);
+	if (WideCharToMultiByte(*encoding, 0, (const wchar_t *)charstr.ptr(), charstr.size(), (char *)ret.ptrw(), ret.size(), nullptr, nullptr) == 0) {
+		DWORD err_code = GetLastError();
+		ERR_FAIL_V_MSG(PackedByteArray(), vformat(&quot;Conversion failed: %s&quot;, format_error_message(err_code)));
+	}
+
+	return ret;
+}</pre></details></section><section><h2 id="f39"><code>Dictionary OS_Windows::get_memory_info() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1249-L1284">Строки 1249–1284</a> · Объявление или определение<p>Выражения возврата · <code>meminfo</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_memory_info</code></p><details><summary>Текст исходника</summary><pre>Dictionary OS_Windows::get_memory_info() const {
+	Dictionary meminfo;
+
+	meminfo[&quot;physical&quot;] = -1;
+	meminfo[&quot;free&quot;] = -1;
+	meminfo[&quot;available&quot;] = -1;
+	meminfo[&quot;stack&quot;] = -1;
+
+	PERFORMANCE_INFORMATION pref_info;
+	pref_info.cb = sizeof(pref_info);
+	GetPerformanceInfo(&amp;pref_info, sizeof(pref_info));
+
+	typedef void(WINAPI * PGetCurrentThreadStackLimits)(PULONG_PTR, PULONG_PTR);
+	PGetCurrentThreadStackLimits GetCurrentThreadStackLimits = (PGetCurrentThreadStackLimits)(void *)GetProcAddress(GetModuleHandleA(&quot;kernel32.dll&quot;), &quot;GetCurrentThreadStackLimits&quot;);
+
+	ULONG_PTR LowLimit = 0;
+	ULONG_PTR HighLimit = 0;
+	if (GetCurrentThreadStackLimits) {
+		GetCurrentThreadStackLimits(&amp;LowLimit, &amp;HighLimit);
+	}
+
+	if (pref_info.PhysicalTotal * pref_info.PageSize != 0) {
+		meminfo[&quot;physical&quot;] = static_cast&lt;int64_t&gt;(pref_info.PhysicalTotal * pref_info.PageSize);
+	}
+	if (pref_info.PhysicalAvailable * pref_info.PageSize != 0) {
+		meminfo[&quot;free&quot;] = static_cast&lt;int64_t&gt;(pref_info.PhysicalAvailable * pref_info.PageSize);
+	}
+	if (pref_info.CommitLimit * pref_info.PageSize != 0) {
+		meminfo[&quot;available&quot;] = static_cast&lt;int64_t&gt;(pref_info.CommitLimit * pref_info.PageSize);
+	}
+	if (HighLimit - LowLimit != 0) {
+		meminfo[&quot;stack&quot;] = static_cast&lt;int64_t&gt;(HighLimit - LowLimit);
+	}
+
+	return meminfo;
+}</pre></details></section><section><h2 id="f40"><code>Dictionary OS_Windows::execute_with_pipe(const String &amp; p_path,const List&lt;String&gt; &amp; p_arguments,bool p_blocking)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1286-L1412">Строки 1286–1412</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!CreatePipe(&amp;pipe_in[0], &amp;pipe_in[1], &amp;sa, 0), ret);</code>, <code>ERR_FAIL_V(ret);</code>, <code>ERR_FAIL_COND_V(!SetHandleInformation(pipe_err[0], HANDLE_FLAG_INHERIT, 0), ret);</code>, <code>ERR_FAIL_V_MSG(ret, &quot;Could not create child process: &quot; + command);</code></p><p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>OS_Windows::execute_with_pipe</code>, <code>p_path.is_absolute_path</code>, <code>current_dir_name.resize_uninitialized</code>, <code>current_dir_name.size</code>, <code>current_dir_name.ptrw</code>, <code>current_dir_name.ptr</code>, <code>current_short_dir_name.resize_uninitialized</code>, <code>current_short_dir_name.ptrw</code></p><details><summary>Текст исходника</summary><pre>Dictionary OS_Windows::execute_with_pipe(const String &amp;p_path, const List&lt;String&gt; &amp;p_arguments, bool p_blocking) {
+#define CLEAN_PIPES \
+	if (pipe_in[0] != 0) { \
+		CloseHandle(pipe_in[0]); \
+	} \
+	if (pipe_in[1] != 0) { \
+		CloseHandle(pipe_in[1]); \
+	} \
+	if (pipe_out[0] != 0) { \
+		CloseHandle(pipe_out[0]); \
+	} \
+	if (pipe_out[1] != 0) { \
+		CloseHandle(pipe_out[1]); \
+	} \
+	if (pipe_err[0] != 0) { \
+		CloseHandle(pipe_err[0]); \
+	} \
+	if (pipe_err[1] != 0) { \
+		CloseHandle(pipe_err[1]); \
+	}
+
+	Dictionary ret;
+
+	String path = p_path.is_absolute_path() ? fix_path(p_path) : p_path;
+	String command = _quote_command_line_argument(path);
+	for (const String &amp;E : p_arguments) {
+		command += &quot; &quot; + _quote_command_line_argument(E);
+	}
+
+	// Create pipes.
+	HANDLE pipe_in[2] = { nullptr, nullptr };
+	HANDLE pipe_out[2] = { nullptr, nullptr };
+	HANDLE pipe_err[2] = { nullptr, nullptr };
+
+	SECURITY_ATTRIBUTES sa;
+	sa.nLength = sizeof(SECURITY_ATTRIBUTES);
+	sa.bInheritHandle = true;
+	sa.lpSecurityDescriptor = nullptr;
+
+	ERR_FAIL_COND_V(!CreatePipe(&amp;pipe_in[0], &amp;pipe_in[1], &amp;sa, 0), ret);
+	if (!CreatePipe(&amp;pipe_out[0], &amp;pipe_out[1], &amp;sa, 0)) {
+		CLEAN_PIPES
+		ERR_FAIL_V(ret);
+	}
+	if (!CreatePipe(&amp;pipe_err[0], &amp;pipe_err[1], &amp;sa, 0)) {
+		CLEAN_PIPES
+		ERR_FAIL_V(ret);
+	}
+	ERR_FAIL_COND_V(!SetHandleInformation(pipe_err[0], HANDLE_FLAG_INHERIT, 0), ret);
+
+	// Create process.
+	ProcessInfo pi;
+	ZeroMemory(&amp;pi.si, sizeof(pi.si));
+	pi.si.StartupInfo.cb = sizeof(pi.si);
+	ZeroMemory(&amp;pi.pi, sizeof(pi.pi));
+	LPSTARTUPINFOW si_w = (LPSTARTUPINFOW)&amp;pi.si.StartupInfo;
+
+	pi.si.StartupInfo.dwFlags |= STARTF_USESTDHANDLES;
+	pi.si.StartupInfo.hStdInput = pipe_in[0];
+	pi.si.StartupInfo.hStdOutput = pipe_out[1];
+	pi.si.StartupInfo.hStdError = pipe_err[1];
+
+	SIZE_T attr_list_size = 0;
+	InitializeProcThreadAttributeList(nullptr, 1, 0, &amp;attr_list_size);
+	pi.si.lpAttributeList = (LPPROC_THREAD_ATTRIBUTE_LIST)alloca(attr_list_size);
+	if (!InitializeProcThreadAttributeList(pi.si.lpAttributeList, 1, 0, &amp;attr_list_size)) {
+		CLEAN_PIPES
+		ERR_FAIL_V(ret);
+	}
+	HANDLE handles_to_inherit[] = { pipe_in[0], pipe_out[1], pipe_err[1] };
+	if (!UpdateProcThreadAttribute(
+				pi.si.lpAttributeList,
+				0,
+				PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+				handles_to_inherit,
+				sizeof(handles_to_inherit),
+				nullptr,
+				nullptr)) {
+		CLEAN_PIPES
+		DeleteProcThreadAttributeList(pi.si.lpAttributeList);
+		ERR_FAIL_V(ret);
+	}
+
+	DWORD creation_flags = NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
+
+	Char16String current_dir_name;
+	size_t str_len = GetCurrentDirectoryW(0, nullptr);
+	current_dir_name.resize_uninitialized(str_len + 1);
+	GetCurrentDirectoryW(current_dir_name.size(), (LPWSTR)current_dir_name.ptrw());
+	if (current_dir_name.size() &gt;= MAX_PATH) {
+		Char16String current_short_dir_name;
+		str_len = GetShortPathNameW((LPCWSTR)current_dir_name.ptr(), nullptr, 0);
+		current_short_dir_name.resize_uninitialized(str_len);
+		GetShortPathNameW((LPCWSTR)current_dir_name.ptr(), (LPWSTR)current_short_dir_name.ptrw(), current_short_dir_name.size());
+		current_dir_name = current_short_dir_name;
+	}
+
+	if (!CreateProcessW(nullptr, (LPWSTR)(command.utf16().ptrw()), nullptr, nullptr, true, creation_flags, nullptr, (LPWSTR)current_dir_name.ptr(), si_w, &amp;pi.pi)) {
+		CLEAN_PIPES
+		DeleteProcThreadAttributeList(pi.si.lpAttributeList);
+		ERR_FAIL_V_MSG(ret, &quot;Could not create child process: &quot; + command);
+	}
+	CloseHandle(pipe_in[0]);
+	CloseHandle(pipe_out[1]);
+	CloseHandle(pipe_err[1]);
+	DeleteProcThreadAttributeList(pi.si.lpAttributeList);
+
+	ProcessID pid = pi.pi.dwProcessId;
+	process_map_mutex.lock();
+	process_map-&gt;insert(pid, pi);
+	process_map_mutex.unlock();
+
+	Ref&lt;FileAccessWindowsPipe&gt; main_pipe;
+	main_pipe.instantiate();
+	main_pipe-&gt;open_existing(pipe_out[0], pipe_in[1], p_blocking);
+
+	Ref&lt;FileAccessWindowsPipe&gt; err_pipe;
+	err_pipe.instantiate();
+	err_pipe-&gt;open_existing(pipe_err[0], nullptr, p_blocking);
+
+	ret[&quot;stdio&quot;] = main_pipe;
+	ret[&quot;stderr&quot;] = err_pipe;
+	ret[&quot;pid&quot;] = pid;
+
+#undef CLEAN_PIPES
+	return ret;
+}</pre></details></section><section><h2 id="f41"><code>Error OS_Windows::execute(const String &amp; p_path,const List&lt;String&gt; &amp; p_arguments,String * r_pipe,int * r_exitcode,bool read_stderr,Mutex * p_pipe_mutex,bool p_open_console)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1414-L1554">Строки 1414–1554</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!CreatePipe(&amp;pipe[0], &amp;pipe[1], &amp;sa, 0), ERR_CANT_FORK);</code>, <code>ERR_FAIL_V(ERR_CANT_FORK);</code>, <code>ERR_FAIL_COND_V_MSG(ret == 0, ERR_CANT_FORK, &quot;Could not create child process: &quot; + command);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>OS_Windows::execute</code>, <code>p_path.is_absolute_path</code>, <code>current_dir_name.resize_uninitialized</code>, <code>current_dir_name.size</code>, <code>current_dir_name.ptrw</code>, <code>current_dir_name.ptr</code>, <code>current_short_dir_name.resize_uninitialized</code>, <code>current_short_dir_name.ptrw</code></p><details><summary>Текст исходника</summary><pre>Error OS_Windows::execute(const String &amp;p_path, const List&lt;String&gt; &amp;p_arguments, String *r_pipe, int *r_exitcode, bool read_stderr, Mutex *p_pipe_mutex, bool p_open_console) {
+	String path = p_path.is_absolute_path() ? fix_path(p_path) : p_path;
+	String command = _quote_command_line_argument(path);
+	for (const String &amp;E : p_arguments) {
+		command += &quot; &quot; + _quote_command_line_argument(E);
+	}
+
+	ProcessInfo pi;
+	ZeroMemory(&amp;pi.si, sizeof(pi.si));
+	pi.si.StartupInfo.cb = sizeof(pi.si);
+	ZeroMemory(&amp;pi.pi, sizeof(pi.pi));
+	LPSTARTUPINFOW si_w = (LPSTARTUPINFOW)&amp;pi.si.StartupInfo;
+
+	bool inherit_handles = false;
+	HANDLE pipe[2] = { nullptr, nullptr };
+	if (r_pipe) {
+		// Create pipe for StdOut and StdErr.
+		SECURITY_ATTRIBUTES sa;
+		sa.nLength = sizeof(SECURITY_ATTRIBUTES);
+		sa.bInheritHandle = true;
+		sa.lpSecurityDescriptor = nullptr;
+
+		ERR_FAIL_COND_V(!CreatePipe(&amp;pipe[0], &amp;pipe[1], &amp;sa, 0), ERR_CANT_FORK);
+
+		pi.si.StartupInfo.dwFlags |= STARTF_USESTDHANDLES;
+		pi.si.StartupInfo.hStdOutput = pipe[1];
+		if (read_stderr) {
+			pi.si.StartupInfo.hStdError = pipe[1];
+		}
+
+		SIZE_T attr_list_size = 0;
+		InitializeProcThreadAttributeList(nullptr, 1, 0, &amp;attr_list_size);
+		pi.si.lpAttributeList = (LPPROC_THREAD_ATTRIBUTE_LIST)alloca(attr_list_size);
+		if (!InitializeProcThreadAttributeList(pi.si.lpAttributeList, 1, 0, &amp;attr_list_size)) {
+			CloseHandle(pipe[0]); // Cleanup pipe handles.
+			CloseHandle(pipe[1]);
+			ERR_FAIL_V(ERR_CANT_FORK);
+		}
+		if (!UpdateProcThreadAttribute(
+					pi.si.lpAttributeList,
+					0,
+					PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+					&amp;pipe[1],
+					sizeof(HANDLE),
+					nullptr,
+					nullptr)) {
+			CloseHandle(pipe[0]); // Cleanup pipe handles.
+			CloseHandle(pipe[1]);
+			DeleteProcThreadAttributeList(pi.si.lpAttributeList);
+			ERR_FAIL_V(ERR_CANT_FORK);
+		}
+		inherit_handles = true;
+	}
+	DWORD creation_flags = NORMAL_PRIORITY_CLASS;
+	if (inherit_handles) {
+		creation_flags |= EXTENDED_STARTUPINFO_PRESENT;
+	}
+	if (p_open_console) {
+		creation_flags |= CREATE_NEW_CONSOLE;
+	} else {
+		creation_flags |= CREATE_NO_WINDOW;
+	}
+
+	Char16String current_dir_name;
+	size_t str_len = GetCurrentDirectoryW(0, nullptr);
+	current_dir_name.resize_uninitialized(str_len + 1);
+	GetCurrentDirectoryW(current_dir_name.size(), (LPWSTR)current_dir_name.ptrw());
+	if (current_dir_name.size() &gt;= MAX_PATH) {
+		Char16String current_short_dir_name;
+		str_len = GetShortPathNameW((LPCWSTR)current_dir_name.ptr(), nullptr, 0);
+		current_short_dir_name.resize_uninitialized(str_len);
+		GetShortPathNameW((LPCWSTR)current_dir_name.ptr(), (LPWSTR)current_short_dir_name.ptrw(), current_short_dir_name.size());
+		current_dir_name = current_short_dir_name;
+	}
+
+	int ret = CreateProcessW(nullptr, (LPWSTR)(command.utf16().ptrw()), nullptr, nullptr, inherit_handles, creation_flags, nullptr, (LPWSTR)current_dir_name.ptr(), si_w, &amp;pi.pi);
+	if (!ret &amp;&amp; r_pipe) {
+		CloseHandle(pipe[0]); // Cleanup pipe handles.
+		CloseHandle(pipe[1]);
+		DeleteProcThreadAttributeList(pi.si.lpAttributeList);
+	}
+	ERR_FAIL_COND_V_MSG(ret == 0, ERR_CANT_FORK, &quot;Could not create child process: &quot; + command);
+
+	if (r_pipe) {
+		CloseHandle(pipe[1]); // Close pipe write handle (only child process is writing).
+
+		LocalVector&lt;char&gt; bytes;
+		int bytes_in_buffer = 0;
+
+		const int CHUNK_SIZE = 4096;
+		DWORD read = 0;
+		for (;;) { // Read StdOut and StdErr from pipe.
+			bytes.resize(bytes_in_buffer + CHUNK_SIZE);
+			const bool success = ReadFile(pipe[0], bytes.ptr() + bytes_in_buffer, CHUNK_SIZE, &amp;read, nullptr);
+			if (!success || read == 0) {
+				break;
+			}
+
+			// Assume that all possible encodings are ASCII-compatible.
+			// Break at newline to allow receiving long output in portions.
+			int newline_index = -1;
+			for (int i = read - 1; i &gt;= 0; i--) {
+				if (bytes[bytes_in_buffer + i] == &#x27;\n&#x27;) {
+					newline_index = i;
+					break;
+				}
+			}
+			if (newline_index == -1) {
+				bytes_in_buffer += read;
+				continue;
+			}
+
+			const int bytes_to_convert = bytes_in_buffer + (newline_index + 1);
+			_append_to_pipe(bytes.ptr(), bytes_to_convert, r_pipe, p_pipe_mutex);
+
+			bytes_in_buffer = read - (newline_index + 1);
+			memmove(bytes.ptr(), bytes.ptr() + bytes_to_convert, bytes_in_buffer);
+		}
+
+		if (bytes_in_buffer &gt; 0) {
+			_append_to_pipe(bytes.ptr(), bytes_in_buffer, r_pipe, p_pipe_mutex);
+		}
+
+		CloseHandle(pipe[0]); // Close pipe read handle.
+	}
+	WaitForSingleObject(pi.pi.hProcess, INFINITE);
+
+	if (r_exitcode) {
+		DWORD ret2;
+		GetExitCodeProcess(pi.pi.hProcess, &amp;ret2);
+		*r_exitcode = ret2;
+	}
+
+	CloseHandle(pi.pi.hProcess);
+	CloseHandle(pi.pi.hThread);
+	if (r_pipe) {
+		DeleteProcThreadAttributeList(pi.si.lpAttributeList);
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f42"><code>Error OS_Windows::create_process(const String &amp; p_path,const List&lt;String&gt; &amp; p_arguments,ProcessID * r_child_id,bool p_open_console)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1556-L1600">Строки 1556–1600</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(ret == 0, ERR_CANT_FORK, &quot;Could not create child process: &quot; + command);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>OS_Windows::create_process</code>, <code>p_path.is_absolute_path</code>, <code>current_dir_name.resize_uninitialized</code>, <code>current_dir_name.size</code>, <code>current_dir_name.ptrw</code>, <code>current_dir_name.ptr</code>, <code>current_short_dir_name.resize_uninitialized</code>, <code>current_short_dir_name.ptrw</code></p><details><summary>Текст исходника</summary><pre>Error OS_Windows::create_process(const String &amp;p_path, const List&lt;String&gt; &amp;p_arguments, ProcessID *r_child_id, bool p_open_console) {
+	String path = p_path.is_absolute_path() ? fix_path(p_path) : p_path;
+	String command = _quote_command_line_argument(path);
+	for (const String &amp;E : p_arguments) {
+		command += &quot; &quot; + _quote_command_line_argument(E);
+	}
+
+	ProcessInfo pi;
+	ZeroMemory(&amp;pi.si, sizeof(pi.si));
+	pi.si.StartupInfo.cb = sizeof(pi.si.StartupInfo);
+	ZeroMemory(&amp;pi.pi, sizeof(pi.pi));
+	LPSTARTUPINFOW si_w = (LPSTARTUPINFOW)&amp;pi.si.StartupInfo;
+
+	DWORD creation_flags = NORMAL_PRIORITY_CLASS;
+	if (p_open_console) {
+		creation_flags |= CREATE_NEW_CONSOLE;
+	} else {
+		creation_flags |= CREATE_NO_WINDOW;
+	}
+
+	Char16String current_dir_name;
+	size_t str_len = GetCurrentDirectoryW(0, nullptr);
+	current_dir_name.resize_uninitialized(str_len + 1);
+	GetCurrentDirectoryW(current_dir_name.size(), (LPWSTR)current_dir_name.ptrw());
+	if (current_dir_name.size() &gt;= MAX_PATH) {
+		Char16String current_short_dir_name;
+		str_len = GetShortPathNameW((LPCWSTR)current_dir_name.ptr(), nullptr, 0);
+		current_short_dir_name.resize_uninitialized(str_len);
+		GetShortPathNameW((LPCWSTR)current_dir_name.ptr(), (LPWSTR)current_short_dir_name.ptrw(), current_short_dir_name.size());
+		current_dir_name = current_short_dir_name;
+	}
+
+	int ret = CreateProcessW(nullptr, (LPWSTR)(command.utf16().ptrw()), nullptr, nullptr, false, creation_flags, nullptr, (LPWSTR)current_dir_name.ptr(), si_w, &amp;pi.pi);
+	ERR_FAIL_COND_V_MSG(ret == 0, ERR_CANT_FORK, &quot;Could not create child process: &quot; + command);
+
+	ProcessID pid = pi.pi.dwProcessId;
+	if (r_child_id) {
+		*r_child_id = pid;
+	}
+	process_map_mutex.lock();
+	process_map-&gt;insert(pid, pi);
+	process_map_mutex.unlock();
+
+	return OK;
+}</pre></details></section><section><h2 id="f43"><code>Error OS_Windows::kill(const ProcessID &amp; p_pid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1602-L1623">Строки 1602–1623</a> · Объявление или определение<p>Выражения возврата · <code>ret != 0 ? OK : FAILED</code></p><p>Вызовы в исходнике · <code>OS_Windows::kill</code>, <code>process_map-&gt;has</code>, <code>process_map-&gt;erase</code></p><details><summary>Текст исходника</summary><pre>Error OS_Windows::kill(const ProcessID &amp;p_pid) {
+	int ret = 0;
+	MutexLock lock(process_map_mutex);
+	if (process_map-&gt;has(p_pid)) {
+		const PROCESS_INFORMATION pi = (*process_map)[p_pid].pi;
+		process_map-&gt;erase(p_pid);
+
+		ret = TerminateProcess(pi.hProcess, 0);
+
+		CloseHandle(pi.hProcess);
+		CloseHandle(pi.hThread);
+	} else {
+		HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, false, (DWORD)p_pid);
+		if (hProcess != nullptr) {
+			ret = TerminateProcess(hProcess, 0);
+
+			CloseHandle(hProcess);
+		}
+	}
+
+	return ret != 0 ? OK : FAILED;
+}</pre></details></section><section><h2 id="f44"><code>int OS_Windows::get_process_id() const</code></h2><p>Возвращает <code>_getpid()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1625-L1627">Строки 1625–1627</a> · Объявление или определение<p>Выражения возврата · <code>_getpid()</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_process_id</code></p><details><summary>Текст исходника</summary><pre>int OS_Windows::get_process_id() const {
+	return _getpid();
+}</pre></details></section><section><h2 id="f45"><code>bool OS_Windows::is_process_running(const ProcessID &amp; p_pid) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1629-L1653">Строки 1629–1653</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>OS_Windows::is_process_running</code>, <code>process_map-&gt;has</code></p><details><summary>Текст исходника</summary><pre>bool OS_Windows::is_process_running(const ProcessID &amp;p_pid) const {
+	MutexLock lock(process_map_mutex);
+	if (!process_map-&gt;has(p_pid)) {
+		return false;
+	}
+
+	const ProcessInfo &amp;info = (*process_map)[p_pid];
+	if (!info.is_running) {
+		return false;
+	}
+
+	const PROCESS_INFORMATION &amp;pi = info.pi;
+	DWORD dw_exit_code = 0;
+	if (!GetExitCodeProcess(pi.hProcess, &amp;dw_exit_code)) {
+		return false;
+	}
+
+	if (dw_exit_code != STILL_ACTIVE) {
+		info.is_running = false;
+		info.exit_code = dw_exit_code;
+		return false;
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f46"><code>int OS_Windows::get_process_exit_code(const ProcessID &amp; p_pid) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1655-L1680">Строки 1655–1680</a> · Объявление или определение<p>Выражения возврата · <code>-1</code>, <code>info.exit_code</code>, <code>dw_exit_code</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_process_exit_code</code>, <code>process_map-&gt;has</code></p><details><summary>Текст исходника</summary><pre>int OS_Windows::get_process_exit_code(const ProcessID &amp;p_pid) const {
+	MutexLock lock(process_map_mutex);
+	if (!process_map-&gt;has(p_pid)) {
+		return -1;
+	}
+
+	const ProcessInfo &amp;info = (*process_map)[p_pid];
+	if (!info.is_running) {
+		return info.exit_code;
+	}
+
+	const PROCESS_INFORMATION &amp;pi = info.pi;
+
+	DWORD dw_exit_code = 0;
+	if (!GetExitCodeProcess(pi.hProcess, &amp;dw_exit_code)) {
+		return -1;
+	}
+
+	if (dw_exit_code == STILL_ACTIVE) {
+		return -1;
+	}
+
+	info.is_running = false;
+	info.exit_code = dw_exit_code;
+	return dw_exit_code;
+}</pre></details></section><section><h2 id="f47"><code>Error OS_Windows::set_cwd(const String &amp; p_cwd)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1682-L1688">Строки 1682–1688</a> · Объявление или определение<p>Выражения возврата · <code>ERR_CANT_OPEN</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>OS_Windows::set_cwd</code>, <code>p_cwd.utf16</code></p><details><summary>Текст исходника</summary><pre>Error OS_Windows::set_cwd(const String &amp;p_cwd) {
+	if (_wchdir((LPCWSTR)(p_cwd.utf16().get_data())) != 0) {
+		return ERR_CANT_OPEN;
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f48"><code>String OS_Windows::get_cwd() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1690-L1696">Строки 1690–1696</a> · Объявление или определение<p>Выражения возврата · <code>String::utf16((const char16_t *)real_current_dir_name.get_data()).trim_prefix(R&quot;(\\?\)&quot;).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;)</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_cwd</code>, <code>real_current_dir_name.resize_uninitialized</code>, <code>real_current_dir_name.size</code>, <code>real_current_dir_name.ptrw</code>, <code>String::utf16</code>, <code>real_current_dir_name.get_data</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_cwd() const {
+	Char16String real_current_dir_name;
+	size_t str_len = GetCurrentDirectoryW(0, nullptr);
+	real_current_dir_name.resize_uninitialized(str_len + 1);
+	GetCurrentDirectoryW(real_current_dir_name.size(), (LPWSTR)real_current_dir_name.ptrw());
+	return String::utf16((const char16_t *)real_current_dir_name.get_data()).trim_prefix(R&quot;(\\?\)&quot;).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;);
+}</pre></details></section><section><h2 id="f49"><code>Vector&lt;String&gt; OS_Windows::get_system_fonts() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1698-L1738">Строки 1698–1738</a> · Объявление или определение<p>Выражения возврата · <code>Vector&lt;String&gt;()</code>, <code>ret</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_system_fonts</code>, <code>font_collection-&gt;GetFontFamilyCount</code>, <code>font_collection-&gt;GetFontFamily</code>, <code>family.is_null</code>, <code>family-&gt;GetFamilyNames</code>, <code>family_names.is_null</code>, <code>family_names-&gt;FindLocaleName</code>, <code>family_names-&gt;GetStringLength</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; OS_Windows::get_system_fonts() const {
+	if (!dwrite_init) {
+		return Vector&lt;String&gt;();
+	}
+
+	Vector&lt;String&gt; ret;
+	HashSet&lt;String&gt; font_names;
+
+	UINT32 family_count = font_collection-&gt;GetFontFamilyCount();
+	for (UINT32 i = 0; i &lt; family_count; i++) {
+		ComAutoreleaseRef&lt;IDWriteFontFamily&gt; family;
+		HRESULT hr = font_collection-&gt;GetFontFamily(i, &amp;family.reference);
+		ERR_CONTINUE(FAILED(hr) || family.is_null());
+
+		ComAutoreleaseRef&lt;IDWriteLocalizedStrings&gt; family_names;
+		hr = family-&gt;GetFamilyNames(&amp;family_names.reference);
+		ERR_CONTINUE(FAILED(hr) || family_names.is_null());
+
+		UINT32 index = 0;
+		BOOL exists = false;
+		UINT32 length = 0;
+		Char16String name;
+
+		hr = family_names-&gt;FindLocaleName(L&quot;en-us&quot;, &amp;index, &amp;exists);
+		ERR_CONTINUE(FAILED(hr));
+
+		hr = family_names-&gt;GetStringLength(index, &amp;length);
+		ERR_CONTINUE(FAILED(hr));
+
+		name.resize_uninitialized(length + 1);
+		hr = family_names-&gt;GetString(index, (WCHAR *)name.ptrw(), length + 1);
+		ERR_CONTINUE(FAILED(hr));
+
+		font_names.insert(String::utf16(name.ptr(), length));
+	}
+
+	for (const String &amp;E : font_names) {
+		ret.push_back(E);
+	}
+	return ret;
+}</pre></details></section><section><h2 id="f50"><code>HRESULT STDMETHODCALLTYPE FallbackTextAnalysisSource::QueryInterface(REFIID riid,VOID ** ppvInterface)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1751-L1763">Строки 1751–1763</a> · Объявление или определение<p>Выражения возврата · <code>E_NOINTERFACE</code>, <code>S_OK</code></p><details><summary>Текст исходника</summary><pre>	HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, VOID **ppvInterface) override {
+		if (IID_IUnknown == riid) {
+			AddRef();
+			*ppvInterface = (IUnknown *)this;
+		} else if (__uuidof(IMMNotificationClient) == riid) {
+			AddRef();
+			*ppvInterface = (IMMNotificationClient *)this;
+		} else {
+			*ppvInterface = nullptr;
+			return E_NOINTERFACE;
+		}
+		return S_OK;
+	}</pre></details></section><section><h2 id="f51"><code>ULONG STDMETHODCALLTYPE FallbackTextAnalysisSource::AddRef()</code></h2><p>Возвращает <code>InterlockedIncrement(&amp;_cRef)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1765-L1767">Строки 1765–1767</a> · Объявление или определение<p>Выражения возврата · <code>InterlockedIncrement(&amp;_cRef)</code></p><details><summary>Текст исходника</summary><pre>	ULONG STDMETHODCALLTYPE AddRef() override {
+		return InterlockedIncrement(&amp;_cRef);
+	}</pre></details></section><section><h2 id="f52"><code>ULONG STDMETHODCALLTYPE FallbackTextAnalysisSource::Release()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1769-L1775">Строки 1769–1775</a> · Объявление или определение<p>Выражения возврата · <code>ulRef</code></p><details><summary>Текст исходника</summary><pre>	ULONG STDMETHODCALLTYPE Release() override {
+		ULONG ulRef = InterlockedDecrement(&amp;_cRef);
+		if (0 == ulRef) {
+			delete this;
+		}
+		return ulRef;
+	}</pre></details></section><section><h2 id="f53"><code>HRESULT STDMETHODCALLTYPE FallbackTextAnalysisSource::GetTextAtPosition(UINT32 p_text_position,WCHAR const ** r_text_string,UINT32 * r_text_length)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1777-L1786">Строки 1777–1786</a> · Объявление или определение<p>Выражения возврата · <code>S_OK</code></p><p>Вызовы в исходнике · <code>string.length</code>, <code>string.get_data</code></p><details><summary>Текст исходника</summary><pre>	HRESULT STDMETHODCALLTYPE GetTextAtPosition(UINT32 p_text_position, WCHAR const **r_text_string, UINT32 *r_text_length) override {
+		if (p_text_position &gt;= (UINT32)string.length()) {
+			*r_text_string = nullptr;
+			*r_text_length = 0;
+			return S_OK;
+		}
+		*r_text_string = reinterpret_cast&lt;const wchar_t *&gt;(string.get_data()) + p_text_position;
+		*r_text_length = string.length() - p_text_position;
+		return S_OK;
+	}</pre></details></section><section><h2 id="f54"><code>HRESULT STDMETHODCALLTYPE FallbackTextAnalysisSource::GetTextBeforePosition(UINT32 p_text_position,WCHAR const ** r_text_string,UINT32 * r_text_length)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1788-L1797">Строки 1788–1797</a> · Объявление или определение<p>Выражения возврата · <code>S_OK</code></p><p>Вызовы в исходнике · <code>string.length</code>, <code>string.get_data</code></p><details><summary>Текст исходника</summary><pre>	HRESULT STDMETHODCALLTYPE GetTextBeforePosition(UINT32 p_text_position, WCHAR const **r_text_string, UINT32 *r_text_length) override {
+		if (p_text_position &lt; 1 || p_text_position &gt;= (UINT32)string.length()) {
+			*r_text_string = nullptr;
+			*r_text_length = 0;
+			return S_OK;
+		}
+		*r_text_string = reinterpret_cast&lt;const wchar_t *&gt;(string.get_data());
+		*r_text_length = p_text_position;
+		return S_OK;
+	}</pre></details></section><section><h2 id="f55"><code>DWRITE_READING_DIRECTION STDMETHODCALLTYPE FallbackTextAnalysisSource::GetParagraphReadingDirection()</code></h2><p>Возвращает <code>(rtl) ? DWRITE_READING_DIRECTION_RIGHT_TO_LEFT : DWRITE_READING_DIRECTION_LEFT_TO_RIGHT</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1799-L1801">Строки 1799–1801</a> · Объявление или определение<p>Выражения возврата · <code>(rtl) ? DWRITE_READING_DIRECTION_RIGHT_TO_LEFT : DWRITE_READING_DIRECTION_LEFT_TO_RIGHT</code></p><details><summary>Текст исходника</summary><pre>	DWRITE_READING_DIRECTION STDMETHODCALLTYPE GetParagraphReadingDirection() override {
+		return (rtl) ? DWRITE_READING_DIRECTION_RIGHT_TO_LEFT : DWRITE_READING_DIRECTION_LEFT_TO_RIGHT;
+	}</pre></details></section><section><h2 id="f56"><code>HRESULT STDMETHODCALLTYPE FallbackTextAnalysisSource::GetLocaleName(UINT32 p_text_position,UINT32 * r_text_length,WCHAR const ** r_locale_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1803-L1806">Строки 1803–1806</a> · Объявление или определение<p>Выражения возврата · <code>S_OK</code></p><p>Вызовы в исходнике · <code>locale.get_data</code></p><details><summary>Текст исходника</summary><pre>	HRESULT STDMETHODCALLTYPE GetLocaleName(UINT32 p_text_position, UINT32 *r_text_length, WCHAR const **r_locale_name) override {
+		*r_locale_name = reinterpret_cast&lt;const wchar_t *&gt;(locale.get_data());
+		return S_OK;
+	}</pre></details></section><section><h2 id="f57"><code>HRESULT STDMETHODCALLTYPE FallbackTextAnalysisSource::GetNumberSubstitution(UINT32 p_text_position,UINT32 * r_text_length,IDWriteNumberSubstitution ** r_number_substitution)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1808-L1811">Строки 1808–1811</a> · Объявление или определение<p>Выражения возврата · <code>S_OK</code></p><details><summary>Текст исходника</summary><pre>	HRESULT STDMETHODCALLTYPE GetNumberSubstitution(UINT32 p_text_position, UINT32 *r_text_length, IDWriteNumberSubstitution **r_number_substitution) override {
+		*r_number_substitution = n_sub;
+		return S_OK;
+	}</pre></details></section><section><h2 id="f58"><code>FallbackTextAnalysisSource::FallbackTextAnalysisSource(const Char16String &amp; p_text,const Char16String &amp; p_locale,bool p_rtl,IDWriteNumberSubstitution * p_nsub)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1813-L1819">Строки 1813–1819</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	FallbackTextAnalysisSource(const Char16String &amp;p_text, const Char16String &amp;p_locale, bool p_rtl, IDWriteNumberSubstitution *p_nsub) {
+		_cRef = 1;
+		string = p_text;
+		locale = p_locale;
+		n_sub = p_nsub;
+		rtl = p_rtl;
+	}</pre></details></section><section><h2 id="f59"><code>FallbackTextAnalysisSource::~FallbackTextAnalysisSource()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1821">Строки 1821–1821</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual ~FallbackTextAnalysisSource() {}</pre></details></section><section><h2 id="f60"><code>OS_Windows::_get_default_fontname(const String &amp;p_font_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1824-L1840">Строки 1824–1840</a> · Объявление или определение<p>Выражения возврата · <code>font_name</code></p><p>Вызовы в исходнике · <code>OS_Windows::_get_default_fontname</code>, <code>font_name.to_lower</code></p><details><summary>Текст исходника</summary><pre>GODOT_GCC_WARNING_POP
+
+String OS_Windows::_get_default_fontname(const String &amp;p_font_name) const {
+	String font_name = p_font_name;
+	if (font_name.to_lower() == &quot;sans-serif&quot;) {
+		font_name = &quot;Arial&quot;;
+	} else if (font_name.to_lower() == &quot;serif&quot;) {
+		font_name = &quot;Times New Roman&quot;;
+	} else if (font_name.to_lower() == &quot;monospace&quot;) {
+		font_name = &quot;Courier New&quot;;
+	} else if (font_name.to_lower() == &quot;cursive&quot;) {
+		font_name = &quot;Comic Sans MS&quot;;
+	} else if (font_name.to_lower() == &quot;fantasy&quot;) {
+		font_name = &quot;Gabriola&quot;;
+	}
+	return font_name;
+}</pre></details></section><section><h2 id="f61"><code>GODOT_GCC_WARNING_POP String OS_Windows::_get_default_fontname(const String &amp; p_font_name) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1826-L1840">Строки 1826–1840</a> · Объявление или определение<p>Выражения возврата · <code>font_name</code></p><p>Вызовы в исходнике · <code>OS_Windows::_get_default_fontname</code>, <code>font_name.to_lower</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::_get_default_fontname(const String &amp;p_font_name) const {
+	String font_name = p_font_name;
+	if (font_name.to_lower() == &quot;sans-serif&quot;) {
+		font_name = &quot;Arial&quot;;
+	} else if (font_name.to_lower() == &quot;serif&quot;) {
+		font_name = &quot;Times New Roman&quot;;
+	} else if (font_name.to_lower() == &quot;monospace&quot;) {
+		font_name = &quot;Courier New&quot;;
+	} else if (font_name.to_lower() == &quot;cursive&quot;) {
+		font_name = &quot;Comic Sans MS&quot;;
+	} else if (font_name.to_lower() == &quot;fantasy&quot;) {
+		font_name = &quot;Gabriola&quot;;
+	}
+	return font_name;
+}</pre></details></section><section><h2 id="f62"><code>DWRITE_FONT_WEIGHT OS_Windows::_weight_to_dw(int p_weight) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1842-L1866">Строки 1842–1866</a> · Объявление или определение<p>Выражения возврата · <code>DWRITE_FONT_WEIGHT_THIN</code>, <code>DWRITE_FONT_WEIGHT_EXTRA_LIGHT</code>, <code>DWRITE_FONT_WEIGHT_LIGHT</code>, <code>DWRITE_FONT_WEIGHT_SEMI_LIGHT</code></p><p>Вызовы в исходнике · <code>OS_Windows::_weight_to_dw</code></p><details><summary>Текст исходника</summary><pre>DWRITE_FONT_WEIGHT OS_Windows::_weight_to_dw(int p_weight) const {
+	if (p_weight &lt; 150) {
+		return DWRITE_FONT_WEIGHT_THIN;
+	} else if (p_weight &lt; 250) {
+		return DWRITE_FONT_WEIGHT_EXTRA_LIGHT;
+	} else if (p_weight &lt; 325) {
+		return DWRITE_FONT_WEIGHT_LIGHT;
+	} else if (p_weight &lt; 375) {
+		return DWRITE_FONT_WEIGHT_SEMI_LIGHT;
+	} else if (p_weight &lt; 450) {
+		return DWRITE_FONT_WEIGHT_NORMAL;
+	} else if (p_weight &lt; 550) {
+		return DWRITE_FONT_WEIGHT_MEDIUM;
+	} else if (p_weight &lt; 650) {
+		return DWRITE_FONT_WEIGHT_DEMI_BOLD;
+	} else if (p_weight &lt; 750) {
+		return DWRITE_FONT_WEIGHT_BOLD;
+	} else if (p_weight &lt; 850) {
+		return DWRITE_FONT_WEIGHT_EXTRA_BOLD;
+	} else if (p_weight &lt; 925) {
+		return DWRITE_FONT_WEIGHT_BLACK;
+	} else {
+		return DWRITE_FONT_WEIGHT_EXTRA_BLACK;
+	}
+}</pre></details></section><section><h2 id="f63"><code>DWRITE_FONT_STRETCH OS_Windows::_stretch_to_dw(int p_stretch) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1868-L1888">Строки 1868–1888</a> · Объявление или определение<p>Выражения возврата · <code>DWRITE_FONT_STRETCH_ULTRA_CONDENSED</code>, <code>DWRITE_FONT_STRETCH_EXTRA_CONDENSED</code>, <code>DWRITE_FONT_STRETCH_CONDENSED</code>, <code>DWRITE_FONT_STRETCH_SEMI_CONDENSED</code></p><p>Вызовы в исходнике · <code>OS_Windows::_stretch_to_dw</code></p><details><summary>Текст исходника</summary><pre>DWRITE_FONT_STRETCH OS_Windows::_stretch_to_dw(int p_stretch) const {
+	if (p_stretch &lt; 56) {
+		return DWRITE_FONT_STRETCH_ULTRA_CONDENSED;
+	} else if (p_stretch &lt; 69) {
+		return DWRITE_FONT_STRETCH_EXTRA_CONDENSED;
+	} else if (p_stretch &lt; 81) {
+		return DWRITE_FONT_STRETCH_CONDENSED;
+	} else if (p_stretch &lt; 93) {
+		return DWRITE_FONT_STRETCH_SEMI_CONDENSED;
+	} else if (p_stretch &lt; 106) {
+		return DWRITE_FONT_STRETCH_NORMAL;
+	} else if (p_stretch &lt; 137) {
+		return DWRITE_FONT_STRETCH_SEMI_EXPANDED;
+	} else if (p_stretch &lt; 144) {
+		return DWRITE_FONT_STRETCH_EXPANDED;
+	} else if (p_stretch &lt; 162) {
+		return DWRITE_FONT_STRETCH_EXTRA_EXPANDED;
+	} else {
+		return DWRITE_FONT_STRETCH_ULTRA_EXPANDED;
+	}
+}</pre></details></section><section><h2 id="f64"><code>Vector&lt;String&gt; OS_Windows::get_system_font_path_for_text(const String &amp; p_font_name,const String &amp; p_text,const String &amp; p_locale,const String &amp; p_script,int p_weight,int p_stretch,bool p_italic) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1890-L1979">Строки 1890–1979</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(FAILED(hr) || number_substitution.is_null(), Vector&lt;String&gt;());</code></p><p>Выражения возврата · <code>Vector&lt;String&gt;()</code>, <code>ret</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_system_font_path_for_text</code>, <code>TextServerManager::get_singleton</code>, <code>TS-&gt;is_locale_right_to_left</code>, <code>p_text.utf16</code>, <code>p_locale.utf16</code>, <code>dwrite_factory-&gt;CreateNumberSubstitution</code>, <code>locale.get_data</code>, <code>number_substitution.is_null</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; OS_Windows::get_system_font_path_for_text(const String &amp;p_font_name, const String &amp;p_text, const String &amp;p_locale, const String &amp;p_script, int p_weight, int p_stretch, bool p_italic) const {
+	// This may be called before TextServerManager has been created, which would cause a crash downstream if we do not check here
+	if (!dwrite2_init || !TextServerManager::get_singleton()) {
+		return Vector&lt;String&gt;();
+	}
+
+	String font_name = _get_default_fontname(p_font_name);
+
+	bool rtl = TS-&gt;is_locale_right_to_left(p_locale);
+	Char16String text = p_text.utf16();
+	Char16String locale = p_locale.utf16();
+
+	ComAutoreleaseRef&lt;IDWriteNumberSubstitution&gt; number_substitution;
+	HRESULT hr = dwrite_factory-&gt;CreateNumberSubstitution(DWRITE_NUMBER_SUBSTITUTION_METHOD_NONE, reinterpret_cast&lt;const wchar_t *&gt;(locale.get_data()), true, &amp;number_substitution.reference);
+	ERR_FAIL_COND_V(FAILED(hr) || number_substitution.is_null(), Vector&lt;String&gt;());
+
+	FallbackTextAnalysisSource fs = FallbackTextAnalysisSource(text, locale, rtl, number_substitution.reference);
+	UINT32 mapped_length = 0;
+	FLOAT scale = 0.0;
+	ComAutoreleaseRef&lt;IDWriteFont&gt; dwrite_font;
+	hr = system_font_fallback-&gt;MapCharacters(
+			&amp;fs,
+			0,
+			(UINT32)text.length(),
+			font_collection,
+			reinterpret_cast&lt;const wchar_t *&gt;(font_name.utf16().get_data()),
+			_weight_to_dw(p_weight),
+			p_italic ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL,
+			_stretch_to_dw(p_stretch),
+			&amp;mapped_length,
+			&amp;dwrite_font.reference,
+			&amp;scale);
+
+	if (FAILED(hr) || dwrite_font.is_null()) {
+		return Vector&lt;String&gt;();
+	}
+
+	ComAutoreleaseRef&lt;IDWriteFontFace&gt; dwrite_face;
+	hr = dwrite_font-&gt;CreateFontFace(&amp;dwrite_face.reference);
+	if (FAILED(hr) || dwrite_face.is_null()) {
+		return Vector&lt;String&gt;();
+	}
+
+	UINT32 number_of_files = 0;
+	hr = dwrite_face-&gt;GetFiles(&amp;number_of_files, nullptr);
+	if (FAILED(hr)) {
+		return Vector&lt;String&gt;();
+	}
+	Vector&lt;ComAutoreleaseRef&lt;IDWriteFontFile&gt;&gt; files;
+	files.resize(number_of_files);
+	hr = dwrite_face-&gt;GetFiles(&amp;number_of_files, (IDWriteFontFile **)files.ptrw());
+	if (FAILED(hr)) {
+		return Vector&lt;String&gt;();
+	}
+
+	Vector&lt;String&gt; ret;
+	for (UINT32 i = 0; i &lt; number_of_files; i++) {
+		void const *reference_key = nullptr;
+		UINT32 reference_key_size = 0;
+		ComAutoreleaseRef&lt;IDWriteLocalFontFileLoader&gt; loader;
+
+		hr = files.write[i]-&gt;GetLoader((IDWriteFontFileLoader **)&amp;loader.reference);
+		if (FAILED(hr) || loader.is_null()) {
+			continue;
+		}
+		hr = files.write[i]-&gt;GetReferenceKey(&amp;reference_key, &amp;reference_key_size);
+		if (FAILED(hr)) {
+			continue;
+		}
+
+		WCHAR file_path[32767];
+		hr = loader-&gt;GetFilePathFromKey(reference_key, reference_key_size, &amp;file_path[0], 32767);
+		if (FAILED(hr)) {
+			continue;
+		}
+		String fpath = String::utf16((const char16_t *)&amp;file_path[0]).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;);
+
+		WIN32_FIND_DATAW d;
+		HANDLE fnd = FindFirstFileW((LPCWSTR)&amp;file_path[0], &amp;d);
+		if (fnd != INVALID_HANDLE_VALUE) {
+			String fname = String::utf16((const char16_t *)d.cFileName);
+			if (!fname.is_empty()) {
+				fpath = fpath.get_base_dir().path_join(fname);
+			}
+			FindClose(fnd);
+		}
+		ret.push_back(fpath);
+	}
+	return ret;
+}</pre></details></section><section><h2 id="f65"><code>String OS_Windows::get_system_font_path(const String &amp; p_font_name,int p_weight,int p_stretch,bool p_italic) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L1981-L2059">Строки 1981–2059</a> · Объявление или определение<p>Выражения возврата · <code>String()</code>, <code>fpath</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_system_font_path</code>, <code>font_collection-&gt;FindFamilyName</code>, <code>font_name.utf16</code>, <code>font_collection-&gt;GetFontFamily</code>, <code>family.is_null</code>, <code>family-&gt;GetFirstMatchingFont</code>, <code>dwrite_font.is_null</code>, <code>dwrite_font-&gt;CreateFontFace</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_system_font_path(const String &amp;p_font_name, int p_weight, int p_stretch, bool p_italic) const {
+	if (!dwrite_init) {
+		return String();
+	}
+
+	String font_name = _get_default_fontname(p_font_name);
+
+	UINT32 index = 0;
+	BOOL exists = false;
+	HRESULT hr = font_collection-&gt;FindFamilyName((const WCHAR *)font_name.utf16().get_data(), &amp;index, &amp;exists);
+	if (FAILED(hr) || !exists) {
+		return String();
+	}
+
+	ComAutoreleaseRef&lt;IDWriteFontFamily&gt; family;
+	hr = font_collection-&gt;GetFontFamily(index, &amp;family.reference);
+	if (FAILED(hr) || family.is_null()) {
+		return String();
+	}
+
+	ComAutoreleaseRef&lt;IDWriteFont&gt; dwrite_font;
+	hr = family-&gt;GetFirstMatchingFont(_weight_to_dw(p_weight), _stretch_to_dw(p_stretch), p_italic ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL, &amp;dwrite_font.reference);
+	if (FAILED(hr) || dwrite_font.is_null()) {
+		return String();
+	}
+
+	ComAutoreleaseRef&lt;IDWriteFontFace&gt; dwrite_face;
+	hr = dwrite_font-&gt;CreateFontFace(&amp;dwrite_face.reference);
+	if (FAILED(hr) || dwrite_face.is_null()) {
+		return String();
+	}
+
+	UINT32 number_of_files = 0;
+	hr = dwrite_face-&gt;GetFiles(&amp;number_of_files, nullptr);
+	if (FAILED(hr)) {
+		return String();
+	}
+	Vector&lt;ComAutoreleaseRef&lt;IDWriteFontFile&gt;&gt; files;
+	files.resize(number_of_files);
+	hr = dwrite_face-&gt;GetFiles(&amp;number_of_files, (IDWriteFontFile **)files.ptrw());
+	if (FAILED(hr)) {
+		return String();
+	}
+
+	for (UINT32 i = 0; i &lt; number_of_files; i++) {
+		void const *reference_key = nullptr;
+		UINT32 reference_key_size = 0;
+		ComAutoreleaseRef&lt;IDWriteLocalFontFileLoader&gt; loader;
+
+		hr = files.write[i]-&gt;GetLoader((IDWriteFontFileLoader **)&amp;loader.reference);
+		if (FAILED(hr) || loader.is_null()) {
+			continue;
+		}
+		hr = files.write[i]-&gt;GetReferenceKey(&amp;reference_key, &amp;reference_key_size);
+		if (FAILED(hr)) {
+			continue;
+		}
+
+		WCHAR file_path[32767];
+		hr = loader-&gt;GetFilePathFromKey(reference_key, reference_key_size, &amp;file_path[0], 32767);
+		if (FAILED(hr)) {
+			continue;
+		}
+		String fpath = String::utf16((const char16_t *)&amp;file_path[0]).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;);
+
+		WIN32_FIND_DATAW d;
+		HANDLE fnd = FindFirstFileW((LPCWSTR)&amp;file_path[0], &amp;d);
+		if (fnd != INVALID_HANDLE_VALUE) {
+			String fname = String::utf16((const char16_t *)d.cFileName);
+			if (!fname.is_empty()) {
+				fpath = fpath.get_base_dir().path_join(fname);
+			}
+			FindClose(fnd);
+		}
+
+		return fpath;
+	}
+	return String();
+}</pre></details></section><section><h2 id="f66"><code>String OS_Windows::get_executable_path() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2061-L2066">Строки 2061–2066</a> · Объявление или определение<p>Выражения возврата · <code>s</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_executable_path</code>, <code>String::utf16</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_executable_path() const {
+	WCHAR bufname[4096];
+	GetModuleFileNameW(nullptr, bufname, 4096);
+	String s = String::utf16((const char16_t *)bufname).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;);
+	return s;
+}</pre></details></section><section><h2 id="f67"><code>bool OS_Windows::has_environment(const String &amp; p_var) const</code></h2><p>Возвращает <code>GetEnvironmentVariableW((LPCWSTR)(p_var.utf16().get_data()), nullptr, 0) &gt; 0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2068-L2070">Строки 2068–2070</a> · Объявление или определение<p>Выражения возврата · <code>GetEnvironmentVariableW((LPCWSTR)(p_var.utf16().get_data()), nullptr, 0) &gt; 0</code></p><p>Вызовы в исходнике · <code>OS_Windows::has_environment</code>, <code>p_var.utf16</code></p><details><summary>Текст исходника</summary><pre>bool OS_Windows::has_environment(const String &amp;p_var) const {
+	return GetEnvironmentVariableW((LPCWSTR)(p_var.utf16().get_data()), nullptr, 0) &gt; 0;
+}</pre></details></section><section><h2 id="f68"><code>String OS_Windows::get_environment(const String &amp; p_var) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2072-L2079">Строки 2072–2079</a> · Объявление или определение<p>Выражения возврата · <code>String::utf16((const char16_t *)wval)</code>, <code>&quot;&quot;</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_environment</code>, <code>p_var.utf16</code>, <code>String::utf16</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_environment(const String &amp;p_var) const {
+	WCHAR wval[0x7fff]; // MSDN says 32767 char is the maximum
+	int wlen = GetEnvironmentVariableW((LPCWSTR)(p_var.utf16().get_data()), wval, 0x7fff);
+	if (wlen &gt; 0) {
+		return String::utf16((const char16_t *)wval);
+	}
+	return &quot;&quot;;
+}</pre></details></section><section><h2 id="f69"><code>void OS_Windows::set_environment(const String &amp; p_var,const String &amp; p_value) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2081-L2087">Строки 2081–2087</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_var.is_empty() || p_var.contains_char(&#x27;=&#x27;), vformat(&quot;Invalid environment variable name &#x27;%s&#x27;, cannot be empty or include &#x27;=&#x27;.&quot;, p_var));</code>, <code>ERR_FAIL_COND_MSG(var.length() + value.length() + 2 &gt; 32767, vformat(&quot;Invalid definition for environment variable &#x27;%s&#x27;, cannot exceed 32767 characters.&quot;, p_var));</code></p><p>Вызовы в исходнике · <code>OS_Windows::set_environment</code>, <code>p_var.is_empty</code>, <code>p_var.contains_char</code>, <code>p_var.utf16</code>, <code>p_value.utf16</code>, <code>var.length</code>, <code>value.length</code>, <code>var.get_data</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::set_environment(const String &amp;p_var, const String &amp;p_value) const {
+	ERR_FAIL_COND_MSG(p_var.is_empty() || p_var.contains_char(&#x27;=&#x27;), vformat(&quot;Invalid environment variable name &#x27;%s&#x27;, cannot be empty or include &#x27;=&#x27;.&quot;, p_var));
+	Char16String var = p_var.utf16();
+	Char16String value = p_value.utf16();
+	ERR_FAIL_COND_MSG(var.length() + value.length() + 2 &gt; 32767, vformat(&quot;Invalid definition for environment variable &#x27;%s&#x27;, cannot exceed 32767 characters.&quot;, p_var));
+	SetEnvironmentVariableW((LPCWSTR)(var.get_data()), (LPCWSTR)(value.get_data()));
+}</pre></details></section><section><h2 id="f70"><code>void OS_Windows::unset_environment(const String &amp; p_var) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2089-L2092">Строки 2089–2092</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_var.is_empty() || p_var.contains_char(&#x27;=&#x27;), vformat(&quot;Invalid environment variable name &#x27;%s&#x27;, cannot be empty or include &#x27;=&#x27;.&quot;, p_var));</code></p><p>Вызовы в исходнике · <code>OS_Windows::unset_environment</code>, <code>p_var.is_empty</code>, <code>p_var.contains_char</code>, <code>p_var.utf16</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::unset_environment(const String &amp;p_var) const {
+	ERR_FAIL_COND_MSG(p_var.is_empty() || p_var.contains_char(&#x27;=&#x27;), vformat(&quot;Invalid environment variable name &#x27;%s&#x27;, cannot be empty or include &#x27;=&#x27;.&quot;, p_var));
+	SetEnvironmentVariableW((LPCWSTR)(p_var.utf16().get_data()), nullptr); // Null to delete.
+}</pre></details></section><section><h2 id="f71"><code>String OS_Windows::get_stdin_string(int64_t p_buffer_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2094-L2107">Строки 2094–2107</a> · Объявление или определение<p>Выражения возврата · <code>String()</code>, <code>String::utf8((const char *)data.ptr(), count).replace(&quot;\r\n&quot;, &quot;\n&quot;).rstrip(&quot;\n&quot;)</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_stdin_string</code>, <code>data.resize</code>, <code>data.ptrw</code>, <code>data.size</code>, <code>String::utf8</code>, <code>data.ptr</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_stdin_string(int64_t p_buffer_size) {
+	if (get_stdin_type() == STD_HANDLE_INVALID) {
+		return String();
+	}
+
+	Vector&lt;uint8_t&gt; data;
+	data.resize(p_buffer_size);
+	DWORD count = 0;
+	if (ReadFile(GetStdHandle(STD_INPUT_HANDLE), data.ptrw(), data.size(), &amp;count, nullptr)) {
+		return String::utf8((const char *)data.ptr(), count).replace(&quot;\r\n&quot;, &quot;\n&quot;).rstrip(&quot;\n&quot;);
+	}
+
+	return String();
+}</pre></details></section><section><h2 id="f72"><code>PackedByteArray OS_Windows::get_stdin_buffer(int64_t p_buffer_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2109-L2118">Строки 2109–2118</a> · Объявление или определение<p>Выражения возврата · <code>data</code>, <code>PackedByteArray()</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_stdin_buffer</code>, <code>data.resize</code>, <code>data.ptrw</code>, <code>data.size</code></p><details><summary>Текст исходника</summary><pre>PackedByteArray OS_Windows::get_stdin_buffer(int64_t p_buffer_size) {
+	Vector&lt;uint8_t&gt; data;
+	data.resize(p_buffer_size);
+	DWORD count = 0;
+	if (ReadFile(GetStdHandle(STD_INPUT_HANDLE), data.ptrw(), data.size(), &amp;count, nullptr)) {
+		return data;
+	}
+
+	return PackedByteArray();
+}</pre></details></section><section><h2 id="f73"><code>OS_Windows::StdHandleType OS_Windows::get_stdin_type() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2120-L2149">Строки 2120–2149</a> · Объявление или определение<p>Выражения возврата · <code>STD_HANDLE_INVALID</code>, <code>STD_HANDLE_UNKNOWN</code>, <code>STD_HANDLE_FILE</code>, <code>STD_HANDLE_PIPE</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_stdin_type</code></p><details><summary>Текст исходника</summary><pre>OS_Windows::StdHandleType OS_Windows::get_stdin_type() const {
+	HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
+	if (h == nullptr || h == INVALID_HANDLE_VALUE) {
+		return STD_HANDLE_INVALID;
+	}
+	DWORD ftype = GetFileType(h);
+	if (ftype == FILE_TYPE_UNKNOWN &amp;&amp; GetLastError() != ERROR_SUCCESS) {
+		return STD_HANDLE_UNKNOWN;
+	}
+	ftype &amp;= ~(FILE_TYPE_REMOTE);
+
+	if (ftype == FILE_TYPE_DISK) {
+		return STD_HANDLE_FILE;
+	} else if (ftype == FILE_TYPE_PIPE) {
+		return STD_HANDLE_PIPE;
+	} else {
+		DWORD conmode = 0;
+		BOOL res = GetConsoleMode(h, &amp;conmode);
+		if (!res &amp;&amp; (GetLastError() == ERROR_INVALID_HANDLE)) {
+			return STD_HANDLE_UNKNOWN; // Unknown character device.
+		} else {
+#ifndef WINDOWS_SUBSYSTEM_CONSOLE
+			if (!is_using_con_wrapper()) {
+				return STD_HANDLE_INVALID; // Window app can&#x27;t read stdin input without werapper.
+			}
+#endif
+			return STD_HANDLE_CONSOLE;
+		}
+	}
+}</pre></details></section><section><h2 id="f74"><code>OS_Windows::StdHandleType OS_Windows::get_stdout_type() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2151-L2175">Строки 2151–2175</a> · Объявление или определение<p>Выражения возврата · <code>STD_HANDLE_INVALID</code>, <code>STD_HANDLE_UNKNOWN</code>, <code>STD_HANDLE_FILE</code>, <code>STD_HANDLE_PIPE</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_stdout_type</code></p><details><summary>Текст исходника</summary><pre>OS_Windows::StdHandleType OS_Windows::get_stdout_type() const {
+	HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+	if (h == nullptr || h == INVALID_HANDLE_VALUE) {
+		return STD_HANDLE_INVALID;
+	}
+	DWORD ftype = GetFileType(h);
+	if (ftype == FILE_TYPE_UNKNOWN &amp;&amp; GetLastError() != ERROR_SUCCESS) {
+		return STD_HANDLE_UNKNOWN;
+	}
+	ftype &amp;= ~(FILE_TYPE_REMOTE);
+
+	if (ftype == FILE_TYPE_DISK) {
+		return STD_HANDLE_FILE;
+	} else if (ftype == FILE_TYPE_PIPE) {
+		return STD_HANDLE_PIPE;
+	} else {
+		DWORD conmode = 0;
+		BOOL res = GetConsoleMode(h, &amp;conmode);
+		if (!res &amp;&amp; (GetLastError() == ERROR_INVALID_HANDLE)) {
+			return STD_HANDLE_UNKNOWN; // Unknown character device.
+		} else {
+			return STD_HANDLE_CONSOLE;
+		}
+	}
+}</pre></details></section><section><h2 id="f75"><code>OS_Windows::StdHandleType OS_Windows::get_stderr_type() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2177-L2201">Строки 2177–2201</a> · Объявление или определение<p>Выражения возврата · <code>STD_HANDLE_INVALID</code>, <code>STD_HANDLE_UNKNOWN</code>, <code>STD_HANDLE_FILE</code>, <code>STD_HANDLE_PIPE</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_stderr_type</code></p><details><summary>Текст исходника</summary><pre>OS_Windows::StdHandleType OS_Windows::get_stderr_type() const {
+	HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
+	if (h == nullptr || h == INVALID_HANDLE_VALUE) {
+		return STD_HANDLE_INVALID;
+	}
+	DWORD ftype = GetFileType(h);
+	if (ftype == FILE_TYPE_UNKNOWN &amp;&amp; GetLastError() != ERROR_SUCCESS) {
+		return STD_HANDLE_UNKNOWN;
+	}
+	ftype &amp;= ~(FILE_TYPE_REMOTE);
+
+	if (ftype == FILE_TYPE_DISK) {
+		return STD_HANDLE_FILE;
+	} else if (ftype == FILE_TYPE_PIPE) {
+		return STD_HANDLE_PIPE;
+	} else {
+		DWORD conmode = 0;
+		BOOL res = GetConsoleMode(h, &amp;conmode);
+		if (!res &amp;&amp; (GetLastError() == ERROR_INVALID_HANDLE)) {
+			return STD_HANDLE_UNKNOWN; // Unknown character device.
+		} else {
+			return STD_HANDLE_CONSOLE;
+		}
+	}
+}</pre></details></section><section><h2 id="f76"><code>Error OS_Windows::shell_open(const String &amp; p_uri)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2203-L2225">Строки 2203–2225</a> · Объявление или определение<p>Выражения возврата · <code>OK</code>, <code>ERR_FILE_NOT_FOUND</code>, <code>ERR_FILE_BAD_PATH</code>, <code>ERR_FILE_CORRUPT</code></p><p>Вызовы в исходнике · <code>OS_Windows::shell_open</code>, <code>p_uri.utf16</code></p><details><summary>Текст исходника</summary><pre>Error OS_Windows::shell_open(const String &amp;p_uri) {
+	INT_PTR ret = (INT_PTR)ShellExecuteW(nullptr, nullptr, (LPCWSTR)(p_uri.utf16().get_data()), nullptr, nullptr, SW_SHOWNORMAL);
+	if (ret &gt; 32) {
+		return OK;
+	} else {
+		switch (ret) {
+			case ERROR_FILE_NOT_FOUND:
+			case SE_ERR_DLLNOTFOUND:
+				return ERR_FILE_NOT_FOUND;
+			case ERROR_PATH_NOT_FOUND:
+				return ERR_FILE_BAD_PATH;
+			case ERROR_BAD_FORMAT:
+				return ERR_FILE_CORRUPT;
+			case SE_ERR_ACCESSDENIED:
+				return ERR_UNAUTHORIZED;
+			case 0:
+			case SE_ERR_OOM:
+				return ERR_OUT_OF_MEMORY;
+			default:
+				return FAILED;
+		}
+	}
+}</pre></details></section><section><h2 id="f77"><code>Error OS_Windows::shell_show_in_file_manager(String p_path,bool p_open_folder)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2227-L2265">Строки 2227–2265</a> · Объявление или определение<p>Выражения возврата · <code>OK</code>, <code>ERR_FILE_NOT_FOUND</code>, <code>ERR_FILE_BAD_PATH</code>, <code>ERR_FILE_CORRUPT</code></p><p>Вызовы в исходнике · <code>OS_Windows::shell_show_in_file_manager</code>, <code>DirAccess::dir_exists_absolute</code>, <code>p_path.is_quoted</code>, <code>p_path.quote</code>, <code>p_path.utf16</code></p><details><summary>Текст исходника</summary><pre>Error OS_Windows::shell_show_in_file_manager(String p_path, bool p_open_folder) {
+	bool open_folder = false;
+	if (DirAccess::dir_exists_absolute(p_path) &amp;&amp; p_open_folder) {
+		open_folder = true;
+	}
+
+	if (!p_path.is_quoted()) {
+		p_path = p_path.quote();
+	}
+	p_path = fix_path(p_path);
+
+	INT_PTR ret = OK;
+	if (open_folder) {
+		ret = (INT_PTR)ShellExecuteW(nullptr, nullptr, L&quot;explorer.exe&quot;, LPCWSTR(p_path.utf16().get_data()), nullptr, SW_SHOWNORMAL);
+	} else {
+		ret = (INT_PTR)ShellExecuteW(nullptr, nullptr, L&quot;explorer.exe&quot;, LPCWSTR((String(&quot;/select,&quot;) + p_path).utf16().get_data()), nullptr, SW_SHOWNORMAL);
+	}
+
+	if (ret &gt; 32) {
+		return OK;
+	} else {
+		switch (ret) {
+			case ERROR_FILE_NOT_FOUND:
+			case SE_ERR_DLLNOTFOUND:
+				return ERR_FILE_NOT_FOUND;
+			case ERROR_PATH_NOT_FOUND:
+				return ERR_FILE_BAD_PATH;
+			case ERROR_BAD_FORMAT:
+				return ERR_FILE_CORRUPT;
+			case SE_ERR_ACCESSDENIED:
+				return ERR_UNAUTHORIZED;
+			case 0:
+			case SE_ERR_OOM:
+				return ERR_OUT_OF_MEMORY;
+			default:
+				return FAILED;
+		}
+	}
+}</pre></details></section><section><h2 id="f78"><code>String OS_Windows::get_locale() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2267-L2292">Строки 2267–2292</a> · Объявление или определение<p>Выражения возврата · <code>String(wl-&gt;locale).replace_char(&#x27;-&#x27;, &#x27;_&#x27;)</code>, <code>String(neutral).replace_char(&#x27;-&#x27;, &#x27;_&#x27;)</code>, <code>&quot;en&quot;</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_locale</code>, <code>neutral.is_empty</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_locale() const {
+	const _WinLocale *wl = &amp;_win_locales[0];
+
+	LANGID langid = GetUserDefaultUILanguage();
+	String neutral;
+	int lang = PRIMARYLANGID(langid);
+	int sublang = SUBLANGID(langid);
+
+	while (wl-&gt;locale) {
+		if (wl-&gt;main_lang == lang &amp;&amp; wl-&gt;sublang == SUBLANG_NEUTRAL) {
+			neutral = wl-&gt;locale;
+		}
+
+		if (lang == wl-&gt;main_lang &amp;&amp; sublang == wl-&gt;sublang) {
+			return String(wl-&gt;locale).replace_char(&#x27;-&#x27;, &#x27;_&#x27;);
+		}
+
+		wl++;
+	}
+
+	if (!neutral.is_empty()) {
+		return String(neutral).replace_char(&#x27;-&#x27;, &#x27;_&#x27;);
+	}
+
+	return &quot;en&quot;;
+}</pre></details></section><section><h2 id="f79"><code>String OS_Windows::get_model_name() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2294-L2320">Строки 2294–2320</a> · Объявление или определение<p>Выражения возврата · <code>OS::get_model_name()</code>, <code>sys_name</code>, <code>board_name</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_model_name</code>, <code>OS::get_model_name</code>, <code>String::utf16</code>, <code>sys_name.is_empty</code>, <code>sys_name.to_lower</code>, <code>board_name.is_empty</code>, <code>board_name.to_lower</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_model_name() const {
+	HKEY hkey;
+	if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L&quot;Hardware\\Description\\System\\BIOS&quot;, 0, KEY_QUERY_VALUE, &amp;hkey) != ERROR_SUCCESS) {
+		return OS::get_model_name();
+	}
+
+	String sys_name;
+	String board_name;
+	WCHAR buffer[256];
+	DWORD buffer_len = 256;
+	DWORD vtype = REG_SZ;
+	if (RegQueryValueExW(hkey, L&quot;SystemProductName&quot;, nullptr, &amp;vtype, (LPBYTE)buffer, &amp;buffer_len) == ERROR_SUCCESS &amp;&amp; buffer_len != 0) {
+		sys_name = String::utf16((const char16_t *)buffer, buffer_len).strip_edges();
+	}
+	buffer_len = 256;
+	if (RegQueryValueExW(hkey, L&quot;BaseBoardProduct&quot;, nullptr, &amp;vtype, (LPBYTE)buffer, &amp;buffer_len) == ERROR_SUCCESS &amp;&amp; buffer_len != 0) {
+		board_name = String::utf16((const char16_t *)buffer, buffer_len).strip_edges();
+	}
+	RegCloseKey(hkey);
+	if (!sys_name.is_empty() &amp;&amp; sys_name.to_lower() != &quot;system product name&quot;) {
+		return sys_name;
+	}
+	if (!board_name.is_empty() &amp;&amp; board_name.to_lower() != &quot;base board product&quot;) {
+		return board_name;
+	}
+	return OS::get_model_name();
+}</pre></details></section><section><h2 id="f80"><code>String OS_Windows::get_processor_name() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2322-L2340">Строки 2322–2340</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(&quot;&quot;, String(&quot;Couldn&#x27;t get the CPU model name. Returning an empty string.&quot;));</code></p><p>Выражения возврата · <code>String::utf16((const char16_t *)buffer, buffer_len).strip_edges()</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_processor_name</code>, <code>id.utf16</code>, <code>String::utf16</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_processor_name() const {
+	const String id = &quot;Hardware\\Description\\System\\CentralProcessor\\0&quot;;
+
+	HKEY hkey;
+	if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, (LPCWSTR)(id.utf16().get_data()), 0, KEY_QUERY_VALUE, &amp;hkey) != ERROR_SUCCESS) {
+		ERR_FAIL_V_MSG(&quot;&quot;, String(&quot;Couldn&#x27;t get the CPU model name. Returning an empty string.&quot;));
+	}
+
+	WCHAR buffer[256];
+	DWORD buffer_len = 256;
+	DWORD vtype = REG_SZ;
+	if (RegQueryValueExW(hkey, L&quot;ProcessorNameString&quot;, nullptr, &amp;vtype, (LPBYTE)buffer, &amp;buffer_len) == ERROR_SUCCESS) {
+		RegCloseKey(hkey);
+		return String::utf16((const char16_t *)buffer, buffer_len).strip_edges();
+	} else {
+		RegCloseKey(hkey);
+		ERR_FAIL_V_MSG(&quot;&quot;, String(&quot;Couldn&#x27;t get the CPU model name. Returning an empty string.&quot;));
+	}
+}</pre></details></section><section><h2 id="f81"><code>void OS_Windows::run()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2342-L2359">Строки 2342–2359</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::run</code>, <code>main_loop-&gt;initialize</code>, <code>DisplayServer::get_singleton</code>, <code>Main::iteration</code>, <code>main_loop-&gt;finalize</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::run() {
+	if (!main_loop) {
+		return;
+	}
+
+	main_loop-&gt;initialize();
+
+	while (true) {
+		GodotProfileFrameMark;
+		GodotProfileZone(&quot;OS_Windows::run&quot;);
+		DisplayServer::get_singleton()-&gt;process_events(); // get rid of pending events
+		if (Main::iteration()) {
+			break;
+		}
+	}
+
+	main_loop-&gt;finalize();
+}</pre></details></section><section><h2 id="f82"><code>MainLoop * OS_Windows::get_main_loop() const</code></h2><p>Возвращает <code>main_loop</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2361-L2363">Строки 2361–2363</a> · Объявление или определение<p>Выражения возврата · <code>main_loop</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_main_loop</code></p><details><summary>Текст исходника</summary><pre>MainLoop *OS_Windows::get_main_loop() const {
+	return main_loop;
+}</pre></details></section><section><h2 id="f83"><code>uint64_t OS_Windows::get_embedded_pck_offset() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2365-L2415">Строки 2365–2415</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>off</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_embedded_pck_offset</code>, <code>FileAccess::open</code>, <code>f.is_null</code>, <code>f-&gt;seek</code>, <code>f-&gt;get_32</code>, <code>f-&gt;get_position</code>, <code>f-&gt;get_16</code>, <code>f-&gt;get_buffer</code></p><details><summary>Текст исходника</summary><pre>uint64_t OS_Windows::get_embedded_pck_offset() const {
+	Ref&lt;FileAccess&gt; f = FileAccess::open(get_executable_path(), FileAccess::READ);
+	if (f.is_null()) {
+		return 0;
+	}
+
+	// Process header.
+	{
+		f-&gt;seek(0x3c);
+		uint32_t pe_pos = f-&gt;get_32();
+
+		f-&gt;seek(pe_pos);
+		uint32_t magic = f-&gt;get_32();
+		if (magic != 0x00004550) {
+			return 0;
+		}
+	}
+
+	int num_sections;
+	{
+		int64_t header_pos = f-&gt;get_position();
+
+		f-&gt;seek(header_pos + 2);
+		num_sections = f-&gt;get_16();
+		f-&gt;seek(header_pos + 16);
+		uint16_t opt_header_size = f-&gt;get_16();
+
+		// Skip rest of header + optional header to go to the section headers.
+		f-&gt;seek(f-&gt;get_position() + 2 + opt_header_size);
+	}
+	int64_t section_table_pos = f-&gt;get_position();
+
+	// Search for the &quot;pck&quot; section.
+	int64_t off = 0;
+	for (int i = 0; i &lt; num_sections; ++i) {
+		int64_t section_header_pos = section_table_pos + i * 40;
+		f-&gt;seek(section_header_pos);
+
+		uint8_t section_name[9];
+		f-&gt;get_buffer(section_name, 8);
+		section_name[8] = &#x27;\0&#x27;;
+
+		if (strcmp((char *)section_name, &quot;pck&quot;) == 0) {
+			f-&gt;seek(section_header_pos + 20);
+			off = f-&gt;get_32();
+			break;
+		}
+	}
+
+	return off;
+}</pre></details></section><section><h2 id="f84"><code>String OS_Windows::get_config_path() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2417-L2422">Строки 2417–2422</a> · Объявление или определение<p>Выражения возврата · <code>get_environment(&quot;APPDATA&quot;).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;)</code>, <code>&quot;.&quot;</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_config_path</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_config_path() const {
+	if (has_environment(&quot;APPDATA&quot;)) {
+		return get_environment(&quot;APPDATA&quot;).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;);
+	}
+	return &quot;.&quot;;
+}</pre></details></section><section><h2 id="f85"><code>String OS_Windows::get_data_path() const</code></h2><p>Возвращает <code>get_config_path()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2424-L2426">Строки 2424–2426</a> · Объявление или определение<p>Выражения возврата · <code>get_config_path()</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_data_path</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_data_path() const {
+	return get_config_path();
+}</pre></details></section><section><h2 id="f86"><code>String OS_Windows::get_cache_path() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2428-L2439">Строки 2428–2439</a> · Объявление или определение<p>Выражения возврата · <code>cache_path_cache</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_cache_path</code>, <code>cache_path_cache.is_empty</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_cache_path() const {
+	static String cache_path_cache;
+	if (cache_path_cache.is_empty()) {
+		if (has_environment(&quot;LOCALAPPDATA&quot;)) {
+			cache_path_cache = get_environment(&quot;LOCALAPPDATA&quot;).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;);
+		}
+		if (cache_path_cache.is_empty()) {
+			cache_path_cache = get_temp_path();
+		}
+	}
+	return cache_path_cache;
+}</pre></details></section><section><h2 id="f87"><code>String OS_Windows::get_temp_path() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2441-L2463">Строки 2441–2463</a> · Объявление или определение<p>Выражения возврата · <code>temp_path_cache.replace_char(&#x27;\\&#x27;, &#x27;/&#x27;).trim_suffix(&quot;/&quot;)</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_temp_path</code>, <code>temp_path_cache.is_empty</code>, <code>temp_path.resize</code>, <code>temp_path.size</code>, <code>temp_path.ptrw</code>, <code>String::utf16</code>, <code>temp_path.ptr</code>, <code>temp_path_cache.replace_char</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_temp_path() const {
+	static String temp_path_cache;
+	if (temp_path_cache.is_empty()) {
+		{
+			Vector&lt;WCHAR&gt; temp_path;
+			// The maximum possible size is MAX_PATH+1 (261) + terminating null character.
+			temp_path.resize(MAX_PATH + 2);
+			DWORD temp_path_length = GetTempPathW(temp_path.size(), temp_path.ptrw());
+			if (temp_path_length &gt; 0 &amp;&amp; temp_path_length &lt; temp_path.size()) {
+				temp_path_cache = String::utf16((const char16_t *)temp_path.ptr());
+				// Let&#x27;s try to get the long path instead of the short path (with tildes ~).
+				DWORD temp_path_long_length = GetLongPathNameW(temp_path.ptr(), temp_path.ptrw(), temp_path.size());
+				if (temp_path_long_length &gt; 0 &amp;&amp; temp_path_long_length &lt; temp_path.size()) {
+					temp_path_cache = String::utf16((const char16_t *)temp_path.ptr());
+				}
+			}
+		}
+		if (temp_path_cache.is_empty()) {
+			temp_path_cache = get_config_path();
+		}
+	}
+	return temp_path_cache.replace_char(&#x27;\\&#x27;, &#x27;/&#x27;).trim_suffix(&quot;/&quot;);
+}</pre></details></section><section><h2 id="f88"><code>String OS_Windows::get_godot_dir_name() const</code></h2><p>Возвращает <code>String(GODOT_VERSION_SHORT_NAME).capitalize()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2466-L2468">Строки 2466–2468</a> · Объявление или определение<p>Выражения возврата · <code>String(GODOT_VERSION_SHORT_NAME).capitalize()</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_godot_dir_name</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_godot_dir_name() const {
+	return String(GODOT_VERSION_SHORT_NAME).capitalize();
+}</pre></details></section><section><h2 id="f89"><code>String OS_Windows::get_system_dir(SystemDir p_dir,bool p_shared_storage) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2470-L2506">Строки 2470–2506</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(res != S_OK, String());</code></p><p>Выражения возврата · <code>path</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_system_dir</code>, <code>String::utf16</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_system_dir(SystemDir p_dir, bool p_shared_storage) const {
+	KNOWNFOLDERID id;
+
+	switch (p_dir) {
+		case SYSTEM_DIR_DESKTOP: {
+			id = FOLDERID_Desktop;
+		} break;
+		case SYSTEM_DIR_DCIM: {
+			id = FOLDERID_Pictures;
+		} break;
+		case SYSTEM_DIR_DOCUMENTS: {
+			id = FOLDERID_Documents;
+		} break;
+		case SYSTEM_DIR_DOWNLOADS: {
+			id = FOLDERID_Downloads;
+		} break;
+		case SYSTEM_DIR_MOVIES: {
+			id = FOLDERID_Videos;
+		} break;
+		case SYSTEM_DIR_MUSIC: {
+			id = FOLDERID_Music;
+		} break;
+		case SYSTEM_DIR_PICTURES: {
+			id = FOLDERID_Pictures;
+		} break;
+		case SYSTEM_DIR_RINGTONES: {
+			id = FOLDERID_Music;
+		} break;
+	}
+
+	PWSTR szPath;
+	HRESULT res = SHGetKnownFolderPath(id, 0, nullptr, &amp;szPath);
+	ERR_FAIL_COND_V(res != S_OK, String());
+	String path = String::utf16((const char16_t *)szPath).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;);
+	CoTaskMemFree(szPath);
+	return path;
+}</pre></details></section><section><h2 id="f90"><code>String OS_Windows::get_user_data_dir(const String &amp; p_user_dir) const</code></h2><p>Возвращает <code>get_data_path().path_join(p_user_dir).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2508-L2510">Строки 2508–2510</a> · Объявление или определение<p>Выражения возврата · <code>get_data_path().path_join(p_user_dir).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;)</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_user_data_dir</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_user_data_dir(const String &amp;p_user_dir) const {
+	return get_data_path().path_join(p_user_dir).replace_char(&#x27;\\&#x27;, &#x27;/&#x27;);
+}</pre></details></section><section><h2 id="f91"><code>String OS_Windows::expand_path(const String &amp; p_path) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2512-L2523">Строки 2512–2523</a> · Объявление или определение<p>Выражения возврата · <code>path</code></p><p>Вызовы в исходнике · <code>OS_Windows::expand_path</code>, <code>path.begins_with</code>, <code>home.is_empty</code>, <code>path.substr</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::expand_path(const String &amp;p_path) const {
+	String path = p_path;
+
+	if (path.begins_with(&quot;~/&quot;) || path.begins_with(&quot;~\\&quot;) || path == &quot;~&quot;) {
+		String home = get_environment(&quot;USERPROFILE&quot;);
+		if (!home.is_empty()) {
+			path = home + path.substr(1);
+		}
+	}
+
+	return path;
+}</pre></details></section><section><h2 id="f92"><code>String OS_Windows::get_unique_id() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2525-L2531">Строки 2525–2531</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!GetCurrentHwProfileA(&amp;HwProfInfo), &quot;&quot;);</code></p><p>Выражения возврата · <code>String::ascii(Span&lt;char&gt;(HwProfInfo.szHwProfileGuid, strnlen(HwProfInfo.szHwProfileGuid, HW_PROFILE_GUIDLEN)))</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_unique_id</code>, <code>String::ascii</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_unique_id() const {
+	HW_PROFILE_INFOA HwProfInfo;
+	ERR_FAIL_COND_V(!GetCurrentHwProfileA(&amp;HwProfInfo), &quot;&quot;);
+
+	// Note: Windows API returns a GUID with null termination.
+	return String::ascii(Span&lt;char&gt;(HwProfInfo.szHwProfileGuid, strnlen(HwProfInfo.szHwProfileGuid, HW_PROFILE_GUIDLEN)));
+}</pre></details></section><section><h2 id="f93"><code>bool OS_Windows::_check_internal_feature_support(const String &amp; p_feature)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2533-L2542">Строки 2533–2542</a> · Объявление или определение<p>Выражения возврата · <code>dwrite_init</code>, <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>OS_Windows::_check_internal_feature_support</code></p><details><summary>Текст исходника</summary><pre>bool OS_Windows::_check_internal_feature_support(const String &amp;p_feature) {
+	if (p_feature == &quot;system_fonts&quot;) {
+		return dwrite_init;
+	}
+	if (p_feature == &quot;pc&quot;) {
+		return true;
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f94"><code>void OS_Windows::disable_crash_handler()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2544-L2546">Строки 2544–2546</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::disable_crash_handler</code>, <code>crash_handler.disable</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::disable_crash_handler() {
+	crash_handler.disable();
+}</pre></details></section><section><h2 id="f95"><code>bool OS_Windows::is_disable_crash_handler() const</code></h2><p>Возвращает <code>crash_handler.is_disabled()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2548-L2550">Строки 2548–2550</a> · Объявление или определение<p>Выражения возврата · <code>crash_handler.is_disabled()</code></p><p>Вызовы в исходнике · <code>OS_Windows::is_disable_crash_handler</code>, <code>crash_handler.is_disabled</code></p><details><summary>Текст исходника</summary><pre>bool OS_Windows::is_disable_crash_handler() const {
+	return crash_handler.is_disabled();
+}</pre></details></section><section><h2 id="f96"><code>Error OS_Windows::move_to_trash(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2552-L2578">Строки 2552–2578</a> · Объявление или определение<p>Выражения возврата · <code>FAILED</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>OS_Windows::move_to_trash</code>, <code>p_path.utf16</code>, <code>utf16.length</code>, <code>utf16.get_data</code></p><details><summary>Текст исходника</summary><pre>Error OS_Windows::move_to_trash(const String &amp;p_path) {
+	SHFILEOPSTRUCTW sf;
+
+	Char16String utf16 = p_path.utf16();
+	WCHAR *from = new WCHAR[utf16.length() + 2];
+	wcscpy_s(from, utf16.length() + 1, (LPCWSTR)(utf16.get_data()));
+	from[utf16.length() + 1] = 0;
+
+	sf.hwnd = main_window;
+	sf.wFunc = FO_DELETE;
+	sf.pFrom = from;
+	sf.pTo = nullptr;
+	sf.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION;
+	sf.fAnyOperationsAborted = FALSE;
+	sf.hNameMappings = nullptr;
+	sf.lpszProgressTitle = nullptr;
+
+	int ret = SHFileOperationW(&amp;sf);
+	delete[] from;
+
+	if (ret) {
+		ERR_PRINT(&quot;SHFileOperation error: &quot; + itos(ret));
+		return FAILED;
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f97"><code>String OS_Windows::get_system_ca_certificates()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2580-L2609">Строки 2580–2609</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V_MSG(cert_store, &quot;&quot;, &quot;Failed to read the root certificate store.&quot;);</code></p><p>Выражения возврата · <code>certs</code></p><p>Вызовы в исходнике · <code>OS_Windows::get_system_ca_certificates</code>, <code>pba.resize</code>, <code>pba.ptrw</code>, <code>String::ascii</code>, <code>pba.ptr</code></p><details><summary>Текст исходника</summary><pre>String OS_Windows::get_system_ca_certificates() {
+	HCERTSTORE cert_store = CertOpenSystemStoreA(0, &quot;ROOT&quot;);
+	ERR_FAIL_NULL_V_MSG(cert_store, &quot;&quot;, &quot;Failed to read the root certificate store.&quot;);
+
+	FILETIME curr_time;
+	GetSystemTimeAsFileTime(&amp;curr_time);
+
+	String certs;
+	PCCERT_CONTEXT curr = CertEnumCertificatesInStore(cert_store, nullptr);
+	while (curr) {
+		FILETIME ft;
+		DWORD size = sizeof(ft);
+		// Check if the certificate is disallowed.
+		if (CertGetCertificateContextProperty(curr, CERT_DISALLOWED_FILETIME_PROP_ID, &amp;ft, &amp;size) &amp;&amp; CompareFileTime(&amp;curr_time, &amp;ft) != -1) {
+			curr = CertEnumCertificatesInStore(cert_store, curr);
+			continue;
+		}
+		// Encode and add to certificate list.
+		bool success = CryptBinaryToStringA(curr-&gt;pbCertEncoded, curr-&gt;cbCertEncoded, CRYPT_STRING_BASE64HEADER | CRYPT_STRING_NOCR, nullptr, &amp;size);
+		ERR_CONTINUE(!success);
+		PackedByteArray pba;
+		pba.resize(size + 1);
+		CryptBinaryToStringA(curr-&gt;pbCertEncoded, curr-&gt;cbCertEncoded, CRYPT_STRING_BASE64HEADER | CRYPT_STRING_NOCR, (char *)pba.ptrw(), &amp;size);
+		pba.write[size] = 0;
+		certs += String::ascii(Span((const char *)pba.ptr(), strlen((const char *)pba.ptr())));
+		curr = CertEnumCertificatesInStore(cert_store, curr);
+	}
+	CertCloseStore(cert_store, 0);
+	return certs;
+}</pre></details></section><section><h2 id="f98"><code>void OS_Windows::add_frame_delay(bool p_can_draw,bool p_wake_for_events)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2611-L2676">Строки 2611–2676</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::add_frame_delay</code>, <code>DisplayServer::get_singleton</code>, <code>Math::floor</code>, <code>Engine::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void OS_Windows::add_frame_delay(bool p_can_draw, bool p_wake_for_events) {
+	if (p_wake_for_events) {
+		uint64_t delay = get_frame_delay(p_can_draw);
+		if (delay == 0) {
+			return;
+		}
+
+		DisplayServer *ds = DisplayServer::get_singleton();
+		DisplayServerWindows *ds_win = Object::cast_to&lt;DisplayServerWindows&gt;(ds);
+		if (ds_win) {
+			MsgWaitForMultipleObjects(0, nullptr, false, Math::floor(double(delay) / 1000.0), QS_ALLINPUT);
+			return;
+		}
+	}
+
+	const uint32_t frame_delay = Engine::get_singleton()-&gt;get_frame_delay();
+	if (frame_delay) {
+		// Add fixed frame delay to decrease CPU/GPU usage. This doesn&#x27;t take
+		// the actual frame time into account.
+		// Due to the high fluctuation of the actual sleep duration, it&#x27;s not recommended
+		// to use this as a FPS limiter.
+		delay_usec(frame_delay * 1000);
+	}
+
+	// Add a dynamic frame delay to decrease CPU/GPU usage. This takes the
+	// previous frame time into account for a smoother result.
+	uint64_t dynamic_delay = 0;
+	if (is_in_low_processor_usage_mode() || !p_can_draw) {
+		dynamic_delay = get_low_processor_usage_mode_sleep_usec();
+	}
+	const int max_fps = Engine::get_singleton()-&gt;get_max_fps();
+	if (max_fps &gt; 0 &amp;&amp; !Engine::get_singleton()-&gt;is_editor_hint()) {
+		// Override the low processor usage mode sleep delay if the target FPS is lower.
+		dynamic_delay = MAX(dynamic_delay, (uint64_t)(1000000 / max_fps));
+	}
+
+	if (dynamic_delay &gt; 0) {
+		target_ticks += dynamic_delay;
+		uint64_t current_ticks = get_ticks_usec();
+
+		if (!is_in_low_processor_usage_mode()) {
+			if (target_ticks &gt; current_ticks + delay_resolution) {
+				uint64_t delay_time = target_ticks - current_ticks - delay_resolution;
+				// Make sure we always sleep for a multiple of delay_resolution to avoid overshooting.
+				// Refer to: https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleep#remarks
+				delay_time = (delay_time / delay_resolution) * delay_resolution;
+				if (delay_time &gt; 0) {
+					delay_usec(delay_time);
+				}
+			}
+			// Busy wait for the remainder of time.
+			while (get_ticks_usec() &lt; target_ticks) {
+				YieldProcessor();
+			}
+		} else {
+			// Use a more relaxed approach for low processor usage mode.
+			// This has worse frame pacing but is more power efficient.
+			if (current_ticks &lt; target_ticks) {
+				delay_usec(target_ticks - current_ticks);
+			}
+		}
+
+		current_ticks = get_ticks_usec();
+		target_ticks = MIN(MAX(target_ticks, current_ticks - dynamic_delay), current_ticks + dynamic_delay);
+	}
+}</pre></details></section><section><h2 id="f99"><code>bool OS_Windows::_test_create_rendering_device(const String &amp; p_display_driver) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2679-L2712">Строки 2679–2712</a> · Объявление или определение<p>Выражения возврата · <code>ok</code></p><p>Вызовы в исходнике · <code>OS_Windows::_test_create_rendering_device</code>, <code>rcd-&gt;initialize</code>, <code>rd-&gt;initialize</code></p><details><summary>Текст исходника</summary><pre>bool OS_Windows::_test_create_rendering_device(const String &amp;p_display_driver) const {
+	// Tests Rendering Device creation.
+
+	bool ok = false;
+#if defined(RD_ENABLED)
+	Error err;
+	RenderingContextDriver *rcd = nullptr;
+
+#if defined(VULKAN_ENABLED)
+	rcd = memnew(RenderingContextDriverVulkan);
+#endif
+#ifdef D3D12_ENABLED
+	if (rcd == nullptr) {
+		rcd = memnew(RenderingContextDriverD3D12);
+	}
+#endif
+	if (rcd != nullptr) {
+		err = rcd-&gt;initialize();
+		if (err == OK) {
+			RenderingDevice *rd = memnew(RenderingDevice);
+			err = rd-&gt;initialize(rcd);
+			memdelete(rd);
+			rd = nullptr;
+			if (err == OK) {
+				ok = true;
+			}
+		}
+		memdelete(rcd);
+		rcd = nullptr;
+	}
+#endif
+
+	return ok;
+}</pre></details></section><section><h2 id="f100"><code>bool OS_Windows::_test_create_rendering_device_and_gl(const String &amp; p_display_driver) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2714-L2770">Строки 2714–2770</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>ok</code></p><p>Вызовы в исходнике · <code>OS_Windows::_test_create_rendering_device_and_gl</code>, <code>test_gl_manager_native-&gt;window_create</code>, <code>RasterizerGLES3::make_current</code></p><details><summary>Текст исходника</summary><pre>bool OS_Windows::_test_create_rendering_device_and_gl(const String &amp;p_display_driver) const {
+	// Tests OpenGL context and Rendering Device simultaneous creation. This function is expected to crash on some NVIDIA drivers.
+
+	WNDCLASSEXW wc_probe;
+	memset(&amp;wc_probe, 0, sizeof(WNDCLASSEXW));
+	wc_probe.cbSize = sizeof(WNDCLASSEXW);
+	wc_probe.style = CS_OWNDC | CS_DBLCLKS;
+	wc_probe.lpfnWndProc = (WNDPROC)::DefWindowProcW;
+	wc_probe.cbClsExtra = 0;
+	wc_probe.cbWndExtra = 0;
+	wc_probe.hInstance = GetModuleHandle(nullptr);
+	wc_probe.hIcon = LoadIcon(nullptr, IDI_WINLOGO);
+	wc_probe.hCursor = nullptr;
+	wc_probe.hbrBackground = nullptr;
+	wc_probe.lpszMenuName = nullptr;
+	wc_probe.lpszClassName = L&quot;Engine probe window&quot;;
+
+	if (!RegisterClassExW(&amp;wc_probe)) {
+		return false;
+	}
+
+	HWND hWnd = CreateWindowExW(WS_EX_WINDOWEDGE, L&quot;Engine probe window&quot;, L&quot;&quot;, WS_OVERLAPPEDWINDOW, 0, 0, 800, 600, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+	if (!hWnd) {
+		UnregisterClassW(L&quot;Engine probe window&quot;, GetModuleHandle(nullptr));
+		return false;
+	}
+
+	bool ok = true;
+#ifdef GLES3_ENABLED
+	GLManagerNative_Windows *test_gl_manager_native = memnew(GLManagerNative_Windows);
+	if (test_gl_manager_native-&gt;window_create(DisplayServerEnums::MAIN_WINDOW_ID, hWnd, GetModuleHandle(nullptr), 800, 600) == OK) {
+		RasterizerGLES3::make_current(true);
+	} else {
+		ok = false;
+	}
+#endif
+
+	MSG msg = {};
+	while (PeekMessageW(&amp;msg, nullptr, 0, 0, PM_REMOVE)) {
+		TranslateMessage(&amp;msg);
+		DispatchMessageW(&amp;msg);
+	}
+
+	if (ok) {
+		ok = _test_create_rendering_device(p_display_driver);
+	}
+
+#ifdef GLES3_ENABLED
+	if (test_gl_manager_native) {
+		memdelete(test_gl_manager_native);
+	}
+#endif
+
+	DestroyWindow(hWnd);
+	UnregisterClassW(L&quot;Engine probe window&quot;, GetModuleHandle(nullptr));
+	return ok;
+}</pre></details></section><section><h2 id="f101"><code>bool _hid_is_controller(HANDLE p_hid_handle)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2789-L2812">Строки 2789–2812</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><details><summary>Текст исходника</summary><pre>bool _hid_is_controller(HANDLE p_hid_handle) {
+	PHIDP_PREPARSED_DATA hid_preparsed = nullptr;
+	BOOLEAN preparsed_res = HidD_GetPreparsedData(p_hid_handle, &amp;hid_preparsed);
+	if (!preparsed_res) {
+		return false;
+	}
+
+	HIDP_CAPS hid_caps = {};
+	NTSTATUS caps_res = HidP_GetCaps(hid_preparsed, &amp;hid_caps);
+	HidD_FreePreparsedData(hid_preparsed);
+	if (caps_res != HIDP_STATUS_SUCCESS) {
+		return false;
+	}
+
+	if (hid_caps.UsagePage != HID_USAGE_PAGE_GENERIC) {
+		return false;
+	}
+
+	if (hid_caps.Usage == HID_USAGE_GENERIC_JOYSTICK || hid_caps.Usage == HID_USAGE_GENERIC_GAMEPAD || hid_caps.Usage == HID_USAGE_GENERIC_MULTI_AXIS_CONTROLLER) {
+		return true;
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f102"><code>IAT_HOOK_CALL BOOLEAN __stdcall Hook_HidD_GetProductString(HANDLE p_object,void * p_buffer,ULONG p_buffer_length)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2814-L2830">Строки 2814–2830</a> · Объявление или определение<p>Выражения возврата · <code>HidD_GetProductString(p_object, p_buffer, p_buffer_length)</code>, <code>TRUE</code>, <code>FALSE</code></p><details><summary>Текст исходника</summary><pre>IAT_HOOK_CALL BOOLEAN __stdcall Hook_HidD_GetProductString(HANDLE p_object, void *p_buffer, ULONG p_buffer_length) {
+	constexpr const wchar_t unknown_product_string[] = L&quot;Unknown HID Device&quot;;
+	constexpr size_t unknown_product_length = sizeof(unknown_product_string);
+
+	if (_hid_is_controller(p_object)) {
+		return HidD_GetProductString(p_object, p_buffer, p_buffer_length);
+	}
+
+	// The HID is (probably) not a controller, so we don&#x27;t care about returning its actual product string.
+	// This avoids stalls on `EnumDevices` because DirectInput attempts to enumerate all HIDs, including some DACs
+	// and other devices which take too long to respond to those requests, added to the lack of a shorter timeout.
+	if (p_buffer_length &gt;= unknown_product_length) {
+		memcpy(p_buffer, unknown_product_string, unknown_product_length);
+		return TRUE;
+	}
+	return FALSE;
+}</pre></details></section><section><h2 id="f103"><code>IAT_HOOK_CALL FARPROC __stdcall Hook_GetProcAddress(HMODULE p_module,LPCSTR p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2832-L2840">Строки 2832–2840</a> · Объявление или определение<p>Выражения возврата · <code>(FARPROC)(LPVOID)Hook_HidD_GetProductString</code>, <code>Original_GetProcAddress(p_module, p_name)</code>, <code>nullptr</code></p><details><summary>Текст исходника</summary><pre>IAT_HOOK_CALL FARPROC __stdcall Hook_GetProcAddress(HMODULE p_module, LPCSTR p_name) {
+	if (String(p_name) == &quot;HidD_GetProductString&quot;) {
+		return (FARPROC)(LPVOID)Hook_HidD_GetProductString;
+	}
+	if (Original_GetProcAddress) {
+		return Original_GetProcAddress(p_module, p_name);
+	}
+	return nullptr;
+}</pre></details></section><section><h2 id="f104"><code>LPVOID install_iat_hook(const String &amp; p_target,const String &amp; p_module,const String &amp; p_symbol,LPVOID p_hook_func)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2842-L2873">Строки 2842–2873</a> · Объявление или определение<p>Выражения возврата · <code>old_func</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>p_target.ascii</code>, <code>p_symbol.to_lower</code></p><details><summary>Текст исходника</summary><pre>LPVOID install_iat_hook(const String &amp;p_target, const String &amp;p_module, const String &amp;p_symbol, LPVOID p_hook_func) {
+	LPVOID image_base = LoadLibraryA(p_target.ascii().get_data());
+	if (image_base) {
+		PIMAGE_NT_HEADERS nt_headers = (PIMAGE_NT_HEADERS)((DWORD_PTR)image_base + ((PIMAGE_DOS_HEADER)image_base)-&gt;e_lfanew);
+		PIMAGE_IMPORT_DESCRIPTOR import_descriptor = (PIMAGE_IMPORT_DESCRIPTOR)((DWORD_PTR)image_base + nt_headers-&gt;OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress);
+		while (import_descriptor-&gt;Name != 0) {
+			LPCSTR library_name = (LPCSTR)((DWORD_PTR)image_base + import_descriptor-&gt;Name);
+			if (String(library_name).to_lower() == p_module) {
+				PIMAGE_THUNK_DATA original_first_thunk = (PIMAGE_THUNK_DATA)((DWORD_PTR)image_base + import_descriptor-&gt;OriginalFirstThunk);
+				PIMAGE_THUNK_DATA first_thunk = (PIMAGE_THUNK_DATA)((DWORD_PTR)image_base + import_descriptor-&gt;FirstThunk);
+
+				while ((LPVOID)original_first_thunk-&gt;u1.AddressOfData != nullptr) {
+					PIMAGE_IMPORT_BY_NAME function_import = (PIMAGE_IMPORT_BY_NAME)((DWORD_PTR)image_base + original_first_thunk-&gt;u1.AddressOfData);
+					if (String(function_import-&gt;Name).to_lower() == p_symbol.to_lower()) {
+						DWORD old_protect = 0;
+						VirtualProtect((LPVOID)(&amp;first_thunk-&gt;u1.Function), 8, PAGE_READWRITE, &amp;old_protect);
+
+						LPVOID old_func = (LPVOID)first_thunk-&gt;u1.Function;
+						first_thunk-&gt;u1.Function = (DWORD_PTR)p_hook_func;
+
+						VirtualProtect((LPVOID)(&amp;first_thunk-&gt;u1.Function), 8, old_protect, nullptr);
+						return old_func;
+					}
+					original_first_thunk++;
+					first_thunk++;
+				}
+			}
+			import_descriptor++;
+		}
+	}
+	return nullptr;
+}</pre></details></section><section><h2 id="f105"><code>OS_Windows::OS_Windows(HINSTANCE _hInstance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2875-L2931">Строки 2875–2931</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS_Windows::OS_Windows</code>, <code>current_dir_name.resize_uninitialized</code>, <code>current_dir_name.size</code>, <code>current_dir_name.ptrw</code>, <code>current_dir_name.get_data</code>, <code>new_current_dir_name.resize_uninitialized</code>, <code>new_current_dir_name.ptrw</code>, <code>new_current_dir_name.size</code></p><details><summary>Текст исходника</summary><pre>OS_Windows::OS_Windows(HINSTANCE _hInstance) {
+	hInstance = _hInstance;
+
+	Original_GetProcAddress = (GetProcAddressType)install_iat_hook(&quot;dinput8.dll&quot;, &quot;kernel32.dll&quot;, &quot;GetProcAddress&quot;, (LPVOID)Hook_GetProcAddress);
+	Original_HidD_GetProductString = (HidD_GetProductStringType)install_iat_hook(&quot;dinput8.dll&quot;, &quot;hid.dll&quot;, &quot;HidD_GetProductString&quot;, (LPVOID)Hook_HidD_GetProductString);
+
+	_init_encodings();
+
+	// Reset CWD to ensure long path is used.
+	Char16String current_dir_name;
+	size_t str_len = GetCurrentDirectoryW(0, nullptr);
+	current_dir_name.resize_uninitialized(str_len + 1);
+	GetCurrentDirectoryW(current_dir_name.size(), (LPWSTR)current_dir_name.ptrw());
+
+	Char16String new_current_dir_name;
+	str_len = GetLongPathNameW((LPCWSTR)current_dir_name.get_data(), nullptr, 0);
+	new_current_dir_name.resize_uninitialized(str_len + 1);
+	GetLongPathNameW((LPCWSTR)current_dir_name.get_data(), (LPWSTR)new_current_dir_name.ptrw(), new_current_dir_name.size());
+
+	SetCurrentDirectoryW((LPCWSTR)new_current_dir_name.get_data());
+
+#ifndef WINDOWS_SUBSYSTEM_CONSOLE
+	RedirectIOToConsole();
+#endif
+
+	SetConsoleOutputCP(CP_UTF8);
+	SetConsoleCP(CP_UTF8);
+
+	CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+#ifdef WASAPI_ENABLED
+	AudioDriverManager::add_driver(&amp;driver_wasapi);
+#endif
+#ifdef XAUDIO2_ENABLED
+	AudioDriverManager::add_driver(&amp;driver_xaudio2);
+#endif
+
+	DisplayServerWindows::register_windows_driver();
+
+	// Enable ANSI escape code support on Windows 10 v1607 (Anniversary Update) and later.
+	// This lets the engine and projects use ANSI escape codes to color text just like on macOS and Linux.
+	//
+	// NOTE: The engine does not use ANSI escape codes to color error/warning messages; it uses Windows API calls instead.
+	// Therefore, error/warning messages are still colored on Windows versions older than 10.
+	HANDLE stdoutHandle = GetStdHandle(STD_OUTPUT_HANDLE);
+	DWORD outMode = 0;
+	GetConsoleMode(stdoutHandle, &amp;outMode);
+	outMode |= ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+	if (!SetConsoleMode(stdoutHandle, outMode)) {
+		// Windows 10 prior to Anniversary Update.
+		print_verbose(&quot;Can&#x27;t set the ENABLE_VIRTUAL_TERMINAL_PROCESSING Windows console mode. `print_rich()` will not work as expected.&quot;);
+	}
+
+	Vector&lt;Logger *&gt; loggers;
+	loggers.push_back(memnew(WindowsTerminalLogger));
+	_set_logger(memnew(CompositeLogger(loggers)));
+}</pre></details></section><section><h2 id="f106"><code>OS_Windows::~OS_Windows()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/os_windows.cpp#L2933-L2935">Строки 2933–2935</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>OS_Windows::~OS_Windows() {
+	CoUninitialize();
+}</pre></details></section></main></html>

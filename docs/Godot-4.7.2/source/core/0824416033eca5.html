@@ -1,0 +1,330 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/io/file_access_compressed.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/io/file_access_compressed.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp">Файл в релизе</a><section><h2 id="f0"><code>void FileAccessCompressed::configure(const String &amp; p_magic,Compression::Mode p_mode,uint32_t p_block_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L35-L41">Строки 35–41</a> · Объявление или определение<p>Вызовы в исходнике · <code>FileAccessCompressed::configure</code>, <code>p_magic.ascii</code></p><details><summary>Текст исходника</summary><pre>void FileAccessCompressed::configure(const String &amp;p_magic, Compression::Mode p_mode, uint32_t p_block_size) {
+	magic = p_magic.ascii().get_data();
+	magic = (magic + &quot;    &quot;).substr(0, 4);
+
+	cmode = p_mode;
+	block_size = p_block_size;
+}</pre></details></section><section><h2 id="f1"><code>Error FileAccessCompressed::open_after_magic(Ref&lt;FileAccess&gt; p_base)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L43-L78">Строки 43–78</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(ERR_FILE_CORRUPT, vformat(&quot;Can&#x27;t open compressed file &#x27;%s&#x27; with block size 0, it is corrupted.&quot;, p_base-&gt;get_path()));</code></p><p>Выражения возврата · <code>ret == -1 ? ERR_FILE_CORRUPT : OK</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::open_after_magic</code>, <code>f-&gt;get_32</code>, <code>f.unref</code>, <code>p_base-&gt;get_path</code>, <code>f-&gt;get_position</code>, <code>read_blocks.push_back</code>, <code>comp_buffer.resize</code>, <code>buffer.resize</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessCompressed::open_after_magic(Ref&lt;FileAccess&gt; p_base) {
+	f = p_base;
+	cmode = (Compression::Mode)f-&gt;get_32();
+	block_size = f-&gt;get_32();
+	if (block_size == 0) {
+		f.unref();
+		ERR_FAIL_V_MSG(ERR_FILE_CORRUPT, vformat(&quot;Can&#x27;t open compressed file &#x27;%s&#x27; with block size 0, it is corrupted.&quot;, p_base-&gt;get_path()));
+	}
+	read_total = f-&gt;get_32();
+	uint32_t bc = (read_total / block_size) + 1;
+	uint64_t acc_ofs = f-&gt;get_position() + bc * 4;
+	uint32_t max_bs = 0;
+	for (uint32_t i = 0; i &lt; bc; i++) {
+		ReadBlock rb;
+		rb.offset = acc_ofs;
+		rb.csize = f-&gt;get_32();
+		acc_ofs += rb.csize;
+		max_bs = MAX(max_bs, rb.csize);
+		read_blocks.push_back(rb);
+	}
+
+	comp_buffer.resize(max_bs);
+	buffer.resize(block_size);
+	read_ptr = buffer.ptrw();
+	f-&gt;get_buffer(comp_buffer.ptrw(), read_blocks[0].csize);
+	at_end = false;
+	read_eof = false;
+	read_block_count = bc;
+	read_block_size = read_blocks.size() == 1 ? read_total : block_size;
+
+	const int64_t ret = Compression::decompress(buffer.ptrw(), read_block_size, comp_buffer.ptr(), read_blocks[0].csize, cmode);
+	read_block = 0;
+	read_pos = 0;
+
+	return ret == -1 ? ERR_FILE_CORRUPT : OK;
+}</pre></details></section><section><h2 id="f2"><code>Error FileAccessCompressed::open_internal(const String &amp; p_path,int p_mode_flags)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L80-L114">Строки 80–114</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(p_mode_flags == READ_WRITE, ERR_UNAVAILABLE);</code></p><p>Выражения возврата · <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::open_internal</code>, <code>FileAccess::open</code>, <code>f.unref</code>, <code>buffer.clear</code>, <code>buffer.resize</code>, <code>buffer.ptrw</code>, <code>f-&gt;get_buffer</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessCompressed::open_internal(const String &amp;p_path, int p_mode_flags) {
+	ERR_FAIL_COND_V(p_mode_flags == READ_WRITE, ERR_UNAVAILABLE);
+	_close();
+
+	Error err;
+	f = FileAccess::open(p_path, p_mode_flags, &amp;err);
+	if (err != OK) {
+		//not openable
+		f.unref();
+		return err;
+	}
+
+	if (p_mode_flags &amp; WRITE) {
+		buffer.clear();
+		writing = true;
+		write_pos = 0;
+		write_buffer_size = 256;
+		buffer.resize(256);
+		write_max = 0;
+		write_ptr = buffer.ptrw();
+
+		//don&#x27;t store anything else unless it&#x27;s done saving!
+	} else {
+		char rmagic[5];
+		f-&gt;get_buffer((uint8_t *)rmagic, 4);
+		rmagic[4] = 0;
+		err = ERR_FILE_UNRECOGNIZED;
+		if (magic != rmagic || (err = open_after_magic(f)) != OK) {
+			f.unref();
+			return err;
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f3"><code>void FileAccessCompressed::_close()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L116-L167">Строки 116–167</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(compressed_size &lt; 0, &quot;FileAccessCompressed: Error compressing data.&quot;);</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::_close</code>, <code>f.is_null</code>, <code>magic.utf8</code>, <code>f-&gt;store_buffer</code>, <code>mgc.get_data</code>, <code>mgc.length</code>, <code>f-&gt;store_32</code>, <code>temp_cblock.resize</code></p><details><summary>Текст исходника</summary><pre>void FileAccessCompressed::_close() {
+	if (f.is_null()) {
+		return;
+	}
+
+	if (writing) {
+		//save block table and all compressed blocks
+
+		CharString mgc = magic.utf8();
+		f-&gt;store_buffer((const uint8_t *)mgc.get_data(), mgc.length()); //write header 4
+		f-&gt;store_32(cmode); //write compression mode 4
+		f-&gt;store_32(block_size); //write block size 4
+		f-&gt;store_32(uint32_t(write_max)); //max amount of data written 4
+		uint32_t bc = (write_max / block_size) + 1;
+
+		for (uint32_t i = 0; i &lt; bc; i++) {
+			f-&gt;store_32(0); //compressed sizes, will update later
+		}
+
+		uint32_t last_block_size = write_max % block_size;
+
+		// Temporary buffer for compressed data blocks.
+		LocalVector&lt;uint8_t&gt; temp_cblock;
+		temp_cblock.resize(Compression::get_max_compressed_buffer_size(bc == 1 ? last_block_size : block_size, cmode));
+		uint8_t *temp_cblock_ptr = temp_cblock.ptr();
+
+		// Compress and store the blocks.
+		LocalVector&lt;uint32_t&gt; block_sizes;
+		for (uint32_t i = 0; i &lt; bc; i++) {
+			uint32_t bl = i == (bc - 1) ? last_block_size : block_size;
+			uint8_t *bp = &amp;write_ptr[i * block_size];
+
+			const int64_t compressed_size = Compression::compress(temp_cblock_ptr, bp, bl, cmode);
+			ERR_FAIL_COND_MSG(compressed_size &lt; 0, &quot;FileAccessCompressed: Error compressing data.&quot;);
+
+			f-&gt;store_buffer(temp_cblock_ptr, (uint64_t)compressed_size);
+			block_sizes.push_back(compressed_size);
+		}
+
+		f-&gt;seek(16); //ok write block sizes
+		for (uint32_t i = 0; i &lt; bc; i++) {
+			f-&gt;store_32(block_sizes[i]);
+		}
+		f-&gt;seek_end();
+		f-&gt;store_buffer((const uint8_t *)mgc.get_data(), mgc.length()); //magic at the end too
+	} else {
+		comp_buffer.clear();
+		read_blocks.clear();
+	}
+	buffer.clear();
+	f.unref();
+}</pre></details></section><section><h2 id="f4"><code>bool FileAccessCompressed::is_open() const</code></h2><p>Возвращает <code>f.is_valid()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L169-L171">Строки 169–171</a> · Объявление или определение<p>Выражения возврата · <code>f.is_valid()</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::is_open</code>, <code>f.is_valid</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessCompressed::is_open() const {
+	return f.is_valid();
+}</pre></details></section><section><h2 id="f5"><code>String FileAccessCompressed::get_path() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L173-L179">Строки 173–179</a> · Объявление или определение<p>Выражения возврата · <code>f-&gt;get_path()</code>, <code>&quot;&quot;</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::get_path</code>, <code>f.is_valid</code>, <code>f-&gt;get_path</code></p><details><summary>Текст исходника</summary><pre>String FileAccessCompressed::get_path() const {
+	if (f.is_valid()) {
+		return f-&gt;get_path();
+	} else {
+		return &quot;&quot;;
+	}
+}</pre></details></section><section><h2 id="f6"><code>String FileAccessCompressed::get_path_absolute() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L181-L187">Строки 181–187</a> · Объявление или определение<p>Выражения возврата · <code>f-&gt;get_path_absolute()</code>, <code>&quot;&quot;</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::get_path_absolute</code>, <code>f.is_valid</code>, <code>f-&gt;get_path_absolute</code></p><details><summary>Текст исходника</summary><pre>String FileAccessCompressed::get_path_absolute() const {
+	if (f.is_valid()) {
+		return f-&gt;get_path_absolute();
+	} else {
+		return &quot;&quot;;
+	}
+}</pre></details></section><section><h2 id="f7"><code>void FileAccessCompressed::seek(uint64_t p_position)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L189-L217">Строки 189–217</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(f.is_null(), &quot;File must be opened before use.&quot;);</code>, <code>ERR_FAIL_COND(p_position &gt; write_max);</code>, <code>ERR_FAIL_COND(p_position &gt; read_total);</code>, <code>ERR_FAIL_COND_MSG(ret == -1, &quot;Compressed file is corrupt.&quot;);</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::seek</code>, <code>f.is_null</code>, <code>f-&gt;seek</code>, <code>f-&gt;get_buffer</code>, <code>comp_buffer.ptrw</code>, <code>Compression::decompress</code>, <code>buffer.ptrw</code>, <code>read_blocks.size</code></p><details><summary>Текст исходника</summary><pre>void FileAccessCompressed::seek(uint64_t p_position) {
+	ERR_FAIL_COND_MSG(f.is_null(), &quot;File must be opened before use.&quot;);
+
+	if (writing) {
+		ERR_FAIL_COND(p_position &gt; write_max);
+
+		write_pos = p_position;
+
+	} else {
+		ERR_FAIL_COND(p_position &gt; read_total);
+		if (p_position == read_total) {
+			at_end = true;
+		} else {
+			at_end = false;
+			read_eof = false;
+			uint32_t block_idx = p_position / block_size;
+			if (block_idx != read_block) {
+				read_block = block_idx;
+				f-&gt;seek(read_blocks[read_block].offset);
+				f-&gt;get_buffer(comp_buffer.ptrw(), read_blocks[read_block].csize);
+				const int64_t ret = Compression::decompress(buffer.ptrw(), read_blocks.size() == 1 ? read_total : block_size, comp_buffer.ptr(), read_blocks[read_block].csize, cmode);
+				ERR_FAIL_COND_MSG(ret == -1, &quot;Compressed file is corrupt.&quot;);
+				read_block_size = read_block == read_block_count - 1 ? read_total % block_size : block_size;
+			}
+
+			read_pos = p_position % block_size;
+		}
+	}
+}</pre></details></section><section><h2 id="f8"><code>void FileAccessCompressed::seek_end(int64_t p_position)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L219-L226">Строки 219–226</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(f.is_null(), &quot;File must be opened before use.&quot;);</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::seek_end</code>, <code>f.is_null</code></p><details><summary>Текст исходника</summary><pre>void FileAccessCompressed::seek_end(int64_t p_position) {
+	ERR_FAIL_COND_MSG(f.is_null(), &quot;File must be opened before use.&quot;);
+	if (writing) {
+		seek(write_max + p_position);
+	} else {
+		seek(read_total + p_position);
+	}
+}</pre></details></section><section><h2 id="f9"><code>uint64_t FileAccessCompressed::get_position() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L228-L235">Строки 228–235</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(f.is_null(), 0, &quot;File must be opened before use.&quot;);</code></p><p>Выражения возврата · <code>write_pos</code>, <code>(uint64_t)read_block * block_size + read_pos</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::get_position</code>, <code>f.is_null</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessCompressed::get_position() const {
+	ERR_FAIL_COND_V_MSG(f.is_null(), 0, &quot;File must be opened before use.&quot;);
+	if (writing) {
+		return write_pos;
+	} else {
+		return (uint64_t)read_block * block_size + read_pos;
+	}
+}</pre></details></section><section><h2 id="f10"><code>uint64_t FileAccessCompressed::get_length() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L237-L244">Строки 237–244</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(f.is_null(), 0, &quot;File must be opened before use.&quot;);</code></p><p>Выражения возврата · <code>write_max</code>, <code>read_total</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::get_length</code>, <code>f.is_null</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessCompressed::get_length() const {
+	ERR_FAIL_COND_V_MSG(f.is_null(), 0, &quot;File must be opened before use.&quot;);
+	if (writing) {
+		return write_max;
+	} else {
+		return read_total;
+	}
+}</pre></details></section><section><h2 id="f11"><code>bool FileAccessCompressed::eof_reached() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L246-L253">Строки 246–253</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(f.is_null(), false, &quot;File must be opened before use.&quot;);</code></p><p>Выражения возврата · <code>false</code>, <code>read_eof</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::eof_reached</code>, <code>f.is_null</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessCompressed::eof_reached() const {
+	ERR_FAIL_COND_V_MSG(f.is_null(), false, &quot;File must be opened before use.&quot;);
+	if (writing) {
+		return false;
+	} else {
+		return read_eof;
+	}
+}</pre></details></section><section><h2 id="f12"><code>uint64_t FileAccessCompressed::get_buffer(uint8_t * p_dst,uint64_t p_length) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L255-L304">Строки 255–304</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(p_dst, -1);</code>, <code>ERR_FAIL_COND_V_MSG(f.is_null(), -1, &quot;File must be opened before use.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(writing, -1, &quot;File has not been opened in read mode.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(ret == -1, -1, &quot;Compressed file is corrupt.&quot;);</code></p><p>Выражения возврата · <code>0</code>, <code>p_length</code>, <code>dst_idx</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::get_buffer</code>, <code>f.is_null</code>, <code>f-&gt;get_buffer</code>, <code>comp_buffer.ptrw</code>, <code>Compression::decompress</code>, <code>buffer.ptrw</code>, <code>read_blocks.size</code>, <code>comp_buffer.ptr</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessCompressed::get_buffer(uint8_t *p_dst, uint64_t p_length) const {
+	if (p_length == 0) {
+		return 0;
+	}
+
+	ERR_FAIL_NULL_V(p_dst, -1);
+	ERR_FAIL_COND_V_MSG(f.is_null(), -1, &quot;File must be opened before use.&quot;);
+	ERR_FAIL_COND_V_MSG(writing, -1, &quot;File has not been opened in read mode.&quot;);
+
+	if (at_end) {
+		read_eof = true;
+		return 0;
+	}
+
+	uint64_t dst_idx = 0;
+	while (true) {
+		// Copy over as much of our current block as possible.
+		const uint32_t copied_bytes_count = MIN(p_length - dst_idx, read_block_size - read_pos);
+		memcpy(p_dst + dst_idx, read_ptr + read_pos, copied_bytes_count);
+		dst_idx += copied_bytes_count;
+		read_pos += copied_bytes_count;
+
+		if (dst_idx == p_length) {
+			// We&#x27;re done! We read back all that was requested.
+			return p_length;
+		}
+
+		// We&#x27;re not done yet; try reading the next block.
+		read_block++;
+
+		if (read_block &gt;= read_block_count) {
+			// We&#x27;re done! We read back the whole file.
+			read_block--;
+			at_end = true;
+			if (dst_idx + 1 &lt; p_length) {
+				read_eof = true;
+			}
+			return dst_idx;
+		}
+
+		// Read the next block of compressed data.
+		f-&gt;get_buffer(comp_buffer.ptrw(), read_blocks[read_block].csize);
+		const int64_t ret = Compression::decompress(buffer.ptrw(), read_blocks.size() == 1 ? read_total : block_size, comp_buffer.ptr(), read_blocks[read_block].csize, cmode);
+		ERR_FAIL_COND_V_MSG(ret == -1, -1, &quot;Compressed file is corrupt.&quot;);
+		read_block_size = read_block == read_block_count - 1 ? read_total % block_size : block_size;
+		read_pos = 0;
+	}
+
+	return p_length;
+}</pre></details></section><section><h2 id="f13"><code>Error FileAccessCompressed::get_error() const</code></h2><p>Возвращает <code>read_eof ? ERR_FILE_EOF : OK</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L306-L308">Строки 306–308</a> · Объявление или определение<p>Выражения возврата · <code>read_eof ? ERR_FILE_EOF : OK</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::get_error</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessCompressed::get_error() const {
+	return read_eof ? ERR_FILE_EOF : OK;
+}</pre></details></section><section><h2 id="f14"><code>void FileAccessCompressed::flush()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L310-L315">Строки 310–315</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(f.is_null(), &quot;File must be opened before use.&quot;);</code>, <code>ERR_FAIL_COND_MSG(!writing, &quot;File has not been opened in write mode.&quot;);</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::flush</code>, <code>f.is_null</code></p><details><summary>Текст исходника</summary><pre>void FileAccessCompressed::flush() {
+	ERR_FAIL_COND_MSG(f.is_null(), &quot;File must be opened before use.&quot;);
+	ERR_FAIL_COND_MSG(!writing, &quot;File has not been opened in write mode.&quot;);
+
+	// compressed files keep data in memory till close()
+}</pre></details></section><section><h2 id="f15"><code>bool FileAccessCompressed::store_buffer(const uint8_t * p_src,uint64_t p_length)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L317-L336">Строки 317–336</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(f.is_null(), false, &quot;File must be opened before use.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(!writing, false, &quot;File has not been opened in write mode.&quot;);</code>, <code>ERR_FAIL_COND_V(buffer.resize(write_buffer_size) != OK, false);</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::store_buffer</code>, <code>f.is_null</code>, <code>Math::next_power_of_2</code>, <code>buffer.resize</code>, <code>buffer.ptrw</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessCompressed::store_buffer(const uint8_t *p_src, uint64_t p_length) {
+	ERR_FAIL_COND_V_MSG(f.is_null(), false, &quot;File must be opened before use.&quot;);
+	ERR_FAIL_COND_V_MSG(!writing, false, &quot;File has not been opened in write mode.&quot;);
+
+	if (write_pos + (p_length) &gt; write_max) {
+		write_max = write_pos + (p_length);
+	}
+	if (write_max &gt; write_buffer_size) {
+		write_buffer_size = Math::next_power_of_2(write_max);
+		ERR_FAIL_COND_V(buffer.resize(write_buffer_size) != OK, false);
+		write_ptr = buffer.ptrw();
+	}
+
+	if (p_length) {
+		memcpy(write_ptr + write_pos, p_src, p_length);
+	}
+
+	write_pos += p_length;
+	return true;
+}</pre></details></section><section><h2 id="f16"><code>bool FileAccessCompressed::file_exists(const String &amp; p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L338-L344">Строки 338–344</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::file_exists</code>, <code>FileAccess::open</code>, <code>fa.is_null</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessCompressed::file_exists(const String &amp;p_name) {
+	Ref&lt;FileAccess&gt; fa = FileAccess::open(p_name, FileAccess::READ);
+	if (fa.is_null()) {
+		return false;
+	}
+	return true;
+}</pre></details></section><section><h2 id="f17"><code>uint64_t FileAccessCompressed::_get_modified_time(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L346-L352">Строки 346–352</a> · Объявление или определение<p>Выражения возврата · <code>f-&gt;get_modified_time(p_file)</code>, <code>0</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::_get_modified_time</code>, <code>f.is_valid</code>, <code>f-&gt;get_modified_time</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessCompressed::_get_modified_time(const String &amp;p_file) {
+	if (f.is_valid()) {
+		return f-&gt;get_modified_time(p_file);
+	} else {
+		return 0;
+	}
+}</pre></details></section><section><h2 id="f18"><code>uint64_t FileAccessCompressed::_get_access_time(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L354-L360">Строки 354–360</a> · Объявление или определение<p>Выражения возврата · <code>f-&gt;get_access_time(p_file)</code>, <code>0</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::_get_access_time</code>, <code>f.is_valid</code>, <code>f-&gt;get_access_time</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessCompressed::_get_access_time(const String &amp;p_file) {
+	if (f.is_valid()) {
+		return f-&gt;get_access_time(p_file);
+	} else {
+		return 0;
+	}
+}</pre></details></section><section><h2 id="f19"><code>int64_t FileAccessCompressed::_get_size(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L362-L368">Строки 362–368</a> · Объявление или определение<p>Выражения возврата · <code>f-&gt;get_size(p_file)</code>, <code>-1</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::_get_size</code>, <code>f.is_valid</code>, <code>f-&gt;get_size</code></p><details><summary>Текст исходника</summary><pre>int64_t FileAccessCompressed::_get_size(const String &amp;p_file) {
+	if (f.is_valid()) {
+		return f-&gt;get_size(p_file);
+	} else {
+		return -1;
+	}
+}</pre></details></section><section><h2 id="f20"><code>BitField&lt;FileAccess::UnixPermissionFlags&gt; FileAccessCompressed::_get_unix_permissions(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L370-L375">Строки 370–375</a> · Объявление или определение<p>Выражения возврата · <code>f-&gt;_get_unix_permissions(p_file)</code>, <code>0</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::_get_unix_permissions</code>, <code>f.is_valid</code>, <code>f-&gt;_get_unix_permissions</code></p><details><summary>Текст исходника</summary><pre>BitField&lt;FileAccess::UnixPermissionFlags&gt; FileAccessCompressed::_get_unix_permissions(const String &amp;p_file) {
+	if (f.is_valid()) {
+		return f-&gt;_get_unix_permissions(p_file);
+	}
+	return 0;
+}</pre></details></section><section><h2 id="f21"><code>Error FileAccessCompressed::_set_unix_permissions(const String &amp; p_file,BitField&lt;FileAccess::UnixPermissionFlags&gt; p_permissions)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L377-L382">Строки 377–382</a> · Объявление или определение<p>Выражения возврата · <code>f-&gt;_set_unix_permissions(p_file, p_permissions)</code>, <code>FAILED</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::_set_unix_permissions</code>, <code>f.is_valid</code>, <code>f-&gt;_set_unix_permissions</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessCompressed::_set_unix_permissions(const String &amp;p_file, BitField&lt;FileAccess::UnixPermissionFlags&gt; p_permissions) {
+	if (f.is_valid()) {
+		return f-&gt;_set_unix_permissions(p_file, p_permissions);
+	}
+	return FAILED;
+}</pre></details></section><section><h2 id="f22"><code>bool FileAccessCompressed::_get_hidden_attribute(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L384-L389">Строки 384–389</a> · Объявление или определение<p>Выражения возврата · <code>f-&gt;_get_hidden_attribute(p_file)</code>, <code>false</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::_get_hidden_attribute</code>, <code>f.is_valid</code>, <code>f-&gt;_get_hidden_attribute</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessCompressed::_get_hidden_attribute(const String &amp;p_file) {
+	if (f.is_valid()) {
+		return f-&gt;_get_hidden_attribute(p_file);
+	}
+	return false;
+}</pre></details></section><section><h2 id="f23"><code>Error FileAccessCompressed::_set_hidden_attribute(const String &amp; p_file,bool p_hidden)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L391-L396">Строки 391–396</a> · Объявление или определение<p>Выражения возврата · <code>f-&gt;_set_hidden_attribute(p_file, p_hidden)</code>, <code>FAILED</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::_set_hidden_attribute</code>, <code>f.is_valid</code>, <code>f-&gt;_set_hidden_attribute</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessCompressed::_set_hidden_attribute(const String &amp;p_file, bool p_hidden) {
+	if (f.is_valid()) {
+		return f-&gt;_set_hidden_attribute(p_file, p_hidden);
+	}
+	return FAILED;
+}</pre></details></section><section><h2 id="f24"><code>bool FileAccessCompressed::_get_read_only_attribute(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L398-L403">Строки 398–403</a> · Объявление или определение<p>Выражения возврата · <code>f-&gt;_get_read_only_attribute(p_file)</code>, <code>false</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::_get_read_only_attribute</code>, <code>f.is_valid</code>, <code>f-&gt;_get_read_only_attribute</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessCompressed::_get_read_only_attribute(const String &amp;p_file) {
+	if (f.is_valid()) {
+		return f-&gt;_get_read_only_attribute(p_file);
+	}
+	return false;
+}</pre></details></section><section><h2 id="f25"><code>Error FileAccessCompressed::_set_read_only_attribute(const String &amp; p_file,bool p_ro)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L405-L410">Строки 405–410</a> · Объявление или определение<p>Выражения возврата · <code>f-&gt;_set_read_only_attribute(p_file, p_ro)</code>, <code>FAILED</code></p><p>Вызовы в исходнике · <code>FileAccessCompressed::_set_read_only_attribute</code>, <code>f.is_valid</code>, <code>f-&gt;_set_read_only_attribute</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessCompressed::_set_read_only_attribute(const String &amp;p_file, bool p_ro) {
+	if (f.is_valid()) {
+		return f-&gt;_set_read_only_attribute(p_file, p_ro);
+	}
+	return FAILED;
+}</pre></details></section><section><h2 id="f26"><code>void FileAccessCompressed::close()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L412-L414">Строки 412–414</a> · Объявление или определение<p>Вызовы в исходнике · <code>FileAccessCompressed::close</code></p><details><summary>Текст исходника</summary><pre>void FileAccessCompressed::close() {
+	_close();
+}</pre></details></section><section><h2 id="f27"><code>FileAccessCompressed::~FileAccessCompressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_compressed.cpp#L416-L418">Строки 416–418</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>FileAccessCompressed::~FileAccessCompressed() {
+	_close();
+}</pre></details></section></main></html>

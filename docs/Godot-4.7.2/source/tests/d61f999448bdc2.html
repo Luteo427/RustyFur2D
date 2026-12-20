@@ -1,0 +1,140 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>tests/core/templates/test_rid.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>tests/core/templates/test_rid.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/core/templates/test_rid.cpp">Файл в релизе</a><section><h2 id="f0"><code>void TestRID::RID_OwnerTester::lockstep(uint32_t p_step)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/core/templates/test_rid.cpp#L131-L138">Строки 131–138</a> · Объявление или определение<p>Вызовы в исходнике · <code>threads.size</code>, <code>Thread::yield</code></p><details><summary>Текст исходника</summary><pre>		void lockstep(uint32_t p_step) {
+			uint32_t buf_idx = p_step % 2;
+			uint32_t target = (p_step / 2 + 1) * threads.size();
+			sync[buf_idx].fetch_add(1, std::memory_order_relaxed);
+			do {
+				Thread::yield();
+			} while (sync[buf_idx].load(std::memory_order_relaxed) != target);
+		}</pre></details></section><section><h2 id="f1"><code>TestRID::RID_OwnerTester::RID_OwnerTester(bool p_chunk_for_all,bool p_chunks_preallocated)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/core/templates/test_rid.cpp#L140-L154">Строки 140–154</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS::get_singleton</code>, <code>threads.resize</code>, <code>rids.resize</code>, <code>threads.size</code>, <code>prealloc_rids.push_back</code>, <code>rid_owner.make_rid</code>, <code>prealloc_rids.size</code>, <code>rid_owner.free</code></p><details><summary>Текст исходника</summary><pre>		explicit RID_OwnerTester(bool p_chunk_for_all, bool p_chunks_preallocated) :
+				thread_count(OS::get_singleton()-&gt;get_processor_count()),
+				rid_owner(sizeof(DataHolder) * (p_chunk_for_all ? thread_count : 1)) {
+			threads.resize(thread_count);
+			rids.resize(threads.size());
+			if (p_chunks_preallocated) {
+				LocalVector&lt;RID&gt; prealloc_rids;
+				for (uint32_t i = 0; i &lt; (p_chunk_for_all ? 1 : threads.size()); i++) {
+					prealloc_rids.push_back(rid_owner.make_rid());
+				}
+				for (uint32_t i = 0; i &lt; prealloc_rids.size(); i++) {
+					rid_owner.free(prealloc_rids[i]);
+				}
+			}
+		}</pre></details></section><section><h2 id="f2"><code>TestRID::RID_OwnerTester::~RID_OwnerTester()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/core/templates/test_rid.cpp#L156-L160">Строки 156–160</a> · Объявление или определение<p>Вызовы в исходнике · <code>threads.size</code>, <code>rid_owner.free</code>, <code>RID::from_uint64</code></p><details><summary>Текст исходника</summary><pre>		~RID_OwnerTester() {
+			for (uint32_t i = 0; i &lt; threads.size(); i++) {
+				rid_owner.free(RID::from_uint64(rids[i].load(std::memory_order_relaxed)));
+			}
+		}</pre></details></section><section><h2 id="f3"><code>void TestRID::RID_OwnerTester::test()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/core/templates/test_rid.cpp#L162-L224">Строки 162–224</a> · Объявление или определение<p>Выражения возврата · <code>((p_idx &amp; 0xff) ^ (0b11111110 &lt;&lt; (p_idx % 8)))</code></p><p>Вызовы в исходнике · <code>threads.size</code>, <code>next_thread_idx.postincrement</code>, <code>rot-&gt;lockstep</code>, <code>rid_owner.make_rid</code>, <code>my_rid.get_id</code>, <code>RID::from_uint64</code>, <code>rid_owner.get_or_null</code>, <code>correct.fetch_add</code></p><details><summary>Текст исходника</summary><pre>		void test() {
+			for (uint32_t i = 0; i &lt; threads.size(); i++) {
+				threads[i].start(
+						[](void *p_data) {
+							RID_OwnerTester *rot = (RID_OwnerTester *)p_data;
+
+							auto _compute_thread_unique_byte = [](uint32_t p_idx) -&gt; char {
+								return ((p_idx &amp; 0xff) ^ (0b11111110 &lt;&lt; (p_idx % 8)));
+							};
+
+							// 1. Each thread gets a zero-based index.
+							uint32_t self_th_idx = rot-&gt;next_thread_idx.postincrement();
+
+							rot-&gt;lockstep(0);
+
+							// 2. Each thread makes a RID holding unique data.
+							DataHolder initial_data;
+							memset(&amp;initial_data, _compute_thread_unique_byte(self_th_idx), Thread::CACHE_LINE_BYTES);
+							RID my_rid = rot-&gt;rid_owner.make_rid(initial_data);
+							rot-&gt;rids[self_th_idx].store(my_rid.get_id(), std::memory_order_relaxed);
+
+							rot-&gt;lockstep(1);
+
+							// 3. Each thread verifies all the others.
+							uint32_t local_correct = 0;
+							for (uint32_t th_idx = 0; th_idx &lt; rot-&gt;threads.size(); th_idx++) {
+								if (th_idx == self_th_idx) {
+									continue;
+								}
+								char expected_unique_byte = _compute_thread_unique_byte(th_idx);
+								RID rid = RID::from_uint64(rot-&gt;rids[th_idx].load(std::memory_order_relaxed));
+								DataHolder *data = rot-&gt;rid_owner.get_or_null(rid);
+#ifdef TSAN_ENABLED
+								__tsan_acquire(data); // We know not a race in practice.
+#endif
+								bool ok = true;
+								for (uint32_t j = 0; j &lt; Thread::CACHE_LINE_BYTES; j++) {
+									if (data-&gt;data[j] != expected_unique_byte) {
+										ok = false;
+										break;
+									}
+								}
+								if (ok) {
+									local_correct++;
+								}
+#ifdef TSAN_ENABLED
+								__tsan_release(data);
+#endif
+							}
+
+							rot-&gt;lockstep(2);
+
+							rot-&gt;correct.fetch_add(local_correct, std::memory_order_acq_rel);
+						},
+						this);
+			}
+
+			for (uint32_t i = 0; i &lt; threads.size(); i++) {
+				threads[i].wait_to_finish();
+			}
+
+			CHECK_EQ(correct.load(), threads.size() * (threads.size() - 1));
+		}</pre></details></section><section><h2 id="f4"><code>TestRID::RID_OwnerTester::test::__anona3fe16890102(void *p_data) </code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/core/templates/test_rid.cpp#L165-L215">Строки 165–215</a> · Объявление или определение<p>Выражения возврата · <code>((p_idx &amp; 0xff) ^ (0b11111110 &lt;&lt; (p_idx % 8)))</code></p><p>Вызовы в исходнике · <code>next_thread_idx.postincrement</code>, <code>rot-&gt;lockstep</code>, <code>rid_owner.make_rid</code>, <code>my_rid.get_id</code>, <code>threads.size</code>, <code>RID::from_uint64</code>, <code>rid_owner.get_or_null</code>, <code>correct.fetch_add</code></p><details><summary>Текст исходника</summary><pre>						[](void *p_data) {
+							RID_OwnerTester *rot = (RID_OwnerTester *)p_data;
+
+							auto _compute_thread_unique_byte = [](uint32_t p_idx) -&gt; char {
+								return ((p_idx &amp; 0xff) ^ (0b11111110 &lt;&lt; (p_idx % 8)));
+							};
+
+							// 1. Each thread gets a zero-based index.
+							uint32_t self_th_idx = rot-&gt;next_thread_idx.postincrement();
+
+							rot-&gt;lockstep(0);
+
+							// 2. Each thread makes a RID holding unique data.
+							DataHolder initial_data;
+							memset(&amp;initial_data, _compute_thread_unique_byte(self_th_idx), Thread::CACHE_LINE_BYTES);
+							RID my_rid = rot-&gt;rid_owner.make_rid(initial_data);
+							rot-&gt;rids[self_th_idx].store(my_rid.get_id(), std::memory_order_relaxed);
+
+							rot-&gt;lockstep(1);
+
+							// 3. Each thread verifies all the others.
+							uint32_t local_correct = 0;
+							for (uint32_t th_idx = 0; th_idx &lt; rot-&gt;threads.size(); th_idx++) {
+								if (th_idx == self_th_idx) {
+									continue;
+								}
+								char expected_unique_byte = _compute_thread_unique_byte(th_idx);
+								RID rid = RID::from_uint64(rot-&gt;rids[th_idx].load(std::memory_order_relaxed));
+								DataHolder *data = rot-&gt;rid_owner.get_or_null(rid);
+#ifdef TSAN_ENABLED
+								__tsan_acquire(data); // We know not a race in practice.
+#endif
+								bool ok = true;
+								for (uint32_t j = 0; j &lt; Thread::CACHE_LINE_BYTES; j++) {
+									if (data-&gt;data[j] != expected_unique_byte) {
+										ok = false;
+										break;
+									}
+								}
+								if (ok) {
+									local_correct++;
+								}
+#ifdef TSAN_ENABLED
+								__tsan_release(data);
+#endif
+							}
+
+							rot-&gt;lockstep(2);
+
+							rot-&gt;correct.fetch_add(local_correct, std::memory_order_acq_rel);
+						},</pre></details></section><section><h2 id="f5"><code>char TestRID::RID_OwnerTester::test::__anona3fe16890102::__anona3fe16890202(uint32_t p_idx) </code></h2><p>Возвращает <code>((p_idx &amp; 0xff) ^ (0b11111110 &lt;&lt; (p_idx % 8)))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/core/templates/test_rid.cpp#L168-L170">Строки 168–170</a> · Объявление или определение<p>Выражения возврата · <code>((p_idx &amp; 0xff) ^ (0b11111110 &lt;&lt; (p_idx % 8)))</code></p><details><summary>Текст исходника</summary><pre>							auto _compute_thread_unique_byte = [](uint32_t p_idx) -&gt; char {
+								return ((p_idx &amp; 0xff) ^ (0b11111110 &lt;&lt; (p_idx % 8)));
+							};</pre></details></section></main></html>

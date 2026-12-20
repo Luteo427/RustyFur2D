@@ -1,0 +1,121 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/audio/effects/audio_effect_distortion.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/audio/effects/audio_effect_distortion.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp">Файл в релизе</a><section><h2 id="f0"><code>void AudioEffectDistortionInstance::process(const AudioFrame * p_src_frames,AudioFrame * p_dst_frames,int p_frame_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L37-L96">Строки 37–96</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectDistortionInstance::process</code>, <code>std::exp</code>, <code>keep_hf_hz.get</code>, <code>AudioServer::get_singleton</code>, <code>Math::db_to_linear</code>, <code>std::pow</code>, <code>std::atan</code>, <code>std::abs</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDistortionInstance::process(const AudioFrame *p_src_frames, AudioFrame *p_dst_frames, int p_frame_count) {
+	const float *src = (const float *)p_src_frames;
+	float *dst = (float *)p_dst_frames;
+
+	//float lpf_c=std::exp(-Math::TAU*keep_hf_hz.get()/(mix_rate*(float)OVERSAMPLE));
+	float lpf_c = std::exp(-Math::TAU * base-&gt;keep_hf_hz / (AudioServer::get_singleton()-&gt;get_mix_rate()));
+	float lpf_ic = 1.0 - lpf_c;
+
+	float drive_f = base-&gt;drive;
+	float pregain_f = Math::db_to_linear(base-&gt;pre_gain);
+	float postgain_f = Math::db_to_linear(base-&gt;post_gain);
+
+	float atan_mult = std::pow(10, drive_f * drive_f * 3.0) - 1.0 + 0.001;
+	float atan_div = 1.0 / (std::atan(atan_mult) * (1.0 + drive_f * 8));
+
+	float lofi_mult = std::pow(2.0, 2.0 + (1.0 - drive_f) * 14); //goes from 16 to 2 bits
+
+	for (int i = 0; i &lt; p_frame_count * 2; i++) {
+		float out = undenormalize(src[i] * lpf_ic + lpf_c * h[i &amp; 1]);
+		h[i &amp; 1] = out;
+		float a = out;
+		float ha = src[i] - out; //high freqs
+		a *= pregain_f;
+
+		switch (base-&gt;mode) {
+			case AudioEffectDistortion::MODE_CLIP: {
+				float a_sign = a &lt; 0 ? -1.0f : 1.0f;
+				a = std::pow(std::abs(a), 1.0001 - drive_f) * a_sign;
+				if (a &gt; 1.0) {
+					a = 1.0;
+				} else if (a &lt; (-1.0)) {
+					a = -1.0;
+				}
+
+			} break;
+			case AudioEffectDistortion::MODE_ATAN: {
+				a = std::atan(a * atan_mult) * atan_div;
+
+			} break;
+			case AudioEffectDistortion::MODE_LOFI: {
+				a = std::floor(a * lofi_mult + 0.5) / lofi_mult;
+
+			} break;
+			case AudioEffectDistortion::MODE_OVERDRIVE: {
+				const double x = a * 0.686306;
+				const double z = 1 + std::exp(std::sqrt(std::abs(x)) * -0.75);
+				a = (std::exp(x) - std::exp(-x * z)) / (std::exp(x) + std::exp(-x));
+			} break;
+			case AudioEffectDistortion::MODE_WAVESHAPE: {
+				float x = a;
+				float k = 2 * drive_f / (1.00001 - drive_f);
+
+				a = (1.0 + k) * x / (1.0 + k * std::abs(x));
+
+			} break;
+		}
+
+		dst[i] = a * postgain_f + ha;
+	}
+}</pre></details></section><section><h2 id="f1"><code>Ref&lt;AudioEffectInstance&gt; AudioEffectDistortion::instantiate()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L98-L106">Строки 98–106</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDistortion.html">Справка AudioEffectDistortion</a></p><p>Выражения возврата · <code>ins</code></p><p>Вызовы в исходнике · <code>AudioEffectDistortion::instantiate</code>, <code>ins.instantiate</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioEffectInstance&gt; AudioEffectDistortion::instantiate() {
+	Ref&lt;AudioEffectDistortionInstance&gt; ins;
+	ins.instantiate();
+	ins-&gt;base = Ref&lt;AudioEffectDistortion&gt;(this);
+	ins-&gt;h[0] = 0;
+	ins-&gt;h[1] = 0;
+
+	return ins;
+}</pre></details></section><section><h2 id="f2"><code>void AudioEffectDistortion::set_mode(Mode p_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDistortion.html#entry-0c92a6bfe37a41">AudioEffectDistortion.set_mode</a></p><p>Записывает <code>p_mode</code> в <code>mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L108-L110">Строки 108–110</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDistortion.html">Справка AudioEffectDistortion</a></p><p>Вызовы в исходнике · <code>AudioEffectDistortion::set_mode</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDistortion::set_mode(Mode p_mode) {
+	mode = p_mode;
+}</pre></details></section><section><h2 id="f3"><code>AudioEffectDistortion::Mode AudioEffectDistortion::get_mode() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDistortion.html#entry-9a02cb7342540d">AudioEffectDistortion.get_mode</a></p><p>Возвращает <code>mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L112-L114">Строки 112–114</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDistortion.html">Справка AudioEffectDistortion</a></p><p>Выражения возврата · <code>mode</code></p><p>Вызовы в исходнике · <code>AudioEffectDistortion::get_mode</code></p><details><summary>Текст исходника</summary><pre>AudioEffectDistortion::Mode AudioEffectDistortion::get_mode() const {
+	return mode;
+}</pre></details></section><section><h2 id="f4"><code>void AudioEffectDistortion::set_pre_gain(float p_pre_gain)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDistortion.html#entry-d314adc7569056">AudioEffectDistortion.set_pre_gain</a></p><p>Записывает <code>p_pre_gain</code> в <code>pre_gain</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L116-L118">Строки 116–118</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDistortion.html">Справка AudioEffectDistortion</a></p><p>Вызовы в исходнике · <code>AudioEffectDistortion::set_pre_gain</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDistortion::set_pre_gain(float p_pre_gain) {
+	pre_gain = p_pre_gain;
+}</pre></details></section><section><h2 id="f5"><code>float AudioEffectDistortion::get_pre_gain() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDistortion.html#entry-3d43a1da684435">AudioEffectDistortion.get_pre_gain</a></p><p>Возвращает <code>pre_gain</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L120-L122">Строки 120–122</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDistortion.html">Справка AudioEffectDistortion</a></p><p>Выражения возврата · <code>pre_gain</code></p><p>Вызовы в исходнике · <code>AudioEffectDistortion::get_pre_gain</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDistortion::get_pre_gain() const {
+	return pre_gain;
+}</pre></details></section><section><h2 id="f6"><code>void AudioEffectDistortion::set_keep_hf_hz(float p_keep_hf_hz)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDistortion.html#entry-c3df710d9889ce">AudioEffectDistortion.set_keep_hf_hz</a></p><p>Записывает <code>p_keep_hf_hz</code> в <code>keep_hf_hz</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L124-L126">Строки 124–126</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDistortion.html">Справка AudioEffectDistortion</a></p><p>Вызовы в исходнике · <code>AudioEffectDistortion::set_keep_hf_hz</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDistortion::set_keep_hf_hz(float p_keep_hf_hz) {
+	keep_hf_hz = p_keep_hf_hz;
+}</pre></details></section><section><h2 id="f7"><code>float AudioEffectDistortion::get_keep_hf_hz() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDistortion.html#entry-d5e0ccb2fb6d26">AudioEffectDistortion.get_keep_hf_hz</a></p><p>Возвращает <code>keep_hf_hz</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L128-L130">Строки 128–130</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDistortion.html">Справка AudioEffectDistortion</a></p><p>Выражения возврата · <code>keep_hf_hz</code></p><p>Вызовы в исходнике · <code>AudioEffectDistortion::get_keep_hf_hz</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDistortion::get_keep_hf_hz() const {
+	return keep_hf_hz;
+}</pre></details></section><section><h2 id="f8"><code>void AudioEffectDistortion::set_drive(float p_drive)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDistortion.html#entry-0092f7a9193ad5">AudioEffectDistortion.set_drive</a></p><p>Записывает <code>p_drive</code> в <code>drive</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L132-L134">Строки 132–134</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDistortion.html">Справка AudioEffectDistortion</a></p><p>Вызовы в исходнике · <code>AudioEffectDistortion::set_drive</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDistortion::set_drive(float p_drive) {
+	drive = p_drive;
+}</pre></details></section><section><h2 id="f9"><code>float AudioEffectDistortion::get_drive() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDistortion.html#entry-b09825903ca092">AudioEffectDistortion.get_drive</a></p><p>Возвращает <code>drive</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L136-L138">Строки 136–138</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDistortion.html">Справка AudioEffectDistortion</a></p><p>Выражения возврата · <code>drive</code></p><p>Вызовы в исходнике · <code>AudioEffectDistortion::get_drive</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDistortion::get_drive() const {
+	return drive;
+}</pre></details></section><section><h2 id="f10"><code>void AudioEffectDistortion::set_post_gain(float p_post_gain)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDistortion.html#entry-e9c2c5b5046a51">AudioEffectDistortion.set_post_gain</a></p><p>Записывает <code>p_post_gain</code> в <code>post_gain</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L140-L142">Строки 140–142</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDistortion.html">Справка AudioEffectDistortion</a></p><p>Вызовы в исходнике · <code>AudioEffectDistortion::set_post_gain</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDistortion::set_post_gain(float p_post_gain) {
+	post_gain = p_post_gain;
+}</pre></details></section><section><h2 id="f11"><code>float AudioEffectDistortion::get_post_gain() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectDistortion.html#entry-fe10a1f8933d5d">AudioEffectDistortion.get_post_gain</a></p><p>Возвращает <code>post_gain</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L144-L146">Строки 144–146</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDistortion.html">Справка AudioEffectDistortion</a></p><p>Выражения возврата · <code>post_gain</code></p><p>Вызовы в исходнике · <code>AudioEffectDistortion::get_post_gain</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectDistortion::get_post_gain() const {
+	return post_gain;
+}</pre></details></section><section><h2 id="f12"><code>void AudioEffectDistortion::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L148-L175">Строки 148–175</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDistortion.html">Справка AudioEffectDistortion</a></p><p>Вызовы в исходнике · <code>AudioEffectDistortion::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectDistortion::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_mode&quot;, &quot;mode&quot;), &amp;AudioEffectDistortion::set_mode);
+	ClassDB::bind_method(D_METHOD(&quot;get_mode&quot;), &amp;AudioEffectDistortion::get_mode);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_pre_gain&quot;, &quot;pre_gain&quot;), &amp;AudioEffectDistortion::set_pre_gain);
+	ClassDB::bind_method(D_METHOD(&quot;get_pre_gain&quot;), &amp;AudioEffectDistortion::get_pre_gain);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_keep_hf_hz&quot;, &quot;keep_hf_hz&quot;), &amp;AudioEffectDistortion::set_keep_hf_hz);
+	ClassDB::bind_method(D_METHOD(&quot;get_keep_hf_hz&quot;), &amp;AudioEffectDistortion::get_keep_hf_hz);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_drive&quot;, &quot;drive&quot;), &amp;AudioEffectDistortion::set_drive);
+	ClassDB::bind_method(D_METHOD(&quot;get_drive&quot;), &amp;AudioEffectDistortion::get_drive);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_post_gain&quot;, &quot;post_gain&quot;), &amp;AudioEffectDistortion::set_post_gain);
+	ClassDB::bind_method(D_METHOD(&quot;get_post_gain&quot;), &amp;AudioEffectDistortion::get_post_gain);
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;mode&quot;, PROPERTY_HINT_ENUM, &quot;Clip,ATan,LoFi,Overdrive,Wave Shape&quot;), &quot;set_mode&quot;, &quot;get_mode&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;pre_gain&quot;, PROPERTY_HINT_RANGE, &quot;-60,60,0.01,suffix:dB&quot;), &quot;set_pre_gain&quot;, &quot;get_pre_gain&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;keep_hf_hz&quot;, PROPERTY_HINT_RANGE, &quot;1,20500,1,suffix:Hz&quot;), &quot;set_keep_hf_hz&quot;, &quot;get_keep_hf_hz&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;drive&quot;, PROPERTY_HINT_RANGE, &quot;0,1,0.01&quot;), &quot;set_drive&quot;, &quot;get_drive&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;post_gain&quot;, PROPERTY_HINT_RANGE, &quot;-80,24,0.01,suffix:dB&quot;), &quot;set_post_gain&quot;, &quot;get_post_gain&quot;);
+
+	BIND_ENUM_CONSTANT(MODE_CLIP);
+	BIND_ENUM_CONSTANT(MODE_ATAN);
+	BIND_ENUM_CONSTANT(MODE_LOFI);
+	BIND_ENUM_CONSTANT(MODE_OVERDRIVE);
+	BIND_ENUM_CONSTANT(MODE_WAVESHAPE);
+}</pre></details></section><section><h2 id="f13"><code>AudioEffectDistortion::AudioEffectDistortion()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_distortion.cpp#L177-L183">Строки 177–183</a> · Объявление или определение<p><a href="../../api/type-AudioEffectDistortion.html">Справка AudioEffectDistortion</a></p><p>Вызовы в исходнике · <code>AudioEffectDistortion::AudioEffectDistortion</code></p><details><summary>Текст исходника</summary><pre>AudioEffectDistortion::AudioEffectDistortion() {
+	mode = MODE_CLIP;
+	pre_gain = 0;
+	post_gain = 0;
+	keep_hf_hz = 16000;
+	drive = 0;
+}</pre></details></section></main></html>

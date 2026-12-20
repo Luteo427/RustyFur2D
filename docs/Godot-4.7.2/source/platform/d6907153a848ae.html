@@ -1,0 +1,215 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/windows/tts_driver_sapi.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/windows/tts_driver_sapi.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_sapi.cpp">Файл в релизе</a><section><h2 id="f0"><code>void __stdcall TTSDriverSAPI::speech_event_callback(WPARAM wParam,LPARAM lParam)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_sapi.cpp#L38-L63">Строки 38–63</a> · Объявление или определение<p>Вызовы в исходнике · <code>TTSDriverSAPI::speech_event_callback</code>, <code>synth-&gt;GetEvents</code>, <code>ids.has</code>, <code>DisplayServer::get_singleton</code>, <code>ids.erase</code>, <code>string.length</code></p><details><summary>Текст исходника</summary><pre>void __stdcall TTSDriverSAPI::speech_event_callback(WPARAM wParam, LPARAM lParam) {
+	SPEVENT event;
+	while (singleton-&gt;synth-&gt;GetEvents(1, &amp;event, nullptr) == S_OK) {
+		uint32_t stream_num = (uint32_t)event.ulStreamNum;
+		if (singleton-&gt;ids.has(stream_num)) {
+			if (event.eEventId == SPEI_START_INPUT_STREAM) {
+				DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_STARTED, singleton-&gt;ids[stream_num].id);
+			} else if (event.eEventId == SPEI_END_INPUT_STREAM) {
+				DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_ENDED, singleton-&gt;ids[stream_num].id);
+				singleton-&gt;ids.erase(stream_num);
+				singleton-&gt;update_requested = true;
+			} else if (event.eEventId == SPEI_WORD_BOUNDARY) {
+				const Char16String &amp;string = singleton-&gt;ids[stream_num].string;
+				int pos = 0;
+				for (int i = 0; i &lt; MIN(event.lParam, string.length()); i++) {
+					char16_t c = string[i];
+					if ((c &amp; 0xfffffc00) == 0xd800) {
+						i++;
+					}
+					pos++;
+				}
+				DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_BOUNDARY, singleton-&gt;ids[stream_num].id, pos - singleton-&gt;ids[stream_num].offset);
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f1"><code>void TTSDriverSAPI::process_events()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_sapi.cpp#L65-L118">Строки 65–118</a> · Объявление или определение<p>Вызовы в исходнике · <code>TTSDriverSAPI::process_events</code>, <code>queue.size</code>, <code>queue.front</code>, <code>String::num_int64</code>, <code>cpCategory-&gt;SetId</code>, <code>cpCategory-&gt;EnumTokens</code>, <code>cpEnum-&gt;GetCount</code>, <code>cpEnum-&gt;Next</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverSAPI::process_events() {
+	if (update_requested &amp;&amp; !paused &amp;&amp; queue.size() &gt; 0 &amp;&amp; !is_speaking()) {
+		TTSUtterance &amp;message = queue.front()-&gt;get();
+
+		String text;
+		DWORD flags = SPF_ASYNC | SPF_PURGEBEFORESPEAK | SPF_IS_XML;
+		String pitch_tag = String(&quot;&lt;pitch absmiddle=\&quot;&quot;) + String::num_int64(message.pitch * 10 - 10, 10) + String(&quot;\&quot;&gt;&quot;);
+		text = pitch_tag + message.text + String(&quot;&lt;/pitch&gt;&quot;);
+
+		IEnumSpObjectTokens *cpEnum;
+		ISpObjectToken *cpVoiceToken;
+		ULONG ulCount = 0;
+		ULONG stream_number = 0;
+		ISpObjectTokenCategory *cpCategory;
+		HRESULT hr = CoCreateInstance(CLSID_SpObjectTokenCategory, nullptr, CLSCTX_INPROC_SERVER, IID_ISpObjectTokenCategory, (void **)&amp;cpCategory);
+		if (SUCCEEDED(hr)) {
+			hr = cpCategory-&gt;SetId(SPCAT_VOICES, false);
+			if (SUCCEEDED(hr)) {
+				hr = cpCategory-&gt;EnumTokens(nullptr, nullptr, &amp;cpEnum);
+				if (SUCCEEDED(hr)) {
+					hr = cpEnum-&gt;GetCount(&amp;ulCount);
+					while (SUCCEEDED(hr) &amp;&amp; ulCount--) {
+						wchar_t *w_id = nullptr;
+						hr = cpEnum-&gt;Next(1, &amp;cpVoiceToken, nullptr);
+						cpVoiceToken-&gt;GetId(&amp;w_id);
+						if (String::utf16((const char16_t *)w_id) == message.voice) {
+							synth-&gt;SetVoice(cpVoiceToken);
+							cpVoiceToken-&gt;Release();
+							break;
+						}
+						cpVoiceToken-&gt;Release();
+					}
+					cpEnum-&gt;Release();
+				}
+			}
+			cpCategory-&gt;Release();
+		}
+
+		UTData ut;
+		ut.string = text.utf16();
+		ut.offset = pitch_tag.length(); // Subtract injected &lt;pitch&gt; tag offset.
+		ut.id = message.id;
+
+		synth-&gt;SetVolume(message.volume);
+		synth-&gt;SetRate(10.f * std::log10(message.rate) / std::log10(3.f));
+		synth-&gt;Speak((LPCWSTR)ut.string.get_data(), flags, &amp;stream_number);
+
+		ids[(uint32_t)stream_number] = ut;
+
+		queue.pop_front();
+
+		update_requested = false;
+	}
+}</pre></details></section><section><h2 id="f2"><code>bool TTSDriverSAPI::is_speaking() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_sapi.cpp#L120-L126">Строки 120–126</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(synth, false);</code></p><p>Выражения возврата · <code>(status.dwRunningState == SPRS_IS_SPEAKING || status.dwRunningState == 0 /* Waiting To Speak */)</code></p><p>Вызовы в исходнике · <code>TTSDriverSAPI::is_speaking</code>, <code>synth-&gt;GetStatus</code></p><details><summary>Текст исходника</summary><pre>bool TTSDriverSAPI::is_speaking() const {
+	ERR_FAIL_NULL_V(synth, false);
+
+	SPVOICESTATUS status;
+	synth-&gt;GetStatus(&amp;status, nullptr);
+	return (status.dwRunningState == SPRS_IS_SPEAKING || status.dwRunningState == 0 /* Waiting To Speak */);
+}</pre></details></section><section><h2 id="f3"><code>bool TTSDriverSAPI::is_paused() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_sapi.cpp#L128-L131">Строки 128–131</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(synth, false);</code></p><p>Выражения возврата · <code>paused</code></p><p>Вызовы в исходнике · <code>TTSDriverSAPI::is_paused</code></p><details><summary>Текст исходника</summary><pre>bool TTSDriverSAPI::is_paused() const {
+	ERR_FAIL_NULL_V(synth, false);
+	return paused;
+}</pre></details></section><section><h2 id="f4"><code>Array TTSDriverSAPI::get_voices() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_sapi.cpp#L133-L189">Строки 133–189</a> · Объявление или определение<p>Выражения возврата · <code>list</code></p><p>Вызовы в исходнике · <code>TTSDriverSAPI::get_voices</code>, <code>cpCategory-&gt;SetId</code>, <code>cpCategory-&gt;EnumTokens</code>, <code>cpEnum-&gt;GetCount</code>, <code>cpEnum-&gt;Next</code>, <code>cpVoiceToken-&gt;OpenKey</code>, <code>cpVoiceToken-&gt;GetId</code>, <code>cpDataKeyAttribs-&gt;GetStringValue</code></p><details><summary>Текст исходника</summary><pre>Array TTSDriverSAPI::get_voices() const {
+	Array list;
+	IEnumSpObjectTokens *cpEnum;
+	ISpObjectToken *cpVoiceToken;
+	ISpDataKey *cpDataKeyAttribs;
+	ULONG ulCount = 0;
+	ISpObjectTokenCategory *cpCategory;
+	HRESULT hr = CoCreateInstance(CLSID_SpObjectTokenCategory, nullptr, CLSCTX_INPROC_SERVER, IID_ISpObjectTokenCategory, (void **)&amp;cpCategory);
+	if (SUCCEEDED(hr)) {
+		hr = cpCategory-&gt;SetId(SPCAT_VOICES, false);
+		if (SUCCEEDED(hr)) {
+			hr = cpCategory-&gt;EnumTokens(nullptr, nullptr, &amp;cpEnum);
+			if (SUCCEEDED(hr)) {
+				hr = cpEnum-&gt;GetCount(&amp;ulCount);
+				while (SUCCEEDED(hr) &amp;&amp; ulCount--) {
+					hr = cpEnum-&gt;Next(1, &amp;cpVoiceToken, nullptr);
+					HRESULT hr_attr = cpVoiceToken-&gt;OpenKey(SPTOKENKEY_ATTRIBUTES, &amp;cpDataKeyAttribs);
+					if (SUCCEEDED(hr_attr)) {
+						wchar_t *w_id = nullptr;
+						wchar_t *w_lang = nullptr;
+						wchar_t *w_name = nullptr;
+						cpVoiceToken-&gt;GetId(&amp;w_id);
+						cpDataKeyAttribs-&gt;GetStringValue(L&quot;Language&quot;, &amp;w_lang);
+						cpDataKeyAttribs-&gt;GetStringValue(nullptr, &amp;w_name);
+						LCID locale = wcstol(w_lang, nullptr, 16);
+
+						int locale_chars = GetLocaleInfoW(locale, LOCALE_SISO639LANGNAME, nullptr, 0);
+						int region_chars = GetLocaleInfoW(locale, LOCALE_SISO3166CTRYNAME, nullptr, 0);
+						wchar_t *w_lang_code = new wchar_t[locale_chars];
+						wchar_t *w_reg_code = new wchar_t[region_chars];
+						GetLocaleInfoW(locale, LOCALE_SISO639LANGNAME, w_lang_code, locale_chars);
+						GetLocaleInfoW(locale, LOCALE_SISO3166CTRYNAME, w_reg_code, region_chars);
+
+						Dictionary voice_d;
+						voice_d[&quot;id&quot;] = String::utf16((const char16_t *)w_id);
+						if (w_name) {
+							voice_d[&quot;name&quot;] = String::utf16((const char16_t *)w_name);
+						} else {
+							voice_d[&quot;name&quot;] = voice_d[&quot;id&quot;].operator String().replace(&quot;HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech\\Voices\\Tokens\\&quot;, &quot;&quot;);
+						}
+						voice_d[&quot;language&quot;] = String::utf16((const char16_t *)w_lang_code) + &quot;_&quot; + String::utf16((const char16_t *)w_reg_code);
+						list.push_back(voice_d);
+
+						delete[] w_lang_code;
+						delete[] w_reg_code;
+
+						cpDataKeyAttribs-&gt;Release();
+					}
+					cpVoiceToken-&gt;Release();
+				}
+				cpEnum-&gt;Release();
+			}
+		}
+		cpCategory-&gt;Release();
+	}
+	return list;
+}</pre></details></section><section><h2 id="f5"><code>void TTSDriverSAPI::speak(const String &amp; p_text,const String &amp; p_voice,int p_volume,float p_pitch,float p_rate,int64_t p_utterance_id,bool p_interrupt)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_sapi.cpp#L191-L216">Строки 191–216</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(synth);</code></p><p>Вызовы в исходнике · <code>TTSDriverSAPI::speak</code>, <code>p_text.is_empty</code>, <code>DisplayServer::get_singleton</code>, <code>queue.push_back</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverSAPI::speak(const String &amp;p_text, const String &amp;p_voice, int p_volume, float p_pitch, float p_rate, int64_t p_utterance_id, bool p_interrupt) {
+	ERR_FAIL_NULL(synth);
+	if (p_interrupt) {
+		stop();
+	}
+
+	if (p_text.is_empty()) {
+		DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_CANCELED, p_utterance_id);
+		return;
+	}
+
+	TTSUtterance message;
+	message.text = p_text;
+	message.voice = p_voice;
+	message.volume = CLAMP(p_volume, 0, 100);
+	message.pitch = CLAMP(p_pitch, 0.f, 2.f);
+	message.rate = CLAMP(p_rate, 0.1f, 10.f);
+	message.id = p_utterance_id;
+	queue.push_back(message);
+
+	if (is_paused()) {
+		resume();
+	} else {
+		update_requested = true;
+	}
+}</pre></details></section><section><h2 id="f6"><code>void TTSDriverSAPI::pause()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_sapi.cpp#L218-L225">Строки 218–225</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(synth);</code></p><p>Вызовы в исходнике · <code>TTSDriverSAPI::pause</code>, <code>synth-&gt;Pause</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverSAPI::pause() {
+	ERR_FAIL_NULL(synth);
+	if (!paused) {
+		if (synth-&gt;Pause() == S_OK) {
+			paused = true;
+		}
+	}
+}</pre></details></section><section><h2 id="f7"><code>void TTSDriverSAPI::resume()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_sapi.cpp#L227-L231">Строки 227–231</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(synth);</code></p><p>Вызовы в исходнике · <code>TTSDriverSAPI::resume</code>, <code>synth-&gt;Resume</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverSAPI::resume() {
+	ERR_FAIL_NULL(synth);
+	synth-&gt;Resume();
+	paused = false;
+}</pre></details></section><section><h2 id="f8"><code>void TTSDriverSAPI::stop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_sapi.cpp#L233-L250">Строки 233–250</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(synth);</code></p><p>Вызовы в исходнике · <code>TTSDriverSAPI::stop</code>, <code>synth-&gt;GetStatus</code>, <code>ids.has</code>, <code>DisplayServer::get_singleton</code>, <code>ids.erase</code>, <code>queue.clear</code>, <code>synth-&gt;Speak</code>, <code>synth-&gt;Resume</code></p><details><summary>Текст исходника</summary><pre>void TTSDriverSAPI::stop() {
+	ERR_FAIL_NULL(synth);
+
+	SPVOICESTATUS status;
+	synth-&gt;GetStatus(&amp;status, nullptr);
+	uint32_t current_stream = (uint32_t)status.ulCurrentStream;
+	if (ids.has(current_stream)) {
+		DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_CANCELED, ids[current_stream].id);
+		ids.erase(current_stream);
+	}
+	for (TTSUtterance &amp;message : queue) {
+		DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_CANCELED, message.id);
+	}
+	queue.clear();
+	synth-&gt;Speak(nullptr, SPF_PURGEBEFORESPEAK, nullptr);
+	synth-&gt;Resume();
+	paused = false;
+}</pre></details></section><section><h2 id="f9"><code>bool TTSDriverSAPI::init()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_sapi.cpp#L252-L263">Строки 252–263</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>TTSDriverSAPI::init</code>, <code>synth-&gt;SetInterest</code>, <code>synth-&gt;SetNotifyCallbackFunction</code></p><details><summary>Текст исходника</summary><pre>bool TTSDriverSAPI::init() {
+	if (SUCCEEDED(CoCreateInstance(CLSID_SpVoice, nullptr, CLSCTX_ALL, IID_ISpVoice, (void **)&amp;synth))) {
+		ULONGLONG event_mask = SPFEI(SPEI_END_INPUT_STREAM) | SPFEI(SPEI_START_INPUT_STREAM) | SPFEI(SPEI_WORD_BOUNDARY);
+		synth-&gt;SetInterest(event_mask, event_mask);
+		synth-&gt;SetNotifyCallbackFunction(&amp;speech_event_callback, (WPARAM)(this), 0);
+		print_verbose(&quot;Text-to-Speech: SAPI initialized.&quot;);
+		return true;
+	} else {
+		print_verbose(&quot;Text-to-Speech: Cannot initialize SAPI driver!&quot;);
+		return false;
+	}
+}</pre></details></section><section><h2 id="f10"><code>TTSDriverSAPI::TTSDriverSAPI()</code></h2><p>Записывает <code>this</code> в <code>singleton</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_sapi.cpp#L265-L267">Строки 265–267</a> · Объявление или определение<p>Вызовы в исходнике · <code>TTSDriverSAPI::TTSDriverSAPI</code></p><details><summary>Текст исходника</summary><pre>TTSDriverSAPI::TTSDriverSAPI() {
+	singleton = this;
+}</pre></details></section><section><h2 id="f11"><code>TTSDriverSAPI::~TTSDriverSAPI()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/tts_driver_sapi.cpp#L269-L274">Строки 269–274</a> · Объявление или определение<p>Вызовы в исходнике · <code>synth-&gt;Release</code></p><details><summary>Текст исходника</summary><pre>TTSDriverSAPI::~TTSDriverSAPI() {
+	if (synth) {
+		synth-&gt;Release();
+	}
+	singleton = nullptr;
+}</pre></details></section></main></html>

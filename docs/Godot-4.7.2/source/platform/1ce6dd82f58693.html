@@ -1,0 +1,655 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/macos/display_server_macos_embedded.mm</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/macos/display_server_macos_embedded.mm</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm">Файл в релизе</a><section><h2 id="f0"><code>DisplayServerMacOSEmbedded</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L68-L223">Строки 68–223</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_MSG(&quot;Could not initialize &quot; + rendering_driver);</code>, <code>ERR_FAIL_MSG(&quot;Could not initialize native OpenGL.&quot;);</code>, <code>ERR_FAIL_MSG(&quot;Could not create OpenGL context.&quot;);</code>, <code>ERR_FAIL_COND_MSG(err != OK, vformat(&quot;Can&#x27;t create a %s context&quot;, rendering_driver));</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::DisplayServerMacOSEmbedded</code>, <code>EmbeddedDebugger::initialize</code>, <code>Input::get_singleton</code>, <code>OS::get_singleton</code>, <code>rendering_context-&gt;initialize</code>, <code>gl_manager-&gt;initialize</code>, <code>gl_manager-&gt;window_create</code>, <code>gl_manager-&gt;set_vsync_enabled</code></p><details><summary>Текст исходника</summary><pre>DisplayServerMacOSEmbedded::DisplayServerMacOSEmbedded(const String &amp;p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &amp;p_resolution, int p_screen, DisplayServerEnums::Context p_context, Error &amp;r_error) {
+	EmbeddedDebugger::initialize(this);
+
+	r_error = OK; // default to OK
+
+	native_menu = memnew(NativeMenu);
+
+	Input::get_singleton()-&gt;set_event_dispatch_function(_dispatch_input_events);
+
+	rendering_driver = p_rendering_driver;
+
+#if defined(RD_ENABLED)
+#if defined(VULKAN_ENABLED)
+#if defined(__x86_64__)
+	bool fallback_to_vulkan = GLOBAL_GET(&quot;rendering/rendering_device/fallback_to_vulkan&quot;);
+	if (!fallback_to_vulkan) {
+		WARN_PRINT(&quot;Metal is not supported on Intel Macs, switching to Vulkan.&quot;);
+	}
+	// Metal rendering driver not available on Intel.
+	if (rendering_driver == &quot;metal&quot;) {
+		rendering_driver = &quot;vulkan&quot;;
+		OS::get_singleton()-&gt;set_current_rendering_driver_name(rendering_driver, OS::RENDERING_SOURCE_FALLBACK);
+	}
+#endif
+	if (rendering_driver == &quot;vulkan&quot;) {
+		rendering_context = memnew(RenderingContextDriverVulkanMacOS);
+	}
+#endif
+#if defined(METAL_ENABLED)
+	if (rendering_driver == &quot;metal&quot;) {
+		rendering_context = memnew(RenderingContextDriverMetal);
+	}
+#endif
+
+	if (rendering_context) {
+		if (rendering_context-&gt;initialize() != OK) {
+			memdelete(rendering_context);
+			rendering_context = nullptr;
+#if defined(GLES3_ENABLED)
+			bool fallback_to_opengl3 = GLOBAL_GET(&quot;rendering/rendering_device/fallback_to_opengl3&quot;);
+			if (fallback_to_opengl3 &amp;&amp; rendering_driver != &quot;opengl3&quot;) {
+				WARN_PRINT(&quot;Your device does not seem to support MoltenVK or Metal, switching to OpenGL 3.&quot;);
+				rendering_driver = &quot;opengl3&quot;;
+				OS::get_singleton()-&gt;set_current_rendering_method(&quot;gl_compatibility&quot;, OS::RENDERING_SOURCE_FALLBACK);
+				OS::get_singleton()-&gt;set_current_rendering_driver_name(rendering_driver, OS::RENDERING_SOURCE_FALLBACK);
+			} else
+#endif
+			{
+				r_error = ERR_CANT_CREATE;
+				ERR_FAIL_MSG(&quot;Could not initialize &quot; + rendering_driver);
+			}
+		}
+	}
+#endif
+
+#if defined(GLES3_ENABLED)
+	if (rendering_driver == &quot;opengl3_angle&quot;) {
+		WARN_PRINT(&quot;ANGLE not supported for embedded display, switching to native OpenGL.&quot;);
+		rendering_driver = &quot;opengl3&quot;;
+		OS::get_singleton()-&gt;set_current_rendering_driver_name(rendering_driver, OS::RENDERING_SOURCE_FALLBACK);
+	}
+
+	if (rendering_driver == &quot;opengl3&quot;) {
+		gl_manager = memnew(GLManagerEmbedded);
+		if (gl_manager-&gt;initialize() != OK) {
+			memdelete(gl_manager);
+			gl_manager = nullptr;
+			r_error = ERR_UNAVAILABLE;
+			ERR_FAIL_MSG(&quot;Could not initialize native OpenGL.&quot;);
+		}
+		layer = [CALayer new];
+		// OpenGL content is flipped, so it must be transformed.
+		layer.anchorPoint = CGPointMake(0, 0);
+		layer.transform = CATransform3DMakeScale(1.0, -1.0, 1.0);
+
+		Size2i render_size = _source_to_render_size(p_resolution);
+		Error err = gl_manager-&gt;window_create(window_id_counter, layer, render_size.width, render_size.height);
+		if (err != OK) {
+			ERR_FAIL_MSG(&quot;Could not create OpenGL context.&quot;);
+		}
+		gl_manager-&gt;set_vsync_enabled(p_vsync_mode != DisplayServerEnums::VSYNC_DISABLED);
+	}
+#endif
+
+#if defined(RD_ENABLED)
+	if (rendering_context) {
+		layer = [CAMetalLayer new];
+		layer.anchorPoint = CGPointMake(0, 1);
+
+		union {
+#ifdef VULKAN_ENABLED
+			RenderingContextDriverVulkanMacOS::WindowPlatformData vulkan;
+#endif
+#ifdef METAL_ENABLED
+			RenderingContextDriverMetal::WindowPlatformData metal;
+#endif
+		} wpd;
+#ifdef VULKAN_ENABLED
+		if (rendering_driver == &quot;vulkan&quot;) {
+			wpd.vulkan.layer_ptr = (CAMetalLayer *const *)&amp;layer;
+		}
+#endif
+#ifdef METAL_ENABLED
+		if (rendering_driver == &quot;metal&quot;) {
+			wpd.metal.layer = (__bridge CA::MetalLayer *)layer;
+		}
+#endif
+		Error err = rendering_context-&gt;window_create(window_id_counter, &amp;wpd);
+		ERR_FAIL_COND_MSG(err != OK, vformat(&quot;Can&#x27;t create a %s context&quot;, rendering_driver));
+
+		Size2i render_size = _source_to_render_size(p_resolution);
+		rendering_context-&gt;window_set_size(window_id_counter, render_size.width, render_size.height);
+		rendering_context-&gt;window_set_vsync_mode(window_id_counter, p_vsync_mode);
+	}
+#endif
+
+#if defined(GLES3_ENABLED)
+	if (rendering_driver == &quot;opengl3&quot;) {
+		RasterizerGLES3::make_current(true);
+	}
+	if (rendering_driver == &quot;opengl3_angle&quot;) {
+		RasterizerGLES3::make_current(false);
+	}
+#endif
+#if defined(RD_ENABLED)
+	if (rendering_context) {
+		rendering_device = memnew(RenderingDevice);
+		rendering_device-&gt;initialize(rendering_context, DisplayServerEnums::MAIN_WINDOW_ID);
+		rendering_device-&gt;screen_create(DisplayServerEnums::MAIN_WINDOW_ID);
+
+		RendererCompositorRD::make_current();
+	}
+#endif
+
+	CGFloat display_scale = state.screen_max_scale;
+	CGFloat render_scale = screen_get_max_scale();
+	layer.contentsScale = render_scale;
+	layer.magnificationFilter = kCAFilterNearest;
+	layer.minificationFilter = kCAFilterNearest;
+	transparent = ((p_flags &amp; DisplayServerEnums::WINDOW_FLAG_TRANSPARENT_BIT) == DisplayServerEnums::WINDOW_FLAG_TRANSPARENT_BIT);
+	layer.opaque = !(OS::get_singleton()-&gt;is_layered_allowed() &amp;&amp; transparent);
+	layer.actions = @{ @&quot;contents&quot; : [NSNull null] }; // Disable implicit animations for contents.
+	// AppKit frames, bounds and positions are always in points.
+	CGRect bounds = CGRectMake(0, 0, p_resolution.width, p_resolution.height);
+	bounds = CGRectApplyAffineTransform(bounds, CGAffineTransformInvert(CGAffineTransformMakeScale(display_scale, display_scale)));
+	layer.bounds = bounds;
+
+	CGSConnectionID connection_id = CGSMainConnectionID();
+	ca_context = [CAContext contextWithCGSConnection:connection_id options:@{ kCAContextCIFilterBehavior : @&quot;ignore&quot; }];
+	ca_context.layer = layer;
+
+	{
+		Array arr = { ca_context.contextId };
+		EngineDebugger::get_singleton()-&gt;send_message(&quot;game_view:set_context_id&quot;, arr);
+	}
+}</pre></details></section><section><h2 id="f1"><code>DisplayServerMacOSEmbedded</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L225">Строки 225–225</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>DisplayServerMacOSEmbedded::~DisplayServerMacOSEmbedded() {</pre></details></section><section><h2 id="f2"><code>DisplayServerMacOSEmbedded::~DisplayServerMacOSEmbedded()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L225-L251">Строки 225–251</a> · Объявление или определение<p>Вызовы в исходнике · <code>EmbeddedDebugger::deinitialize</code></p><details><summary>Текст исходника</summary><pre>DisplayServerMacOSEmbedded::~DisplayServerMacOSEmbedded() {
+	if (native_menu) {
+		memdelete(native_menu);
+		native_menu = nullptr;
+	}
+
+	EmbeddedDebugger::deinitialize();
+
+#if defined(GLES3_ENABLED)
+	if (gl_manager) {
+		memdelete(gl_manager);
+		gl_manager = nullptr;
+	}
+#endif
+
+#if defined(RD_ENABLED)
+	if (rendering_device) {
+		memdelete(rendering_device);
+		rendering_device = nullptr;
+	}
+
+	if (rendering_context) {
+		memdelete(rendering_context);
+		rendering_context = nullptr;
+	}
+#endif
+}</pre></details></section><section><h2 id="f3"><code>create_func</code></h2><p>Возвращает <code>memnew(DisplayServerMacOSEmbedded(p_rendering_driver, p_mode, p_vsync_mode, p_flags, p_position, p_resolution, p_screen, p_context, r_error))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L253-L255">Строки 253–255</a> · Объявление или определение<p>Выражения возврата · <code>memnew(DisplayServerMacOSEmbedded(p_rendering_driver, p_mode, p_vsync_mode, p_flags, p_position, p_resolution, p_screen, p_context, r_error))</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::create_func</code></p><details><summary>Текст исходника</summary><pre>DisplayServer *DisplayServerMacOSEmbedded::create_func(const String &amp;p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &amp;p_resolution, int p_screen, DisplayServerEnums::Context p_context, int64_t /* p_parent_window */, Error &amp;r_error) {
+	return memnew(DisplayServerMacOSEmbedded(p_rendering_driver, p_mode, p_vsync_mode, p_flags, p_position, p_resolution, p_screen, p_context, r_error));
+}</pre></details></section><section><h2 id="f4"><code>get_rendering_drivers_func</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L257-L271">Строки 257–271</a> · Объявление или определение<p>Выражения возврата · <code>drivers</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::get_rendering_drivers_func</code>, <code>drivers.push_back</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;String&gt; DisplayServerMacOSEmbedded::get_rendering_drivers_func() {
+	Vector&lt;String&gt; drivers;
+
+#if defined(VULKAN_ENABLED)
+	drivers.push_back(&quot;vulkan&quot;);
+#endif
+#if defined(METAL_ENABLED)
+	drivers.push_back(&quot;metal&quot;);
+#endif
+#if defined(GLES3_ENABLED)
+	drivers.push_back(&quot;opengl3&quot;);
+#endif
+
+	return drivers;
+}</pre></details></section><section><h2 id="f5"><code>register_embedded_driver</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L273-L275">Строки 273–275</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::register_embedded_driver</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::register_embedded_driver() {
+	register_create_function(&quot;embedded&quot;, create_func, get_rendering_drivers_func);
+}</pre></details></section><section><h2 id="f6"><code>_mouse_apply_mode</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L279-L281">Строки 279–281</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::_mouse_apply_mode</code>, <code>EngineDebugger::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::_mouse_apply_mode(DisplayServerEnums::MouseMode p_prev_mode, DisplayServerEnums::MouseMode p_new_mode) {
+	EngineDebugger::get_singleton()-&gt;send_message(&quot;game_view:mouse_set_mode&quot;, { p_new_mode });
+}</pre></details></section><section><h2 id="f7"><code>warp_mouse</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L283-L289">Строки 283–289</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::warp_mouse</code>, <code>Input::get_singleton</code>, <code>EngineDebugger::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::warp_mouse(const Point2i &amp;p_position) {
+	_THREAD_SAFE_METHOD_
+	Input::get_singleton()-&gt;set_mouse_position(p_position);
+	// Convert from game pixels to points for the editor.
+	float inv_scale = 1.0f / screen_get_max_scale();
+	EngineDebugger::get_singleton()-&gt;send_message(&quot;game_view:warp_mouse&quot;, { Point2i(Vector2(p_position) * inv_scale) });
+}</pre></details></section><section><h2 id="f8"><code>mouse_get_position</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L291-L436">Строки 291–436</a> · Объявление или определение<p>Выражения возврата · <code>pos</code>, <code>Vector2i()</code>, <code>last_button_state</code>, <code>(native_menu &amp;&amp; native_menu-&gt;has_feature(NativeMenu::FEATURE_GLOBAL_MENU))</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::mouse_get_position</code>, <code>DisplayServerMacOSEmbedded::mouse_get_button_state</code>, <code>last_button_state.set_flag</code>, <code>DisplayServerMacOSEmbedded::window_set_rect_changed_callback</code>, <code>DisplayServerMacOSEmbedded::window_set_window_event_callback</code>, <code>DisplayServerMacOSEmbedded::window_set_input_event_callback</code>, <code>DisplayServerMacOSEmbedded::window_set_input_text_callback</code>, <code>DisplayServerMacOSEmbedded::window_set_drop_files_callback</code></p><details><summary>Текст исходника</summary><pre>Point2i DisplayServerMacOSEmbedded::mouse_get_position() const {
+	_THREAD_SAFE_METHOD_
+
+	const NSPoint mouse_pos = [NSEvent mouseLocation];
+	const float scale = screen_get_max_scale();
+
+	for (NSScreen *screen in [NSScreen screens]) {
+		NSRect frame = [screen frame];
+		if (NSMouseInRect(mouse_pos, frame, NO)) {
+			Vector2i pos = Vector2i((int)mouse_pos.x, (int)mouse_pos.y);
+			pos *= scale;
+			// TODO(sgc): fix this
+			// pos -= _get_screens_origin();
+			pos.y *= -1;
+			return pos;
+		}
+	}
+	return Vector2i();
+}
+
+BitField&lt;MouseButtonMask&gt; DisplayServerMacOSEmbedded::mouse_get_button_state() const {
+	BitField&lt;MouseButtonMask&gt; last_button_state = MouseButtonMask::NONE;
+
+	NSUInteger buttons = [NSEvent pressedMouseButtons];
+	if (buttons &amp; (1 &lt;&lt; 0)) {
+		last_button_state.set_flag(MouseButtonMask::LEFT);
+	}
+	if (buttons &amp; (1 &lt;&lt; 1)) {
+		last_button_state.set_flag(MouseButtonMask::RIGHT);
+	}
+	if (buttons &amp; (1 &lt;&lt; 2)) {
+		last_button_state.set_flag(MouseButtonMask::MIDDLE);
+	}
+	if (buttons &amp; (1 &lt;&lt; 3)) {
+		last_button_state.set_flag(MouseButtonMask::MB_XBUTTON1);
+	}
+	if (buttons &amp; (1 &lt;&lt; 4)) {
+		last_button_state.set_flag(MouseButtonMask::MB_XBUTTON2);
+	}
+	return last_button_state;
+}
+
+// MARK: Events
+
+void DisplayServerMacOSEmbedded::window_set_rect_changed_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {
+	window_resize_callbacks[p_window] = p_callable;
+}
+
+void DisplayServerMacOSEmbedded::window_set_window_event_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {
+	window_event_callbacks[p_window] = p_callable;
+}
+void DisplayServerMacOSEmbedded::window_set_input_event_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {
+	input_event_callbacks[p_window] = p_callable;
+}
+
+void DisplayServerMacOSEmbedded::window_set_input_text_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {
+	input_text_callbacks[p_window] = p_callable;
+}
+
+void DisplayServerMacOSEmbedded::window_set_drop_files_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {
+	// Not supported
+}
+
+void DisplayServerMacOSEmbedded::process_events() {
+	Input *input = Input::get_singleton();
+	input-&gt;flush_buffered_events();
+}
+
+void DisplayServerMacOSEmbedded::_dispatch_input_events(const Ref&lt;InputEvent&gt; &amp;p_event) {
+	Ref&lt;InputEventFromWindow&gt; event_from_window = p_event;
+	DisplayServerEnums::WindowID window_id = DisplayServerEnums::INVALID_WINDOW_ID;
+	if (event_from_window.is_valid()) {
+		window_id = event_from_window-&gt;get_window_id();
+	}
+	DisplayServerMacOSEmbedded *ds = (DisplayServerMacOSEmbedded *)DisplayServer::get_singleton();
+	ds-&gt;send_input_event(p_event, window_id);
+}
+
+void DisplayServerMacOSEmbedded::send_input_event(const Ref&lt;InputEvent&gt; &amp;p_event, DisplayServerEnums::WindowID p_id) const {
+	if (p_id != DisplayServerEnums::INVALID_WINDOW_ID) {
+		const Callable *cb = input_event_callbacks.getptr(p_id);
+		if (cb) {
+			_window_callback(*cb, p_event);
+		}
+	} else {
+		for (const KeyValue&lt;DisplayServerEnums::WindowID, Callable&gt; &amp;E : input_event_callbacks) {
+			_window_callback(E.value, p_event);
+		}
+	}
+}
+
+void DisplayServerMacOSEmbedded::send_input_text(const String &amp;p_text, DisplayServerEnums::WindowID p_id) const {
+	const Callable *cb = input_text_callbacks.getptr(p_id);
+	if (cb) {
+		_window_callback(*cb, p_text);
+	}
+}
+
+void DisplayServerMacOSEmbedded::send_window_event_by_id(DisplayServerEnums::WindowEvent p_event, DisplayServerEnums::WindowID p_id) const {
+	const Callable *cb = window_event_callbacks.getptr(p_id);
+	if (cb) {
+		_window_callback(*cb, int(p_event));
+	}
+}
+
+void DisplayServerMacOSEmbedded::_window_callback(const Callable &amp;p_callable, const Variant &amp;p_arg) const {
+	if (p_callable.is_valid()) {
+		p_callable.call(p_arg);
+	}
+}
+
+// MARK: -
+
+bool DisplayServerMacOSEmbedded::has_feature(DisplayServerEnums::Feature p_feature) const {
+	switch (p_feature) {
+#ifndef DISABLE_DEPRECATED
+		case DisplayServerEnums::FEATURE_GLOBAL_MENU: {
+			return (native_menu &amp;&amp; native_menu-&gt;has_feature(NativeMenu::FEATURE_GLOBAL_MENU));
+		} break;
+#endif
+		case DisplayServerEnums::FEATURE_CURSOR_SHAPE:
+		case DisplayServerEnums::FEATURE_IME:
+		case DisplayServerEnums::FEATURE_CUSTOM_CURSOR_SHAPE:
+			// case DisplayServerEnums::FEATURE_HIDPI:
+			// case DisplayServerEnums::FEATURE_ICON:
+			// case DisplayServerEnums::FEATURE_MOUSE:
+		case DisplayServerEnums::FEATURE_HDR_OUTPUT:
+		case DisplayServerEnums::FEATURE_MOUSE_WARP:
+			// case DisplayServerEnums::FEATURE_NATIVE_DIALOG:
+			// case DisplayServerEnums::FEATURE_NATIVE_ICON:
+			// case DisplayServerEnums::FEATURE_WINDOW_TRANSPARENCY:
+		case DisplayServerEnums::FEATURE_CLIPBOARD:
+			// case DisplayServerEnums::FEATURE_KEEP_SCREEN_ON:
+			// case DisplayServerEnums::FEATURE_ORIENTATION:
+			// case DisplayServerEnums::FEATURE_VIRTUAL_KEYBOARD:
+		case DisplayServerEnums::FEATURE_TEXT_TO_SPEECH:
+			// case DisplayServerEnums::FEATURE_TOUCHSCREEN:
+			return true;
+		default:
+			return false;
+	}
+}
+
+String DisplayServerMacOSEmbedded::get_name() const {
+	return &quot;embedded&quot;;
+}</pre></details></section><section><h2 id="f9"><code>mouse_get_button_state</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L311">Строки 311–311</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::mouse_get_button_state</code></p><details><summary>Текст исходника</summary><pre>BitField&lt;MouseButtonMask&gt; DisplayServerMacOSEmbedded::mouse_get_button_state() const {</pre></details></section><section><h2 id="f10"><code>window_set_rect_changed_callback</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L335">Строки 335–335</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_rect_changed_callback</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_rect_changed_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {</pre></details></section><section><h2 id="f11"><code>window_set_window_event_callback</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L339">Строки 339–339</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_window_event_callback</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_window_event_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {</pre></details></section><section><h2 id="f12"><code>window_set_input_event_callback</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L342">Строки 342–342</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_input_event_callback</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_input_event_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {</pre></details></section><section><h2 id="f13"><code>window_set_input_text_callback</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L346">Строки 346–346</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_input_text_callback</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_input_text_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {</pre></details></section><section><h2 id="f14"><code>window_set_drop_files_callback</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L350">Строки 350–350</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_drop_files_callback</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_drop_files_callback(const Callable &amp;p_callable, DisplayServerEnums::WindowID p_window) {</pre></details></section><section><h2 id="f15"><code>process_events</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L354">Строки 354–354</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::process_events</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::process_events() {</pre></details></section><section><h2 id="f16"><code>_dispatch_input_events</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L359">Строки 359–359</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::_dispatch_input_events</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::_dispatch_input_events(const Ref&lt;InputEvent&gt; &amp;p_event) {</pre></details></section><section><h2 id="f17"><code>send_input_event</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L369">Строки 369–369</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::send_input_event</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::send_input_event(const Ref&lt;InputEvent&gt; &amp;p_event, DisplayServerEnums::WindowID p_id) const {</pre></details></section><section><h2 id="f18"><code>send_input_text</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L382">Строки 382–382</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::send_input_text</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::send_input_text(const String &amp;p_text, DisplayServerEnums::WindowID p_id) const {</pre></details></section><section><h2 id="f19"><code>send_window_event_by_id</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L389">Строки 389–389</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::send_window_event_by_id</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::send_window_event_by_id(DisplayServerEnums::WindowEvent p_event, DisplayServerEnums::WindowID p_id) const {</pre></details></section><section><h2 id="f20"><code>_window_callback</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L396">Строки 396–396</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::_window_callback</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::_window_callback(const Callable &amp;p_callable, const Variant &amp;p_arg) const {</pre></details></section><section><h2 id="f21"><code>has_feature</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L404">Строки 404–404</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::has_feature</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerMacOSEmbedded::has_feature(DisplayServerEnums::Feature p_feature) const {</pre></details></section><section><h2 id="f22"><code>get_name</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L434">Строки 434–434</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::get_name</code></p><details><summary>Текст исходника</summary><pre>String DisplayServerMacOSEmbedded::get_name() const {</pre></details></section><section><h2 id="f23"><code>get_screen_count</code></h2><p>Возвращает <code>1</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L438-L440">Строки 438–440</a> · Объявление или определение<p>Выражения возврата · <code>1</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::get_screen_count</code></p><details><summary>Текст исходника</summary><pre>int DisplayServerMacOSEmbedded::get_screen_count() const {
+	return 1;
+}</pre></details></section><section><h2 id="f24"><code>screen_get_position</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L442-L450">Строки 442–450</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_screen, screen_count, Point2i());</code></p><p>Выражения возврата · <code>Point2i(0, 0)</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::screen_get_position</code></p><details><summary>Текст исходника</summary><pre>Point2i DisplayServerMacOSEmbedded::screen_get_position(int p_screen) const {
+	_THREAD_SAFE_METHOD_
+
+	p_screen = _get_screen_index(p_screen);
+	int screen_count = get_screen_count();
+	ERR_FAIL_INDEX_V(p_screen, screen_count, Point2i());
+
+	return Point2i(0, 0);
+}</pre></details></section><section><h2 id="f25"><code>screen_get_size</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L452-L460">Строки 452–460</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_screen, screen_count, Size2i());</code></p><p>Выражения возврата · <code>window_get_size(DisplayServerEnums::MAIN_WINDOW_ID)</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::screen_get_size</code></p><details><summary>Текст исходника</summary><pre>Size2i DisplayServerMacOSEmbedded::screen_get_size(int p_screen) const {
+	_THREAD_SAFE_METHOD_
+
+	p_screen = _get_screen_index(p_screen);
+	int screen_count = get_screen_count();
+	ERR_FAIL_INDEX_V(p_screen, screen_count, Size2i());
+
+	return window_get_size(DisplayServerEnums::MAIN_WINDOW_ID);
+}</pre></details></section><section><h2 id="f26"><code>screen_get_usable_rect</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L462-L470">Строки 462–470</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_screen, screen_count, Rect2i());</code></p><p>Выражения возврата · <code>Rect2i(screen_get_position(p_screen), screen_get_size(p_screen))</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::screen_get_usable_rect</code></p><details><summary>Текст исходника</summary><pre>Rect2i DisplayServerMacOSEmbedded::screen_get_usable_rect(int p_screen) const {
+	_THREAD_SAFE_METHOD_
+
+	p_screen = _get_screen_index(p_screen);
+	int screen_count = get_screen_count();
+	ERR_FAIL_INDEX_V(p_screen, screen_count, Rect2i());
+
+	return Rect2i(screen_get_position(p_screen), screen_get_size(p_screen));
+}</pre></details></section><section><h2 id="f27"><code>screen_get_dpi</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L472-L480">Строки 472–480</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_screen, screen_count, 72);</code></p><p>Выражения возврата · <code>96</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::screen_get_dpi</code></p><details><summary>Текст исходника</summary><pre>int DisplayServerMacOSEmbedded::screen_get_dpi(int p_screen) const {
+	_THREAD_SAFE_METHOD_
+
+	p_screen = _get_screen_index(p_screen);
+	int screen_count = get_screen_count();
+	ERR_FAIL_INDEX_V(p_screen, screen_count, 72);
+
+	return 96;
+}</pre></details></section><section><h2 id="f28"><code>screen_get_scale</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L482-L499">Строки 482–499</a> · Объявление или определение<p>Выражения возврата · <code>1.0f</code>, <code>state.screen_window_scale</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::screen_get_scale</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>float DisplayServerMacOSEmbedded::screen_get_scale(int p_screen) const {
+	_THREAD_SAFE_METHOD_
+
+	if (!OS::get_singleton()-&gt;is_hidpi_allowed()) {
+		return 1.0f;
+	}
+
+	switch (p_screen) {
+		case DisplayServerEnums::SCREEN_WITH_MOUSE_FOCUS:
+		case DisplayServerEnums::SCREEN_WITH_KEYBOARD_FOCUS:
+		case DisplayServerEnums::SCREEN_PRIMARY:
+		case DisplayServerEnums::SCREEN_OF_MAIN_WINDOW:
+		case 0:
+			return state.screen_window_scale;
+		default:
+			return 1.0f;
+	}
+}</pre></details></section><section><h2 id="f29"><code>get_window_list</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L501-L505">Строки 501–505</a> · Объявление или определение<p>Выражения возврата · <code>list</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::get_window_list</code>, <code>list.push_back</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;DisplayServerEnums::WindowID&gt; DisplayServerMacOSEmbedded::get_window_list() const {
+	Vector&lt;DisplayServerEnums::WindowID&gt; list;
+	list.push_back(DisplayServerEnums::MAIN_WINDOW_ID);
+	return list;
+}</pre></details></section><section><h2 id="f30"><code>get_window_at_screen_position</code></h2><p>Возвращает <code>DisplayServerEnums::MAIN_WINDOW_ID</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L507-L509">Строки 507–509</a> · Объявление или определение<p>Выражения возврата · <code>DisplayServerEnums::MAIN_WINDOW_ID</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::get_window_at_screen_position</code></p><details><summary>Текст исходника</summary><pre>DisplayServerEnums::WindowID DisplayServerMacOSEmbedded::get_window_at_screen_position(const Point2i &amp;p_position) const {
+	return DisplayServerEnums::MAIN_WINDOW_ID;
+}</pre></details></section><section><h2 id="f31"><code>window_attach_instance_id</code></h2><p>Записывает <code>p_instance</code> в <code>window_attached_instance_id[p_window]</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L511-L513">Строки 511–513</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_attach_instance_id</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_attach_instance_id(ObjectID p_instance, DisplayServerEnums::WindowID p_window) {
+	window_attached_instance_id[p_window] = p_instance;
+}</pre></details></section><section><h2 id="f32"><code>window_get_attached_instance_id</code></h2><p>Возвращает <code>window_attached_instance_id[p_window]</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L515-L517">Строки 515–517</a> · Объявление или определение<p>Выражения возврата · <code>window_attached_instance_id[p_window]</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_get_attached_instance_id</code></p><details><summary>Текст исходника</summary><pre>ObjectID DisplayServerMacOSEmbedded::window_get_attached_instance_id(DisplayServerEnums::WindowID p_window) const {
+	return window_attached_instance_id[p_window];
+}</pre></details></section><section><h2 id="f33"><code>window_set_title</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L519-L521">Строки 519–521</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_title</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_title(const String &amp;p_title, DisplayServerEnums::WindowID p_window) {
+	// Not supported
+}</pre></details></section><section><h2 id="f34"><code>window_get_current_screen</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L523-L528">Строки 523–528</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(p_window != DisplayServerEnums::MAIN_WINDOW_ID, DisplayServerEnums::INVALID_SCREEN);</code></p><p>Выражения возврата · <code>0</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_get_current_screen</code></p><details><summary>Текст исходника</summary><pre>int DisplayServerMacOSEmbedded::window_get_current_screen(DisplayServerEnums::WindowID p_window) const {
+	_THREAD_SAFE_METHOD_
+	ERR_FAIL_COND_V(p_window != DisplayServerEnums::MAIN_WINDOW_ID, DisplayServerEnums::INVALID_SCREEN);
+
+	return 0;
+}</pre></details></section><section><h2 id="f35"><code>window_set_current_screen</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L530-L532">Строки 530–532</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_current_screen</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_current_screen(int p_screen, DisplayServerEnums::WindowID p_window) {
+	// Not supported
+}</pre></details></section><section><h2 id="f36"><code>window_get_position</code></h2><p>Возвращает <code>Point2i()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L534-L536">Строки 534–536</a> · Объявление или определение<p>Выражения возврата · <code>Point2i()</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_get_position</code></p><details><summary>Текст исходника</summary><pre>Point2i DisplayServerMacOSEmbedded::window_get_position(DisplayServerEnums::WindowID p_window) const {
+	return Point2i();
+}</pre></details></section><section><h2 id="f37"><code>window_get_position_with_decorations</code></h2><p>Возвращает <code>Point2i()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L538-L540">Строки 538–540</a> · Объявление или определение<p>Выражения возврата · <code>Point2i()</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_get_position_with_decorations</code></p><details><summary>Текст исходника</summary><pre>Point2i DisplayServerMacOSEmbedded::window_get_position_with_decorations(DisplayServerEnums::WindowID p_window) const {
+	return Point2i();
+}</pre></details></section><section><h2 id="f38"><code>window_set_position</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L542-L544">Строки 542–544</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_position</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_position(const Point2i &amp;p_position, DisplayServerEnums::WindowID p_window) {
+	// Probably not supported for single window iOS app
+}</pre></details></section><section><h2 id="f39"><code>window_set_transient</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L546-L548">Строки 546–548</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_transient</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_transient(DisplayServerEnums::WindowID p_window, DisplayServerEnums::WindowID p_parent) {
+	// Not supported
+}</pre></details></section><section><h2 id="f40"><code>window_set_max_size</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L550-L552">Строки 550–552</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_max_size</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_max_size(const Size2i p_size, DisplayServerEnums::WindowID p_window) {
+	// Not supported
+}</pre></details></section><section><h2 id="f41"><code>window_get_max_size</code></h2><p>Возвращает <code>Size2i()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L554-L556">Строки 554–556</a> · Объявление или определение<p>Выражения возврата · <code>Size2i()</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_get_max_size</code></p><details><summary>Текст исходника</summary><pre>Size2i DisplayServerMacOSEmbedded::window_get_max_size(DisplayServerEnums::WindowID p_window) const {
+	return Size2i();
+}</pre></details></section><section><h2 id="f42"><code>window_set_min_size</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L558-L560">Строки 558–560</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_min_size</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_min_size(const Size2i p_size, DisplayServerEnums::WindowID p_window) {
+	// Not supported
+}</pre></details></section><section><h2 id="f43"><code>window_get_min_size</code></h2><p>Возвращает <code>Size2i()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L562-L564">Строки 562–564</a> · Объявление или определение<p>Выражения возврата · <code>Size2i()</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_get_min_size</code></p><details><summary>Текст исходника</summary><pre>Size2i DisplayServerMacOSEmbedded::window_get_min_size(DisplayServerEnums::WindowID p_window) const {
+	return Size2i();
+}</pre></details></section><section><h2 id="f44"><code>window_set_size</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L566-L568">Строки 566–568</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_size</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_size(const Size2i p_size, DisplayServerEnums::WindowID p_window) {
+	print_line(&quot;Embedded window can&#x27;t be resized.&quot;);
+}</pre></details></section><section><h2 id="f45"><code>_window_set_size</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L570-L599">Строки 570–599</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::_window_set_size</code>, <code>rendering_context-&gt;window_set_size</code>, <code>gl_manager-&gt;window_resize</code>, <code>window_resize_callbacks.getptr</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::_window_set_size(const Size2i p_size, DisplayServerEnums::WindowID p_window) {
+	[CATransaction begin];
+	[CATransaction setDisableActions:YES];
+
+	CGFloat display_scale = state.screen_max_scale;
+	CGFloat render_scale = screen_get_max_scale();
+	CGRect bounds = CGRectMake(0, 0, p_size.width, p_size.height);
+	bounds = CGRectApplyAffineTransform(bounds, CGAffineTransformInvert(CGAffineTransformMakeScale(display_scale, display_scale)));
+	layer.bounds = bounds;
+	layer.contentsScale = render_scale;
+
+	Size2i render_size = _source_to_render_size(p_size);
+#if defined(RD_ENABLED)
+	if (rendering_context) {
+		rendering_context-&gt;window_set_size(p_window, render_size.width, render_size.height);
+	}
+#endif
+#if defined(GLES3_ENABLED)
+	if (gl_manager) {
+		gl_manager-&gt;window_resize(p_window, render_size.width, render_size.height);
+	}
+#endif
+	[CATransaction commit];
+
+	Callable *cb = window_resize_callbacks.getptr(p_window);
+	if (cb) {
+		Variant resize_rect = Rect2i(Point2i(), render_size);
+		_window_callback(window_resize_callbacks[p_window], resize_rect);
+	}
+}</pre></details></section><section><h2 id="f46"><code>window_get_size</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L601-L617">Строки 601–617</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(surface == 0, Size2i(), &quot;Invalid window ID&quot;);</code></p><p>Выражения возврата · <code>Size2i(width, height)</code>, <code>gl_manager-&gt;window_get_size(p_window)</code>, <code>Size2i()</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_get_size</code>, <code>rendering_context-&gt;surface_get_from_window</code>, <code>rendering_context-&gt;surface_get_width</code>, <code>rendering_context-&gt;surface_get_height</code>, <code>gl_manager-&gt;window_get_size</code></p><details><summary>Текст исходника</summary><pre>Size2i DisplayServerMacOSEmbedded::window_get_size(DisplayServerEnums::WindowID p_window) const {
+#if defined(RD_ENABLED)
+	if (rendering_context) {
+		RenderingContextDriver::SurfaceID surface = rendering_context-&gt;surface_get_from_window(p_window);
+		ERR_FAIL_COND_V_MSG(surface == 0, Size2i(), &quot;Invalid window ID&quot;);
+		uint32_t width = rendering_context-&gt;surface_get_width(surface);
+		uint32_t height = rendering_context-&gt;surface_get_height(surface);
+		return Size2i(width, height);
+	}
+#endif
+#ifdef GLES3_ENABLED
+	if (gl_manager) {
+		return gl_manager-&gt;window_get_size(p_window);
+	}
+#endif
+	return Size2i();
+}</pre></details></section><section><h2 id="f47"><code>window_get_size_with_decorations</code></h2><p>Возвращает <code>window_get_size(p_window)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L619-L621">Строки 619–621</a> · Объявление или определение<p>Выражения возврата · <code>window_get_size(p_window)</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_get_size_with_decorations</code></p><details><summary>Текст исходника</summary><pre>Size2i DisplayServerMacOSEmbedded::window_get_size_with_decorations(DisplayServerEnums::WindowID p_window) const {
+	return window_get_size(p_window);
+}</pre></details></section><section><h2 id="f48"><code>window_set_mode</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L623-L625">Строки 623–625</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_mode</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_mode(DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::WindowID p_window) {
+	// Not supported
+}</pre></details></section><section><h2 id="f49"><code>window_get_mode</code></h2><p>Возвращает <code>DisplayServerEnums::WindowMode::WINDOW_MODE_WINDOWED</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L627-L629">Строки 627–629</a> · Объявление или определение<p>Выражения возврата · <code>DisplayServerEnums::WindowMode::WINDOW_MODE_WINDOWED</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_get_mode</code></p><details><summary>Текст исходника</summary><pre>DisplayServerEnums::WindowMode DisplayServerMacOSEmbedded::window_get_mode(DisplayServerEnums::WindowID p_window) const {
+	return DisplayServerEnums::WindowMode::WINDOW_MODE_WINDOWED;
+}</pre></details></section><section><h2 id="f50"><code>window_is_maximize_allowed</code></h2><p>Возвращает <code>false</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L631-L633">Строки 631–633</a> · Объявление или определение<p>Выражения возврата · <code>false</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_is_maximize_allowed</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerMacOSEmbedded::window_is_maximize_allowed(DisplayServerEnums::WindowID p_window) const {
+	return false;
+}</pre></details></section><section><h2 id="f51"><code>window_set_flag</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L635-L640">Строки 635–640</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_flag</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_flag(DisplayServerEnums::WindowFlags p_flag, bool p_enabled, DisplayServerEnums::WindowID p_window) {
+	if (p_flag == DisplayServerEnums::WINDOW_FLAG_TRANSPARENT &amp;&amp; p_window == DisplayServerEnums::MAIN_WINDOW_ID) {
+		transparent = p_enabled;
+		layer.opaque = !(OS::get_singleton()-&gt;is_layered_allowed() &amp;&amp; transparent);
+	}
+}</pre></details></section><section><h2 id="f52"><code>window_get_flag</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L642-L647">Строки 642–647</a> · Объявление или определение<p>Выражения возврата · <code>transparent</code>, <code>false</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_get_flag</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerMacOSEmbedded::window_get_flag(DisplayServerEnums::WindowFlags p_flag, DisplayServerEnums::WindowID p_window) const {
+	if (p_flag == DisplayServerEnums::WINDOW_FLAG_TRANSPARENT &amp;&amp; p_window == DisplayServerEnums::MAIN_WINDOW_ID) {
+		return transparent;
+	}
+	return false;
+}</pre></details></section><section><h2 id="f53"><code>window_request_attention</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L649-L651">Строки 649–651</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_request_attention</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_request_attention(DisplayServerEnums::WindowID p_window) {
+	// Not supported
+}</pre></details></section><section><h2 id="f54"><code>window_set_taskbar_progress_value</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L653-L655">Строки 653–655</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_taskbar_progress_value</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_taskbar_progress_value(float p_value, DisplayServerEnums::WindowID p_window) {
+	// Not supported.
+}</pre></details></section><section><h2 id="f55"><code>window_set_taskbar_progress_state</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L657-L659">Строки 657–659</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_taskbar_progress_state</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_taskbar_progress_state(DisplayServerEnums::ProgressState p_state, DisplayServerEnums::WindowID p_window) {
+	// Not supported.
+}</pre></details></section><section><h2 id="f56"><code>window_move_to_foreground</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L661-L663">Строки 661–663</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_move_to_foreground</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_move_to_foreground(DisplayServerEnums::WindowID p_window) {
+	// Not supported
+}</pre></details></section><section><h2 id="f57"><code>window_is_focused</code></h2><p>Возвращает <code>true</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L665-L667">Строки 665–667</a> · Объявление или определение<p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_is_focused</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerMacOSEmbedded::window_is_focused(DisplayServerEnums::WindowID p_window) const {
+	return true;
+}</pre></details></section><section><h2 id="f58"><code>screen_get_max_scale</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L669-L674">Строки 669–674</a> · Объявление или определение<p>Выражения возврата · <code>1.0f</code>, <code>state.screen_max_scale</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::screen_get_max_scale</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>float DisplayServerMacOSEmbedded::screen_get_max_scale() const {
+	if (!OS::get_singleton()-&gt;is_hidpi_allowed()) {
+		return 1.0f;
+	}
+	return state.screen_max_scale;
+}</pre></details></section><section><h2 id="f59"><code>_source_to_render_size</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L676-L681">Строки 676–681</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::_source_to_render_size</code></p><details><summary>Текст исходника</summary><pre>Size2i DisplayServerMacOSEmbedded::_source_to_render_size(const Size2i &amp;p_source_size) const {
+	CGFloat display_scale = state.screen_max_scale;
+	CGFloat render_scale = screen_get_max_scale();
+	return Size2i((int)(p_source_size.width / display_scale * render_scale),
+			(int)(p_source_size.height / display_scale * render_scale));
+}</pre></details></section><section><h2 id="f60"><code>window_can_draw</code></h2><p>Возвращает <code>true</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L683-L685">Строки 683–685</a> · Объявление или определение<p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_can_draw</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerMacOSEmbedded::window_can_draw(DisplayServerEnums::WindowID p_window) const {
+	return true;
+}</pre></details></section><section><h2 id="f61"><code>can_any_window_draw</code></h2><p>Возвращает <code>true</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L687-L689">Строки 687–689</a> · Объявление или определение<p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::can_any_window_draw</code></p><details><summary>Текст исходника</summary><pre>bool DisplayServerMacOSEmbedded::can_any_window_draw() const {
+	return true;
+}</pre></details></section><section><h2 id="f62"><code>window_set_ime_active</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L691-L693">Строки 691–693</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_ime_active</code>, <code>EngineDebugger::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_ime_active(const bool p_active, DisplayServerEnums::WindowID p_window) {
+	EngineDebugger::get_singleton()-&gt;send_message(&quot;game_view:window_set_ime_active&quot;, { p_active });
+}</pre></details></section><section><h2 id="f63"><code>window_set_ime_position</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L695-L701">Строки 695–701</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_ime_position</code>, <code>EngineDebugger::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_ime_position(const Point2i &amp;p_pos, DisplayServerEnums::WindowID p_window) {
+	if (p_pos == ime_last_position) {
+		return;
+	}
+	EngineDebugger::get_singleton()-&gt;send_message(&quot;game_view:window_set_ime_position&quot;, { p_pos });
+	ime_last_position = p_pos;
+}</pre></details></section><section><h2 id="f64"><code>_get_hdr_output</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L703">Строки 703–703</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::_get_hdr_output</code></p><details><summary>Текст исходника</summary><pre>DisplayServerMacOSBase::HDROutput &amp;DisplayServerMacOSEmbedded::_get_hdr_output(DisplayServerEnums::WindowID p_window) {</pre></details></section><section><h2 id="f65"><code>_get_hdr_output</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L707">Строки 707–707</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::_get_hdr_output</code></p><details><summary>Текст исходника</summary><pre>const DisplayServerMacOSBase::HDROutput &amp;DisplayServerMacOSEmbedded::_get_hdr_output(DisplayServerEnums::WindowID p_window) const {</pre></details></section><section><h2 id="f66"><code>window_get_edr_values</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L711-L728">Строки 711–728</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_get_edr_values</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_get_edr_values(DisplayServerEnums::WindowID p_window, CGFloat *r_max_potential_edr_value, CGFloat *r_max_edr_value) const {
+	_THREAD_SAFE_METHOD_
+
+#define SET_VAL(v, val) \
+	if (v) { \
+		*v = val; \
+	}
+
+	if (@available(macOS 10.15, *)) {
+		SET_VAL(r_max_potential_edr_value, state.screen_max_edr);
+		SET_VAL(r_max_edr_value, state.screen_max_potential_edr);
+	} else {
+		SET_VAL(r_max_potential_edr_value, 1.0);
+		SET_VAL(r_max_edr_value, 1.0);
+	}
+
+#undef SET_VAL
+}</pre></details></section><section><h2 id="f67"><code>update_screen_parameters</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L730-L734">Строки 730–734</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::update_screen_parameters</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::update_screen_parameters() {
+	if (hdr_output.requested) {
+		_update_hdr_output(DisplayServerEnums::MAIN_WINDOW_ID, hdr_output);
+	}
+}</pre></details></section><section><h2 id="f68"><code>set_state</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L736-L762">Строки 736–762</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::set_state</code>, <code>gl_manager-&gt;set_display_id</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::set_state(const DisplayServerMacOSEmbeddedState &amp;p_state) {
+	if (state == p_state) {
+		return;
+	}
+
+	uint32_t old_display_id = state.display_id;
+	float old_scale = state.screen_max_scale;
+
+	state = p_state;
+
+	if (state.display_id != old_display_id) {
+#if defined(GLES3_ENABLED)
+		if (gl_manager) {
+			gl_manager-&gt;set_display_id(state.display_id);
+		}
+#endif
+	}
+	if (state.screen_max_scale != old_scale) {
+		// Recover source pixel size from current bounds using the old display scale.
+		CGSize bounds_size = layer.bounds.size;
+		Size2i source_size((int)(bounds_size.width * old_scale), (int)(bounds_size.height * old_scale));
+		_window_set_size(source_size, DisplayServerEnums::MAIN_WINDOW_ID);
+	}
+	if (hdr_output.requested) {
+		_update_hdr_output(DisplayServerEnums::MAIN_WINDOW_ID, hdr_output);
+	}
+}</pre></details></section><section><h2 id="f69"><code>window_set_vsync_mode</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L764-L776">Строки 764–776</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_set_vsync_mode</code>, <code>gl_manager-&gt;set_vsync_enabled</code>, <code>rendering_context-&gt;window_set_vsync_mode</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::window_set_vsync_mode(DisplayServerEnums::VSyncMode p_vsync_mode, DisplayServerEnums::WindowID p_window) {
+#if defined(GLES3_ENABLED)
+	if (gl_manager) {
+		gl_manager-&gt;set_vsync_enabled(p_vsync_mode != DisplayServerEnums::VSYNC_DISABLED);
+	}
+#endif
+
+#if defined(RD_ENABLED)
+	if (rendering_context) {
+		rendering_context-&gt;window_set_vsync_mode(p_window, p_vsync_mode);
+	}
+#endif
+}</pre></details></section><section><h2 id="f70"><code>window_get_vsync_mode</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L778-L791">Строки 778–791</a> · Объявление или определение<p>Выражения возврата · <code>(gl_manager-&gt;is_vsync_enabled() ? DisplayServerEnums::VSyncMode::VSYNC_ENABLED : DisplayServerEnums::VSyncMode::VSYNC_DISABLED)</code>, <code>rendering_context-&gt;window_get_vsync_mode(p_window)</code>, <code>DisplayServerEnums::VSYNC_ENABLED</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::window_get_vsync_mode</code>, <code>gl_manager-&gt;is_vsync_enabled</code>, <code>rendering_context-&gt;window_get_vsync_mode</code></p><details><summary>Текст исходника</summary><pre>DisplayServerEnums::VSyncMode DisplayServerMacOSEmbedded::window_get_vsync_mode(DisplayServerEnums::WindowID p_window) const {
+	_THREAD_SAFE_METHOD_
+#if defined(GLES3_ENABLED)
+	if (gl_manager) {
+		return (gl_manager-&gt;is_vsync_enabled() ? DisplayServerEnums::VSyncMode::VSYNC_ENABLED : DisplayServerEnums::VSyncMode::VSYNC_DISABLED);
+	}
+#endif
+#if defined(RD_ENABLED)
+	if (rendering_context) {
+		return rendering_context-&gt;window_get_vsync_mode(p_window);
+	}
+#endif
+	return DisplayServerEnums::VSYNC_ENABLED;
+}</pre></details></section><section><h2 id="f71"><code>cursor_set_shape</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L793-L796">Строки 793–796</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::cursor_set_shape</code>, <code>EngineDebugger::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::cursor_set_shape(DisplayServerEnums::CursorShape p_shape) {
+	cursor_shape = p_shape;
+	EngineDebugger::get_singleton()-&gt;send_message(&quot;game_view:cursor_set_shape&quot;, { p_shape });
+}</pre></details></section><section><h2 id="f72"><code>cursor_set_custom_image</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L798-L807">Строки 798–807</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::cursor_set_custom_image</code>, <code>p_cursor.is_valid</code>, <code>image.is_valid</code>, <code>image-&gt;save_png_to_buffer</code>, <code>EngineDebugger::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::cursor_set_custom_image(const Ref&lt;Resource&gt; &amp;p_cursor, DisplayServerEnums::CursorShape p_shape, const Vector2 &amp;p_hotspot) {
+	PackedByteArray data;
+	if (p_cursor.is_valid()) {
+		Ref&lt;Image&gt; image = _get_cursor_image_from_resource(p_cursor, p_hotspot);
+		if (image.is_valid()) {
+			data = image-&gt;save_png_to_buffer();
+		}
+	}
+	EngineDebugger::get_singleton()-&gt;send_message(&quot;game_view:cursor_set_custom_image&quot;, { data, p_shape, p_hotspot });
+}</pre></details></section><section><h2 id="f73"><code>swap_buffers</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L809-L815">Строки 809–815</a> · Объявление или определение<p>Вызовы в исходнике · <code>DisplayServerMacOSEmbedded::swap_buffers</code>, <code>gl_manager-&gt;swap_buffers</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbedded::swap_buffers() {
+#ifdef GLES3_ENABLED
+	if (gl_manager) {
+		gl_manager-&gt;swap_buffers();
+	}
+#endif
+}</pre></details></section><section><h2 id="f74"><code>serialize</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L817-L830">Строки 817–830</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(r_data.size() &gt;= (data - r_data.ptrw()));</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbeddedState::serialize</code>, <code>r_data.resize</code>, <code>r_data.ptrw</code>, <code>r_data.size</code></p><details><summary>Текст исходника</summary><pre>void DisplayServerMacOSEmbeddedState::serialize(PackedByteArray &amp;r_data) {
+	r_data.resize(32);
+
+	uint8_t *data = r_data.ptrw();
+	data += encode_float(screen_max_scale, data);
+	data += encode_float(screen_dpi, data);
+	data += encode_float(screen_window_scale, data);
+	data += encode_uint32(display_id, data);
+	data += encode_double(screen_max_edr, data);
+	data += encode_double(screen_max_potential_edr, data);
+
+	// Assert we had enough space.
+	DEV_ASSERT(r_data.size() &gt;= (data - r_data.ptrw()));
+}</pre></details></section><section><h2 id="f75"><code>deserialize</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/macos/display_server_macos_embedded.mm#L832-L848">Строки 832–848</a> · Объявление или определение<p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>DisplayServerMacOSEmbeddedState::deserialize</code>, <code>p_data.ptr</code></p><details><summary>Текст исходника</summary><pre>Error DisplayServerMacOSEmbeddedState::deserialize(const PackedByteArray &amp;p_data) {
+	const uint8_t *data = p_data.ptr();
+
+	screen_max_scale = decode_float(data);
+	data += sizeof(float);
+	screen_dpi = decode_float(data);
+	data += sizeof(float);
+	screen_window_scale = decode_float(data);
+	data += sizeof(float);
+	display_id = decode_uint32(data);
+	data += sizeof(uint32_t);
+	screen_max_edr = decode_double(data);
+	data += sizeof(double);
+	screen_max_potential_edr = decode_double(data);
+
+	return OK;
+}</pre></details></section></main></html>

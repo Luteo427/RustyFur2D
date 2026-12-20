@@ -1,0 +1,425 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/3d/skeleton_ik_3d.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/3d/skeleton_ik_3d.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp">Файл в релизе</a><section><h2 id="f0"><code>FabrikInverseKinematic::ChainItem * FabrikInverseKinematic::ChainItem::find_child(const BoneId p_bone_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L36-L43">Строки 36–43</a> · Объявление или определение<p>Выражения возврата · <code>&amp;children.write[i]</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>ChainItem::find_child</code>, <code>children.size</code></p><details><summary>Текст исходника</summary><pre>FabrikInverseKinematic::ChainItem *FabrikInverseKinematic::ChainItem::find_child(const BoneId p_bone_id) {
+	for (int i = children.size() - 1; 0 &lt;= i; --i) {
+		if (p_bone_id == children[i].bone) {
+			return &amp;children.write[i];
+		}
+	}
+	return nullptr;
+}</pre></details></section><section><h2 id="f1"><code>FabrikInverseKinematic::ChainItem * FabrikInverseKinematic::ChainItem::add_child(const BoneId p_bone_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L45-L51">Строки 45–51</a> · Объявление или определение<p>Выражения возврата · <code>&amp;children.write[infant_child_id]</code></p><p>Вызовы в исходнике · <code>ChainItem::add_child</code>, <code>children.size</code>, <code>children.resize</code></p><details><summary>Текст исходника</summary><pre>FabrikInverseKinematic::ChainItem *FabrikInverseKinematic::ChainItem::add_child(const BoneId p_bone_id) {
+	const int infant_child_id = children.size();
+	children.resize(infant_child_id + 1);
+	children.write[infant_child_id].bone = p_bone_id;
+	children.write[infant_child_id].parent_item = this;
+	return &amp;children.write[infant_child_id];
+}</pre></details></section><section><h2 id="f2"><code>bool FabrikInverseKinematic::build_chain(Task * p_task,bool p_force_simple_chain)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L54-L127">Строки 54–127</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(-1 == p_task-&gt;root_bone, false);</code>, <code>ERR_FAIL_COND_V(p_task-&gt;root_bone &gt;= ee-&gt;tip_bone, false);</code>, <code>ERR_FAIL_INDEX_V(ee-&gt;tip_bone, p_task-&gt;skeleton-&gt;get_bone_count(), false);</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>FabrikInverseKinematic::build_chain</code>, <code>tips.resize</code>, <code>end_effectors.size</code>, <code>skeleton-&gt;get_bone_global_pose</code>, <code>chain_ids.resize</code>, <code>skeleton-&gt;get_bone_count</code>, <code>skeleton-&gt;get_bone_parent</code>, <code>sub_chain-&gt;find_child</code></p><details><summary>Текст исходника</summary><pre>bool FabrikInverseKinematic::build_chain(Task *p_task, bool p_force_simple_chain) {
+	ERR_FAIL_COND_V(-1 == p_task-&gt;root_bone, false);
+
+	Chain &amp;chain(p_task-&gt;chain);
+
+	chain.tips.resize(p_task-&gt;end_effectors.size());
+	chain.chain_root.bone = p_task-&gt;root_bone;
+	chain.chain_root.initial_transform = p_task-&gt;skeleton-&gt;get_bone_global_pose(chain.chain_root.bone);
+	chain.chain_root.current_pos = chain.chain_root.initial_transform.origin;
+	chain.middle_chain_item = nullptr;
+
+	// Holds all IDs that are composing a single chain in reverse order
+	Vector&lt;BoneId&gt; chain_ids;
+	// This is used to know the chain size
+	int sub_chain_size;
+	// Resize only one time in order to fit all joints for performance reason
+	chain_ids.resize(p_task-&gt;skeleton-&gt;get_bone_count());
+
+	for (int x = p_task-&gt;end_effectors.size() - 1; 0 &lt;= x; --x) {
+		const EndEffector *ee(&amp;p_task-&gt;end_effectors[x]);
+		ERR_FAIL_COND_V(p_task-&gt;root_bone &gt;= ee-&gt;tip_bone, false);
+		ERR_FAIL_INDEX_V(ee-&gt;tip_bone, p_task-&gt;skeleton-&gt;get_bone_count(), false);
+
+		sub_chain_size = 0;
+		// Picks all IDs that composing a single chain in reverse order (except the root)
+		BoneId chain_sub_tip(ee-&gt;tip_bone);
+		while (chain_sub_tip &gt; p_task-&gt;root_bone) {
+			chain_ids.write[sub_chain_size++] = chain_sub_tip;
+			chain_sub_tip = p_task-&gt;skeleton-&gt;get_bone_parent(chain_sub_tip);
+		}
+
+		BoneId middle_chain_item_id = (BoneId)(sub_chain_size * 0.5);
+
+		// Build chain by reading chain ids in reverse order
+		// For each chain item id will be created a ChainItem if doesn&#x27;t exists
+		ChainItem *sub_chain(&amp;chain.chain_root);
+		for (int i = sub_chain_size - 1; 0 &lt;= i; --i) {
+			ChainItem *child_ci(sub_chain-&gt;find_child(chain_ids[i]));
+			if (!child_ci) {
+				child_ci = sub_chain-&gt;add_child(chain_ids[i]);
+
+				child_ci-&gt;initial_transform = p_task-&gt;skeleton-&gt;get_bone_global_pose(child_ci-&gt;bone);
+				child_ci-&gt;current_pos = child_ci-&gt;initial_transform.origin;
+
+				if (child_ci-&gt;parent_item) {
+					child_ci-&gt;length = child_ci-&gt;parent_item-&gt;current_pos.distance_to(child_ci-&gt;current_pos);
+				}
+			}
+
+			sub_chain = child_ci;
+
+			if (middle_chain_item_id == i) {
+				chain.middle_chain_item = child_ci;
+			}
+		}
+
+		if (!middle_chain_item_id) {
+			chain.middle_chain_item = nullptr;
+		}
+
+		// Initialize current tip
+		chain.tips.write[x].chain_item = sub_chain;
+		chain.tips.write[x].end_effector = ee;
+
+		if (p_force_simple_chain) {
+			// NOTE:
+			//	This is a &quot;hack&quot; that force to create only one tip per chain since the solver of multi tip (end effector)
+			//	is not yet created.
+			//	Remove this code when this is done
+			break;
+		}
+	}
+	return true;
+}</pre></details></section><section><h2 id="f3"><code>void FabrikInverseKinematic::solve_simple(Task * p_task,bool p_solve_magnet,Vector3 p_origin_pos)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L129-L142">Строки 129–142</a> · Объявление или определение<p>Вызовы в исходнике · <code>FabrikInverseKinematic::solve_simple</code>, <code>Math::abs</code>, <code>origin.distance_to</code></p><details><summary>Текст исходника</summary><pre>void FabrikInverseKinematic::solve_simple(Task *p_task, bool p_solve_magnet, Vector3 p_origin_pos) {
+	real_t distance_to_goal(1e4);
+	real_t previous_distance_to_goal(0);
+	int can_solve(p_task-&gt;max_iterations);
+	while (distance_to_goal &gt; p_task-&gt;min_distance &amp;&amp; Math::abs(previous_distance_to_goal - distance_to_goal) &gt; 0.005 &amp;&amp; can_solve) {
+		previous_distance_to_goal = distance_to_goal;
+		--can_solve;
+
+		solve_simple_backwards(p_task-&gt;chain, p_solve_magnet);
+		solve_simple_forwards(p_task-&gt;chain, p_solve_magnet, p_origin_pos);
+
+		distance_to_goal = p_task-&gt;chain.tips[0].end_effector-&gt;goal_transform.origin.distance_to(p_task-&gt;chain.tips[0].chain_item-&gt;current_pos);
+	}
+}</pre></details></section><section><h2 id="f4"><code>void FabrikInverseKinematic::solve_simple_backwards(const Chain &amp; r_chain,bool p_solve_magnet)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L144-L174">Строки 144–174</a> · Объявление или определение<p>Вызовы в исходнике · <code>FabrikInverseKinematic::solve_simple_backwards</code></p><details><summary>Текст исходника</summary><pre>void FabrikInverseKinematic::solve_simple_backwards(const Chain &amp;r_chain, bool p_solve_magnet) {
+	if (p_solve_magnet &amp;&amp; !r_chain.middle_chain_item) {
+		return;
+	}
+
+	Vector3 goal;
+	ChainItem *sub_chain_tip;
+	if (p_solve_magnet) {
+		goal = r_chain.magnet_position;
+		sub_chain_tip = r_chain.middle_chain_item;
+	} else {
+		goal = r_chain.tips[0].end_effector-&gt;goal_transform.origin;
+		sub_chain_tip = r_chain.tips[0].chain_item;
+	}
+
+	while (sub_chain_tip) {
+		sub_chain_tip-&gt;current_pos = goal;
+
+		if (sub_chain_tip-&gt;parent_item) {
+			// Not yet in the chain root
+			// So calculate next goal location
+
+			const Vector3 look_parent((sub_chain_tip-&gt;parent_item-&gt;current_pos - sub_chain_tip-&gt;current_pos).normalized());
+			goal = sub_chain_tip-&gt;current_pos + (look_parent * sub_chain_tip-&gt;length);
+
+			// [TODO] Constraints goes here
+		}
+
+		sub_chain_tip = sub_chain_tip-&gt;parent_item;
+	}
+}</pre></details></section><section><h2 id="f5"><code>void FabrikInverseKinematic::solve_simple_forwards(Chain &amp; r_chain,bool p_solve_magnet,Vector3 p_origin_pos)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L176-L210">Строки 176–210</a> · Объявление или определение<p>Вызовы в исходнике · <code>FabrikInverseKinematic::solve_simple_forwards</code>, <code>children.is_empty</code></p><details><summary>Текст исходника</summary><pre>void FabrikInverseKinematic::solve_simple_forwards(Chain &amp;r_chain, bool p_solve_magnet, Vector3 p_origin_pos) {
+	if (p_solve_magnet &amp;&amp; !r_chain.middle_chain_item) {
+		return;
+	}
+
+	ChainItem *sub_chain_root(&amp;r_chain.chain_root);
+	Vector3 origin = p_origin_pos;
+
+	while (sub_chain_root) { // Reach the tip
+		sub_chain_root-&gt;current_pos = origin;
+
+		if (!sub_chain_root-&gt;children.is_empty()) {
+			ChainItem &amp;child(sub_chain_root-&gt;children.write[0]);
+
+			// Is not tip
+			// So calculate next origin location
+
+			// Look child
+			sub_chain_root-&gt;current_ori = (child.current_pos - sub_chain_root-&gt;current_pos).normalized();
+			origin = sub_chain_root-&gt;current_pos + (sub_chain_root-&gt;current_ori * child.length);
+
+			// [TODO] Constraints goes here
+
+			if (p_solve_magnet &amp;&amp; sub_chain_root == r_chain.middle_chain_item) {
+				// In case of magnet solving this is the tip
+				sub_chain_root = nullptr;
+			} else {
+				sub_chain_root = &amp;child;
+			}
+		} else {
+			// Is tip
+			sub_chain_root = nullptr;
+		}
+	}
+}</pre></details></section><section><h2 id="f6"><code>FabrikInverseKinematic::Task * FabrikInverseKinematic::create_simple_task(Skeleton3D * p_sk,BoneId root_bone,BoneId tip_bone,const Transform3D &amp; goal_transform)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L212-L228">Строки 212–228</a> · Объявление или определение<p>Выражения возврата · <code>nullptr</code>, <code>task</code></p><p>Вызовы в исходнике · <code>FabrikInverseKinematic::create_simple_task</code>, <code>end_effectors.push_back</code></p><details><summary>Текст исходника</summary><pre>FabrikInverseKinematic::Task *FabrikInverseKinematic::create_simple_task(Skeleton3D *p_sk, BoneId root_bone, BoneId tip_bone, const Transform3D &amp;goal_transform) {
+	FabrikInverseKinematic::EndEffector ee;
+	ee.tip_bone = tip_bone;
+
+	Task *task(memnew(Task));
+	task-&gt;skeleton = p_sk;
+	task-&gt;root_bone = root_bone;
+	task-&gt;end_effectors.push_back(ee);
+	task-&gt;goal_global_transform = goal_transform;
+
+	if (!build_chain(task)) {
+		free_task(task);
+		return nullptr;
+	}
+
+	return task;
+}</pre></details></section><section><h2 id="f7"><code>void FabrikInverseKinematic::free_task(Task * p_task)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L230-L234">Строки 230–234</a> · Объявление или определение<p>Вызовы в исходнике · <code>FabrikInverseKinematic::free_task</code></p><details><summary>Текст исходника</summary><pre>void FabrikInverseKinematic::free_task(Task *p_task) {
+	if (p_task) {
+		memdelete(p_task);
+	}
+}</pre></details></section><section><h2 id="f8"><code>void FabrikInverseKinematic::set_goal(Task * p_task,const Transform3D &amp; p_goal)</code></h2><p>Записывает <code>p_goal</code> в <code>p_task-&gt;goal_global_transform</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L236-L238">Строки 236–238</a> · Объявление или определение<p>Вызовы в исходнике · <code>FabrikInverseKinematic::set_goal</code></p><details><summary>Текст исходника</summary><pre>void FabrikInverseKinematic::set_goal(Task *p_task, const Transform3D &amp;p_goal) {
+	p_task-&gt;goal_global_transform = p_goal;
+}</pre></details></section><section><h2 id="f9"><code>void FabrikInverseKinematic::make_goal(Task * p_task,const Transform3D &amp; p_inverse_transf)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L240-L243">Строки 240–243</a> · Объявление или определение<p>Вызовы в исходнике · <code>FabrikInverseKinematic::make_goal</code></p><details><summary>Текст исходника</summary><pre>void FabrikInverseKinematic::make_goal(Task *p_task, const Transform3D &amp;p_inverse_transf) {
+	// Update the end_effector (local transform) by blending with current pose
+	p_task-&gt;end_effectors.write[0].goal_transform = p_inverse_transf * p_task-&gt;goal_global_transform;
+}</pre></details></section><section><h2 id="f10"><code>void FabrikInverseKinematic::solve(Task * p_task,bool override_tip_basis,bool p_use_magnet,const Vector3 &amp; p_magnet_position)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L245-L290">Строки 245–290</a> · Объявление или определение<p>Вызовы в исходнике · <code>FabrikInverseKinematic::solve</code>, <code>skeleton-&gt;get_bone_global_pose</code>, <code>skeleton-&gt;get_global_transform_interpolated</code>, <code>children.is_empty</code>, <code>basis.rotate_to_align</code>, <code>origin.direction_to</code>, <code>basis.orthonormalize</code>, <code>basis.scale</code></p><details><summary>Текст исходника</summary><pre>void FabrikInverseKinematic::solve(Task *p_task, bool override_tip_basis, bool p_use_magnet, const Vector3 &amp;p_magnet_position) {
+	// Update the initial root transform so its synced with any animation changes
+	_update_chain(p_task-&gt;skeleton, &amp;p_task-&gt;chain.chain_root);
+
+	Vector3 origin_pos = p_task-&gt;skeleton-&gt;get_bone_global_pose(p_task-&gt;chain.chain_root.bone).origin;
+
+	make_goal(p_task, p_task-&gt;skeleton-&gt;get_global_transform_interpolated().affine_inverse());
+
+	if (p_use_magnet &amp;&amp; p_task-&gt;chain.middle_chain_item) {
+		p_task-&gt;chain.magnet_position = p_magnet_position;
+		solve_simple(p_task, true, origin_pos);
+	}
+	solve_simple(p_task, false, origin_pos);
+
+	// Assign new bone position.
+	ChainItem *ci(&amp;p_task-&gt;chain.chain_root);
+	while (ci) {
+		Transform3D new_bone_pose(ci-&gt;initial_transform);
+		new_bone_pose.origin = ci-&gt;current_pos;
+
+		if (!ci-&gt;children.is_empty()) {
+			Vector3 forward_vector = (ci-&gt;children[0].initial_transform.origin - ci-&gt;initial_transform.origin).normalized();
+			// Rotate the bone towards the next bone in the chain:
+			new_bone_pose.basis.rotate_to_align(forward_vector, new_bone_pose.origin.direction_to(ci-&gt;children[0].current_pos));
+
+		} else {
+			// Set target orientation to tip
+			if (override_tip_basis) {
+				new_bone_pose.basis = p_task-&gt;chain.tips[0].end_effector-&gt;goal_transform.basis;
+			} else {
+				new_bone_pose.basis = new_bone_pose.basis * p_task-&gt;chain.tips[0].end_effector-&gt;goal_transform.basis;
+			}
+		}
+
+		// IK should not affect scale, so undo any scaling
+		new_bone_pose.basis.orthonormalize();
+		new_bone_pose.basis.scale(p_task-&gt;skeleton-&gt;get_bone_global_pose(ci-&gt;bone).basis.get_scale());
+		p_task-&gt;skeleton-&gt;set_bone_global_pose(ci-&gt;bone, Transform3D(new_bone_pose.basis, p_task-&gt;skeleton-&gt;get_bone_global_pose(ci-&gt;bone).origin));
+
+		if (!ci-&gt;children.is_empty()) {
+			ci = &amp;ci-&gt;children.write[0];
+		} else {
+			ci = nullptr;
+		}
+	}
+}</pre></details></section><section><h2 id="f11"><code>void FabrikInverseKinematic::_update_chain(const Skeleton3D * p_sk,ChainItem * p_chain_item)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L292-L304">Строки 292–304</a> · Объявление или определение<p>Вызовы в исходнике · <code>FabrikInverseKinematic::_update_chain</code>, <code>p_sk-&gt;get_bone_global_pose</code>, <code>children.ptrw</code>, <code>children.size</code></p><details><summary>Текст исходника</summary><pre>void FabrikInverseKinematic::_update_chain(const Skeleton3D *p_sk, ChainItem *p_chain_item) {
+	if (!p_chain_item) {
+		return;
+	}
+
+	p_chain_item-&gt;initial_transform = p_sk-&gt;get_bone_global_pose(p_chain_item-&gt;bone);
+	p_chain_item-&gt;current_pos = p_chain_item-&gt;initial_transform.origin;
+
+	ChainItem *items = p_chain_item-&gt;children.ptrw();
+	for (int i = 0; i &lt; p_chain_item-&gt;children.size(); i += 1) {
+		_update_chain(p_sk, items + i);
+	}
+}</pre></details></section><section><h2 id="f12"><code>void SkeletonIK3D::_validate_property(PropertyInfo &amp; p_property) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L306-L320">Строки 306–320</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::_validate_property</code>, <code>Engine::get_singleton</code>, <code>skeleton-&gt;get_concatenated_bone_names</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::_validate_property(PropertyInfo &amp;p_property) const {
+	if (!Engine::get_singleton()-&gt;is_editor_hint()) {
+		return;
+	}
+	if (p_property.name == &quot;root_bone&quot; || p_property.name == &quot;tip_bone&quot;) {
+		Skeleton3D *skeleton = get_skeleton();
+		if (skeleton) {
+			p_property.hint = PROPERTY_HINT_ENUM;
+			p_property.hint_string = skeleton-&gt;get_concatenated_bone_names();
+		} else {
+			p_property.hint = PROPERTY_HINT_NONE;
+			p_property.hint_string = &quot;&quot;;
+		}
+	}
+}</pre></details></section><section><h2 id="f13"><code>void SkeletonIK3D::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L322-L371">Строки 322–371</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_root_bone&quot;, &quot;root_bone&quot;), &amp;SkeletonIK3D::set_root_bone);
+	ClassDB::bind_method(D_METHOD(&quot;get_root_bone&quot;), &amp;SkeletonIK3D::get_root_bone);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_tip_bone&quot;, &quot;tip_bone&quot;), &amp;SkeletonIK3D::set_tip_bone);
+	ClassDB::bind_method(D_METHOD(&quot;get_tip_bone&quot;), &amp;SkeletonIK3D::get_tip_bone);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_target_transform&quot;, &quot;target&quot;), &amp;SkeletonIK3D::set_target_transform);
+	ClassDB::bind_method(D_METHOD(&quot;get_target_transform&quot;), &amp;SkeletonIK3D::get_target_transform);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_target_node&quot;, &quot;node&quot;), &amp;SkeletonIK3D::set_target_node);
+	ClassDB::bind_method(D_METHOD(&quot;get_target_node&quot;), &amp;SkeletonIK3D::get_target_node);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_override_tip_basis&quot;, &quot;override&quot;), &amp;SkeletonIK3D::set_override_tip_basis);
+	ClassDB::bind_method(D_METHOD(&quot;is_override_tip_basis&quot;), &amp;SkeletonIK3D::is_override_tip_basis);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_use_magnet&quot;, &quot;use&quot;), &amp;SkeletonIK3D::set_use_magnet);
+	ClassDB::bind_method(D_METHOD(&quot;is_using_magnet&quot;), &amp;SkeletonIK3D::is_using_magnet);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_magnet_position&quot;, &quot;local_position&quot;), &amp;SkeletonIK3D::set_magnet_position);
+	ClassDB::bind_method(D_METHOD(&quot;get_magnet_position&quot;), &amp;SkeletonIK3D::get_magnet_position);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_parent_skeleton&quot;), &amp;SkeletonIK3D::get_parent_skeleton);
+	ClassDB::bind_method(D_METHOD(&quot;is_running&quot;), &amp;SkeletonIK3D::is_running);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_min_distance&quot;, &quot;min_distance&quot;), &amp;SkeletonIK3D::set_min_distance);
+	ClassDB::bind_method(D_METHOD(&quot;get_min_distance&quot;), &amp;SkeletonIK3D::get_min_distance);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_max_iterations&quot;, &quot;iterations&quot;), &amp;SkeletonIK3D::set_max_iterations);
+	ClassDB::bind_method(D_METHOD(&quot;get_max_iterations&quot;), &amp;SkeletonIK3D::get_max_iterations);
+
+	ClassDB::bind_method(D_METHOD(&quot;start&quot;, &quot;one_time&quot;), &amp;SkeletonIK3D::start, DEFVAL(false));
+	ClassDB::bind_method(D_METHOD(&quot;stop&quot;), &amp;SkeletonIK3D::stop);
+
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, &quot;root_bone&quot;), &quot;set_root_bone&quot;, &quot;get_root_bone&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, &quot;tip_bone&quot;), &quot;set_tip_bone&quot;, &quot;get_tip_bone&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::TRANSFORM3D, &quot;target&quot;, PROPERTY_HINT_NONE, &quot;suffix:m&quot;), &quot;set_target_transform&quot;, &quot;get_target_transform&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;override_tip_basis&quot;), &quot;set_override_tip_basis&quot;, &quot;is_override_tip_basis&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;use_magnet&quot;), &quot;set_use_magnet&quot;, &quot;is_using_magnet&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, &quot;magnet&quot;, PROPERTY_HINT_NONE, &quot;suffix:m&quot;), &quot;set_magnet_position&quot;, &quot;get_magnet_position&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, &quot;target_node&quot;), &quot;set_target_node&quot;, &quot;get_target_node&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;min_distance&quot;, PROPERTY_HINT_NONE, &quot;suffix:m&quot;), &quot;set_min_distance&quot;, &quot;get_min_distance&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;max_iterations&quot;), &quot;set_max_iterations&quot;, &quot;get_max_iterations&quot;);
+
+#ifndef DISABLE_DEPRECATED
+	ClassDB::bind_method(D_METHOD(&quot;set_interpolation&quot;, &quot;interpolation&quot;), &amp;SkeletonIK3D::_set_interpolation);
+	ClassDB::bind_method(D_METHOD(&quot;get_interpolation&quot;), &amp;SkeletonIK3D::_get_interpolation);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;interpolation&quot;, PROPERTY_HINT_RANGE, &quot;0,1,0.001&quot;, PROPERTY_USAGE_NONE), &quot;set_interpolation&quot;, &quot;get_interpolation&quot;);
+#endif
+}</pre></details></section><section><h2 id="f14"><code>void SkeletonIK3D::_process_modification(double p_delta)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L373-L381">Строки 373–381</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::_process_modification</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::_process_modification(double p_delta) {
+	if (!internal_active) {
+		return;
+	}
+	if (target_node_override_ref) {
+		reload_goal();
+	}
+	_solve_chain();
+}</pre></details></section><section><h2 id="f15"><code>void SkeletonIK3D::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L383-L392">Строки 383–392</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::_notification</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ENTER_TREE: {
+			reload_chain();
+		} break;
+		case NOTIFICATION_EXIT_TREE: {
+			stop();
+		} break;
+	}
+}</pre></details></section><section><h2 id="f16"><code>SkeletonIK3D::SkeletonIK3D()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L394-L395">Строки 394–395</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::SkeletonIK3D</code></p><details><summary>Текст исходника</summary><pre>SkeletonIK3D::SkeletonIK3D() {
+}</pre></details></section><section><h2 id="f17"><code>SkeletonIK3D::~SkeletonIK3D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L397-L400">Строки 397–400</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>FabrikInverseKinematic::free_task</code></p><details><summary>Текст исходника</summary><pre>SkeletonIK3D::~SkeletonIK3D() {
+	FabrikInverseKinematic::free_task(task);
+	task = nullptr;
+}</pre></details></section><section><h2 id="f18"><code>void SkeletonIK3D::set_root_bone(const StringName &amp; p_root_bone)</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-aa57e73aef55da">SkeletonIK3D.set_root_bone</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L402-L405">Строки 402–405</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::set_root_bone</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::set_root_bone(const StringName &amp;p_root_bone) {
+	root_bone = p_root_bone;
+	reload_chain();
+}</pre></details></section><section><h2 id="f19"><code>StringName SkeletonIK3D::get_root_bone() const</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-1c4d3b4d94e1d5">SkeletonIK3D.get_root_bone</a></p><p>Возвращает <code>root_bone</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L407-L409">Строки 407–409</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Выражения возврата · <code>root_bone</code></p><p>Вызовы в исходнике · <code>SkeletonIK3D::get_root_bone</code></p><details><summary>Текст исходника</summary><pre>StringName SkeletonIK3D::get_root_bone() const {
+	return root_bone;
+}</pre></details></section><section><h2 id="f20"><code>void SkeletonIK3D::set_tip_bone(const StringName &amp; p_tip_bone)</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-755db39cbb22c8">SkeletonIK3D.set_tip_bone</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L411-L414">Строки 411–414</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::set_tip_bone</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::set_tip_bone(const StringName &amp;p_tip_bone) {
+	tip_bone = p_tip_bone;
+	reload_chain();
+}</pre></details></section><section><h2 id="f21"><code>StringName SkeletonIK3D::get_tip_bone() const</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-4886bd0a9f946d">SkeletonIK3D.get_tip_bone</a></p><p>Возвращает <code>tip_bone</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L416-L418">Строки 416–418</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Выражения возврата · <code>tip_bone</code></p><p>Вызовы в исходнике · <code>SkeletonIK3D::get_tip_bone</code></p><details><summary>Текст исходника</summary><pre>StringName SkeletonIK3D::get_tip_bone() const {
+	return tip_bone;
+}</pre></details></section><section><h2 id="f22"><code>void SkeletonIK3D::_set_interpolation(real_t p_interpolation)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L421-L423">Строки 421–423</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::_set_interpolation</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::_set_interpolation(real_t p_interpolation) {
+	set_influence(p_interpolation);
+}</pre></details></section><section><h2 id="f23"><code>real_t SkeletonIK3D::_get_interpolation() const</code></h2><p>Возвращает <code>get_influence()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L425-L427">Строки 425–427</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Выражения возврата · <code>get_influence()</code></p><p>Вызовы в исходнике · <code>SkeletonIK3D::_get_interpolation</code></p><details><summary>Текст исходника</summary><pre>real_t SkeletonIK3D::_get_interpolation() const {
+	return get_influence();
+}</pre></details></section><section><h2 id="f24"><code>void SkeletonIK3D::set_target_transform(const Transform3D &amp; p_target)</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-296b00f0107be1">SkeletonIK3D.set_target_transform</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L430-L433">Строки 430–433</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::set_target_transform</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::set_target_transform(const Transform3D &amp;p_target) {
+	target = p_target;
+	reload_goal();
+}</pre></details></section><section><h2 id="f25"><code>const Transform3D &amp; SkeletonIK3D::get_target_transform() const</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-9b0d00bef5bb90">SkeletonIK3D.get_target_transform</a></p><p>Возвращает <code>target</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L435-L437">Строки 435–437</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Выражения возврата · <code>target</code></p><p>Вызовы в исходнике · <code>SkeletonIK3D::get_target_transform</code></p><details><summary>Текст исходника</summary><pre>const Transform3D &amp;SkeletonIK3D::get_target_transform() const {
+	return target;
+}</pre></details></section><section><h2 id="f26"><code>void SkeletonIK3D::set_target_node(const NodePath &amp; p_node)</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-f0b1b333dc43bb">SkeletonIK3D.set_target_node</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L439-L443">Строки 439–443</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::set_target_node</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::set_target_node(const NodePath &amp;p_node) {
+	target_node_path_override = p_node;
+	target_node_override_ref = Variant();
+	reload_goal();
+}</pre></details></section><section><h2 id="f27"><code>NodePath SkeletonIK3D::get_target_node()</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-59a457204b4886">SkeletonIK3D.get_target_node</a></p><p>Возвращает <code>target_node_path_override</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L445-L447">Строки 445–447</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Выражения возврата · <code>target_node_path_override</code></p><p>Вызовы в исходнике · <code>SkeletonIK3D::get_target_node</code></p><details><summary>Текст исходника</summary><pre>NodePath SkeletonIK3D::get_target_node() {
+	return target_node_path_override;
+}</pre></details></section><section><h2 id="f28"><code>void SkeletonIK3D::set_override_tip_basis(bool p_override)</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-16d09c26487138">SkeletonIK3D.set_override_tip_basis</a></p><p>Записывает <code>p_override</code> в <code>override_tip_basis</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L449-L451">Строки 449–451</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::set_override_tip_basis</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::set_override_tip_basis(bool p_override) {
+	override_tip_basis = p_override;
+}</pre></details></section><section><h2 id="f29"><code>bool SkeletonIK3D::is_override_tip_basis() const</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-a35f2bd3e667e6">SkeletonIK3D.is_override_tip_basis</a></p><p>Возвращает <code>override_tip_basis</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L453-L455">Строки 453–455</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Выражения возврата · <code>override_tip_basis</code></p><p>Вызовы в исходнике · <code>SkeletonIK3D::is_override_tip_basis</code></p><details><summary>Текст исходника</summary><pre>bool SkeletonIK3D::is_override_tip_basis() const {
+	return override_tip_basis;
+}</pre></details></section><section><h2 id="f30"><code>void SkeletonIK3D::set_use_magnet(bool p_use)</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-f756bbcf68a1b9">SkeletonIK3D.set_use_magnet</a></p><p>Записывает <code>p_use</code> в <code>use_magnet</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L457-L459">Строки 457–459</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::set_use_magnet</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::set_use_magnet(bool p_use) {
+	use_magnet = p_use;
+}</pre></details></section><section><h2 id="f31"><code>bool SkeletonIK3D::is_using_magnet() const</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-4a343bbadd5290">SkeletonIK3D.is_using_magnet</a></p><p>Возвращает <code>use_magnet</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L461-L463">Строки 461–463</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Выражения возврата · <code>use_magnet</code></p><p>Вызовы в исходнике · <code>SkeletonIK3D::is_using_magnet</code></p><details><summary>Текст исходника</summary><pre>bool SkeletonIK3D::is_using_magnet() const {
+	return use_magnet;
+}</pre></details></section><section><h2 id="f32"><code>void SkeletonIK3D::set_magnet_position(const Vector3 &amp; p_local_position)</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-90fb4289b0b908">SkeletonIK3D.set_magnet_position</a></p><p>Записывает <code>p_local_position</code> в <code>magnet_position</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L465-L467">Строки 465–467</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::set_magnet_position</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::set_magnet_position(const Vector3 &amp;p_local_position) {
+	magnet_position = p_local_position;
+}</pre></details></section><section><h2 id="f33"><code>const Vector3 &amp; SkeletonIK3D::get_magnet_position() const</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-52fe0d61db8596">SkeletonIK3D.get_magnet_position</a></p><p>Возвращает <code>magnet_position</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L469-L471">Строки 469–471</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Выражения возврата · <code>magnet_position</code></p><p>Вызовы в исходнике · <code>SkeletonIK3D::get_magnet_position</code></p><details><summary>Текст исходника</summary><pre>const Vector3 &amp;SkeletonIK3D::get_magnet_position() const {
+	return magnet_position;
+}</pre></details></section><section><h2 id="f34"><code>void SkeletonIK3D::set_min_distance(real_t p_min_distance)</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-41e08b99865159">SkeletonIK3D.set_min_distance</a></p><p>Записывает <code>p_min_distance</code> в <code>min_distance</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L473-L475">Строки 473–475</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::set_min_distance</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::set_min_distance(real_t p_min_distance) {
+	min_distance = p_min_distance;
+}</pre></details></section><section><h2 id="f35"><code>void SkeletonIK3D::set_max_iterations(int p_iterations)</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-91f76964d0f306">SkeletonIK3D.set_max_iterations</a></p><p>Записывает <code>p_iterations</code> в <code>max_iterations</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L477-L479">Строки 477–479</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::set_max_iterations</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::set_max_iterations(int p_iterations) {
+	max_iterations = p_iterations;
+}</pre></details></section><section><h2 id="f36"><code>Skeleton3D * SkeletonIK3D::get_parent_skeleton() const</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-8349f711bb188a">SkeletonIK3D.get_parent_skeleton</a></p><p>Возвращает <code>get_skeleton()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L481-L483">Строки 481–483</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Выражения возврата · <code>get_skeleton()</code></p><p>Вызовы в исходнике · <code>SkeletonIK3D::get_parent_skeleton</code></p><details><summary>Текст исходника</summary><pre>Skeleton3D *SkeletonIK3D::get_parent_skeleton() const {
+	return get_skeleton();
+}</pre></details></section><section><h2 id="f37"><code>bool SkeletonIK3D::is_running()</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-d75c82f3977afc">SkeletonIK3D.is_running</a></p><p>Возвращает <code>internal_active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L485-L487">Строки 485–487</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Выражения возврата · <code>internal_active</code></p><p>Вызовы в исходнике · <code>SkeletonIK3D::is_running</code></p><details><summary>Текст исходника</summary><pre>bool SkeletonIK3D::is_running() {
+	return internal_active;
+}</pre></details></section><section><h2 id="f38"><code>void SkeletonIK3D::start(bool p_one_time)</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-63ec12a322c305">SkeletonIK3D.start</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L489-L497">Строки 489–497</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::start</code>, <code>SkeletonModifier3D::process_modification</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::start(bool p_one_time) {
+	if (p_one_time) {
+		internal_active = true;
+		SkeletonModifier3D::process_modification(0);
+		internal_active = false;
+	} else {
+		internal_active = true;
+	}
+}</pre></details></section><section><h2 id="f39"><code>void SkeletonIK3D::stop()</code></h2><p>Публичный контракт · <a href="../../api/type-SkeletonIK3D.html#entry-9e81009e2a0a63">SkeletonIK3D.stop</a></p><p>Записывает <code>false</code> в <code>internal_active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L499-L501">Строки 499–501</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::stop</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::stop() {
+	internal_active = false;
+}</pre></details></section><section><h2 id="f40"><code>Transform3D SkeletonIK3D::_get_target_transform()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L503-L518">Строки 503–518</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Выражения возврата · <code>target_node_override-&gt;get_global_transform_interpolated()</code>, <code>target</code></p><p>Вызовы в исходнике · <code>SkeletonIK3D::_get_target_transform</code>, <code>target_node_path_override.is_empty</code>, <code>target_node_override_ref.get_validated_object</code>, <code>target_node_override-&gt;is_inside_tree</code>, <code>target_node_override-&gt;get_global_transform_interpolated</code></p><details><summary>Текст исходника</summary><pre>Transform3D SkeletonIK3D::_get_target_transform() {
+	if (!target_node_override_ref &amp;&amp; !target_node_path_override.is_empty()) {
+		target_node_override_ref = Object::cast_to&lt;Node3D&gt;(get_node(target_node_path_override));
+	}
+
+	Node3D *target_node_override = cast_to&lt;Node3D&gt;(target_node_override_ref.get_validated_object());
+	if (target_node_override &amp;&amp; target_node_override-&gt;is_inside_tree()) {
+		// Make sure to use the interpolated transform as target.
+		// When physics interpolation is off this will pass through to get_global_transform().
+		// When using interpolation, ensure that the target matches the interpolated visual position
+		// of the target when updating the IK each frame.
+		return target_node_override-&gt;get_global_transform_interpolated();
+	} else {
+		return target;
+	}
+}</pre></details></section><section><h2 id="f41"><code>void SkeletonIK3D::reload_chain()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L520-L534">Строки 520–534</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::reload_chain</code>, <code>FabrikInverseKinematic::free_task</code>, <code>FabrikInverseKinematic::create_simple_task</code>, <code>skeleton-&gt;find_bone</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::reload_chain() {
+	FabrikInverseKinematic::free_task(task);
+	task = nullptr;
+
+	Skeleton3D *skeleton = get_skeleton();
+	if (!skeleton) {
+		return;
+	}
+
+	task = FabrikInverseKinematic::create_simple_task(skeleton, skeleton-&gt;find_bone(root_bone), skeleton-&gt;find_bone(tip_bone), _get_target_transform());
+	if (task) {
+		task-&gt;max_iterations = max_iterations;
+		task-&gt;min_distance = min_distance;
+	}
+}</pre></details></section><section><h2 id="f42"><code>void SkeletonIK3D::reload_goal()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L536-L542">Строки 536–542</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::reload_goal</code>, <code>FabrikInverseKinematic::set_goal</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::reload_goal() {
+	if (!task) {
+		return;
+	}
+
+	FabrikInverseKinematic::set_goal(task, _get_target_transform());
+}</pre></details></section><section><h2 id="f43"><code>void SkeletonIK3D::_solve_chain()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/skeleton_ik_3d.cpp#L544-L549">Строки 544–549</a> · Объявление или определение<p><a href="../../api/type-SkeletonIK3D.html">Справка SkeletonIK3D</a></p><p>Вызовы в исходнике · <code>SkeletonIK3D::_solve_chain</code>, <code>FabrikInverseKinematic::solve</code></p><details><summary>Текст исходника</summary><pre>void SkeletonIK3D::_solve_chain() {
+	if (!task) {
+		return;
+	}
+	FabrikInverseKinematic::solve(task, override_tip_basis, use_magnet, magnet_position);
+}</pre></details></section></main></html>

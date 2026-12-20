@@ -1,0 +1,185 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/mono/utils/path_utils.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/mono/utils/path_utils.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/utils/path_utils.cpp">Файл в релизе</a><section><h2 id="f0"><code>String Path::find_executable(const String &amp; p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/utils/path_utils.cpp#L51-L80">Строки 51–80</a> · Объявление или определение<p>Выражения возврата · <code>String()</code>, <code>p2</code>, <code>p</code></p><p>Вызовы в исходнике · <code>OS::get_singleton</code>, <code>env_path.is_empty</code>, <code>env_path.size</code>, <code>Path::join</code>, <code>exts.size</code>, <code>FileAccess::exists</code></p><details><summary>Текст исходника</summary><pre>String find_executable(const String &amp;p_name) {
+#ifdef WINDOWS_ENABLED
+	Vector&lt;String&gt; exts = OS::get_singleton()-&gt;get_environment(&quot;PATHEXT&quot;).split(ENV_PATH_SEP, false);
+#endif
+	Vector&lt;String&gt; env_path = OS::get_singleton()-&gt;get_environment(&quot;PATH&quot;).split(ENV_PATH_SEP, false);
+
+	if (env_path.is_empty()) {
+		return String();
+	}
+
+	for (int i = 0; i &lt; env_path.size(); i++) {
+		String p = Path::join(env_path[i], p_name);
+
+#ifdef WINDOWS_ENABLED
+		for (int j = 0; j &lt; exts.size(); j++) {
+			String p2 = p + exts[j].to_lower(); // lowercase to reduce risk of case mismatch warning
+
+			if (FileAccess::exists(p2)) {
+				return p2;
+			}
+		}
+#else
+		if (FileAccess::exists(p)) {
+			return p;
+		}
+#endif
+	}
+
+	return String();
+}</pre></details></section><section><h2 id="f1"><code>String Path::cwd()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/utils/path_utils.cpp#L82-L110">Строки 82–110</a> · Объявление или определение<p>Выражения возврата · <code>&quot;.&quot;</code>, <code>result.simplify_path()</code></p><p>Вызовы в исходнике · <code>buffer.resize_uninitialized</code>, <code>buffer.ptrw</code>, <code>String::utf16</code>, <code>buffer.ptr</code>, <code>result.is_empty</code>, <code>result.simplify_path</code>, <code>result.append_utf8</code></p><details><summary>Текст исходника</summary><pre>String cwd() {
+#ifdef WINDOWS_ENABLED
+	const DWORD expected_size = ::GetCurrentDirectoryW(0, nullptr);
+
+	Char16String buffer;
+	buffer.resize_uninitialized((int)expected_size);
+	if (::GetCurrentDirectoryW(expected_size, (wchar_t *)buffer.ptrw()) == 0) {
+		return &quot;.&quot;;
+	}
+
+	String result = String::utf16(buffer.ptr());
+	if (result.is_empty()) {
+		return &quot;.&quot;;
+	}
+	return result.simplify_path();
+#else
+	char buffer[PATH_MAX];
+	if (::getcwd(buffer, sizeof(buffer)) == nullptr) {
+		return &quot;.&quot;;
+	}
+
+	String result;
+	if (result.append_utf8(buffer) != OK) {
+		return &quot;.&quot;;
+	}
+
+	return result.simplify_path();
+#endif
+}</pre></details></section><section><h2 id="f2"><code>String Path::abspath(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/utils/path_utils.cpp#L112-L118">Строки 112–118</a> · Объявление или определение<p>Выражения возврата · <code>p_path.simplify_path()</code>, <code>Path::join(Path::cwd(), p_path).simplify_path()</code></p><p>Вызовы в исходнике · <code>p_path.is_absolute_path</code>, <code>p_path.simplify_path</code>, <code>Path::join</code>, <code>Path::cwd</code></p><details><summary>Текст исходника</summary><pre>String abspath(const String &amp;p_path) {
+	if (p_path.is_absolute_path()) {
+		return p_path.simplify_path();
+	} else {
+		return Path::join(Path::cwd(), p_path).simplify_path();
+	}
+}</pre></details></section><section><h2 id="f3"><code>String Path::realpath(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/utils/path_utils.cpp#L120-L167">Строки 120–167</a> · Объявление или определение<p>Выражения возврата · <code>p_path</code>, <code>result.simplify_path()</code></p><p>Вызовы в исходнике · <code>p_path.utf16</code>, <code>buffer.resize_uninitialized</code>, <code>buffer.ptrw</code>, <code>String::utf16</code>, <code>buffer.ptr</code>, <code>result.is_empty</code>, <code>result.simplify_path</code>, <code>p_path.utf8</code></p><details><summary>Текст исходника</summary><pre>String realpath(const String &amp;p_path) {
+#ifdef WINDOWS_ENABLED
+	// Open file without read/write access
+	HANDLE hFile = ::CreateFileW((LPCWSTR)(p_path.utf16().get_data()), 0,
+			FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+			nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+	if (hFile == INVALID_HANDLE_VALUE) {
+		return p_path;
+	}
+
+	const DWORD expected_size = ::GetFinalPathNameByHandleW(hFile, nullptr, 0, FILE_NAME_NORMALIZED);
+
+	if (expected_size == 0) {
+		::CloseHandle(hFile);
+		return p_path;
+	}
+
+	Char16String buffer;
+	buffer.resize_uninitialized((int)expected_size);
+	::GetFinalPathNameByHandleW(hFile, (wchar_t *)buffer.ptrw(), expected_size, FILE_NAME_NORMALIZED);
+
+	::CloseHandle(hFile);
+
+	String result = String::utf16(buffer.ptr());
+	if (result.is_empty()) {
+		return p_path;
+	}
+
+	return result.simplify_path();
+#elif defined(UNIX_ENABLED)
+	char *resolved_path = ::realpath(p_path.utf8().get_data(), nullptr);
+
+	if (!resolved_path) {
+		return p_path;
+	}
+
+	String result;
+	Error parse_ok = result.append_utf8(resolved_path);
+	::free(resolved_path);
+
+	if (parse_ok != OK) {
+		return p_path;
+	}
+
+	return result.simplify_path();
+#endif
+}</pre></details></section><section><h2 id="f4"><code>String Path::join(const String &amp; p_a,const String &amp; p_b)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/utils/path_utils.cpp#L169-L181">Строки 169–181</a> · Объявление или определение<p>Выражения возврата · <code>p_b</code>, <code>p_a + p_b</code>, <code>p_a + &quot;/&quot; + p_b</code></p><p>Вызовы в исходнике · <code>p_a.is_empty</code>, <code>p_a.length</code>, <code>p_b.size</code></p><details><summary>Текст исходника</summary><pre>String join(const String &amp;p_a, const String &amp;p_b) {
+	if (p_a.is_empty()) {
+		return p_b;
+	}
+
+	const char32_t a_last = p_a[p_a.length() - 1];
+	if ((a_last == &#x27;/&#x27; || a_last == &#x27;\\&#x27;) ||
+			(p_b.size() &gt; 0 &amp;&amp; (p_b[0] == &#x27;/&#x27; || p_b[0] == &#x27;\\&#x27;))) {
+		return p_a + p_b;
+	}
+
+	return p_a + &quot;/&quot; + p_b;
+}</pre></details></section><section><h2 id="f5"><code>String Path::join(const String &amp; p_a,const String &amp; p_b,const String &amp; p_c)</code></h2><p>Возвращает <code>Path::join(Path::join(p_a, p_b), p_c)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/utils/path_utils.cpp#L183-L185">Строки 183–185</a> · Объявление или определение<p>Выражения возврата · <code>Path::join(Path::join(p_a, p_b), p_c)</code></p><p>Вызовы в исходнике · <code>Path::join</code></p><details><summary>Текст исходника</summary><pre>String join(const String &amp;p_a, const String &amp;p_b, const String &amp;p_c) {
+	return Path::join(Path::join(p_a, p_b), p_c);
+}</pre></details></section><section><h2 id="f6"><code>String Path::join(const String &amp; p_a,const String &amp; p_b,const String &amp; p_c,const String &amp; p_d)</code></h2><p>Возвращает <code>Path::join(Path::join(Path::join(p_a, p_b), p_c), p_d)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/utils/path_utils.cpp#L187-L189">Строки 187–189</a> · Объявление или определение<p>Выражения возврата · <code>Path::join(Path::join(Path::join(p_a, p_b), p_c), p_d)</code></p><p>Вызовы в исходнике · <code>Path::join</code></p><details><summary>Текст исходника</summary><pre>String join(const String &amp;p_a, const String &amp;p_b, const String &amp;p_c, const String &amp;p_d) {
+	return Path::join(Path::join(Path::join(p_a, p_b), p_c), p_d);
+}</pre></details></section><section><h2 id="f7"><code>String Path::relative_to_impl(const String &amp; p_path,const String &amp; p_relative_to)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/utils/path_utils.cpp#L191-L205">Строки 191–205</a> · Объявление или определение<p>Выражения возврата · <code>p_path.substr(p_relative_to.length() + 1)</code>, <code>p_path</code>, <code>String(&quot;..&quot;).path_join(relative_to_impl(p_path, base_dir))</code></p><p>Вызовы в исходнике · <code>p_path.begins_with</code>, <code>p_path.substr</code>, <code>p_relative_to.length</code>, <code>p_relative_to.get_base_dir</code>, <code>base_dir.length</code>, <code>base_dir.is_empty</code>, <code>base_dir.ends_with</code></p><details><summary>Текст исходника</summary><pre>String relative_to_impl(const String &amp;p_path, const String &amp;p_relative_to) {
+	// This function assumes arguments are normalized and absolute paths
+
+	if (p_path.begins_with(p_relative_to)) {
+		return p_path.substr(p_relative_to.length() + 1);
+	} else {
+		String base_dir = p_relative_to.get_base_dir();
+
+		if (base_dir.length() &lt;= 2 &amp;&amp; (base_dir.is_empty() || base_dir.ends_with(&quot;:&quot;))) {
+			return p_path;
+		}
+
+		return String(&quot;..&quot;).path_join(relative_to_impl(p_path, base_dir));
+	}
+}</pre></details></section><section><h2 id="f8"><code>String Path::get_drive_letter(const String &amp; p_norm_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/utils/path_utils.cpp#L208-L214">Строки 208–214</a> · Объявление или определение<p>Выражения возврата · <code>p_norm_path.substr(0, idx + 1)</code>, <code>String()</code></p><p>Вызовы в исходнике · <code>p_norm_path.find</code>, <code>p_norm_path.find_char</code>, <code>p_norm_path.substr</code></p><details><summary>Текст исходника</summary><pre>String get_drive_letter(const String &amp;p_norm_path) {
+	int idx = p_norm_path.find(&quot;:/&quot;);
+	if (idx != -1 &amp;&amp; idx &lt; p_norm_path.find_char(&#x27;/&#x27;)) {
+		return p_norm_path.substr(0, idx + 1);
+	}
+	return String();
+}</pre></details></section><section><h2 id="f9"><code>String Path::relative_to(const String &amp; p_path,const String &amp; p_relative_to)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/utils/path_utils.cpp#L217-L228">Строки 217–228</a> · Объявление или определение<p>Выражения возврата · <code>path_abs_norm</code>, <code>relative_to_impl(path_abs_norm, relative_to_abs_norm)</code></p><details><summary>Текст исходника</summary><pre>String relative_to(const String &amp;p_path, const String &amp;p_relative_to) {
+	String relative_to_abs_norm = abspath(p_relative_to);
+	String path_abs_norm = abspath(p_path);
+
+#ifdef WINDOWS_ENABLED
+	if (get_drive_letter(relative_to_abs_norm) != get_drive_letter(path_abs_norm)) {
+		return path_abs_norm;
+	}
+#endif
+
+	return relative_to_impl(path_abs_norm, relative_to_abs_norm);
+}</pre></details></section><section><h2 id="f10"><code>String Path::get_csharp_project_name()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/utils/path_utils.cpp#L232-L259">Строки 232–259</a> · Объявление или определение<p>Выражения возврата · <code>name</code></p><p>Вызовы в исходнике · <code>name.is_empty</code>, <code>name.strip_edges</code>, <code>invalid_chars.size</code>, <code>name.replace</code>, <code>reserved_assembly_names.has</code></p><details><summary>Текст исходника</summary><pre>String get_csharp_project_name() {
+	String name = GLOBAL_GET(&quot;dotnet/project/assembly_name&quot;);
+	if (name.is_empty()) {
+		name = GLOBAL_GET(&quot;application/config/name&quot;);
+		Vector&lt;String&gt; invalid_chars = Vector&lt;String&gt;({ //
+				// Windows reserved filename chars.
+				&quot;:&quot;, &quot;*&quot;, &quot;?&quot;, &quot;\&quot;&quot;, &quot;&lt;&quot;, &quot;&gt;&quot;, &quot;|&quot;,
+				// Directory separators.
+				&quot;/&quot;, &quot;\\&quot;,
+				// Other chars that have been found to break assembly loading.
+				&quot;;&quot;, &quot;&#x27;&quot;, &quot;=&quot;, &quot;,&quot; });
+		name = name.strip_edges();
+		for (int i = 0; i &lt; invalid_chars.size(); i++) {
+			name = name.replace(invalid_chars[i], &quot;-&quot;);
+		}
+	}
+
+	if (name.is_empty()) {
+		name = &quot;UnnamedProject&quot;;
+	}
+
+	// Avoid reserved names that conflict with Godot assemblies.
+	if (reserved_assembly_names.has(name)) {
+		name += &quot;_&quot;;
+	}
+
+	return name;
+}</pre></details></section></main></html>

@@ -1,0 +1,874 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/gui/menu_bar.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/gui/menu_bar.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp">Файл в релизе</a><section><h2 id="f0"><code>void MenuBar::gui_input(const Ref&lt;InputEvent&gt; &amp; p_event)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L39-L123">Строки 39–123</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_event.is_null());</code></p><p>Вызовы в исходнике · <code>MenuBar::gui_input</code>, <code>p_event.is_null</code>, <code>p_event-&gt;is_action</code>, <code>p_event-&gt;is_pressed</code>, <code>menu_cache.size</code>, <code>mm.is_valid</code>, <code>mm-&gt;get_position</code>, <code>mb.is_valid</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::gui_input(const Ref&lt;InputEvent&gt; &amp;p_event) {
+	ERR_FAIL_COND(p_event.is_null());
+	if (is_native_menu()) {
+		// Handled by OS.
+		return;
+	}
+
+	MutexLock lock(mutex);
+	if (p_event-&gt;is_action(&quot;ui_left&quot;, true) &amp;&amp; p_event-&gt;is_pressed()) {
+		int new_sel = selected_menu;
+		int old_sel = (selected_menu &lt; 0) ? 0 : selected_menu;
+		do {
+			new_sel--;
+			if (new_sel &lt; 0) {
+				new_sel = menu_cache.size() - 1;
+			}
+			if (old_sel == new_sel) {
+				return;
+			}
+		} while (menu_cache[new_sel].hidden || menu_cache[new_sel].disabled);
+
+		if (selected_menu != new_sel) {
+			selected_menu = new_sel;
+			focused_menu = selected_menu;
+			if (active_menu &gt;= 0) {
+				get_menu_popup(active_menu)-&gt;hide();
+			}
+			_open_popup(selected_menu, true);
+		}
+		return;
+	} else if (p_event-&gt;is_action(&quot;ui_right&quot;, true) &amp;&amp; p_event-&gt;is_pressed()) {
+		int new_sel = selected_menu;
+		int old_sel = (selected_menu &lt; 0) ? menu_cache.size() - 1 : selected_menu;
+		do {
+			new_sel++;
+			if (new_sel &gt;= menu_cache.size()) {
+				new_sel = 0;
+			}
+			if (old_sel == new_sel) {
+				return;
+			}
+		} while (menu_cache[new_sel].hidden || menu_cache[new_sel].disabled);
+
+		if (selected_menu != new_sel) {
+			selected_menu = new_sel;
+			focused_menu = selected_menu;
+			if (active_menu &gt;= 0) {
+				get_menu_popup(active_menu)-&gt;hide();
+			}
+			_open_popup(selected_menu, true);
+		}
+		return;
+	} else if (p_event-&gt;is_action(&quot;ui_accept&quot;, true) &amp;&amp; p_event-&gt;is_pressed()) {
+		if (focused_menu == -1) {
+			focused_menu = 0;
+		}
+		selected_menu = focused_menu;
+		if (active_menu &gt;= 0) {
+			get_menu_popup(active_menu)-&gt;hide();
+		}
+		_open_popup(selected_menu, true);
+	}
+
+	Ref&lt;InputEventMouseMotion&gt; mm = p_event;
+	if (mm.is_valid()) {
+		int old_sel = selected_menu;
+		focused_menu = _get_index_at_point(mm-&gt;get_position());
+		if (focused_menu &gt;= 0) {
+			selected_menu = focused_menu;
+		}
+		if (selected_menu != old_sel) {
+			queue_redraw();
+		}
+	}
+
+	Ref&lt;InputEventMouseButton&gt; mb = p_event;
+	if (mb.is_valid()) {
+		if (mb-&gt;is_pressed() &amp;&amp; (mb-&gt;get_button_index() == MouseButton::LEFT || mb-&gt;get_button_index() == MouseButton::RIGHT)) {
+			int index = _get_index_at_point(mb-&gt;get_position());
+			if (index &gt;= 0) {
+				_open_popup(index);
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f1"><code>void MenuBar::_open_popup(int p_index,bool p_focus_item)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L125-L159">Строки 125–159</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_index, menu_cache.size());</code></p><p>Вызовы в исходнике · <code>MenuBar::_open_popup</code>, <code>menu_cache.size</code>, <code>pm-&gt;is_visible</code>, <code>pm-&gt;hide</code>, <code>pm-&gt;set_size</code>, <code>pm-&gt;get_size</code>, <code>pm-&gt;set_position</code>, <code>pm-&gt;popup</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::_open_popup(int p_index, bool p_focus_item) {
+	ERR_FAIL_INDEX(p_index, menu_cache.size());
+
+	PopupMenu *pm = get_menu_popup(p_index);
+	if (pm-&gt;is_visible()) {
+		pm-&gt;hide();
+		return;
+	}
+
+	Rect2 item_rect = _get_menu_item_rect(p_index);
+	Size2 canvas_scale = get_canvas_transform().get_scale();
+	Point2 screen_pos = get_screen_position() + item_rect.position * canvas_scale;
+	Size2 screen_size = item_rect.size * canvas_scale;
+
+	active_menu = p_index;
+
+	pm-&gt;set_size(Size2(screen_size.x, 0));
+	screen_pos.y += screen_size.y;
+	if (is_layout_rtl()) {
+		screen_pos.x += screen_size.x - pm-&gt;get_size().width;
+	}
+	pm-&gt;set_position(screen_pos);
+	pm-&gt;popup();
+
+	if (p_focus_item) {
+		for (int i = 0; i &lt; pm-&gt;get_item_count(); i++) {
+			if (!pm-&gt;is_item_disabled(i)) {
+				pm-&gt;set_focused_item(i);
+				break;
+			}
+		}
+	}
+
+	queue_redraw();
+}</pre></details></section><section><h2 id="f2"><code>void MenuBar::shortcut_input(const Ref&lt;InputEvent&gt; &amp; p_event)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L161-L184">Строки 161–184</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_event.is_null());</code></p><p>Вызовы в исходнике · <code>MenuBar::shortcut_input</code>, <code>p_event.is_null</code>, <code>p_event-&gt;is_pressed</code>, <code>p_event.ptr</code>, <code>popups.size</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::shortcut_input(const Ref&lt;InputEvent&gt; &amp;p_event) {
+	ERR_FAIL_COND(p_event.is_null());
+
+	if (disable_shortcuts) {
+		return;
+	}
+
+	if (p_event-&gt;is_pressed() &amp;&amp; (Object::cast_to&lt;InputEventKey&gt;(p_event.ptr()) || Object::cast_to&lt;InputEventJoypadButton&gt;(p_event.ptr()) || Object::cast_to&lt;InputEventAction&gt;(*p_event) || Object::cast_to&lt;InputEventShortcut&gt;(*p_event))) {
+		if (!get_parent() || !is_visible_in_tree()) {
+			return;
+		}
+
+		Vector&lt;PopupMenu *&gt; popups = _get_popups();
+		for (int i = 0; i &lt; popups.size(); i++) {
+			if (menu_cache[i].hidden || menu_cache[i].disabled) {
+				continue;
+			}
+			if (popups[i]-&gt;activate_item_by_event(p_event, false)) {
+				accept_event();
+				return;
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f3"><code>void MenuBar::_popup_visibility_changed(bool p_visible)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L186-L198">Строки 186–198</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::_popup_visibility_changed</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::_popup_visibility_changed(bool p_visible) {
+	if (!p_visible) {
+		active_menu = -1;
+		focused_menu = -1;
+		set_process_internal(false);
+		queue_redraw();
+		return;
+	}
+
+	if (switch_on_hover) {
+		set_process_internal(true);
+	}
+}</pre></details></section><section><h2 id="f4"><code>bool MenuBar::is_native_menu() const</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-8148ebeabce9fd">MenuBar.is_native_menu</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L200-L208">Строки 200–208</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Выражения возврата · <code>false</code>, <code>(NativeMenu::get_singleton()-&gt;has_feature(NativeMenu::FEATURE_GLOBAL_MENU) &amp;&amp; prefer_native)</code></p><p>Вызовы в исходнике · <code>MenuBar::is_native_menu</code>, <code>NativeMenu::get_singleton</code></p><details><summary>Текст исходника</summary><pre>bool MenuBar::is_native_menu() const {
+#ifdef TOOLS_ENABLED
+	if (is_part_of_edited_scene()) {
+		return false;
+	}
+#endif
+
+	return (NativeMenu::get_singleton()-&gt;has_feature(NativeMenu::FEATURE_GLOBAL_MENU) &amp;&amp; prefer_native);
+}</pre></details></section><section><h2 id="f5"><code>void MenuBar::bind_global_menu()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L210-L264">Строки 210–264</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::bind_global_menu</code>, <code>NativeMenu::get_singleton</code>, <code>global_menu_tag.is_empty</code>, <code>nmenu-&gt;get_system_menu</code>, <code>nmenu-&gt;get_item_count</code>, <code>nmenu-&gt;get_item_tag</code>, <code>tag.is_empty</code>, <code>tag.to_int</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::bind_global_menu() {
+#ifdef TOOLS_ENABLED
+	if (is_part_of_edited_scene()) {
+		return;
+	}
+#endif
+	if (!NativeMenu::get_singleton()-&gt;has_feature(NativeMenu::FEATURE_GLOBAL_MENU)) {
+		return;
+	}
+
+	if (!global_menu_tag.is_empty()) {
+		return; // Already bound.
+	}
+
+	NativeMenu *nmenu = NativeMenu::get_singleton();
+	RID main_menu = nmenu-&gt;get_system_menu(NativeMenu::MAIN_MENU_ID);
+
+	global_menu_tag = &quot;__MenuBar#&quot; + itos(get_instance_id());
+
+	int global_start_idx = -1;
+	int count = nmenu-&gt;get_item_count(main_menu);
+	String prev_tag;
+	if (start_index &gt;= 0) {
+		for (int i = 0; i &lt; count; i++) {
+			String tag = nmenu-&gt;get_item_tag(main_menu, i).operator String().get_slicec(&#x27;#&#x27;, 1);
+			if (!tag.is_empty() &amp;&amp; tag != prev_tag) {
+				MenuBar *mb = ObjectDB::get_instance&lt;MenuBar&gt;(ObjectID(static_cast&lt;uint64_t&gt;(tag.to_int())));
+				if (mb &amp;&amp; mb-&gt;get_start_index() &gt;= start_index) {
+					global_start_idx = i;
+					break;
+				}
+			}
+			prev_tag = tag;
+		}
+	}
+	if (global_start_idx == -1) {
+		global_start_idx = count;
+	}
+
+	Vector&lt;PopupMenu *&gt; popups = _get_popups();
+	for (int i = 0; i &lt; menu_cache.size(); i++) {
+		RID submenu_rid = popups[i]-&gt;bind_global_menu();
+		if (!popups[i]-&gt;is_system_menu()) {
+			int index = nmenu-&gt;add_submenu_item(main_menu, menu_cache[i].name, submenu_rid, global_menu_tag + &quot;#&quot; + itos(i), global_start_idx + i);
+			menu_cache.write[i].submenu_rid = submenu_rid;
+			menu_cache.write[i].sysmenu_id = NativeMenu::INVALID_MENU_ID;
+			nmenu-&gt;set_item_hidden(main_menu, index, menu_cache[i].hidden);
+			nmenu-&gt;set_item_disabled(main_menu, index, menu_cache[i].disabled);
+			nmenu-&gt;set_item_tooltip(main_menu, index, menu_cache[i].tooltip);
+		} else {
+			menu_cache.write[i].submenu_rid = RID();
+			menu_cache.write[i].sysmenu_id = popups[i]-&gt;get_system_menu();
+		}
+	}
+}</pre></details></section><section><h2 id="f6"><code>void MenuBar::unbind_global_menu()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L266-L290">Строки 266–290</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::unbind_global_menu</code>, <code>global_menu_tag.is_empty</code>, <code>NativeMenu::get_singleton</code>, <code>nmenu-&gt;get_system_menu</code>, <code>menu_cache.size</code>, <code>submenu_rid.is_valid</code>, <code>nmenu-&gt;find_item_index_with_submenu</code>, <code>nmenu-&gt;remove_item</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::unbind_global_menu() {
+	if (global_menu_tag.is_empty()) {
+		return;
+	}
+
+	NativeMenu *nmenu = NativeMenu::get_singleton();
+	RID main_menu = nmenu-&gt;get_system_menu(NativeMenu::MAIN_MENU_ID);
+
+	Vector&lt;PopupMenu *&gt; popups = _get_popups();
+	for (int i = menu_cache.size() - 1; i &gt;= 0; i--) {
+		if (!popups[i]-&gt;is_system_menu()) {
+			if (menu_cache[i].submenu_rid.is_valid()) {
+				int item_idx = nmenu-&gt;find_item_index_with_submenu(main_menu, menu_cache[i].submenu_rid);
+				if (item_idx &gt;= 0) {
+					nmenu-&gt;remove_item(main_menu, item_idx);
+				}
+			}
+			popups[i]-&gt;unbind_global_menu();
+			menu_cache.write[i].submenu_rid = RID();
+		}
+		menu_cache.write[i].sysmenu_id = NativeMenu::INVALID_MENU_ID;
+	}
+
+	global_menu_tag = String();
+}</pre></details></section><section><h2 id="f7"><code>void MenuBar::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L292-L387">Строки 292–387</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(ae.is_null());</code></p><p>Вызовы в исходнике · <code>MenuBar::_notification</code>, <code>ae.is_null</code>, <code>AccessibilityServer::get_singleton</code>, <code>NativeMenu::get_singleton</code>, <code>global_menu_tag.is_empty</code>, <code>nmenu-&gt;get_system_menu</code>, <code>menu_cache.size</code>, <code>submenu_rid.is_valid</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ACCESSIBILITY_UPDATE: {
+			RID ae = get_accessibility_element();
+			ERR_FAIL_COND(ae.is_null());
+
+			AccessibilityServer::get_singleton()-&gt;update_set_role(ae, AccessibilityServerEnums::AccessibilityRole::ROLE_MENU_BAR);
+		} break;
+		case NOTIFICATION_ENTER_TREE: {
+			if (get_menu_count() &gt; 0) {
+				_refresh_menu_names();
+			}
+			if (is_native_menu()) {
+				bind_global_menu();
+			}
+		} break;
+		case NOTIFICATION_EXIT_TREE: {
+			unbind_global_menu();
+		} break;
+		case NOTIFICATION_MOUSE_EXIT: {
+			focused_menu = -1;
+			selected_menu = -1;
+			queue_redraw();
+		} break;
+		case NOTIFICATION_TRANSLATION_CHANGED: {
+			NativeMenu *nmenu = NativeMenu::get_singleton();
+			bool is_global = !global_menu_tag.is_empty();
+			RID main_menu = is_global ? nmenu-&gt;get_system_menu(NativeMenu::MAIN_MENU_ID) : RID();
+			for (int i = 0; i &lt; menu_cache.size(); i++) {
+				shape(menu_cache.write[i]);
+				if (is_global) {
+					if (menu_cache[i].submenu_rid.is_valid()) {
+						int item_idx = nmenu-&gt;find_item_index_with_submenu(main_menu, menu_cache[i].submenu_rid);
+						if (item_idx &gt;= 0) {
+							nmenu-&gt;set_item_text(main_menu, item_idx, atr(menu_cache[i].name));
+						}
+					} else if (menu_cache[i].sysmenu_id != NativeMenu::INVALID_MENU_ID) {
+						nmenu-&gt;set_system_menu_text(menu_cache[i].sysmenu_id, atr(menu_cache[i].name));
+					}
+				}
+			}
+			if (!is_global) {
+				update_minimum_size();
+			}
+		} break;
+		case NOTIFICATION_LAYOUT_DIRECTION_CHANGED:
+		case NOTIFICATION_THEME_CHANGED: {
+			for (int i = 0; i &lt; menu_cache.size(); i++) {
+				shape(menu_cache.write[i]);
+			}
+			if (global_menu_tag.is_empty()) {
+				update_minimum_size();
+			}
+		} break;
+		case NOTIFICATION_VISIBILITY_CHANGED: {
+			if (is_native_menu()) {
+				if (is_visible_in_tree()) {
+					bind_global_menu();
+				} else {
+					unbind_global_menu();
+				}
+			}
+		} break;
+		case NOTIFICATION_DRAW: {
+			if (is_native_menu()) {
+				return;
+			}
+			for (int i = 0; i &lt; menu_cache.size(); i++) {
+				_draw_menu_item(i);
+			}
+		} break;
+		case NOTIFICATION_INTERNAL_PROCESS: {
+			MutexLock lock(mutex);
+
+			if (is_native_menu()) {
+				// Handled by OS.
+				return;
+			}
+			Vector2 pos = get_local_mouse_position();
+			if (pos == old_mouse_pos) {
+				return;
+			}
+			old_mouse_pos = pos;
+
+			int index = _get_index_at_point(pos);
+			if (index &gt;= 0 &amp;&amp; index != active_menu) {
+				selected_menu = index;
+				focused_menu = selected_menu;
+				if (active_menu &gt;= 0) {
+					get_menu_popup(active_menu)-&gt;hide();
+				}
+				_open_popup(index);
+			}
+		} break;
+	}
+}</pre></details></section><section><h2 id="f8"><code>int MenuBar::_get_index_at_point(const Point2 &amp; p_point) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L389-L410">Строки 389–410</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Выражения возврата · <code>i</code>, <code>-1</code></p><p>Вызовы в исходнике · <code>MenuBar::_get_index_at_point</code>, <code>menu_cache.size</code>, <code>text_buf-&gt;get_size</code>, <code>style-&gt;get_minimum_size</code></p><details><summary>Текст исходника</summary><pre>int MenuBar::_get_index_at_point(const Point2 &amp;p_point) const {
+	Ref&lt;StyleBox&gt; style = theme_cache.normal;
+	int offset = 0;
+	Point2 point = p_point;
+	if (is_layout_rtl()) {
+		point.x = get_size().x - point.x;
+	}
+
+	for (int i = 0; i &lt; menu_cache.size(); i++) {
+		if (menu_cache[i].hidden) {
+			continue;
+		}
+		Size2 size = menu_cache[i].text_buf-&gt;get_size() + style-&gt;get_minimum_size();
+		if (point.x &gt; offset &amp;&amp; point.x &lt; offset + size.x) {
+			if (point.y &gt; 0 &amp;&amp; point.y &lt; size.y) {
+				return i;
+			}
+		}
+		offset += size.x + theme_cache.h_separation;
+	}
+	return -1;
+}</pre></details></section><section><h2 id="f9"><code>Rect2 MenuBar::_get_menu_item_rect(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L412-L432">Строки 412–432</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_index, menu_cache.size(), Rect2());</code></p><p>Выражения возврата · <code>Rect2(Point2(get_size().x - offset - size.x, 0), size)</code>, <code>Rect2(Point2(offset, 0), size)</code></p><p>Вызовы в исходнике · <code>MenuBar::_get_menu_item_rect</code>, <code>menu_cache.size</code>, <code>text_buf-&gt;get_size</code>, <code>style-&gt;get_minimum_size</code></p><details><summary>Текст исходника</summary><pre>Rect2 MenuBar::_get_menu_item_rect(int p_index) const {
+	ERR_FAIL_INDEX_V(p_index, menu_cache.size(), Rect2());
+
+	Ref&lt;StyleBox&gt; style = theme_cache.normal;
+
+	int offset = 0;
+	for (int i = 0; i &lt; p_index; i++) {
+		if (menu_cache[i].hidden) {
+			continue;
+		}
+		Size2 size = menu_cache[i].text_buf-&gt;get_size() + style-&gt;get_minimum_size();
+		offset += size.x + theme_cache.h_separation;
+	}
+
+	Size2 size = menu_cache[p_index].text_buf-&gt;get_size() + style-&gt;get_minimum_size();
+	if (is_layout_rtl()) {
+		return Rect2(Point2(get_size().x - offset - size.x, 0), size);
+	} else {
+		return Rect2(Point2(offset, 0), size);
+	}
+}</pre></details></section><section><h2 id="f10"><code>void MenuBar::_draw_menu_item(int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L434-L521">Строки 434–521</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_index, menu_cache.size());</code></p><p>Вызовы в исходнике · <code>MenuBar::_draw_menu_item</code>, <code>menu_cache.size</code>, <code>style-&gt;draw</code>, <code>style-&gt;get_margin</code>, <code>text_buf-&gt;draw_outline</code>, <code>text_buf-&gt;draw</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::_draw_menu_item(int p_index) {
+	ERR_FAIL_INDEX(p_index, menu_cache.size());
+
+	RID ci = get_canvas_item();
+	bool hovered = (focused_menu == p_index);
+	bool pressed = (active_menu == p_index);
+	bool rtl = is_layout_rtl();
+
+	if (menu_cache[p_index].hidden) {
+		return;
+	}
+
+	Color color;
+	Ref&lt;StyleBox&gt; style;
+	Rect2 item_rect = _get_menu_item_rect(p_index);
+
+	if (menu_cache[p_index].disabled) {
+		if (rtl &amp;&amp; has_theme_stylebox(SNAME(&quot;disabled_mirrored&quot;))) {
+			style = theme_cache.disabled_mirrored;
+		} else {
+			style = theme_cache.disabled;
+		}
+		if (!flat) {
+			style-&gt;draw(ci, item_rect);
+		}
+		color = theme_cache.font_disabled_color;
+	} else if (hovered &amp;&amp; pressed &amp;&amp; has_theme_stylebox(&quot;hover_pressed&quot;)) {
+		if (rtl &amp;&amp; has_theme_stylebox(SNAME(&quot;hover_pressed_mirrored&quot;))) {
+			style = theme_cache.hover_pressed_mirrored;
+		} else {
+			style = theme_cache.hover_pressed;
+		}
+		if (!flat) {
+			style-&gt;draw(ci, item_rect);
+		}
+		if (has_theme_color(SNAME(&quot;font_hover_pressed_color&quot;))) {
+			color = theme_cache.font_hover_pressed_color;
+		}
+	} else if (pressed) {
+		if (rtl &amp;&amp; has_theme_stylebox(SNAME(&quot;pressed_mirrored&quot;))) {
+			style = theme_cache.pressed_mirrored;
+		} else {
+			style = theme_cache.pressed;
+		}
+		if (!flat) {
+			style-&gt;draw(ci, item_rect);
+		}
+		if (has_theme_color(SNAME(&quot;font_pressed_color&quot;))) {
+			color = theme_cache.font_pressed_color;
+		} else {
+			color = theme_cache.font_color;
+		}
+	} else if (hovered) {
+		if (rtl &amp;&amp; has_theme_stylebox(SNAME(&quot;hover_mirrored&quot;))) {
+			style = theme_cache.hover_mirrored;
+		} else {
+			style = theme_cache.hover;
+		}
+		if (!flat) {
+			style-&gt;draw(ci, item_rect);
+		}
+		color = theme_cache.font_hover_color;
+	} else {
+		if (rtl &amp;&amp; has_theme_stylebox(SNAME(&quot;normal_mirrored&quot;))) {
+			style = theme_cache.normal_mirrored;
+		} else {
+			style = theme_cache.normal;
+		}
+		if (!flat) {
+			style-&gt;draw(ci, item_rect);
+		}
+		// Focus colors only take precedence over normal state.
+		if (has_focus(true)) {
+			color = theme_cache.font_focus_color;
+		} else {
+			color = theme_cache.font_color;
+		}
+	}
+
+	Point2 text_ofs = item_rect.position + Point2(style-&gt;get_margin(SIDE_LEFT), style-&gt;get_margin(SIDE_TOP));
+
+	Color font_outline_color = theme_cache.font_outline_color;
+	int outline_size = theme_cache.outline_size;
+	if (outline_size &gt; 0 &amp;&amp; font_outline_color.a &gt; 0) {
+		menu_cache[p_index].text_buf-&gt;draw_outline(ci, text_ofs, outline_size, font_outline_color);
+	}
+	menu_cache[p_index].text_buf-&gt;draw(ci, text_ofs, color);
+}</pre></details></section><section><h2 id="f11"><code>void MenuBar::shape(Menu &amp; p_menu)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L523-L532">Строки 523–532</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::shape</code>, <code>text_buf-&gt;clear</code>, <code>text_buf-&gt;set_direction</code>, <code>language.is_empty</code>, <code>text_buf-&gt;add_string</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::shape(Menu &amp;p_menu) {
+	p_menu.text_buf-&gt;clear();
+	if (text_direction == Control::TEXT_DIRECTION_INHERITED) {
+		p_menu.text_buf-&gt;set_direction(is_layout_rtl() ? TextServer::DIRECTION_RTL : TextServer::DIRECTION_LTR);
+	} else {
+		p_menu.text_buf-&gt;set_direction((TextServer::Direction)text_direction);
+	}
+	const String &amp;lang = language.is_empty() ? _get_locale() : language;
+	p_menu.text_buf-&gt;add_string(atr(p_menu.name), theme_cache.font, theme_cache.font_size, lang);
+}</pre></details></section><section><h2 id="f12"><code>void MenuBar::_refresh_menu_names()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L534-L560">Строки 534–560</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::_refresh_menu_names</code>, <code>NativeMenu::get_singleton</code>, <code>global_menu_tag.is_empty</code>, <code>nmenu-&gt;get_system_menu</code>, <code>popups.size</code>, <code>submenu_rid.is_valid</code>, <code>nmenu-&gt;find_item_index_with_submenu</code>, <code>nmenu-&gt;set_item_text</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::_refresh_menu_names() {
+	NativeMenu *nmenu = NativeMenu::get_singleton();
+	bool is_global = !global_menu_tag.is_empty();
+	RID main_menu = is_global ? nmenu-&gt;get_system_menu(NativeMenu::MAIN_MENU_ID) : RID();
+
+	bool dirty = false;
+	Vector&lt;PopupMenu *&gt; popups = _get_popups();
+	for (int i = 0; i &lt; popups.size(); i++) {
+		String menu_name = popups[i]-&gt;get_title().is_empty() ? String(popups[i]-&gt;get_name()) : popups[i]-&gt;get_title();
+		if (!popups[i]-&gt;has_meta(&quot;_menu_name&quot;) &amp;&amp; menu_name != get_menu_title(i)) {
+			menu_cache.write[i].name = menu_name;
+			shape(menu_cache.write[i]);
+			dirty = true;
+			if (is_global &amp;&amp; menu_cache[i].submenu_rid.is_valid()) {
+				int item_idx = nmenu-&gt;find_item_index_with_submenu(main_menu, menu_cache[i].submenu_rid);
+				if (item_idx &gt;= 0) {
+					nmenu-&gt;set_item_text(main_menu, item_idx, atr(menu_cache[i].name));
+				}
+			}
+		}
+	}
+
+	if (dirty &amp;&amp; !is_global) {
+		queue_redraw();
+		update_minimum_size();
+	}
+}</pre></details></section><section><h2 id="f13"><code>Vector&lt;PopupMenu * &gt; MenuBar::_get_popups() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L562-L572">Строки 562–572</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Выражения возврата · <code>popups</code></p><p>Вызовы в исходнике · <code>MenuBar::_get_popups</code>, <code>popups.push_back</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;PopupMenu *&gt; MenuBar::_get_popups() const {
+	Vector&lt;PopupMenu *&gt; popups;
+	for (int i = 0; i &lt; get_child_count(); i++) {
+		PopupMenu *pm = Object::cast_to&lt;PopupMenu&gt;(get_child(i));
+		if (!pm) {
+			continue;
+		}
+		popups.push_back(pm);
+	}
+	return popups;
+}</pre></details></section><section><h2 id="f14"><code>int MenuBar::get_menu_idx_from_control(PopupMenu * p_child) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L574-L586">Строки 574–586</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(p_child, -1);</code>, <code>ERR_FAIL_COND_V(p_child-&gt;get_parent() != this, -1);</code></p><p>Выражения возврата · <code>i</code>, <code>-1</code></p><p>Вызовы в исходнике · <code>MenuBar::get_menu_idx_from_control</code>, <code>p_child-&gt;get_parent</code>, <code>popups.size</code></p><details><summary>Текст исходника</summary><pre>int MenuBar::get_menu_idx_from_control(PopupMenu *p_child) const {
+	ERR_FAIL_NULL_V(p_child, -1);
+	ERR_FAIL_COND_V(p_child-&gt;get_parent() != this, -1);
+
+	Vector&lt;PopupMenu *&gt; popups = _get_popups();
+	for (int i = 0; i &lt; popups.size(); i++) {
+		if (popups[i] == p_child) {
+			return i;
+		}
+	}
+
+	return -1;
+}</pre></details></section><section><h2 id="f15"><code>void MenuBar::_popup_changed(ObjectID p_menu)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L588-L604">Строки 588–604</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::_popup_changed</code>, <code>pm-&gt;get_title</code>, <code>pm-&gt;get_name</code>, <code>pm-&gt;get_meta</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::_popup_changed(ObjectID p_menu) {
+	PopupMenu *pm = ObjectDB::get_instance&lt;PopupMenu&gt;(p_menu);
+	if (!pm) {
+		return;
+	}
+
+	int idx = get_menu_idx_from_control(pm);
+
+	String menu_name = pm-&gt;get_title().is_empty() ? String(pm-&gt;get_name()) : pm-&gt;get_title();
+	menu_name = String(pm-&gt;get_meta(&quot;_menu_name&quot;, menu_name));
+
+	menu_cache.write[idx].name = menu_name;
+	shape(menu_cache.write[idx]);
+
+	update_minimum_size();
+	queue_redraw();
+}</pre></details></section><section><h2 id="f16"><code>void MenuBar::add_child_notify(Node * p_child)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L606-L639">Строки 606–639</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::add_child_notify</code>, <code>Control::add_child_notify</code>, <code>pm-&gt;get_title</code>, <code>pm-&gt;get_name</code>, <code>pm-&gt;connect</code>, <code>pm-&gt;get_instance_id</code>, <code>menu_cache.push_back</code>, <code>p_child-&gt;connect</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::add_child_notify(Node *p_child) {
+	Control::add_child_notify(p_child);
+
+	PopupMenu *pm = Object::cast_to&lt;PopupMenu&gt;(p_child);
+	if (!pm) {
+		return;
+	}
+	String menu_name = pm-&gt;get_title().is_empty() ? String(pm-&gt;get_name()) : pm-&gt;get_title();
+	Menu menu = Menu(menu_name);
+	shape(menu);
+
+	pm-&gt;connect(&quot;title_changed&quot;, callable_mp(this, &amp;MenuBar::_popup_changed).bind(pm-&gt;get_instance_id()), CONNECT_REFERENCE_COUNTED);
+
+	menu_cache.push_back(menu);
+	p_child-&gt;connect(&quot;renamed&quot;, callable_mp(this, &amp;MenuBar::_refresh_menu_names));
+	p_child-&gt;connect(&quot;about_to_popup&quot;, callable_mp(this, &amp;MenuBar::_popup_visibility_changed).bind(true));
+	p_child-&gt;connect(&quot;popup_hide&quot;, callable_mp(this, &amp;MenuBar::_popup_visibility_changed).bind(false));
+
+	if (!global_menu_tag.is_empty()) {
+		NativeMenu *nmenu = NativeMenu::get_singleton();
+		RID main_menu = nmenu-&gt;get_system_menu(NativeMenu::MAIN_MENU_ID);
+
+		RID submenu_rid = pm-&gt;bind_global_menu();
+		if (!pm-&gt;is_system_menu()) {
+			nmenu-&gt;add_submenu_item(main_menu, atr(menu.name), submenu_rid, global_menu_tag + &quot;#&quot; + itos(menu_cache.size() - 1), _find_global_start_index() + menu_cache.size() - 1);
+			menu_cache.write[menu_cache.size() - 1].submenu_rid = submenu_rid;
+			menu_cache.write[menu_cache.size() - 1].sysmenu_id = NativeMenu::INVALID_MENU_ID;
+		} else {
+			menu_cache.write[menu_cache.size() - 1].submenu_rid = RID();
+			menu_cache.write[menu_cache.size() - 1].sysmenu_id = pm-&gt;get_system_menu();
+		}
+	}
+	update_minimum_size();
+}</pre></details></section><section><h2 id="f17"><code>void MenuBar::move_child_notify(Node * p_child)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L641-L681">Строки 641–681</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::move_child_notify</code>, <code>Control::move_child_notify</code>, <code>pm-&gt;get_title</code>, <code>pm-&gt;get_name</code>, <code>pm-&gt;get_meta</code>, <code>menu_cache.remove_at</code>, <code>menu_cache.insert</code>, <code>global_menu_tag.is_empty</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::move_child_notify(Node *p_child) {
+	Control::move_child_notify(p_child);
+
+	PopupMenu *pm = Object::cast_to&lt;PopupMenu&gt;(p_child);
+	if (!pm) {
+		return;
+	}
+
+	int old_idx = -1;
+	String menu_name = pm-&gt;get_title().is_empty() ? String(pm-&gt;get_name()) : pm-&gt;get_title();
+	menu_name = String(pm-&gt;get_meta(&quot;_menu_name&quot;, menu_name));
+	// Find the previous menu index of the control.
+	for (int i = 0; i &lt; get_menu_count(); i++) {
+		if (get_menu_title(i) == menu_name) {
+			old_idx = i;
+			break;
+		}
+	}
+	Menu menu = menu_cache[old_idx];
+	menu_cache.remove_at(old_idx);
+	int new_idx = get_menu_idx_from_control(pm);
+	menu_cache.insert(new_idx, menu);
+
+	if (!global_menu_tag.is_empty()) {
+		if (!pm-&gt;is_system_menu()) {
+			NativeMenu *nmenu = NativeMenu::get_singleton();
+			RID main_menu = nmenu-&gt;get_system_menu(NativeMenu::MAIN_MENU_ID);
+
+			int global_start = _find_global_start_index();
+			if (menu.submenu_rid.is_valid()) {
+				int item_idx = nmenu-&gt;find_item_index_with_submenu(main_menu, menu.submenu_rid);
+				if (item_idx &gt;= 0) {
+					nmenu-&gt;remove_item(main_menu, item_idx);
+				}
+			}
+			if (new_idx != -1) {
+				nmenu-&gt;add_submenu_item(main_menu, atr(menu.name), menu.submenu_rid, global_menu_tag + &quot;#&quot; + itos(new_idx), global_start + new_idx);
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f18"><code>void MenuBar::remove_child_notify(Node * p_child)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L683-L719">Строки 683–719</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::remove_child_notify</code>, <code>Control::remove_child_notify</code>, <code>global_menu_tag.is_empty</code>, <code>pm-&gt;is_system_menu</code>, <code>submenu_rid.is_valid</code>, <code>NativeMenu::get_singleton</code>, <code>nmenu-&gt;get_system_menu</code>, <code>nmenu-&gt;find_item_index_with_submenu</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::remove_child_notify(Node *p_child) {
+	Control::remove_child_notify(p_child);
+
+	PopupMenu *pm = Object::cast_to&lt;PopupMenu&gt;(p_child);
+	if (!pm) {
+		return;
+	}
+
+	int idx = get_menu_idx_from_control(pm);
+
+	if (!global_menu_tag.is_empty()) {
+		if (!pm-&gt;is_system_menu()) {
+			if (menu_cache[idx].submenu_rid.is_valid()) {
+				NativeMenu *nmenu = NativeMenu::get_singleton();
+				RID main_menu = nmenu-&gt;get_system_menu(NativeMenu::MAIN_MENU_ID);
+				int item_idx = nmenu-&gt;find_item_index_with_submenu(main_menu, menu_cache[idx].submenu_rid);
+				if (item_idx &gt;= 0) {
+					nmenu-&gt;remove_item(main_menu, item_idx);
+				}
+			}
+			pm-&gt;unbind_global_menu();
+		}
+	}
+
+	pm-&gt;disconnect(&quot;title_changed&quot;, callable_mp(this, &amp;MenuBar::_popup_changed));
+	menu_cache.remove_at(idx);
+
+	p_child-&gt;remove_meta(&quot;_menu_name&quot;);
+	p_child-&gt;update_configuration_warnings();
+	p_child-&gt;remove_meta(&quot;_menu_tooltip&quot;);
+
+	p_child-&gt;disconnect(&quot;renamed&quot;, callable_mp(this, &amp;MenuBar::_refresh_menu_names));
+	p_child-&gt;disconnect(&quot;about_to_popup&quot;, callable_mp(this, &amp;MenuBar::_popup_visibility_changed));
+	p_child-&gt;disconnect(&quot;popup_hide&quot;, callable_mp(this, &amp;MenuBar::_popup_visibility_changed));
+
+	update_minimum_size();
+}</pre></details></section><section><h2 id="f19"><code>void MenuBar::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L721-L790">Строки 721–790</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_switch_on_hover&quot;, &quot;enable&quot;), &amp;MenuBar::set_switch_on_hover);
+	ClassDB::bind_method(D_METHOD(&quot;is_switch_on_hover&quot;), &amp;MenuBar::is_switch_on_hover);
+	ClassDB::bind_method(D_METHOD(&quot;set_disable_shortcuts&quot;, &quot;disabled&quot;), &amp;MenuBar::set_disable_shortcuts);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_prefer_global_menu&quot;, &quot;enabled&quot;), &amp;MenuBar::set_prefer_global_menu);
+	ClassDB::bind_method(D_METHOD(&quot;is_prefer_global_menu&quot;), &amp;MenuBar::is_prefer_global_menu);
+	ClassDB::bind_method(D_METHOD(&quot;is_native_menu&quot;), &amp;MenuBar::is_native_menu);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_menu_count&quot;), &amp;MenuBar::get_menu_count);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_text_direction&quot;, &quot;direction&quot;), &amp;MenuBar::set_text_direction);
+	ClassDB::bind_method(D_METHOD(&quot;get_text_direction&quot;), &amp;MenuBar::get_text_direction);
+	ClassDB::bind_method(D_METHOD(&quot;set_language&quot;, &quot;language&quot;), &amp;MenuBar::set_language);
+	ClassDB::bind_method(D_METHOD(&quot;get_language&quot;), &amp;MenuBar::get_language);
+	ClassDB::bind_method(D_METHOD(&quot;set_flat&quot;, &quot;enabled&quot;), &amp;MenuBar::set_flat);
+	ClassDB::bind_method(D_METHOD(&quot;is_flat&quot;), &amp;MenuBar::is_flat);
+	ClassDB::bind_method(D_METHOD(&quot;set_start_index&quot;, &quot;enabled&quot;), &amp;MenuBar::set_start_index);
+	ClassDB::bind_method(D_METHOD(&quot;get_start_index&quot;), &amp;MenuBar::get_start_index);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_menu_title&quot;, &quot;menu&quot;, &quot;title&quot;), &amp;MenuBar::set_menu_title);
+	ClassDB::bind_method(D_METHOD(&quot;get_menu_title&quot;, &quot;menu&quot;), &amp;MenuBar::get_menu_title);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_menu_tooltip&quot;, &quot;menu&quot;, &quot;tooltip&quot;), &amp;MenuBar::set_menu_tooltip);
+	ClassDB::bind_method(D_METHOD(&quot;get_menu_tooltip&quot;, &quot;menu&quot;), &amp;MenuBar::get_menu_tooltip);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_menu_disabled&quot;, &quot;menu&quot;, &quot;disabled&quot;), &amp;MenuBar::set_menu_disabled);
+	ClassDB::bind_method(D_METHOD(&quot;is_menu_disabled&quot;, &quot;menu&quot;), &amp;MenuBar::is_menu_disabled);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_menu_hidden&quot;, &quot;menu&quot;, &quot;hidden&quot;), &amp;MenuBar::set_menu_hidden);
+	ClassDB::bind_method(D_METHOD(&quot;is_menu_hidden&quot;, &quot;menu&quot;), &amp;MenuBar::is_menu_hidden);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_menu_popup&quot;, &quot;menu&quot;), &amp;MenuBar::get_menu_popup);
+
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;flat&quot;), &quot;set_flat&quot;, &quot;is_flat&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;start_index&quot;), &quot;set_start_index&quot;, &quot;get_start_index&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;switch_on_hover&quot;), &quot;set_switch_on_hover&quot;, &quot;is_switch_on_hover&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;prefer_global_menu&quot;), &quot;set_prefer_global_menu&quot;, &quot;is_prefer_global_menu&quot;);
+
+	ADD_GROUP(&quot;BiDi&quot;, &quot;&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;text_direction&quot;, PROPERTY_HINT_ENUM, &quot;Auto,Left-to-Right,Right-to-Left,Inherited&quot;), &quot;set_text_direction&quot;, &quot;get_text_direction&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, &quot;language&quot;, PROPERTY_HINT_LOCALE_ID, &quot;&quot;), &quot;set_language&quot;, &quot;get_language&quot;);
+
+	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, MenuBar, normal);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, MenuBar, normal_mirrored);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, MenuBar, disabled);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, MenuBar, disabled_mirrored);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, MenuBar, pressed);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, MenuBar, pressed_mirrored);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, MenuBar, hover);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, MenuBar, hover_mirrored);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, MenuBar, hover_pressed);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, MenuBar, hover_pressed_mirrored);
+
+	BIND_THEME_ITEM(Theme::DATA_TYPE_FONT, MenuBar, font);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_FONT_SIZE, MenuBar, font_size);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, MenuBar, outline_size);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_COLOR, MenuBar, font_outline_color);
+
+	BIND_THEME_ITEM(Theme::DATA_TYPE_COLOR, MenuBar, font_color);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_COLOR, MenuBar, font_disabled_color);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_COLOR, MenuBar, font_pressed_color);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_COLOR, MenuBar, font_hover_color);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_COLOR, MenuBar, font_hover_pressed_color);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_COLOR, MenuBar, font_focus_color);
+
+	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, MenuBar, h_separation);
+
+	ADD_CLASS_DEPENDENCY(&quot;PopupMenu&quot;);
+}</pre></details></section><section><h2 id="f20"><code>void MenuBar::set_switch_on_hover(bool p_enabled)</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-07a42519b0240c">MenuBar.set_switch_on_hover</a></p><p>Записывает <code>p_enabled</code> в <code>switch_on_hover</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L792-L794">Строки 792–794</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::set_switch_on_hover</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::set_switch_on_hover(bool p_enabled) {
+	switch_on_hover = p_enabled;
+}</pre></details></section><section><h2 id="f21"><code>bool MenuBar::is_switch_on_hover()</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-b9e9bb006638b8">MenuBar.is_switch_on_hover</a></p><p>Возвращает <code>switch_on_hover</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L796-L798">Строки 796–798</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Выражения возврата · <code>switch_on_hover</code></p><p>Вызовы в исходнике · <code>MenuBar::is_switch_on_hover</code></p><details><summary>Текст исходника</summary><pre>bool MenuBar::is_switch_on_hover() {
+	return switch_on_hover;
+}</pre></details></section><section><h2 id="f22"><code>void MenuBar::set_disable_shortcuts(bool p_disabled)</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-02913e8c4e19f0">MenuBar.set_disable_shortcuts</a></p><p>Записывает <code>p_disabled</code> в <code>disable_shortcuts</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L800-L802">Строки 800–802</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::set_disable_shortcuts</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::set_disable_shortcuts(bool p_disabled) {
+	disable_shortcuts = p_disabled;
+}</pre></details></section><section><h2 id="f23"><code>void MenuBar::set_text_direction(Control::TextDirection p_text_direction)</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-4055960d08f162">MenuBar.set_text_direction</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L804-L811">Строки 804–811</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_COND((int)p_text_direction &lt; -1 || (int)p_text_direction &gt; 3);</code></p><p>Вызовы в исходнике · <code>MenuBar::set_text_direction</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::set_text_direction(Control::TextDirection p_text_direction) {
+	ERR_FAIL_COND((int)p_text_direction &lt; -1 || (int)p_text_direction &gt; 3);
+	if (text_direction != p_text_direction) {
+		text_direction = p_text_direction;
+		update_minimum_size();
+		queue_redraw();
+	}
+}</pre></details></section><section><h2 id="f24"><code>Control::TextDirection MenuBar::get_text_direction() const</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-1916ae04c67d1e">MenuBar.get_text_direction</a></p><p>Возвращает <code>text_direction</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L813-L815">Строки 813–815</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Выражения возврата · <code>text_direction</code></p><p>Вызовы в исходнике · <code>MenuBar::get_text_direction</code></p><details><summary>Текст исходника</summary><pre>Control::TextDirection MenuBar::get_text_direction() const {
+	return text_direction;
+}</pre></details></section><section><h2 id="f25"><code>void MenuBar::set_language(const String &amp; p_language)</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-fed4ddce62fb04">MenuBar.set_language</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L817-L823">Строки 817–823</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::set_language</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::set_language(const String &amp;p_language) {
+	if (language != p_language) {
+		language = p_language;
+		update_minimum_size();
+		queue_redraw();
+	}
+}</pre></details></section><section><h2 id="f26"><code>String MenuBar::get_language() const</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-d53e5947800fe4">MenuBar.get_language</a></p><p>Возвращает <code>language</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L825-L827">Строки 825–827</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Выражения возврата · <code>language</code></p><p>Вызовы в исходнике · <code>MenuBar::get_language</code></p><details><summary>Текст исходника</summary><pre>String MenuBar::get_language() const {
+	return language;
+}</pre></details></section><section><h2 id="f27"><code>void MenuBar::set_flat(bool p_enabled)</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-e43501b2db0e13">MenuBar.set_flat</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L829-L834">Строки 829–834</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::set_flat</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::set_flat(bool p_enabled) {
+	if (flat != p_enabled) {
+		flat = p_enabled;
+		queue_redraw();
+	}
+}</pre></details></section><section><h2 id="f28"><code>bool MenuBar::is_flat() const</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-b85ad620d2f049">MenuBar.is_flat</a></p><p>Возвращает <code>flat</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L836-L838">Строки 836–838</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Выражения возврата · <code>flat</code></p><p>Вызовы в исходнике · <code>MenuBar::is_flat</code></p><details><summary>Текст исходника</summary><pre>bool MenuBar::is_flat() const {
+	return flat;
+}</pre></details></section><section><h2 id="f29"><code>void MenuBar::set_start_index(int p_index)</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-12bea74aab9d7f">MenuBar.set_start_index</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L840-L848">Строки 840–848</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::set_start_index</code>, <code>global_menu_tag.is_empty</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::set_start_index(int p_index) {
+	if (start_index != p_index) {
+		start_index = p_index;
+		if (!global_menu_tag.is_empty()) {
+			unbind_global_menu();
+			bind_global_menu();
+		}
+	}
+}</pre></details></section><section><h2 id="f30"><code>int MenuBar::get_start_index() const</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-0089e37a7abce9">MenuBar.get_start_index</a></p><p>Возвращает <code>start_index</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L850-L852">Строки 850–852</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Выражения возврата · <code>start_index</code></p><p>Вызовы в исходнике · <code>MenuBar::get_start_index</code></p><details><summary>Текст исходника</summary><pre>int MenuBar::get_start_index() const {
+	return start_index;
+}</pre></details></section><section><h2 id="f31"><code>void MenuBar::set_prefer_global_menu(bool p_enabled)</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-fb92c14e5c3361">MenuBar.set_prefer_global_menu</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L854-L863">Строки 854–863</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::set_prefer_global_menu</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::set_prefer_global_menu(bool p_enabled) {
+	if (prefer_native != p_enabled) {
+		prefer_native = p_enabled;
+		if (prefer_native) {
+			bind_global_menu();
+		} else {
+			unbind_global_menu();
+		}
+	}
+}</pre></details></section><section><h2 id="f32"><code>bool MenuBar::is_prefer_global_menu() const</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-5990adb82077ec">MenuBar.is_prefer_global_menu</a></p><p>Возвращает <code>prefer_native</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L865-L867">Строки 865–867</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Выражения возврата · <code>prefer_native</code></p><p>Вызовы в исходнике · <code>MenuBar::is_prefer_global_menu</code></p><details><summary>Текст исходника</summary><pre>bool MenuBar::is_prefer_global_menu() const {
+	return prefer_native;
+}</pre></details></section><section><h2 id="f33"><code>Size2 MenuBar::get_minimum_size() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L869-L889">Строки 869–889</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Выражения возврата · <code>Size2()</code>, <code>size</code></p><p>Вызовы в исходнике · <code>MenuBar::get_minimum_size</code>, <code>menu_cache.size</code>, <code>text_buf-&gt;get_size</code>, <code>style-&gt;get_minimum_size</code></p><details><summary>Текст исходника</summary><pre>Size2 MenuBar::get_minimum_size() const {
+	if (is_native_menu()) {
+		return Size2();
+	}
+
+	Ref&lt;StyleBox&gt; style = theme_cache.normal;
+
+	Vector2 size;
+	for (int i = 0; i &lt; menu_cache.size(); i++) {
+		if (menu_cache[i].hidden) {
+			continue;
+		}
+		Size2 sz = menu_cache[i].text_buf-&gt;get_size() + style-&gt;get_minimum_size();
+		size.y = MAX(size.y, sz.y);
+		size.x += sz.x;
+	}
+	if (menu_cache.size() &gt; 1) {
+		size.x += theme_cache.h_separation * (menu_cache.size() - 1);
+	}
+	return size;
+}</pre></details></section><section><h2 id="f34"><code>int MenuBar::get_menu_count() const</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-2907b8e093b299">MenuBar.get_menu_count</a></p><p>Возвращает <code>menu_cache.size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L891-L893">Строки 891–893</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Выражения возврата · <code>menu_cache.size()</code></p><p>Вызовы в исходнике · <code>MenuBar::get_menu_count</code>, <code>menu_cache.size</code></p><details><summary>Текст исходника</summary><pre>int MenuBar::get_menu_count() const {
+	return menu_cache.size();
+}</pre></details></section><section><h2 id="f35"><code>void MenuBar::set_menu_title(int p_menu,const String &amp; p_title)</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-976079ad1f10bd">MenuBar.set_menu_title</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L895-L916">Строки 895–916</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_menu, menu_cache.size());</code></p><p>Вызовы в исходнике · <code>MenuBar::set_menu_title</code>, <code>menu_cache.size</code>, <code>pm-&gt;get_title</code>, <code>pm-&gt;get_name</code>, <code>pm-&gt;remove_meta</code>, <code>pm-&gt;set_meta</code>, <code>pm-&gt;update_configuration_warnings</code>, <code>global_menu_tag.is_empty</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::set_menu_title(int p_menu, const String &amp;p_title) {
+	ERR_FAIL_INDEX(p_menu, menu_cache.size());
+	PopupMenu *pm = get_menu_popup(p_menu);
+	String menu_name = pm-&gt;get_title().is_empty() ? String(pm-&gt;get_name()) : pm-&gt;get_title();
+	if (p_title == menu_name) {
+		pm-&gt;remove_meta(&quot;_menu_name&quot;);
+	} else {
+		pm-&gt;set_meta(&quot;_menu_name&quot;, p_title);
+	}
+	pm-&gt;update_configuration_warnings();
+	menu_cache.write[p_menu].name = p_title;
+	shape(menu_cache.write[p_menu]);
+	if (!global_menu_tag.is_empty() &amp;&amp; menu_cache[p_menu].submenu_rid.is_valid()) {
+		NativeMenu *nmenu = NativeMenu::get_singleton();
+		RID main_menu = nmenu-&gt;get_system_menu(NativeMenu::MAIN_MENU_ID);
+		int item_idx = nmenu-&gt;find_item_index_with_submenu(main_menu, menu_cache[p_menu].submenu_rid);
+		if (item_idx &gt;= 0) {
+			nmenu-&gt;set_item_text(main_menu, item_idx, atr(menu_cache[p_menu].name));
+		}
+	}
+	update_minimum_size();
+}</pre></details></section><section><h2 id="f36"><code>String MenuBar::get_menu_title(int p_menu) const</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-b3592c5da7af26">MenuBar.get_menu_title</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L918-L921">Строки 918–921</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_menu, menu_cache.size(), String());</code></p><p>Выражения возврата · <code>menu_cache[p_menu].name</code></p><p>Вызовы в исходнике · <code>MenuBar::get_menu_title</code>, <code>menu_cache.size</code></p><details><summary>Текст исходника</summary><pre>String MenuBar::get_menu_title(int p_menu) const {
+	ERR_FAIL_INDEX_V(p_menu, menu_cache.size(), String());
+	return menu_cache[p_menu].name;
+}</pre></details></section><section><h2 id="f37"><code>void MenuBar::set_menu_tooltip(int p_menu,const String &amp; p_tooltip)</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-0198a16042c6c6">MenuBar.set_menu_tooltip</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L923-L936">Строки 923–936</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_menu, menu_cache.size());</code></p><p>Вызовы в исходнике · <code>MenuBar::set_menu_tooltip</code>, <code>menu_cache.size</code>, <code>pm-&gt;set_meta</code>, <code>global_menu_tag.is_empty</code>, <code>submenu_rid.is_valid</code>, <code>NativeMenu::get_singleton</code>, <code>nmenu-&gt;get_system_menu</code>, <code>nmenu-&gt;find_item_index_with_submenu</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::set_menu_tooltip(int p_menu, const String &amp;p_tooltip) {
+	ERR_FAIL_INDEX(p_menu, menu_cache.size());
+	PopupMenu *pm = get_menu_popup(p_menu);
+	pm-&gt;set_meta(&quot;_menu_tooltip&quot;, p_tooltip);
+	menu_cache.write[p_menu].tooltip = p_tooltip;
+	if (!global_menu_tag.is_empty() &amp;&amp; menu_cache[p_menu].submenu_rid.is_valid()) {
+		NativeMenu *nmenu = NativeMenu::get_singleton();
+		RID main_menu = nmenu-&gt;get_system_menu(NativeMenu::MAIN_MENU_ID);
+		int item_idx = nmenu-&gt;find_item_index_with_submenu(main_menu, menu_cache[p_menu].submenu_rid);
+		if (item_idx &gt;= 0) {
+			nmenu-&gt;set_item_tooltip(main_menu, item_idx, p_tooltip);
+		}
+	}
+}</pre></details></section><section><h2 id="f38"><code>String MenuBar::get_menu_tooltip(int p_menu) const</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-24e76d35082be0">MenuBar.get_menu_tooltip</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L938-L941">Строки 938–941</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_menu, menu_cache.size(), String());</code></p><p>Выражения возврата · <code>menu_cache[p_menu].tooltip</code></p><p>Вызовы в исходнике · <code>MenuBar::get_menu_tooltip</code>, <code>menu_cache.size</code></p><details><summary>Текст исходника</summary><pre>String MenuBar::get_menu_tooltip(int p_menu) const {
+	ERR_FAIL_INDEX_V(p_menu, menu_cache.size(), String());
+	return menu_cache[p_menu].tooltip;
+}</pre></details></section><section><h2 id="f39"><code>void MenuBar::set_menu_disabled(int p_menu,bool p_disabled)</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-cc322360a1da5e">MenuBar.set_menu_disabled</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L943-L954">Строки 943–954</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_menu, menu_cache.size());</code></p><p>Вызовы в исходнике · <code>MenuBar::set_menu_disabled</code>, <code>menu_cache.size</code>, <code>global_menu_tag.is_empty</code>, <code>submenu_rid.is_valid</code>, <code>NativeMenu::get_singleton</code>, <code>nmenu-&gt;get_system_menu</code>, <code>nmenu-&gt;find_item_index_with_submenu</code>, <code>nmenu-&gt;set_item_disabled</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::set_menu_disabled(int p_menu, bool p_disabled) {
+	ERR_FAIL_INDEX(p_menu, menu_cache.size());
+	menu_cache.write[p_menu].disabled = p_disabled;
+	if (!global_menu_tag.is_empty() &amp;&amp; menu_cache[p_menu].submenu_rid.is_valid()) {
+		NativeMenu *nmenu = NativeMenu::get_singleton();
+		RID main_menu = nmenu-&gt;get_system_menu(NativeMenu::MAIN_MENU_ID);
+		int item_idx = nmenu-&gt;find_item_index_with_submenu(main_menu, menu_cache[p_menu].submenu_rid);
+		if (item_idx &gt;= 0) {
+			nmenu-&gt;set_item_disabled(main_menu, item_idx, p_disabled);
+		}
+	}
+}</pre></details></section><section><h2 id="f40"><code>bool MenuBar::is_menu_disabled(int p_menu) const</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-887a9d4a97a4e1">MenuBar.is_menu_disabled</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L956-L959">Строки 956–959</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_menu, menu_cache.size(), false);</code></p><p>Выражения возврата · <code>menu_cache[p_menu].disabled</code></p><p>Вызовы в исходнике · <code>MenuBar::is_menu_disabled</code>, <code>menu_cache.size</code></p><details><summary>Текст исходника</summary><pre>bool MenuBar::is_menu_disabled(int p_menu) const {
+	ERR_FAIL_INDEX_V(p_menu, menu_cache.size(), false);
+	return menu_cache[p_menu].disabled;
+}</pre></details></section><section><h2 id="f41"><code>void MenuBar::set_menu_hidden(int p_menu,bool p_hidden)</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-285bfecb7079d0">MenuBar.set_menu_hidden</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L961-L973">Строки 961–973</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(p_menu, menu_cache.size());</code></p><p>Вызовы в исходнике · <code>MenuBar::set_menu_hidden</code>, <code>menu_cache.size</code>, <code>global_menu_tag.is_empty</code>, <code>submenu_rid.is_valid</code>, <code>NativeMenu::get_singleton</code>, <code>nmenu-&gt;get_system_menu</code>, <code>nmenu-&gt;find_item_index_with_submenu</code>, <code>nmenu-&gt;set_item_hidden</code></p><details><summary>Текст исходника</summary><pre>void MenuBar::set_menu_hidden(int p_menu, bool p_hidden) {
+	ERR_FAIL_INDEX(p_menu, menu_cache.size());
+	menu_cache.write[p_menu].hidden = p_hidden;
+	if (!global_menu_tag.is_empty() &amp;&amp; menu_cache[p_menu].submenu_rid.is_valid()) {
+		NativeMenu *nmenu = NativeMenu::get_singleton();
+		RID main_menu = nmenu-&gt;get_system_menu(NativeMenu::MAIN_MENU_ID);
+		int item_idx = nmenu-&gt;find_item_index_with_submenu(main_menu, menu_cache[p_menu].submenu_rid);
+		if (item_idx &gt;= 0) {
+			nmenu-&gt;set_item_hidden(main_menu, item_idx, p_hidden);
+		}
+	}
+	update_minimum_size();
+}</pre></details></section><section><h2 id="f42"><code>bool MenuBar::is_menu_hidden(int p_menu) const</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-182edaec94d68b">MenuBar.is_menu_hidden</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L975-L978">Строки 975–978</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_menu, menu_cache.size(), false);</code></p><p>Выражения возврата · <code>menu_cache[p_menu].hidden</code></p><p>Вызовы в исходнике · <code>MenuBar::is_menu_hidden</code>, <code>menu_cache.size</code></p><details><summary>Текст исходника</summary><pre>bool MenuBar::is_menu_hidden(int p_menu) const {
+	ERR_FAIL_INDEX_V(p_menu, menu_cache.size(), false);
+	return menu_cache[p_menu].hidden;
+}</pre></details></section><section><h2 id="f43"><code>PopupMenu * MenuBar::get_menu_popup(int p_idx) const</code></h2><p>Публичный контракт · <a href="../../api/type-MenuBar.html#entry-7cc6aeb318275a">MenuBar.get_menu_popup</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L980-L987">Строки 980–987</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Выражения возврата · <code>controls[p_idx]</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>MenuBar::get_menu_popup</code>, <code>controls.size</code></p><details><summary>Текст исходника</summary><pre>PopupMenu *MenuBar::get_menu_popup(int p_idx) const {
+	Vector&lt;PopupMenu *&gt; controls = _get_popups();
+	if (p_idx &gt;= 0 &amp;&amp; p_idx &lt; controls.size()) {
+		return controls[p_idx];
+	} else {
+		return nullptr;
+	}
+}</pre></details></section><section><h2 id="f44"><code>String MenuBar::get_tooltip(const Point2 &amp; p_pos) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L989-L996">Строки 989–996</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Выражения возврата · <code>menu_cache[index].tooltip</code>, <code>String()</code></p><p>Вызовы в исходнике · <code>MenuBar::get_tooltip</code>, <code>menu_cache.size</code></p><details><summary>Текст исходника</summary><pre>String MenuBar::get_tooltip(const Point2 &amp;p_pos) const {
+	int index = _get_index_at_point(p_pos);
+	if (index &gt;= 0 &amp;&amp; index &lt; menu_cache.size()) {
+		return menu_cache[index].tooltip;
+	} else {
+		return String();
+	}
+}</pre></details></section><section><h2 id="f45"><code>MenuBar::MenuBar()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L998-L1001">Строки 998–1001</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><p>Вызовы в исходнике · <code>MenuBar::MenuBar</code></p><details><summary>Текст исходника</summary><pre>MenuBar::MenuBar() {
+	set_focus_mode(FOCUS_ACCESSIBILITY);
+	set_process_shortcut_input(true);
+}</pre></details></section><section><h2 id="f46"><code>MenuBar::~MenuBar()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/gui/menu_bar.cpp#L1003-L1004">Строки 1003–1004</a> · Объявление или определение<p><a href="../../api/type-MenuBar.html">Справка MenuBar</a></p><details><summary>Текст исходника</summary><pre>MenuBar::~MenuBar() {
+}</pre></details></section></main></html>

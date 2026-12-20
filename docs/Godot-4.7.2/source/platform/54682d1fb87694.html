@@ -1,0 +1,225 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/tts_android.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/tts_android.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/tts_android.cpp">Файл в релизе</a><section><h2 id="f0"><code>void TTS_Android::_thread_function(void * self)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/tts_android.cpp#L60-L71">Строки 60–71</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(env);</code></p><p>Вызовы в исходнике · <code>TTS_Android::_thread_function</code>, <code>env-&gt;CallVoidMethod</code>, <code>env-&gt;CallIntMethod</code>, <code>quit_request.is_set</code>, <code>OS::get_singleton</code>, <code>init_done.set</code></p><details><summary>Текст исходника</summary><pre>void TTS_Android::_thread_function(void *self) {
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL(env);
+
+	env-&gt;CallVoidMethod(tts, _init);
+
+	uint64_t sleep = 200;
+	while (env-&gt;CallIntMethod(tts, _get_state) == INIT_STATE_UNKNOWN &amp;&amp; !quit_request.is_set()) {
+		OS::get_singleton()-&gt;delay_usec(1000 * sleep);
+	}
+	init_done.set();
+}</pre></details></section><section><h2 id="f1"><code>void TTS_Android::initialize_tts(bool p_wait)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/tts_android.cpp#L73-L105">Строки 73–105</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(env);</code></p><p>Вызовы в исходнике · <code>TTS_Android::initialize_tts</code>, <code>init_thread.is_started</code>, <code>init_done.is_set</code>, <code>init_thread.start</code>, <code>env-&gt;CallIntMethod</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void TTS_Android::initialize_tts(bool p_wait) {
+	if (!_init || !_get_state || !tts) {
+		return;
+	}
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL(env);
+
+	if (!init_thread.is_started() &amp;&amp; !init_done.is_set()) {
+		init_thread.start(TTS_Android::_thread_function, nullptr);
+	}
+
+	if (env-&gt;CallIntMethod(tts, _get_state) == INIT_STATE_SUCCESS) {
+		initialized = true;
+		return;
+	}
+
+	// If it&#x27;s not initialized at launch wait for 1 second for TTS init.
+	if (p_wait) {
+		uint64_t sleep = 200;
+		uint64_t wait = 1000000;
+		uint64_t time = OS::get_singleton()-&gt;get_ticks_usec();
+		while (OS::get_singleton()-&gt;get_ticks_usec() - time &lt; wait) {
+			OS::get_singleton()-&gt;delay_usec(1000 * sleep);
+			if (init_done.is_set()) {
+				break;
+			}
+		}
+	}
+
+	if (env-&gt;CallIntMethod(tts, _get_state) == INIT_STATE_SUCCESS) {
+		initialized = true;
+	}
+}</pre></details></section><section><h2 id="f2"><code>void TTS_Android::setup(jobject p_tts)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/tts_android.cpp#L107-L132">Строки 107–132</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(env);</code></p><p>Вызовы в исходнике · <code>TTS_Android::setup</code>, <code>env-&gt;NewGlobalRef</code>, <code>quit_request.clear</code>, <code>init_done.clear</code>, <code>env-&gt;GetObjectClass</code>, <code>env-&gt;GetMethodID</code></p><details><summary>Текст исходника</summary><pre>void TTS_Android::setup(jobject p_tts) {
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL(env);
+
+	tts = env-&gt;NewGlobalRef(p_tts);
+	quit_request.clear();
+	init_done.clear();
+
+	jclass c = env-&gt;GetObjectClass(tts);
+	cls = (jclass)env-&gt;NewGlobalRef(c);
+
+	_init = env-&gt;GetMethodID(cls, &quot;init&quot;, &quot;()V&quot;);
+	_is_speaking = env-&gt;GetMethodID(cls, &quot;isSpeaking&quot;, &quot;()Z&quot;);
+	_is_paused = env-&gt;GetMethodID(cls, &quot;isPaused&quot;, &quot;()Z&quot;);
+	_get_state = env-&gt;GetMethodID(cls, &quot;getState&quot;, &quot;()I&quot;);
+	_get_voices = env-&gt;GetMethodID(cls, &quot;getVoices&quot;, &quot;()[Ljava/lang/String;&quot;);
+	_speak = env-&gt;GetMethodID(cls, &quot;speak&quot;, &quot;(Ljava/lang/String;Ljava/lang/String;IFFJZ)V&quot;);
+	_pause_speaking = env-&gt;GetMethodID(cls, &quot;pauseSpeaking&quot;, &quot;()V&quot;);
+	_resume_speaking = env-&gt;GetMethodID(cls, &quot;resumeSpeaking&quot;, &quot;()V&quot;);
+	_stop_speaking = env-&gt;GetMethodID(cls, &quot;stopSpeaking&quot;, &quot;()V&quot;);
+
+	bool tts_enabled = GLOBAL_GET(&quot;audio/general/text_to_speech&quot;);
+	if (tts_enabled) {
+		initialize_tts(false);
+	}
+}</pre></details></section><section><h2 id="f3"><code>void TTS_Android::terminate()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/tts_android.cpp#L134-L149">Строки 134–149</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(env);</code></p><p>Вызовы в исходнике · <code>TTS_Android::terminate</code>, <code>init_thread.is_started</code>, <code>quit_request.set</code>, <code>init_thread.wait_to_finish</code>, <code>env-&gt;DeleteGlobalRef</code></p><details><summary>Текст исходника</summary><pre>void TTS_Android::terminate() {
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL(env);
+
+	if (init_thread.is_started()) {
+		quit_request.set();
+		init_thread.wait_to_finish();
+	}
+
+	if (cls) {
+		env-&gt;DeleteGlobalRef(cls);
+	}
+	if (tts) {
+		env-&gt;DeleteGlobalRef(tts);
+	}
+}</pre></details></section><section><h2 id="f4"><code>void TTS_Android::_java_utterance_callback(int p_event,int64_t p_id,int p_pos)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/tts_android.cpp#L151-L173">Строки 151–173</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(!initialized || tts == nullptr, &quot;Text to Speech not initialized.&quot;);</code></p><p>Вызовы в исходнике · <code>TTS_Android::_java_utterance_callback</code>, <code>ids.has</code>, <code>string.length</code>, <code>ids.erase</code>, <code>DisplayServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void TTS_Android::_java_utterance_callback(int p_event, int64_t p_id, int p_pos) {
+	if (unlikely(!initialized)) {
+		initialize_tts();
+	}
+	ERR_FAIL_COND_MSG(!initialized || tts == nullptr, &quot;Text to Speech not initialized.&quot;);
+	if (ids.has(p_id)) {
+		int pos = 0;
+		if ((DisplayServerEnums::TTSUtteranceEvent)p_event == DisplayServerEnums::TTS_UTTERANCE_BOUNDARY) {
+			// Convert position from UTF-16 to UTF-32.
+			const Char16String &amp;string = ids[p_id];
+			for (int i = 0; i &lt; MIN(p_pos, string.length()); i++) {
+				char16_t c = string[i];
+				if ((c &amp; 0xfffffc00) == 0xd800) {
+					i++;
+				}
+				pos++;
+			}
+		} else if ((DisplayServerEnums::TTSUtteranceEvent)p_event != DisplayServerEnums::TTS_UTTERANCE_STARTED) {
+			ids.erase(p_id);
+		}
+		DisplayServer::get_singleton()-&gt;tts_post_utterance_event((DisplayServerEnums::TTSUtteranceEvent)p_event, p_id, pos);
+	}
+}</pre></details></section><section><h2 id="f5"><code>bool TTS_Android::is_speaking()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/tts_android.cpp#L175-L188">Строки 175–188</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(!initialized || tts == nullptr, false, &quot;Text to Speech not initialized.&quot;);</code>, <code>ERR_FAIL_NULL_V(env, false);</code></p><p>Выражения возврата · <code>env-&gt;CallBooleanMethod(tts, _is_speaking)</code>, <code>false</code></p><p>Вызовы в исходнике · <code>TTS_Android::is_speaking</code>, <code>env-&gt;CallBooleanMethod</code></p><details><summary>Текст исходника</summary><pre>bool TTS_Android::is_speaking() {
+	if (unlikely(!initialized)) {
+		initialize_tts();
+	}
+	ERR_FAIL_COND_V_MSG(!initialized || tts == nullptr, false, &quot;Text to Speech not initialized.&quot;);
+	if (_is_speaking) {
+		JNIEnv *env = get_jni_env();
+
+		ERR_FAIL_NULL_V(env, false);
+		return env-&gt;CallBooleanMethod(tts, _is_speaking);
+	} else {
+		return false;
+	}
+}</pre></details></section><section><h2 id="f6"><code>bool TTS_Android::is_paused()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/tts_android.cpp#L190-L203">Строки 190–203</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(!initialized || tts == nullptr, false, &quot;Text to Speech not initialized.&quot;);</code>, <code>ERR_FAIL_NULL_V(env, false);</code></p><p>Выражения возврата · <code>env-&gt;CallBooleanMethod(tts, _is_paused)</code>, <code>false</code></p><p>Вызовы в исходнике · <code>TTS_Android::is_paused</code>, <code>env-&gt;CallBooleanMethod</code></p><details><summary>Текст исходника</summary><pre>bool TTS_Android::is_paused() {
+	if (unlikely(!initialized)) {
+		initialize_tts();
+	}
+	ERR_FAIL_COND_V_MSG(!initialized || tts == nullptr, false, &quot;Text to Speech not initialized.&quot;);
+	if (_is_paused) {
+		JNIEnv *env = get_jni_env();
+
+		ERR_FAIL_NULL_V(env, false);
+		return env-&gt;CallBooleanMethod(tts, _is_paused);
+	} else {
+		return false;
+	}
+}</pre></details></section><section><h2 id="f7"><code>Array TTS_Android::get_voices()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/tts_android.cpp#L205-L234">Строки 205–234</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(!initialized || tts == nullptr, Array(), &quot;Text to Speech not initialized.&quot;);</code>, <code>ERR_FAIL_NULL_V(env, list);</code></p><p>Выражения возврата · <code>list</code></p><p>Вызовы в исходнике · <code>TTS_Android::get_voices</code>, <code>env-&gt;CallObjectMethod</code>, <code>env-&gt;GetArrayLength</code>, <code>env-&gt;GetObjectArrayElement</code>, <code>str.split</code>, <code>tokens.size</code>, <code>list.push_back</code>, <code>env-&gt;DeleteLocalRef</code></p><details><summary>Текст исходника</summary><pre>Array TTS_Android::get_voices() {
+	if (unlikely(!initialized)) {
+		initialize_tts();
+	}
+	ERR_FAIL_COND_V_MSG(!initialized || tts == nullptr, Array(), &quot;Text to Speech not initialized.&quot;);
+	Array list;
+	if (_get_voices) {
+		JNIEnv *env = get_jni_env();
+		ERR_FAIL_NULL_V(env, list);
+
+		jobject voices_object = env-&gt;CallObjectMethod(tts, _get_voices);
+		jobjectArray *arr = reinterpret_cast&lt;jobjectArray *&gt;(&amp;voices_object);
+
+		jsize len = env-&gt;GetArrayLength(*arr);
+		for (int i = 0; i &lt; len; i++) {
+			jstring jStr = (jstring)env-&gt;GetObjectArrayElement(*arr, i);
+			String str = jstring_to_string(jStr, env);
+			Vector&lt;String&gt; tokens = str.split(&quot;;&quot;, true, 2);
+			if (tokens.size() == 2) {
+				Dictionary voice_d;
+				voice_d[&quot;name&quot;] = tokens[1];
+				voice_d[&quot;id&quot;] = tokens[1];
+				voice_d[&quot;language&quot;] = tokens[0];
+				list.push_back(voice_d);
+			}
+			env-&gt;DeleteLocalRef(jStr);
+		}
+	}
+	return list;
+}</pre></details></section><section><h2 id="f8"><code>void TTS_Android::speak(const String &amp; p_text,const String &amp; p_voice,int p_volume,float p_pitch,float p_rate,int64_t p_utterance_id,bool p_interrupt)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/tts_android.cpp#L236-L262">Строки 236–262</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(!initialized || tts == nullptr, &quot;Text to Speech not initialized.&quot;);</code>, <code>ERR_FAIL_NULL(env);</code></p><p>Вызовы в исходнике · <code>TTS_Android::speak</code>, <code>p_text.is_empty</code>, <code>DisplayServer::get_singleton</code>, <code>p_text.utf16</code>, <code>env-&gt;NewStringUTF</code>, <code>p_text.utf8</code>, <code>p_voice.utf8</code>, <code>env-&gt;CallVoidMethod</code></p><details><summary>Текст исходника</summary><pre>void TTS_Android::speak(const String &amp;p_text, const String &amp;p_voice, int p_volume, float p_pitch, float p_rate, int64_t p_utterance_id, bool p_interrupt) {
+	if (unlikely(!initialized)) {
+		initialize_tts();
+	}
+	ERR_FAIL_COND_MSG(!initialized || tts == nullptr, &quot;Text to Speech not initialized.&quot;);
+	if (p_interrupt) {
+		stop();
+	}
+
+	if (p_text.is_empty()) {
+		DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_CANCELED, p_utterance_id);
+		return;
+	}
+
+	ids[p_utterance_id] = p_text.utf16();
+
+	if (_speak) {
+		JNIEnv *env = get_jni_env();
+		ERR_FAIL_NULL(env);
+
+		jstring jStrT = env-&gt;NewStringUTF(p_text.utf8().get_data());
+		jstring jStrV = env-&gt;NewStringUTF(p_voice.utf8().get_data());
+		env-&gt;CallVoidMethod(tts, _speak, jStrT, jStrV, CLAMP(p_volume, 0, 100), CLAMP(p_pitch, 0.f, 2.f), CLAMP(p_rate, 0.1f, 10.f), p_utterance_id, p_interrupt);
+		env-&gt;DeleteLocalRef(jStrT);
+		env-&gt;DeleteLocalRef(jStrV);
+	}
+}</pre></details></section><section><h2 id="f9"><code>void TTS_Android::pause()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/tts_android.cpp#L264-L275">Строки 264–275</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(!initialized || tts == nullptr, &quot;Text to Speech not initialized.&quot;);</code>, <code>ERR_FAIL_NULL(env);</code></p><p>Вызовы в исходнике · <code>TTS_Android::pause</code>, <code>env-&gt;CallVoidMethod</code></p><details><summary>Текст исходника</summary><pre>void TTS_Android::pause() {
+	if (unlikely(!initialized)) {
+		initialize_tts();
+	}
+	ERR_FAIL_COND_MSG(!initialized || tts == nullptr, &quot;Text to Speech not initialized.&quot;);
+	if (_pause_speaking) {
+		JNIEnv *env = get_jni_env();
+
+		ERR_FAIL_NULL(env);
+		env-&gt;CallVoidMethod(tts, _pause_speaking);
+	}
+}</pre></details></section><section><h2 id="f10"><code>void TTS_Android::resume()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/tts_android.cpp#L277-L288">Строки 277–288</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(!initialized || tts == nullptr, &quot;Text to Speech not initialized.&quot;);</code>, <code>ERR_FAIL_NULL(env);</code></p><p>Вызовы в исходнике · <code>TTS_Android::resume</code>, <code>env-&gt;CallVoidMethod</code></p><details><summary>Текст исходника</summary><pre>void TTS_Android::resume() {
+	if (unlikely(!initialized)) {
+		initialize_tts();
+	}
+	ERR_FAIL_COND_MSG(!initialized || tts == nullptr, &quot;Text to Speech not initialized.&quot;);
+	if (_resume_speaking) {
+		JNIEnv *env = get_jni_env();
+
+		ERR_FAIL_NULL(env);
+		env-&gt;CallVoidMethod(tts, _resume_speaking);
+	}
+}</pre></details></section><section><h2 id="f11"><code>void TTS_Android::stop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/tts_android.cpp#L290-L306">Строки 290–306</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(!initialized || tts == nullptr, &quot;Text to Speech not initialized.&quot;);</code>, <code>ERR_FAIL_NULL(env);</code></p><p>Вызовы в исходнике · <code>TTS_Android::stop</code>, <code>DisplayServer::get_singleton</code>, <code>ids.clear</code>, <code>env-&gt;CallVoidMethod</code></p><details><summary>Текст исходника</summary><pre>void TTS_Android::stop() {
+	if (unlikely(!initialized)) {
+		initialize_tts();
+	}
+	ERR_FAIL_COND_MSG(!initialized || tts == nullptr, &quot;Text to Speech not initialized.&quot;);
+	for (const KeyValue&lt;int64_t, Char16String&gt; &amp;E : ids) {
+		DisplayServer::get_singleton()-&gt;tts_post_utterance_event(DisplayServerEnums::TTS_UTTERANCE_CANCELED, E.key);
+	}
+	ids.clear();
+
+	if (_stop_speaking) {
+		JNIEnv *env = get_jni_env();
+
+		ERR_FAIL_NULL(env);
+		env-&gt;CallVoidMethod(tts, _stop_speaking);
+	}
+}</pre></details></section></main></html>

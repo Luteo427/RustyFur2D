@@ -1,0 +1,101 @@
+# X
+
+[Все буквы](README.md)
+
+- [Basis · `x`](../api/type-Basis.md#entry-4b591b7e0d87c2) — Свойства
+- [Plane · `x`](../api/type-Plane.md#entry-4b591b7e0d87c2) — Свойства
+- [Projection · `x`](../api/type-Projection.md#entry-4b591b7e0d87c2) — Свойства
+- [Quaternion · `x`](../api/type-Quaternion.md#entry-4b591b7e0d87c2) — Свойства
+- [Transform2D · `x`](../api/type-Transform2D.md#entry-4b591b7e0d87c2) — Свойства
+- [Vector2 · `x`](../api/type-Vector2.md#entry-4b591b7e0d87c2) — Свойства
+- [Vector2i · `x`](../api/type-Vector2i.md#entry-4b591b7e0d87c2) — Свойства
+- [Vector3 · `x`](../api/type-Vector3.md#entry-4b591b7e0d87c2) — Свойства
+- [Vector3i · `x`](../api/type-Vector3i.md#entry-4b591b7e0d87c2) — Свойства
+- [Vector4 · `x`](../api/type-Vector4.md#entry-4b591b7e0d87c2) — Свойства
+- [Vector4i · `x`](../api/type-Vector4i.md#entry-4b591b7e0d87c2) — Свойства
+- [TileMapLayer · `x_draw_order_reversed`](../api/type-TileMapLayer.md#entry-4b9c98788e12e3) — Свойства
+- [AnimationNodeBlendSpace2D · `x_label`](../api/type-AnimationNodeBlendSpace2D.md#entry-f8635ebe83cf98) — Свойства
+- [EditorExportPlatformMacOS · `xcode/platform_build`](../api/type-EditorExportPlatformMacOS.md#entry-c4b2d9ea3ea535) — Свойства
+- [EditorExportPlatformMacOS · `xcode/sdk_build`](../api/type-EditorExportPlatformMacOS.md#entry-ce1aca08b6dd7a) — Свойства
+- [EditorExportPlatformMacOS · `xcode/sdk_name`](../api/type-EditorExportPlatformMacOS.md#entry-b615d448009fd7) — Свойства
+- [EditorExportPlatformMacOS · `xcode/sdk_version`](../api/type-EditorExportPlatformMacOS.md#entry-e88aeda718c7c1) — Свойства
+- [EditorExportPlatformMacOS · `xcode/xcode_build`](../api/type-EditorExportPlatformMacOS.md#entry-7386d74850b5e2) — Свойства
+- [EditorExportPlatformMacOS · `xcode/xcode_version`](../api/type-EditorExportPlatformMacOS.md#entry-1a51dae73e459f) — Свойства
+- [AnimationNodeStateMachineTransition · `xfade_curve`](../api/type-AnimationNodeStateMachineTransition.md#entry-b8853f13f714ea) — Свойства
+- [AnimationNodeTransition · `xfade_curve`](../api/type-AnimationNodeTransition.md#entry-b8853f13f714ea) — Свойства
+- [AnimationNodeStateMachineTransition · `xfade_time`](../api/type-AnimationNodeStateMachineTransition.md#entry-6cec17e929b2a8) — Свойства
+- [AnimationNodeTransition · `xfade_time`](../api/type-AnimationNodeTransition.md#entry-6cec17e929b2a8) — Свойства
+- [GLTFNode · `xform`](../api/type-GLTFNode.md#entry-984a890f9e6aa4) — Свойства
+- [InputEvent · `xformed_by(xform: Transform2D, local_ofs: Vector2 = Vector2(0, 0)) → InputEvent`](../api/type-InputEvent.md#entry-24ba2425b82ea5) — Методы
+- [String · `xml_escape(escape_quotes: bool = false) → String`](../api/type-String.md#entry-63978ee8f97c99) — Методы
+- [StringName · `xml_escape(escape_quotes: bool = false) → String`](../api/type-StringName.md#entry-63978ee8f97c99) — Методы
+- [String · `xml_unescape() → String`](../api/type-String.md#entry-07fe32339b108c) — Методы
+- [StringName · `xml_unescape() → String`](../api/type-StringName.md#entry-07fe32339b108c) — Методы
+- [ProjectSettings · `xr/openxr/binding_modifiers/analog_threshold`](../api/type-ProjectSettings.md#entry-87efa61623be5c) — Свойства
+- [ProjectSettings · `xr/openxr/binding_modifiers/dpad_binding`](../api/type-ProjectSettings.md#entry-59ce28a9f410e7) — Свойства
+- [ProjectSettings · `xr/openxr/default_action_map`](../api/type-ProjectSettings.md#entry-57f868a5b5ca00) — Свойства
+- [ProjectSettings · `xr/openxr/enabled`](../api/type-ProjectSettings.md#entry-eb19e98e2305a6) — Свойства
+- [ProjectSettings · `xr/openxr/environment_blend_mode`](../api/type-ProjectSettings.md#entry-1665871841a2e6) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/debug_message_types`](../api/type-ProjectSettings.md#entry-d57c0cd84d69b8) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/debug_utils`](../api/type-ProjectSettings.md#entry-484f22a15343c8) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/eye_gaze_interaction`](../api/type-ProjectSettings.md#entry-2eb1970b335eb2) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/frame_synthesis`](../api/type-ProjectSettings.md#entry-560f24d24ab961) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/hand_interaction_profile`](../api/type-ProjectSettings.md#entry-ef40dd2eb246d6) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/hand_tracking`](../api/type-ProjectSettings.md#entry-3bea74a716918d) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/hand_tracking_controller_data_source`](../api/type-ProjectSettings.md#entry-9cfd11873e41c1) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/hand_tracking_unobstructed_data_source`](../api/type-ProjectSettings.md#entry-3e9ab9a248dc98) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/render_model`](../api/type-ProjectSettings.md#entry-d7aa5dfdfbc851) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/spatial_entity/april_tag_dict`](../api/type-ProjectSettings.md#entry-50842621fdec21) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/spatial_entity/aruco_dict`](../api/type-ProjectSettings.md#entry-046441a8430137) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/spatial_entity/enable_builtin_anchor_detection`](../api/type-ProjectSettings.md#entry-903fa8b8f62197) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/spatial_entity/enable_builtin_marker_tracking`](../api/type-ProjectSettings.md#entry-03c31f5cd27edc) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/spatial_entity/enable_builtin_plane_detection`](../api/type-ProjectSettings.md#entry-f8d835ca830287) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/spatial_entity/enable_marker_tracking`](../api/type-ProjectSettings.md#entry-2453f67ee01535) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/spatial_entity/enable_persistent_anchors`](../api/type-ProjectSettings.md#entry-8b378128aff725) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/spatial_entity/enable_plane_tracking`](../api/type-ProjectSettings.md#entry-1158061d906073) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/spatial_entity/enable_spatial_anchors`](../api/type-ProjectSettings.md#entry-2919a007db201e) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/spatial_entity/enabled`](../api/type-ProjectSettings.md#entry-d31ec8f98386e0) — Свойства
+- [ProjectSettings · `xr/openxr/extensions/user_presence`](../api/type-ProjectSettings.md#entry-ccebdbef348225) — Свойства
+- [ProjectSettings · `xr/openxr/form_factor`](../api/type-ProjectSettings.md#entry-187cdf9044fbae) — Свойства
+- [ProjectSettings · `xr/openxr/foveation_dynamic`](../api/type-ProjectSettings.md#entry-b158d109b9bb9a) — Свойства
+- [ProjectSettings · `xr/openxr/foveation_eye_tracked`](../api/type-ProjectSettings.md#entry-a92cd388a442eb) — Свойства
+- [ProjectSettings · `xr/openxr/foveation_level`](../api/type-ProjectSettings.md#entry-fb6c6de0545608) — Свойства
+- [ProjectSettings · `xr/openxr/foveation_with_subsampled_images`](../api/type-ProjectSettings.md#entry-17fcdefed496f1) — Свойства
+- [ProjectSettings · `xr/openxr/reference_space`](../api/type-ProjectSettings.md#entry-5d25233c81ca8a) — Свойства
+- [ProjectSettings · `xr/openxr/startup_alert`](../api/type-ProjectSettings.md#entry-2a476fd21f7752) — Свойства
+- [ProjectSettings · `xr/openxr/submit_depth_buffer`](../api/type-ProjectSettings.md#entry-8532011c979f65) — Свойства
+- [ProjectSettings · `xr/openxr/target_api_version`](../api/type-ProjectSettings.md#entry-038b65e7bfe703) — Свойства
+- [ProjectSettings · `xr/openxr/view_configuration`](../api/type-ProjectSettings.md#entry-ef9457b8b628a0) — Свойства
+- [ProjectSettings · `xr/shaders/enabled`](../api/type-ProjectSettings.md#entry-90a48ca7837415) — Свойства
+- [XRInterface · `XR_AR`](../api/type-XRInterface.md#entry-8af2def4505201) — Константы и перечисления
+- [XRInterface · `XR_ENV_BLEND_MODE_ADDITIVE`](../api/type-XRInterface.md#entry-907c1993a2b376) — Константы и перечисления
+- [XRInterface · `XR_ENV_BLEND_MODE_ALPHA_BLEND`](../api/type-XRInterface.md#entry-7b6c60ceb1d112) — Константы и перечисления
+- [XRInterface · `XR_ENV_BLEND_MODE_OPAQUE`](../api/type-XRInterface.md#entry-ffc54a40c33368) — Константы и перечисления
+- [XRInterface · `XR_EXCESSIVE_MOTION`](../api/type-XRInterface.md#entry-686659d6890ea2) — Константы и перечисления
+- [XRInterface · `XR_EXTERNAL`](../api/type-XRInterface.md#entry-3e0fcdf355910a) — Константы и перечисления
+- [EditorExportPlatformAndroid · `xr_features/xr_mode`](../api/type-EditorExportPlatformAndroid.md#entry-fb0579ca30c0c8) — Свойства
+- [XRInterface · `XR_INSUFFICIENT_FEATURES`](../api/type-XRInterface.md#entry-154f1f6ad66639) — Константы и перечисления
+- [XRInterface · `XR_MONO`](../api/type-XRInterface.md#entry-8d6e80d9af6a52) — Константы и перечисления
+- [XRInterface · `XR_NONE`](../api/type-XRInterface.md#entry-327ab65a26b117) — Константы и перечисления
+- [XRInterface · `XR_NORMAL_TRACKING`](../api/type-XRInterface.md#entry-aae02c96890812) — Константы и перечисления
+- [XRInterface · `XR_NOT_TRACKING`](../api/type-XRInterface.md#entry-a284b31baf7af7) — Константы и перечисления
+- [XRInterface · `XR_PLAY_AREA_3DOF`](../api/type-XRInterface.md#entry-73dfbb32aad0d1) — Константы и перечисления
+- [XRInterface · `XR_PLAY_AREA_CUSTOM`](../api/type-XRInterface.md#entry-239806bb7169c7) — Константы и перечисления
+- [MobileVRInterface · `xr_play_area_mode`](../api/type-MobileVRInterface.md#entry-85c49ab4418a6f) — Свойства
+- [XRInterface · `xr_play_area_mode`](../api/type-XRInterface.md#entry-85c49ab4418a6f) — Свойства
+- [XRInterface · `XR_PLAY_AREA_ROOMSCALE`](../api/type-XRInterface.md#entry-88c760c165bc56) — Константы и перечисления
+- [XRInterface · `XR_PLAY_AREA_SITTING`](../api/type-XRInterface.md#entry-291cd096961305) — Константы и перечисления
+- [XRInterface · `XR_PLAY_AREA_STAGE`](../api/type-XRInterface.md#entry-73a6f2021e4127) — Константы и перечисления
+- [XRInterface · `XR_PLAY_AREA_UNKNOWN`](../api/type-XRInterface.md#entry-ea913d1fb35e63) — Константы и перечисления
+- [XRInterface · `XR_QUAD`](../api/type-XRInterface.md#entry-49dccc23af4bd1) — Константы и перечисления
+- [OpenXRAPIExtension · `xr_result(result: int, format: String, args: Array) → bool`](../api/type-OpenXRAPIExtension.md#entry-9fdf82ac468761) — Методы
+- [XRInterface · `XR_STEREO`](../api/type-XRInterface.md#entry-fe8bbfb4c6bd25) — Константы и перечисления
+- [XRPose · `XR_TRACKING_CONFIDENCE_HIGH`](../api/type-XRPose.md#entry-a646ca6ae3bb03) — Константы и перечисления
+- [XRPose · `XR_TRACKING_CONFIDENCE_LOW`](../api/type-XRPose.md#entry-f1c68055a93c42) — Константы и перечисления
+- [XRPose · `XR_TRACKING_CONFIDENCE_NONE`](../api/type-XRPose.md#entry-ca94bedf92351b) — Константы и перечисления
+- [XRInterface · `XR_UNKNOWN_TRACKING`](../api/type-XRInterface.md#entry-3de70271b175b2) — Константы и перечисления
+- [XRInterface · `XR_VR`](../api/type-XRInterface.md#entry-2ab0295b5b237d) — Константы и перечисления
+- [XRInterface · `XR_VRS_TEXTURE_FORMAT_FRAGMENT_DENSITY_MAP`](../api/type-XRInterface.md#entry-d8ea614f75f6a9) — Константы и перечисления
+- [XRInterface · `XR_VRS_TEXTURE_FORMAT_FRAGMENT_SHADING_RATE`](../api/type-XRInterface.md#entry-d52b791ad8e501) — Константы и перечисления
+- [XRInterface · `XR_VRS_TEXTURE_FORMAT_UNIFIED`](../api/type-XRInterface.md#entry-d773e461e60db0) — Константы и перечисления
+- [@GlobalScope · `XRServer`](../api/type-@GlobalScope.md#entry-a4fc0d89483bf1) — Свойства

@@ -1,0 +1,806 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/3d/physics/character_body_3d.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/3d/physics/character_body_3d.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool CharacterBody3D::move_and_slide()</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-d3f5a2a1b4e5b1">CharacterBody3D.move_and_slide</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L43-L138">Строки 43–138</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>motion_results.size() &gt; 0</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::move_and_slide</code>, <code>Engine::get_singleton</code>, <code>platform_rid.is_valid</code>, <code>platform_object_id.is_null</code>, <code>ObjectDB::get_instance</code>, <code>PhysicsServer3D::get_singleton</code>, <code>bs-&gt;get_transform</code>, <code>bs-&gt;get_velocity_at_local_position</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody3D::move_and_slide() {
+	// Hack in order to work with calling from _process as well as from _physics_process; calling from thread is risky
+	double delta = Engine::get_singleton()-&gt;is_in_physics_frame() ? get_physics_process_delta_time() : get_process_delta_time();
+
+	for (int i = 0; i &lt; 3; i++) {
+		if (locked_axis &amp; (1 &lt;&lt; i)) {
+			velocity[i] = 0.0;
+		}
+	}
+
+	Transform3D gt = get_global_transform();
+	previous_position = gt.origin;
+
+	Vector3 current_platform_velocity = platform_velocity;
+
+	if ((collision_state.floor || collision_state.wall) &amp;&amp; platform_rid.is_valid()) {
+		bool excluded = false;
+		if (collision_state.floor) {
+			excluded = (platform_floor_layers &amp; platform_layer) == 0;
+		} else if (collision_state.wall) {
+			excluded = (platform_wall_layers &amp; platform_layer) == 0;
+		}
+		if (!excluded) {
+			PhysicsDirectBodyState3D *bs = nullptr;
+
+			// We need to check the platform_rid object still exists before accessing.
+			// A valid RID is no guarantee that the object has not been deleted.
+
+			// We can only perform the ObjectDB lifetime check on Object derived objects.
+			// Note that physics also creates RIDs for non-Object derived objects, these cannot
+			// be lifetime checked through ObjectDB, and therefore there is a still a vulnerability
+			// to dangling RIDs (access after free) in this scenario.
+			if (platform_object_id.is_null() || ObjectDB::get_instance(platform_object_id)) {
+				// This approach makes sure there is less delay between the actual body velocity and the one we saved.
+				bs = PhysicsServer3D::get_singleton()-&gt;body_get_direct_state(platform_rid);
+			}
+
+			if (bs) {
+				Vector3 local_position = gt.origin - bs-&gt;get_transform().origin;
+				current_platform_velocity = bs-&gt;get_velocity_at_local_position(local_position);
+			} else {
+				// Body is removed or destroyed, invalidate floor.
+				current_platform_velocity = Vector3();
+				platform_rid = RID();
+			}
+		} else {
+			current_platform_velocity = Vector3();
+		}
+	}
+
+	motion_results.clear();
+
+	bool was_on_floor = collision_state.floor;
+	collision_state.state = 0;
+
+	last_motion = Vector3();
+
+	if (!current_platform_velocity.is_zero_approx()) {
+		PhysicsServer3D::MotionParameters parameters(get_global_transform(), current_platform_velocity * delta, margin);
+		parameters.recovery_as_collision = true; // Also report collisions generated only from recovery.
+
+		parameters.exclude_bodies.insert(platform_rid);
+		if (platform_object_id.is_valid()) {
+			parameters.exclude_objects.insert(platform_object_id);
+		}
+
+		PhysicsServer3D::MotionResult floor_result;
+		if (move_and_collide(parameters, floor_result, false, false)) {
+			motion_results.push_back(floor_result);
+
+			CollisionState result_state;
+			_set_collision_direction(floor_result, result_state);
+		}
+	}
+
+	if (motion_mode == MOTION_MODE_GROUNDED) {
+		_move_and_slide_grounded(delta, was_on_floor);
+	} else {
+		_move_and_slide_floating(delta);
+	}
+
+	// Compute real velocity.
+	real_velocity = get_position_delta() / delta;
+
+	if (platform_on_leave != PLATFORM_ON_LEAVE_DO_NOTHING) {
+		// Add last platform velocity when just left a moving platform.
+		if (!collision_state.floor &amp;&amp; !collision_state.wall) {
+			if (platform_on_leave == PLATFORM_ON_LEAVE_ADD_UPWARD_VELOCITY &amp;&amp; current_platform_velocity.dot(up_direction) &lt; 0) {
+				current_platform_velocity = current_platform_velocity.slide(up_direction);
+			}
+			velocity += current_platform_velocity;
+		}
+	}
+
+	return motion_results.size() &gt; 0;
+}</pre></details></section><section><h2 id="f1"><code>void CharacterBody3D::_move_and_slide_grounded(double p_delta,bool p_was_on_floor)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L140-L400">Строки 140–400</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::_move_and_slide_grounded</code>, <code>motion.slide</code>, <code>velocity.dot</code>, <code>motion_results.push_back</code>, <code>platform_ceiling_velocity.dot</code>, <code>motion.dot</code>, <code>up_direction.dot</code>, <code>motion_vertical_velocity.dot</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::_move_and_slide_grounded(double p_delta, bool p_was_on_floor) {
+	Vector3 motion = velocity * p_delta;
+	Vector3 motion_slide_up = motion.slide(up_direction);
+	Vector3 prev_floor_normal = floor_normal;
+
+	platform_rid = RID();
+	platform_object_id = ObjectID();
+	platform_velocity = Vector3();
+	platform_angular_velocity = Vector3();
+	platform_ceiling_velocity = Vector3();
+	floor_normal = Vector3();
+	wall_normal = Vector3();
+	ceiling_normal = Vector3();
+
+	// No sliding on first attempt to keep floor motion stable when possible,
+	// When stop on slope is enabled or when there is no up direction.
+	bool sliding_enabled = !floor_stop_on_slope;
+	// Constant speed can be applied only the first time sliding is enabled.
+	bool can_apply_constant_speed = sliding_enabled;
+	// If the platform&#x27;s ceiling push down the body.
+	bool apply_ceiling_velocity = false;
+	bool first_slide = true;
+	bool vel_dir_facing_up = velocity.dot(up_direction) &gt; 0;
+	Vector3 total_travel;
+
+	for (int iteration = 0; iteration &lt; max_slides; ++iteration) {
+		PhysicsServer3D::MotionParameters parameters(get_global_transform(), motion, margin);
+		parameters.max_collisions = 6; // There can be 4 collisions between 2 walls + 2 more for the floor.
+		parameters.recovery_as_collision = true; // Also report collisions generated only from recovery.
+
+		PhysicsServer3D::MotionResult result;
+		bool collided = move_and_collide(parameters, result, false, !sliding_enabled);
+
+		last_motion = result.travel;
+
+		if (collided) {
+			motion_results.push_back(result);
+
+			CollisionState previous_state = collision_state;
+
+			CollisionState result_state;
+			_set_collision_direction(result, result_state);
+
+			// If we hit a ceiling platform, we set the vertical velocity to at least the platform one.
+			if (collision_state.ceiling &amp;&amp; platform_ceiling_velocity != Vector3() &amp;&amp; platform_ceiling_velocity.dot(up_direction) &lt; 0) {
+				// If ceiling sliding is on, only apply when the ceiling is flat or when the motion is upward.
+				if (!slide_on_ceiling || motion.dot(up_direction) &lt; 0 || (ceiling_normal + up_direction).length() &lt; 0.01) {
+					apply_ceiling_velocity = true;
+					Vector3 ceiling_vertical_velocity = up_direction * up_direction.dot(platform_ceiling_velocity);
+					Vector3 motion_vertical_velocity = up_direction * up_direction.dot(velocity);
+					if (motion_vertical_velocity.dot(up_direction) &gt; 0 || ceiling_vertical_velocity.length_squared() &gt; motion_vertical_velocity.length_squared()) {
+						velocity = ceiling_vertical_velocity + velocity.slide(up_direction);
+					}
+				}
+			}
+
+			if (collision_state.floor &amp;&amp; floor_stop_on_slope &amp;&amp; (velocity.normalized() + up_direction).length() &lt; 0.01) {
+				Transform3D gt = get_global_transform();
+				if (result.travel.length() &lt;= margin + CMP_EPSILON) {
+					gt.origin -= result.travel;
+				}
+				set_global_transform(gt);
+				velocity = Vector3();
+				motion = Vector3();
+				last_motion = Vector3();
+				break;
+			}
+
+			if (result.remainder.is_zero_approx()) {
+				motion = Vector3();
+				break;
+			}
+
+			// Apply regular sliding by default.
+			bool apply_default_sliding = true;
+
+			// Wall collision checks.
+			if (result_state.wall &amp;&amp; (motion_slide_up.dot(wall_normal) &lt;= 0)) {
+				// Move on floor only checks.
+				if (floor_block_on_wall) {
+					// Needs horizontal motion from current motion instead of motion_slide_up
+					// to properly test the angle and avoid standing on slopes
+					Vector3 horizontal_motion = motion.slide(up_direction);
+					Vector3 horizontal_normal = wall_normal.slide(up_direction).normalized();
+					real_t motion_angle = Math::abs(Math::acos(-horizontal_normal.dot(horizontal_motion.normalized())));
+
+					// Avoid to move forward on a wall if floor_block_on_wall is true.
+					// Applies only when the motion angle is under 90 degrees,
+					// in order to avoid blocking lateral motion along a wall.
+					if (motion_angle &lt; .5 * Math::PI) {
+						apply_default_sliding = false;
+						if (p_was_on_floor &amp;&amp; !vel_dir_facing_up) {
+							// Cancel the motion.
+							Transform3D gt = get_global_transform();
+							real_t travel_total = result.travel.length();
+							real_t cancel_dist_max = MIN(0.1, margin * 20);
+							if (travel_total &lt;= margin + CMP_EPSILON) {
+								gt.origin -= result.travel;
+								result.travel = Vector3(); // Cancel for constant speed computation.
+							} else if (travel_total &lt; cancel_dist_max) { // If the movement is large the body can be prevented from reaching the walls.
+								gt.origin -= result.travel.slide(up_direction);
+								// Keep remaining motion in sync with amount canceled.
+								motion = motion.slide(up_direction);
+								result.travel = Vector3();
+							} else {
+								// Travel is too high to be safely canceled, we take it into account.
+								result.travel = result.travel.slide(up_direction);
+								motion = result.remainder;
+							}
+							set_global_transform(gt);
+							// Determines if you are on the ground, and limits the possibility of climbing on the walls because of the approximations.
+							_snap_on_floor(true, false);
+						} else {
+							// If the movement is not canceled we only keep the remaining.
+							motion = result.remainder;
+						}
+
+						// Apply slide on forward in order to allow only lateral motion on next step.
+						Vector3 forward = wall_normal.slide(up_direction).normalized();
+						motion = motion.slide(forward);
+
+						// Scales the horizontal velocity according to the wall slope.
+						if (vel_dir_facing_up) {
+							Vector3 slide_motion = velocity.slide(result.collisions[0].normal);
+							// Keeps the vertical motion from velocity and add the horizontal motion of the projection.
+							velocity = up_direction * up_direction.dot(velocity) + slide_motion.slide(up_direction);
+						} else {
+							velocity = velocity.slide(forward);
+						}
+
+						// Allow only lateral motion along previous floor when already on floor.
+						// Fixes slowing down when moving in diagonal against an inclined wall.
+						if (p_was_on_floor &amp;&amp; !vel_dir_facing_up &amp;&amp; (motion.dot(up_direction) &gt; 0.0)) {
+							// Slide along the corner between the wall and previous floor.
+							Vector3 floor_side = prev_floor_normal.cross(wall_normal);
+							if (floor_side != Vector3()) {
+								motion = floor_side * motion.dot(floor_side);
+							}
+						}
+
+						// Stop all motion when a second wall is hit (unless sliding down or jumping),
+						// in order to avoid jittering in corner cases.
+						bool stop_all_motion = previous_state.wall &amp;&amp; !vel_dir_facing_up;
+
+						// Allow sliding when the body falls.
+						if (!collision_state.floor &amp;&amp; motion.dot(up_direction) &lt; 0) {
+							Vector3 slide_motion = motion.slide(wall_normal);
+							// Test again to allow sliding only if the result goes downwards.
+							// Fixes jittering issues at the bottom of inclined walls.
+							if (slide_motion.dot(up_direction) &lt; 0) {
+								stop_all_motion = false;
+								motion = slide_motion;
+							}
+						}
+
+						if (stop_all_motion) {
+							motion = Vector3();
+							velocity = Vector3();
+						}
+					}
+				}
+
+				// Stop horizontal motion when under wall slide threshold.
+				if (p_was_on_floor &amp;&amp; (wall_min_slide_angle &gt; 0.0) &amp;&amp; result_state.wall) {
+					Vector3 horizontal_normal = wall_normal.slide(up_direction).normalized();
+					real_t motion_angle = Math::abs(Math::acos(-horizontal_normal.dot(motion_slide_up.normalized())));
+					if (motion_angle &lt; wall_min_slide_angle) {
+						motion = up_direction * motion.dot(up_direction);
+						velocity = up_direction * velocity.dot(up_direction);
+
+						apply_default_sliding = false;
+					}
+				}
+			}
+
+			if (apply_default_sliding) {
+				// Regular sliding, the last part of the test handle the case when you don&#x27;t want to slide on the ceiling.
+				if ((sliding_enabled || !collision_state.floor) &amp;&amp; (!collision_state.ceiling || slide_on_ceiling || !vel_dir_facing_up) &amp;&amp; !apply_ceiling_velocity) {
+					const PhysicsServer3D::MotionCollision &amp;collision = result.collisions[0];
+
+					Vector3 slide_motion = result.remainder.slide(collision.normal);
+					if (collision_state.floor &amp;&amp; !collision_state.wall &amp;&amp; !motion_slide_up.is_zero_approx()) {
+						// Slide using the intersection between the motion plane and the floor plane,
+						// in order to keep the direction intact.
+						real_t motion_length = slide_motion.length();
+						slide_motion = up_direction.cross(result.remainder).cross(floor_normal);
+
+						// Keep the length from default slide to change speed in slopes by default,
+						// when constant speed is not enabled.
+						slide_motion.normalize();
+						slide_motion *= motion_length;
+					}
+
+					if (slide_motion.dot(velocity) &gt; 0.0) {
+						motion = slide_motion;
+					} else {
+						motion = Vector3();
+					}
+
+					if (slide_on_ceiling &amp;&amp; result_state.ceiling) {
+						// Apply slide only in the direction of the input motion, otherwise just stop to avoid jittering when moving against a wall.
+						if (vel_dir_facing_up) {
+							velocity = velocity.slide(collision.normal);
+						} else {
+							// Avoid acceleration in slope when falling.
+							velocity = up_direction * up_direction.dot(velocity);
+						}
+					}
+				}
+				// No sliding on first attempt to keep floor motion stable when possible.
+				else {
+					motion = result.remainder;
+					if (result_state.ceiling &amp;&amp; !slide_on_ceiling &amp;&amp; vel_dir_facing_up) {
+						velocity = velocity.slide(up_direction);
+						motion = motion.slide(up_direction);
+					}
+				}
+			}
+
+			total_travel += result.travel;
+
+			// Apply Constant Speed.
+			if (p_was_on_floor &amp;&amp; floor_constant_speed &amp;&amp; can_apply_constant_speed &amp;&amp; collision_state.floor &amp;&amp; !motion.is_zero_approx()) {
+				Vector3 travel_slide_up = total_travel.slide(up_direction);
+				motion = motion.normalized() * MAX(0, (motion_slide_up.length() - travel_slide_up.length()));
+			}
+		}
+		// When you move forward in a downward slope you don’t collide because you will be in the air.
+		// This test ensures that constant speed is applied, only if the player is still on the ground after the snap is applied.
+		else if (floor_constant_speed &amp;&amp; first_slide &amp;&amp; _on_floor_if_snapped(p_was_on_floor, vel_dir_facing_up)) {
+			can_apply_constant_speed = false;
+			sliding_enabled = true;
+			Transform3D gt = get_global_transform();
+			gt.origin = gt.origin - result.travel;
+			set_global_transform(gt);
+
+			// Slide using the intersection between the motion plane and the floor plane,
+			// in order to keep the direction intact.
+			Vector3 motion_slide_norm = up_direction.cross(motion).cross(prev_floor_normal);
+			motion_slide_norm.normalize();
+
+			motion = motion_slide_norm * (motion_slide_up.length());
+			collided = true;
+		}
+
+		if (!collided || motion.is_zero_approx()) {
+			break;
+		}
+
+		can_apply_constant_speed = !can_apply_constant_speed &amp;&amp; !sliding_enabled;
+		sliding_enabled = true;
+		first_slide = false;
+	}
+
+	_snap_on_floor(p_was_on_floor, vel_dir_facing_up);
+
+	// Reset the gravity accumulation when touching the ground.
+	if (collision_state.floor &amp;&amp; !vel_dir_facing_up) {
+		velocity = velocity.slide(up_direction);
+	}
+}</pre></details></section><section><h2 id="f2"><code>void CharacterBody3D::_move_and_slide_floating(double p_delta)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L402-L457">Строки 402–457</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::_move_and_slide_floating</code>, <code>motion_results.push_back</code>, <code>remainder.is_zero_approx</code>, <code>Math::acos</code>, <code>wall_normal.dot</code>, <code>velocity.normalized</code>, <code>travel.length</code>, <code>remainder.slide</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::_move_and_slide_floating(double p_delta) {
+	Vector3 motion = velocity * p_delta;
+
+	platform_rid = RID();
+	platform_object_id = ObjectID();
+	floor_normal = Vector3();
+	platform_velocity = Vector3();
+	platform_angular_velocity = Vector3();
+
+	bool first_slide = true;
+	for (int iteration = 0; iteration &lt; max_slides; ++iteration) {
+		PhysicsServer3D::MotionParameters parameters(get_global_transform(), motion, margin);
+		parameters.recovery_as_collision = true; // Also report collisions generated only from recovery.
+
+		PhysicsServer3D::MotionResult result;
+		bool collided = move_and_collide(parameters, result, false, false);
+
+		last_motion = result.travel;
+
+		if (collided) {
+			motion_results.push_back(result);
+
+			CollisionState result_state;
+			_set_collision_direction(result, result_state);
+
+			if (result.remainder.is_zero_approx()) {
+				motion = Vector3();
+				break;
+			}
+
+			if (wall_min_slide_angle != 0 &amp;&amp; Math::acos(wall_normal.dot(-velocity.normalized())) &lt; wall_min_slide_angle + FLOOR_ANGLE_THRESHOLD) {
+				motion = Vector3();
+				if (result.travel.length() &lt; margin + CMP_EPSILON) {
+					Transform3D gt = get_global_transform();
+					gt.origin -= result.travel;
+					set_global_transform(gt);
+				}
+			} else if (first_slide) {
+				Vector3 motion_slide_norm = result.remainder.slide(wall_normal).normalized();
+				motion = motion_slide_norm * (motion.length() - result.travel.length());
+			} else {
+				motion = result.remainder.slide(wall_normal);
+			}
+
+			if (motion.dot(velocity) &lt;= 0.0) {
+				motion = Vector3();
+			}
+		}
+
+		if (!collided || motion.is_zero_approx()) {
+			break;
+		}
+
+		first_slide = false;
+	}
+}</pre></details></section><section><h2 id="f3"><code>void CharacterBody3D::apply_floor_snap()</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-c05913d17f174b">CharacterBody3D.apply_floor_snap</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L459-L493">Строки 459–493</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::apply_floor_snap</code>, <code>travel.length</code>, <code>up_direction.dot</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::apply_floor_snap() {
+	if (collision_state.floor) {
+		return;
+	}
+
+	// Snap by at least collision margin to keep floor state consistent.
+	real_t length = MAX(floor_snap_length, margin);
+
+	PhysicsServer3D::MotionParameters parameters(get_global_transform(), -up_direction * length, margin);
+	parameters.max_collisions = 4;
+	parameters.recovery_as_collision = true; // Also report collisions generated only from recovery.
+	parameters.collide_separation_ray = true;
+
+	PhysicsServer3D::MotionResult result;
+	if (move_and_collide(parameters, result, true, false)) {
+		CollisionState result_state;
+		// Apply direction for floor only.
+		_set_collision_direction(result, result_state, CollisionState(true, false, false));
+
+		if (result_state.floor) {
+			// Ensure that we only move the body along the up axis, because
+			// move_and_collide may stray the object a bit when getting it unstuck.
+			// Canceling this motion should not affect move_and_slide, as previous
+			// calls to move_and_collide already took care of freeing the body.
+			if (result.travel.length() &gt; margin) {
+				result.travel = up_direction * up_direction.dot(result.travel);
+			} else {
+				result.travel = Vector3();
+			}
+
+			parameters.from.origin += result.travel;
+			set_global_transform(parameters.from);
+		}
+	}
+}</pre></details></section><section><h2 id="f4"><code>void CharacterBody3D::_snap_on_floor(bool p_was_on_floor,bool p_vel_dir_facing_up)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L495-L501">Строки 495–501</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::_snap_on_floor</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::_snap_on_floor(bool p_was_on_floor, bool p_vel_dir_facing_up) {
+	if (collision_state.floor || !p_was_on_floor || p_vel_dir_facing_up) {
+		return;
+	}
+
+	apply_floor_snap();
+}</pre></details></section><section><h2 id="f5"><code>bool CharacterBody3D::_on_floor_if_snapped(bool p_was_on_floor,bool p_vel_dir_facing_up)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L503-L526">Строки 503–526</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>false</code>, <code>result_state.floor</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::_on_floor_if_snapped</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody3D::_on_floor_if_snapped(bool p_was_on_floor, bool p_vel_dir_facing_up) {
+	if (up_direction == Vector3() || collision_state.floor || !p_was_on_floor || p_vel_dir_facing_up) {
+		return false;
+	}
+
+	// Snap by at least collision margin to keep floor state consistent.
+	real_t length = MAX(floor_snap_length, margin);
+
+	PhysicsServer3D::MotionParameters parameters(get_global_transform(), -up_direction * length, margin);
+	parameters.max_collisions = 4;
+	parameters.recovery_as_collision = true; // Also report collisions generated only from recovery.
+	parameters.collide_separation_ray = true;
+
+	PhysicsServer3D::MotionResult result;
+	if (move_and_collide(parameters, result, true, false)) {
+		CollisionState result_state;
+		// Don&#x27;t apply direction for any type.
+		_set_collision_direction(result, result_state, CollisionState());
+
+		return result_state.floor;
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f6"><code>void CharacterBody3D::_set_collision_direction(const PhysicsServer3D::MotionResult &amp; p_result,CollisionState &amp; r_state,CollisionState p_apply_state)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L528-L614">Строки 528–614</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::_set_collision_direction</code>, <code>collision.get_angle</code>, <code>normal.is_equal_approx</code>, <code>combined_wall_normal.normalize</code>, <code>Math::acos</code>, <code>combined_wall_normal.dot</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::_set_collision_direction(const PhysicsServer3D::MotionResult &amp;p_result, CollisionState &amp;r_state, CollisionState p_apply_state) {
+	r_state.state = 0;
+
+	real_t wall_depth = -1.0;
+	real_t floor_depth = -1.0;
+
+	bool was_on_wall = collision_state.wall;
+	Vector3 prev_wall_normal = wall_normal;
+	int wall_collision_count = 0;
+	Vector3 combined_wall_normal;
+	Vector3 tmp_wall_col; // Avoid duplicate on average calculation.
+
+	for (int i = p_result.collision_count - 1; i &gt;= 0; i--) {
+		const PhysicsServer3D::MotionCollision &amp;collision = p_result.collisions[i];
+
+		if (motion_mode == MOTION_MODE_GROUNDED) {
+			// Check if any collision is floor.
+			real_t floor_angle = collision.get_angle(up_direction);
+			if (floor_angle &lt;= floor_max_angle + FLOOR_ANGLE_THRESHOLD) {
+				r_state.floor = true;
+				if (p_apply_state.floor &amp;&amp; collision.depth &gt; floor_depth) {
+					collision_state.floor = true;
+					floor_normal = collision.normal;
+					floor_depth = collision.depth;
+					_set_platform_data(collision);
+				}
+				continue;
+			}
+
+			// Check if any collision is ceiling.
+			real_t ceiling_angle = collision.get_angle(-up_direction);
+			if (ceiling_angle &lt;= floor_max_angle + FLOOR_ANGLE_THRESHOLD) {
+				r_state.ceiling = true;
+				if (p_apply_state.ceiling) {
+					platform_ceiling_velocity = collision.collider_velocity;
+					ceiling_normal = collision.normal;
+					collision_state.ceiling = true;
+				}
+				continue;
+			}
+		}
+
+		// Collision is wall by default.
+		r_state.wall = true;
+
+		if (p_apply_state.wall &amp;&amp; collision.depth &gt; wall_depth) {
+			collision_state.wall = true;
+			wall_depth = collision.depth;
+			wall_normal = collision.normal;
+
+			// Don&#x27;t apply wall velocity when the collider is a CharacterBody3D.
+			if (ObjectDB::get_instance&lt;CharacterBody3D&gt;(collision.collider_id) == nullptr) {
+				_set_platform_data(collision);
+			}
+		}
+
+		// Collect normal for calculating average.
+		if (!collision.normal.is_equal_approx(tmp_wall_col)) {
+			tmp_wall_col = collision.normal;
+			combined_wall_normal += collision.normal;
+			wall_collision_count++;
+		}
+	}
+
+	if (r_state.wall) {
+		if (wall_collision_count &gt; 1 &amp;&amp; !r_state.floor) {
+			// Check if wall normals cancel out to floor support.
+			if (!r_state.floor &amp;&amp; motion_mode == MOTION_MODE_GROUNDED) {
+				combined_wall_normal.normalize();
+				real_t floor_angle = Math::acos(combined_wall_normal.dot(up_direction));
+				if (floor_angle &lt;= floor_max_angle + FLOOR_ANGLE_THRESHOLD) {
+					r_state.floor = true;
+					r_state.wall = false;
+					if (p_apply_state.floor) {
+						collision_state.floor = true;
+						floor_normal = combined_wall_normal;
+					}
+					if (p_apply_state.wall) {
+						collision_state.wall = was_on_wall;
+						wall_normal = prev_wall_normal;
+					}
+					return;
+				}
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f7"><code>void CharacterBody3D::_set_platform_data(const PhysicsServer3D::MotionCollision &amp; p_collision)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L616-L637">Строки 616–637</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::_set_platform_data</code>, <code>PhysicsServer3D::get_singleton</code>, <code>bs-&gt;get_collision_layer</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::_set_platform_data(const PhysicsServer3D::MotionCollision &amp;p_collision) {
+	PhysicsDirectBodyState3D *bs = PhysicsServer3D::get_singleton()-&gt;body_get_direct_state(p_collision.collider);
+	if (bs == nullptr) {
+		return;
+	}
+
+	platform_rid = p_collision.collider;
+	platform_object_id = p_collision.collider_id;
+	platform_velocity = p_collision.collider_velocity;
+	platform_angular_velocity = p_collision.collider_angular_velocity;
+
+#ifndef DISABLE_DEPRECATED
+	// Try to accommodate for any physics extensions that have yet to implement `PhysicsDirectBodyState3D::get_collision_layer`.
+	PhysicsDirectBodyState3DExtension *bs_ext = Object::cast_to&lt;PhysicsDirectBodyState3DExtension&gt;(bs);
+	if (bs_ext != nullptr &amp;&amp; !GDVIRTUAL_IS_OVERRIDDEN_PTR(bs_ext, _get_collision_layer)) {
+		platform_layer = PhysicsServer3D::get_singleton()-&gt;body_get_collision_layer(p_collision.collider);
+	} else
+#endif
+	{
+		platform_layer = bs-&gt;get_collision_layer();
+	}
+}</pre></details></section><section><h2 id="f8"><code>void CharacterBody3D::set_safe_margin(real_t p_margin)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-37a5712cb633d7">CharacterBody3D.set_safe_margin</a></p><p>Записывает <code>p_margin</code> в <code>margin</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L639-L641">Строки 639–641</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_safe_margin</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_safe_margin(real_t p_margin) {
+	margin = p_margin;
+}</pre></details></section><section><h2 id="f9"><code>real_t CharacterBody3D::get_safe_margin() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-dd094ad0fca851">CharacterBody3D.get_safe_margin</a></p><p>Возвращает <code>margin</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L643-L645">Строки 643–645</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>margin</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_safe_margin</code></p><details><summary>Текст исходника</summary><pre>real_t CharacterBody3D::get_safe_margin() const {
+	return margin;
+}</pre></details></section><section><h2 id="f10"><code>const Vector3 &amp; CharacterBody3D::get_velocity() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-b62e50cf8da5ce">CharacterBody3D.get_velocity</a></p><p>Возвращает <code>velocity</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L647-L649">Строки 647–649</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>velocity</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_velocity</code></p><details><summary>Текст исходника</summary><pre>const Vector3 &amp;CharacterBody3D::get_velocity() const {
+	return velocity;
+}</pre></details></section><section><h2 id="f11"><code>void CharacterBody3D::set_velocity(const Vector3 &amp; p_velocity)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-8e17f1473b9303">CharacterBody3D.set_velocity</a></p><p>Записывает <code>p_velocity</code> в <code>velocity</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L651-L653">Строки 651–653</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_velocity</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_velocity(const Vector3 &amp;p_velocity) {
+	velocity = p_velocity;
+}</pre></details></section><section><h2 id="f12"><code>bool CharacterBody3D::is_on_floor() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-281e9b9375bc21">CharacterBody3D.is_on_floor</a></p><p>Возвращает <code>collision_state.floor</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L655-L657">Строки 655–657</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>collision_state.floor</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::is_on_floor</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody3D::is_on_floor() const {
+	return collision_state.floor;
+}</pre></details></section><section><h2 id="f13"><code>bool CharacterBody3D::is_on_floor_only() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-7160523f4ef992">CharacterBody3D.is_on_floor_only</a></p><p>Возвращает <code>collision_state.floor &amp;&amp; !collision_state.wall &amp;&amp; !collision_state.ceiling</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L659-L661">Строки 659–661</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>collision_state.floor &amp;&amp; !collision_state.wall &amp;&amp; !collision_state.ceiling</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::is_on_floor_only</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody3D::is_on_floor_only() const {
+	return collision_state.floor &amp;&amp; !collision_state.wall &amp;&amp; !collision_state.ceiling;
+}</pre></details></section><section><h2 id="f14"><code>bool CharacterBody3D::is_on_wall() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-65e76e7bfda9e1">CharacterBody3D.is_on_wall</a></p><p>Возвращает <code>collision_state.wall</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L663-L665">Строки 663–665</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>collision_state.wall</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::is_on_wall</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody3D::is_on_wall() const {
+	return collision_state.wall;
+}</pre></details></section><section><h2 id="f15"><code>bool CharacterBody3D::is_on_wall_only() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-c9ff12571b2d35">CharacterBody3D.is_on_wall_only</a></p><p>Возвращает <code>collision_state.wall &amp;&amp; !collision_state.floor &amp;&amp; !collision_state.ceiling</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L667-L669">Строки 667–669</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>collision_state.wall &amp;&amp; !collision_state.floor &amp;&amp; !collision_state.ceiling</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::is_on_wall_only</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody3D::is_on_wall_only() const {
+	return collision_state.wall &amp;&amp; !collision_state.floor &amp;&amp; !collision_state.ceiling;
+}</pre></details></section><section><h2 id="f16"><code>bool CharacterBody3D::is_on_ceiling() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-8165e2e6c6f3b6">CharacterBody3D.is_on_ceiling</a></p><p>Возвращает <code>collision_state.ceiling</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L671-L673">Строки 671–673</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>collision_state.ceiling</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::is_on_ceiling</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody3D::is_on_ceiling() const {
+	return collision_state.ceiling;
+}</pre></details></section><section><h2 id="f17"><code>bool CharacterBody3D::is_on_ceiling_only() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-043cca4d2e444a">CharacterBody3D.is_on_ceiling_only</a></p><p>Возвращает <code>collision_state.ceiling &amp;&amp; !collision_state.floor &amp;&amp; !collision_state.wall</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L675-L677">Строки 675–677</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>collision_state.ceiling &amp;&amp; !collision_state.floor &amp;&amp; !collision_state.wall</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::is_on_ceiling_only</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody3D::is_on_ceiling_only() const {
+	return collision_state.ceiling &amp;&amp; !collision_state.floor &amp;&amp; !collision_state.wall;
+}</pre></details></section><section><h2 id="f18"><code>const Vector3 &amp; CharacterBody3D::get_floor_normal() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-67b3b17e4ded31">CharacterBody3D.get_floor_normal</a></p><p>Возвращает <code>floor_normal</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L679-L681">Строки 679–681</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>floor_normal</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_floor_normal</code></p><details><summary>Текст исходника</summary><pre>const Vector3 &amp;CharacterBody3D::get_floor_normal() const {
+	return floor_normal;
+}</pre></details></section><section><h2 id="f19"><code>const Vector3 &amp; CharacterBody3D::get_wall_normal() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-c5c1dce2d521a0">CharacterBody3D.get_wall_normal</a></p><p>Возвращает <code>wall_normal</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L683-L685">Строки 683–685</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>wall_normal</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_wall_normal</code></p><details><summary>Текст исходника</summary><pre>const Vector3 &amp;CharacterBody3D::get_wall_normal() const {
+	return wall_normal;
+}</pre></details></section><section><h2 id="f20"><code>const Vector3 &amp; CharacterBody3D::get_last_motion() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-d6b88d586bd6d6">CharacterBody3D.get_last_motion</a></p><p>Возвращает <code>last_motion</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L687-L689">Строки 687–689</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>last_motion</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_last_motion</code></p><details><summary>Текст исходника</summary><pre>const Vector3 &amp;CharacterBody3D::get_last_motion() const {
+	return last_motion;
+}</pre></details></section><section><h2 id="f21"><code>Vector3 CharacterBody3D::get_position_delta() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-50fc13b3a84ff5">CharacterBody3D.get_position_delta</a></p><p>Возвращает <code>get_global_transform().origin - previous_position</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L691-L693">Строки 691–693</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>get_global_transform().origin - previous_position</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_position_delta</code></p><details><summary>Текст исходника</summary><pre>Vector3 CharacterBody3D::get_position_delta() const {
+	return get_global_transform().origin - previous_position;
+}</pre></details></section><section><h2 id="f22"><code>const Vector3 &amp; CharacterBody3D::get_real_velocity() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-b88a50d6712b31">CharacterBody3D.get_real_velocity</a></p><p>Возвращает <code>real_velocity</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L695-L697">Строки 695–697</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>real_velocity</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_real_velocity</code></p><details><summary>Текст исходника</summary><pre>const Vector3 &amp;CharacterBody3D::get_real_velocity() const {
+	return real_velocity;
+}</pre></details></section><section><h2 id="f23"><code>real_t CharacterBody3D::get_floor_angle(const Vector3 &amp; p_up_direction) const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-e039c045847542">CharacterBody3D.get_floor_angle</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L699-L702">Строки 699–702</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(p_up_direction == Vector3(), 0);</code></p><p>Выражения возврата · <code>Math::acos(floor_normal.dot(p_up_direction))</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_floor_angle</code>, <code>Math::acos</code>, <code>floor_normal.dot</code></p><details><summary>Текст исходника</summary><pre>real_t CharacterBody3D::get_floor_angle(const Vector3 &amp;p_up_direction) const {
+	ERR_FAIL_COND_V(p_up_direction == Vector3(), 0);
+	return Math::acos(floor_normal.dot(p_up_direction));
+}</pre></details></section><section><h2 id="f24"><code>const Vector3 &amp; CharacterBody3D::get_platform_velocity() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-13a5762841769b">CharacterBody3D.get_platform_velocity</a></p><p>Возвращает <code>platform_velocity</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L704-L706">Строки 704–706</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>platform_velocity</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_platform_velocity</code></p><details><summary>Текст исходника</summary><pre>const Vector3 &amp;CharacterBody3D::get_platform_velocity() const {
+	return platform_velocity;
+}</pre></details></section><section><h2 id="f25"><code>const Vector3 &amp; CharacterBody3D::get_platform_angular_velocity() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-da30026f600063">CharacterBody3D.get_platform_angular_velocity</a></p><p>Возвращает <code>platform_angular_velocity</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L708-L710">Строки 708–710</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>platform_angular_velocity</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_platform_angular_velocity</code></p><details><summary>Текст исходника</summary><pre>const Vector3 &amp;CharacterBody3D::get_platform_angular_velocity() const {
+	return platform_angular_velocity;
+}</pre></details></section><section><h2 id="f26"><code>Vector3 CharacterBody3D::get_linear_velocity() const</code></h2><p>Возвращает <code>get_real_velocity()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L712-L714">Строки 712–714</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>get_real_velocity()</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_linear_velocity</code></p><details><summary>Текст исходника</summary><pre>Vector3 CharacterBody3D::get_linear_velocity() const {
+	return get_real_velocity();
+}</pre></details></section><section><h2 id="f27"><code>int CharacterBody3D::get_slide_collision_count() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-d81c58b4c5e73e">CharacterBody3D.get_slide_collision_count</a></p><p>Возвращает <code>motion_results.size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L716-L718">Строки 716–718</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>motion_results.size()</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_slide_collision_count</code>, <code>motion_results.size</code></p><details><summary>Текст исходника</summary><pre>int CharacterBody3D::get_slide_collision_count() const {
+	return motion_results.size();
+}</pre></details></section><section><h2 id="f28"><code>PhysicsServer3D::MotionResult CharacterBody3D::get_slide_collision(int p_bounce) const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-c2914eef2ad8d6">CharacterBody3D.get_slide_collision</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L720-L723">Строки 720–723</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_bounce, motion_results.size(), PhysicsServer3D::MotionResult());</code></p><p>Выражения возврата · <code>motion_results[p_bounce]</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_slide_collision</code>, <code>motion_results.size</code>, <code>PhysicsServer3D::MotionResult</code></p><details><summary>Текст исходника</summary><pre>PhysicsServer3D::MotionResult CharacterBody3D::get_slide_collision(int p_bounce) const {
+	ERR_FAIL_INDEX_V(p_bounce, motion_results.size(), PhysicsServer3D::MotionResult());
+	return motion_results[p_bounce];
+}</pre></details></section><section><h2 id="f29"><code>Ref&lt;KinematicCollision3D&gt; CharacterBody3D::_get_slide_collision(int p_bounce)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L725-L739">Строки 725–739</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_bounce, motion_results.size(), Ref&lt;KinematicCollision3D&gt;());</code></p><p>Выражения возврата · <code>slide_colliders[p_bounce]</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::_get_slide_collision</code>, <code>motion_results.size</code>, <code>slide_colliders.size</code>, <code>slide_colliders.resize</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;KinematicCollision3D&gt; CharacterBody3D::_get_slide_collision(int p_bounce) {
+	ERR_FAIL_INDEX_V(p_bounce, motion_results.size(), Ref&lt;KinematicCollision3D&gt;());
+	if (p_bounce &gt;= slide_colliders.size()) {
+		slide_colliders.resize(p_bounce + 1);
+	}
+
+	// Create a new instance when the cached reference is invalid or still in use in script.
+	if (slide_colliders[p_bounce].is_null() || slide_colliders[p_bounce]-&gt;get_reference_count() &gt; 1) {
+		slide_colliders.write[p_bounce].instantiate();
+		slide_colliders.write[p_bounce]-&gt;owner_id = get_instance_id();
+	}
+
+	slide_colliders.write[p_bounce]-&gt;result = motion_results[p_bounce];
+	return slide_colliders[p_bounce];
+}</pre></details></section><section><h2 id="f30"><code>Ref&lt;KinematicCollision3D&gt; CharacterBody3D::_get_last_slide_collision()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L741-L746">Строки 741–746</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>Ref&lt;KinematicCollision3D&gt;()</code>, <code>_get_slide_collision(motion_results.size() - 1)</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::_get_last_slide_collision</code>, <code>motion_results.is_empty</code>, <code>motion_results.size</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;KinematicCollision3D&gt; CharacterBody3D::_get_last_slide_collision() {
+	if (motion_results.is_empty()) {
+		return Ref&lt;KinematicCollision3D&gt;();
+	}
+	return _get_slide_collision(motion_results.size() - 1);
+}</pre></details></section><section><h2 id="f31"><code>bool CharacterBody3D::is_floor_stop_on_slope_enabled() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-c009f615001e25">CharacterBody3D.is_floor_stop_on_slope_enabled</a></p><p>Возвращает <code>floor_stop_on_slope</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L748-L750">Строки 748–750</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>floor_stop_on_slope</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::is_floor_stop_on_slope_enabled</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody3D::is_floor_stop_on_slope_enabled() const {
+	return floor_stop_on_slope;
+}</pre></details></section><section><h2 id="f32"><code>void CharacterBody3D::set_floor_stop_on_slope_enabled(bool p_enabled)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-e412c696332481">CharacterBody3D.set_floor_stop_on_slope_enabled</a></p><p>Записывает <code>p_enabled</code> в <code>floor_stop_on_slope</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L752-L754">Строки 752–754</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_floor_stop_on_slope_enabled</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_floor_stop_on_slope_enabled(bool p_enabled) {
+	floor_stop_on_slope = p_enabled;
+}</pre></details></section><section><h2 id="f33"><code>bool CharacterBody3D::is_floor_constant_speed_enabled() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-7a03df563975bc">CharacterBody3D.is_floor_constant_speed_enabled</a></p><p>Возвращает <code>floor_constant_speed</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L756-L758">Строки 756–758</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>floor_constant_speed</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::is_floor_constant_speed_enabled</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody3D::is_floor_constant_speed_enabled() const {
+	return floor_constant_speed;
+}</pre></details></section><section><h2 id="f34"><code>void CharacterBody3D::set_floor_constant_speed_enabled(bool p_enabled)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-3e62b97f609df8">CharacterBody3D.set_floor_constant_speed_enabled</a></p><p>Записывает <code>p_enabled</code> в <code>floor_constant_speed</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L760-L762">Строки 760–762</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_floor_constant_speed_enabled</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_floor_constant_speed_enabled(bool p_enabled) {
+	floor_constant_speed = p_enabled;
+}</pre></details></section><section><h2 id="f35"><code>bool CharacterBody3D::is_floor_block_on_wall_enabled() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-bf5c6f5a77f2bb">CharacterBody3D.is_floor_block_on_wall_enabled</a></p><p>Возвращает <code>floor_block_on_wall</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L764-L766">Строки 764–766</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>floor_block_on_wall</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::is_floor_block_on_wall_enabled</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody3D::is_floor_block_on_wall_enabled() const {
+	return floor_block_on_wall;
+}</pre></details></section><section><h2 id="f36"><code>void CharacterBody3D::set_floor_block_on_wall_enabled(bool p_enabled)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-0de979edf955d7">CharacterBody3D.set_floor_block_on_wall_enabled</a></p><p>Записывает <code>p_enabled</code> в <code>floor_block_on_wall</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L768-L770">Строки 768–770</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_floor_block_on_wall_enabled</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_floor_block_on_wall_enabled(bool p_enabled) {
+	floor_block_on_wall = p_enabled;
+}</pre></details></section><section><h2 id="f37"><code>bool CharacterBody3D::is_slide_on_ceiling_enabled() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-16fe6e2b82e857">CharacterBody3D.is_slide_on_ceiling_enabled</a></p><p>Возвращает <code>slide_on_ceiling</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L772-L774">Строки 772–774</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>slide_on_ceiling</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::is_slide_on_ceiling_enabled</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody3D::is_slide_on_ceiling_enabled() const {
+	return slide_on_ceiling;
+}</pre></details></section><section><h2 id="f38"><code>void CharacterBody3D::set_slide_on_ceiling_enabled(bool p_enabled)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-7bbbbaa245a651">CharacterBody3D.set_slide_on_ceiling_enabled</a></p><p>Записывает <code>p_enabled</code> в <code>slide_on_ceiling</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L776-L778">Строки 776–778</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_slide_on_ceiling_enabled</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_slide_on_ceiling_enabled(bool p_enabled) {
+	slide_on_ceiling = p_enabled;
+}</pre></details></section><section><h2 id="f39"><code>uint32_t CharacterBody3D::get_platform_floor_layers() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-56f53e1b30ccb0">CharacterBody3D.get_platform_floor_layers</a></p><p>Возвращает <code>platform_floor_layers</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L780-L782">Строки 780–782</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>platform_floor_layers</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_platform_floor_layers</code></p><details><summary>Текст исходника</summary><pre>uint32_t CharacterBody3D::get_platform_floor_layers() const {
+	return platform_floor_layers;
+}</pre></details></section><section><h2 id="f40"><code>void CharacterBody3D::set_platform_floor_layers(uint32_t p_exclude_layers)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-99598b7a0f2571">CharacterBody3D.set_platform_floor_layers</a></p><p>Записывает <code>p_exclude_layers</code> в <code>platform_floor_layers</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L784-L786">Строки 784–786</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_platform_floor_layers</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_platform_floor_layers(uint32_t p_exclude_layers) {
+	platform_floor_layers = p_exclude_layers;
+}</pre></details></section><section><h2 id="f41"><code>uint32_t CharacterBody3D::get_platform_wall_layers() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-c8e45a8d0d33cb">CharacterBody3D.get_platform_wall_layers</a></p><p>Возвращает <code>platform_wall_layers</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L788-L790">Строки 788–790</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>platform_wall_layers</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_platform_wall_layers</code></p><details><summary>Текст исходника</summary><pre>uint32_t CharacterBody3D::get_platform_wall_layers() const {
+	return platform_wall_layers;
+}</pre></details></section><section><h2 id="f42"><code>void CharacterBody3D::set_platform_wall_layers(uint32_t p_exclude_layers)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-8dfdbe2d7ef2ad">CharacterBody3D.set_platform_wall_layers</a></p><p>Записывает <code>p_exclude_layers</code> в <code>platform_wall_layers</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L792-L794">Строки 792–794</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_platform_wall_layers</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_platform_wall_layers(uint32_t p_exclude_layers) {
+	platform_wall_layers = p_exclude_layers;
+}</pre></details></section><section><h2 id="f43"><code>void CharacterBody3D::set_motion_mode(MotionMode p_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-b8da98d23aae19">CharacterBody3D.set_motion_mode</a></p><p>Записывает <code>p_mode</code> в <code>motion_mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L796-L798">Строки 796–798</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_motion_mode</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_motion_mode(MotionMode p_mode) {
+	motion_mode = p_mode;
+}</pre></details></section><section><h2 id="f44"><code>CharacterBody3D::MotionMode CharacterBody3D::get_motion_mode() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-ed8ba4ce68102b">CharacterBody3D.get_motion_mode</a></p><p>Возвращает <code>motion_mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L800-L802">Строки 800–802</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>motion_mode</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_motion_mode</code></p><details><summary>Текст исходника</summary><pre>CharacterBody3D::MotionMode CharacterBody3D::get_motion_mode() const {
+	return motion_mode;
+}</pre></details></section><section><h2 id="f45"><code>void CharacterBody3D::set_platform_on_leave(PlatformOnLeave p_on_leave_apply_velocity)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-a38615e3f8113a">CharacterBody3D.set_platform_on_leave</a></p><p>Записывает <code>p_on_leave_apply_velocity</code> в <code>platform_on_leave</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L804-L806">Строки 804–806</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_platform_on_leave</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_platform_on_leave(PlatformOnLeave p_on_leave_apply_velocity) {
+	platform_on_leave = p_on_leave_apply_velocity;
+}</pre></details></section><section><h2 id="f46"><code>CharacterBody3D::PlatformOnLeave CharacterBody3D::get_platform_on_leave() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-77558705cb8dbb">CharacterBody3D.get_platform_on_leave</a></p><p>Возвращает <code>platform_on_leave</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L808-L810">Строки 808–810</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>platform_on_leave</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_platform_on_leave</code></p><details><summary>Текст исходника</summary><pre>CharacterBody3D::PlatformOnLeave CharacterBody3D::get_platform_on_leave() const {
+	return platform_on_leave;
+}</pre></details></section><section><h2 id="f47"><code>int CharacterBody3D::get_max_slides() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-b0ee3710bcbe75">CharacterBody3D.get_max_slides</a></p><p>Возвращает <code>max_slides</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L812-L814">Строки 812–814</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>max_slides</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_max_slides</code></p><details><summary>Текст исходника</summary><pre>int CharacterBody3D::get_max_slides() const {
+	return max_slides;
+}</pre></details></section><section><h2 id="f48"><code>void CharacterBody3D::set_max_slides(int p_max_slides)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-c55834b132f73f">CharacterBody3D.set_max_slides</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L816-L819">Строки 816–819</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_max_slides &lt; 1);</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_max_slides</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_max_slides(int p_max_slides) {
+	ERR_FAIL_COND(p_max_slides &lt; 1);
+	max_slides = p_max_slides;
+}</pre></details></section><section><h2 id="f49"><code>real_t CharacterBody3D::get_floor_max_angle() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-7d5cc7cf224ff0">CharacterBody3D.get_floor_max_angle</a></p><p>Возвращает <code>floor_max_angle</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L821-L823">Строки 821–823</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>floor_max_angle</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_floor_max_angle</code></p><details><summary>Текст исходника</summary><pre>real_t CharacterBody3D::get_floor_max_angle() const {
+	return floor_max_angle;
+}</pre></details></section><section><h2 id="f50"><code>void CharacterBody3D::set_floor_max_angle(real_t p_radians)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-b29f9f1f800d49">CharacterBody3D.set_floor_max_angle</a></p><p>Записывает <code>p_radians</code> в <code>floor_max_angle</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L825-L827">Строки 825–827</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_floor_max_angle</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_floor_max_angle(real_t p_radians) {
+	floor_max_angle = p_radians;
+}</pre></details></section><section><h2 id="f51"><code>real_t CharacterBody3D::get_floor_snap_length()</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-c2a36d7cac4ba1">CharacterBody3D.get_floor_snap_length</a></p><p>Возвращает <code>floor_snap_length</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L829-L831">Строки 829–831</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>floor_snap_length</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_floor_snap_length</code></p><details><summary>Текст исходника</summary><pre>real_t CharacterBody3D::get_floor_snap_length() {
+	return floor_snap_length;
+}</pre></details></section><section><h2 id="f52"><code>void CharacterBody3D::set_floor_snap_length(real_t p_floor_snap_length)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-efbc18ad4cfb09">CharacterBody3D.set_floor_snap_length</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L833-L836">Строки 833–836</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_floor_snap_length &lt; 0);</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_floor_snap_length</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_floor_snap_length(real_t p_floor_snap_length) {
+	ERR_FAIL_COND(p_floor_snap_length &lt; 0);
+	floor_snap_length = p_floor_snap_length;
+}</pre></details></section><section><h2 id="f53"><code>real_t CharacterBody3D::get_wall_min_slide_angle() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-b66c901969f753">CharacterBody3D.get_wall_min_slide_angle</a></p><p>Возвращает <code>wall_min_slide_angle</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L838-L840">Строки 838–840</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>wall_min_slide_angle</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_wall_min_slide_angle</code></p><details><summary>Текст исходника</summary><pre>real_t CharacterBody3D::get_wall_min_slide_angle() const {
+	return wall_min_slide_angle;
+}</pre></details></section><section><h2 id="f54"><code>void CharacterBody3D::set_wall_min_slide_angle(real_t p_radians)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-1b6aeffd0f2121">CharacterBody3D.set_wall_min_slide_angle</a></p><p>Записывает <code>p_radians</code> в <code>wall_min_slide_angle</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L842-L844">Строки 842–844</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_wall_min_slide_angle</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_wall_min_slide_angle(real_t p_radians) {
+	wall_min_slide_angle = p_radians;
+}</pre></details></section><section><h2 id="f55"><code>const Vector3 &amp; CharacterBody3D::get_up_direction() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-7c85a839b6a304">CharacterBody3D.get_up_direction</a></p><p>Возвращает <code>up_direction</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L846-L848">Строки 846–848</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Выражения возврата · <code>up_direction</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::get_up_direction</code></p><details><summary>Текст исходника</summary><pre>const Vector3 &amp;CharacterBody3D::get_up_direction() const {
+	return up_direction;
+}</pre></details></section><section><h2 id="f56"><code>void CharacterBody3D::set_up_direction(const Vector3 &amp; p_up_direction)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody3D.html#entry-d49c1b65e00020">CharacterBody3D.set_up_direction</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L850-L853">Строки 850–853</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_up_direction == Vector3(), &quot;up_direction can&#x27;t be equal to Vector3.ZERO, consider using Floating motion mode instead.&quot;);</code></p><p>Вызовы в исходнике · <code>CharacterBody3D::set_up_direction</code>, <code>p_up_direction.normalized</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::set_up_direction(const Vector3 &amp;p_up_direction) {
+	ERR_FAIL_COND_MSG(p_up_direction == Vector3(), &quot;up_direction can&#x27;t be equal to Vector3.ZERO, consider using Floating motion mode instead.&quot;);
+	up_direction = p_up_direction.normalized();
+}</pre></details></section><section><h2 id="f57"><code>void CharacterBody3D::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L855-L867">Строки 855–867</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::_notification</code>, <code>motion_results.clear</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ENTER_TREE: {
+			// Reset move_and_slide() data.
+			collision_state.state = 0;
+			platform_rid = RID();
+			platform_object_id = ObjectID();
+			motion_results.clear();
+			platform_velocity = Vector3();
+			platform_angular_velocity = Vector3();
+		} break;
+	}
+}</pre></details></section><section><h2 id="f58"><code>void CharacterBody3D::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L869-L953">Строки 869–953</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;move_and_slide&quot;), &amp;CharacterBody3D::move_and_slide);
+	ClassDB::bind_method(D_METHOD(&quot;apply_floor_snap&quot;), &amp;CharacterBody3D::apply_floor_snap);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_velocity&quot;, &quot;velocity&quot;), &amp;CharacterBody3D::set_velocity);
+	ClassDB::bind_method(D_METHOD(&quot;get_velocity&quot;), &amp;CharacterBody3D::get_velocity);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_safe_margin&quot;, &quot;margin&quot;), &amp;CharacterBody3D::set_safe_margin);
+	ClassDB::bind_method(D_METHOD(&quot;get_safe_margin&quot;), &amp;CharacterBody3D::get_safe_margin);
+	ClassDB::bind_method(D_METHOD(&quot;is_floor_stop_on_slope_enabled&quot;), &amp;CharacterBody3D::is_floor_stop_on_slope_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;set_floor_stop_on_slope_enabled&quot;, &quot;enabled&quot;), &amp;CharacterBody3D::set_floor_stop_on_slope_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;set_floor_constant_speed_enabled&quot;, &quot;enabled&quot;), &amp;CharacterBody3D::set_floor_constant_speed_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;is_floor_constant_speed_enabled&quot;), &amp;CharacterBody3D::is_floor_constant_speed_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;set_floor_block_on_wall_enabled&quot;, &quot;enabled&quot;), &amp;CharacterBody3D::set_floor_block_on_wall_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;is_floor_block_on_wall_enabled&quot;), &amp;CharacterBody3D::is_floor_block_on_wall_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;set_slide_on_ceiling_enabled&quot;, &quot;enabled&quot;), &amp;CharacterBody3D::set_slide_on_ceiling_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;is_slide_on_ceiling_enabled&quot;), &amp;CharacterBody3D::is_slide_on_ceiling_enabled);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_platform_floor_layers&quot;, &quot;exclude_layer&quot;), &amp;CharacterBody3D::set_platform_floor_layers);
+	ClassDB::bind_method(D_METHOD(&quot;get_platform_floor_layers&quot;), &amp;CharacterBody3D::get_platform_floor_layers);
+	ClassDB::bind_method(D_METHOD(&quot;set_platform_wall_layers&quot;, &quot;exclude_layer&quot;), &amp;CharacterBody3D::set_platform_wall_layers);
+	ClassDB::bind_method(D_METHOD(&quot;get_platform_wall_layers&quot;), &amp;CharacterBody3D::get_platform_wall_layers);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_max_slides&quot;), &amp;CharacterBody3D::get_max_slides);
+	ClassDB::bind_method(D_METHOD(&quot;set_max_slides&quot;, &quot;max_slides&quot;), &amp;CharacterBody3D::set_max_slides);
+	ClassDB::bind_method(D_METHOD(&quot;get_floor_max_angle&quot;), &amp;CharacterBody3D::get_floor_max_angle);
+	ClassDB::bind_method(D_METHOD(&quot;set_floor_max_angle&quot;, &quot;radians&quot;), &amp;CharacterBody3D::set_floor_max_angle);
+	ClassDB::bind_method(D_METHOD(&quot;get_floor_snap_length&quot;), &amp;CharacterBody3D::get_floor_snap_length);
+	ClassDB::bind_method(D_METHOD(&quot;set_floor_snap_length&quot;, &quot;floor_snap_length&quot;), &amp;CharacterBody3D::set_floor_snap_length);
+	ClassDB::bind_method(D_METHOD(&quot;get_wall_min_slide_angle&quot;), &amp;CharacterBody3D::get_wall_min_slide_angle);
+	ClassDB::bind_method(D_METHOD(&quot;set_wall_min_slide_angle&quot;, &quot;radians&quot;), &amp;CharacterBody3D::set_wall_min_slide_angle);
+	ClassDB::bind_method(D_METHOD(&quot;get_up_direction&quot;), &amp;CharacterBody3D::get_up_direction);
+	ClassDB::bind_method(D_METHOD(&quot;set_up_direction&quot;, &quot;up_direction&quot;), &amp;CharacterBody3D::set_up_direction);
+	ClassDB::bind_method(D_METHOD(&quot;set_motion_mode&quot;, &quot;mode&quot;), &amp;CharacterBody3D::set_motion_mode);
+	ClassDB::bind_method(D_METHOD(&quot;get_motion_mode&quot;), &amp;CharacterBody3D::get_motion_mode);
+	ClassDB::bind_method(D_METHOD(&quot;set_platform_on_leave&quot;, &quot;on_leave_apply_velocity&quot;), &amp;CharacterBody3D::set_platform_on_leave);
+	ClassDB::bind_method(D_METHOD(&quot;get_platform_on_leave&quot;), &amp;CharacterBody3D::get_platform_on_leave);
+
+	ClassDB::bind_method(D_METHOD(&quot;is_on_floor&quot;), &amp;CharacterBody3D::is_on_floor);
+	ClassDB::bind_method(D_METHOD(&quot;is_on_floor_only&quot;), &amp;CharacterBody3D::is_on_floor_only);
+	ClassDB::bind_method(D_METHOD(&quot;is_on_ceiling&quot;), &amp;CharacterBody3D::is_on_ceiling);
+	ClassDB::bind_method(D_METHOD(&quot;is_on_ceiling_only&quot;), &amp;CharacterBody3D::is_on_ceiling_only);
+	ClassDB::bind_method(D_METHOD(&quot;is_on_wall&quot;), &amp;CharacterBody3D::is_on_wall);
+	ClassDB::bind_method(D_METHOD(&quot;is_on_wall_only&quot;), &amp;CharacterBody3D::is_on_wall_only);
+	ClassDB::bind_method(D_METHOD(&quot;get_floor_normal&quot;), &amp;CharacterBody3D::get_floor_normal);
+	ClassDB::bind_method(D_METHOD(&quot;get_wall_normal&quot;), &amp;CharacterBody3D::get_wall_normal);
+	ClassDB::bind_method(D_METHOD(&quot;get_last_motion&quot;), &amp;CharacterBody3D::get_last_motion);
+	ClassDB::bind_method(D_METHOD(&quot;get_position_delta&quot;), &amp;CharacterBody3D::get_position_delta);
+	ClassDB::bind_method(D_METHOD(&quot;get_real_velocity&quot;), &amp;CharacterBody3D::get_real_velocity);
+	ClassDB::bind_method(D_METHOD(&quot;get_floor_angle&quot;, &quot;up_direction&quot;), &amp;CharacterBody3D::get_floor_angle, DEFVAL(Vector3(0.0, 1.0, 0.0)));
+	ClassDB::bind_method(D_METHOD(&quot;get_platform_velocity&quot;), &amp;CharacterBody3D::get_platform_velocity);
+	ClassDB::bind_method(D_METHOD(&quot;get_platform_angular_velocity&quot;), &amp;CharacterBody3D::get_platform_angular_velocity);
+	ClassDB::bind_method(D_METHOD(&quot;get_slide_collision_count&quot;), &amp;CharacterBody3D::get_slide_collision_count);
+	ClassDB::bind_method(D_METHOD(&quot;get_slide_collision&quot;, &quot;slide_idx&quot;), &amp;CharacterBody3D::_get_slide_collision);
+	ClassDB::bind_method(D_METHOD(&quot;get_last_slide_collision&quot;), &amp;CharacterBody3D::_get_last_slide_collision);
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;motion_mode&quot;, PROPERTY_HINT_ENUM, &quot;Grounded,Floating&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED), &quot;set_motion_mode&quot;, &quot;get_motion_mode&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, &quot;up_direction&quot;), &quot;set_up_direction&quot;, &quot;get_up_direction&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;slide_on_ceiling&quot;), &quot;set_slide_on_ceiling_enabled&quot;, &quot;is_slide_on_ceiling_enabled&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, &quot;velocity&quot;, PROPERTY_HINT_NONE, &quot;suffix:m/s&quot;, PROPERTY_USAGE_NO_EDITOR), &quot;set_velocity&quot;, &quot;get_velocity&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;max_slides&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR), &quot;set_max_slides&quot;, &quot;get_max_slides&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;wall_min_slide_angle&quot;, PROPERTY_HINT_RANGE, &quot;0,180,0.1,radians_as_degrees&quot;, PROPERTY_USAGE_DEFAULT), &quot;set_wall_min_slide_angle&quot;, &quot;get_wall_min_slide_angle&quot;);
+
+	ADD_GROUP(&quot;Floor&quot;, &quot;floor_&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;floor_stop_on_slope&quot;), &quot;set_floor_stop_on_slope_enabled&quot;, &quot;is_floor_stop_on_slope_enabled&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;floor_constant_speed&quot;), &quot;set_floor_constant_speed_enabled&quot;, &quot;is_floor_constant_speed_enabled&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;floor_block_on_wall&quot;), &quot;set_floor_block_on_wall_enabled&quot;, &quot;is_floor_block_on_wall_enabled&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;floor_max_angle&quot;, PROPERTY_HINT_RANGE, &quot;0,180,0.1,radians_as_degrees&quot;), &quot;set_floor_max_angle&quot;, &quot;get_floor_max_angle&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;floor_snap_length&quot;, PROPERTY_HINT_RANGE, &quot;0,1,0.01,or_greater,suffix:m&quot;), &quot;set_floor_snap_length&quot;, &quot;get_floor_snap_length&quot;);
+
+	ADD_GROUP(&quot;Moving Platform&quot;, &quot;platform_&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;platform_on_leave&quot;, PROPERTY_HINT_ENUM, &quot;Add Velocity,Add Upward Velocity,Do Nothing&quot;, PROPERTY_USAGE_DEFAULT), &quot;set_platform_on_leave&quot;, &quot;get_platform_on_leave&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;platform_floor_layers&quot;, PROPERTY_HINT_LAYERS_3D_PHYSICS), &quot;set_platform_floor_layers&quot;, &quot;get_platform_floor_layers&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;platform_wall_layers&quot;, PROPERTY_HINT_LAYERS_3D_PHYSICS), &quot;set_platform_wall_layers&quot;, &quot;get_platform_wall_layers&quot;);
+
+	ADD_GROUP(&quot;Collision&quot;, &quot;&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;safe_margin&quot;, PROPERTY_HINT_RANGE, &quot;0.001,256,0.001,suffix:m&quot;), &quot;set_safe_margin&quot;, &quot;get_safe_margin&quot;);
+
+	BIND_ENUM_CONSTANT(MOTION_MODE_GROUNDED);
+	BIND_ENUM_CONSTANT(MOTION_MODE_FLOATING);
+
+	BIND_ENUM_CONSTANT(PLATFORM_ON_LEAVE_ADD_VELOCITY);
+	BIND_ENUM_CONSTANT(PLATFORM_ON_LEAVE_ADD_UPWARD_VELOCITY);
+	BIND_ENUM_CONSTANT(PLATFORM_ON_LEAVE_DO_NOTHING);
+}</pre></details></section><section><h2 id="f59"><code>void CharacterBody3D::_validate_property(PropertyInfo &amp; p_property) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L955-L964">Строки 955–964</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::_validate_property</code>, <code>Engine::get_singleton</code>, <code>name.begins_with</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody3D::_validate_property(PropertyInfo &amp;p_property) const {
+	if (!Engine::get_singleton()-&gt;is_editor_hint()) {
+		return;
+	}
+	if (motion_mode == MOTION_MODE_FLOATING) {
+		if (p_property.name.begins_with(&quot;floor_&quot;) || p_property.name == &quot;up_direction&quot; || p_property.name == &quot;slide_on_ceiling&quot;) {
+			p_property.usage = PROPERTY_USAGE_NO_EDITOR;
+		}
+	}
+}</pre></details></section><section><h2 id="f60"><code>CharacterBody3D::CharacterBody3D()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/character_body_3d.cpp#L966-L968">Строки 966–968</a> · Объявление или определение<p><a href="../../api/type-CharacterBody3D.html">Справка CharacterBody3D</a></p><p>Вызовы в исходнике · <code>CharacterBody3D::CharacterBody3D</code></p><details><summary>Текст исходника</summary><pre>CharacterBody3D::CharacterBody3D() :
+		PhysicsBody3D(PhysicsServer3D::BODY_MODE_KINEMATIC) {
+}</pre></details></section></main></html>

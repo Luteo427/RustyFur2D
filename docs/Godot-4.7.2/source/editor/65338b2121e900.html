@@ -1,0 +1,253 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/project_manager/engine_update_label.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/project_manager/engine_update_label.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/project_manager/engine_update_label.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool EngineUpdateLabel::_can_check_updates() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/project_manager/engine_update_label.cpp#L41-L44">Строки 41–44</a> · Объявление или определение<p>Вызовы в исходнике · <code>EngineUpdateLabel::_can_check_updates</code></p><details><summary>Текст исходника</summary><pre>bool EngineUpdateLabel::_can_check_updates() const {
+	return int(EDITOR_GET(&quot;network/connection/network_mode&quot;)) == EditorSettings::NETWORK_ONLINE &amp;&amp;
+			UpdateMode(int(EDITOR_GET(&quot;network/connection/check_for_updates&quot;))) != UpdateMode::DISABLED;
+}</pre></details></section><section><h2 id="f1"><code>void EngineUpdateLabel::_check_update()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/project_manager/engine_update_label.cpp#L46-L50">Строки 46–50</a> · Объявление или определение<p>Вызовы в исходнике · <code>EngineUpdateLabel::_check_update</code>, <code>http-&gt;request</code></p><details><summary>Текст исходника</summary><pre>void EngineUpdateLabel::_check_update() {
+	checked_update = true;
+	_set_status(UpdateStatus::BUSY);
+	http-&gt;request(&quot;https://godotengine.org/versions.json&quot;);
+}</pre></details></section><section><h2 id="f2"><code>void EngineUpdateLabel::_http_request_completed(int p_result,int p_response_code,const PackedStringArray &amp; p_headers,const PackedByteArray &amp; p_body)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/project_manager/engine_update_label.cpp#L52-L164">Строки 52–164</a> · Объявление или определение<p>Вызовы в исходнике · <code>EngineUpdateLabel::_http_request_completed</code>, <code>p_body.ptr</code>, <code>String::utf8</code>, <code>p_body.size</code>, <code>JSON::parse_string</code>, <code>result.get_type</code>, <code>version_info.get</code>, <code>base_version_string.split</code></p><details><summary>Текст исходника</summary><pre>void EngineUpdateLabel::_http_request_completed(int p_result, int p_response_code, const PackedStringArray &amp;p_headers, const PackedByteArray &amp;p_body) {
+	if (p_result != OK) {
+		_set_status(UpdateStatus::ERROR);
+		_set_message(vformat(TTR(&quot;Failed to check for updates. Error: %d.&quot;), p_result), theme_cache.error_color);
+		return;
+	}
+
+	if (p_response_code != 200) {
+		_set_status(UpdateStatus::ERROR);
+		_set_message(vformat(TTR(&quot;Failed to check for updates. Response code: %d.&quot;), p_response_code), theme_cache.error_color);
+		return;
+	}
+
+	Array version_array;
+	{
+		const uint8_t *r = p_body.ptr();
+		String s = String::utf8((const char *)r, p_body.size());
+
+		Variant result = JSON::parse_string(s);
+		if (result == Variant()) {
+			_set_status(UpdateStatus::ERROR);
+			_set_message(TTR(&quot;Failed to parse version JSON.&quot;), theme_cache.error_color);
+			return;
+		}
+		if (result.get_type() != Variant::ARRAY) {
+			_set_status(UpdateStatus::ERROR);
+			_set_message(TTR(&quot;Received JSON data is not a valid version array.&quot;), theme_cache.error_color);
+			return;
+		}
+		version_array = result;
+	}
+
+	UpdateMode update_mode = UpdateMode(int(EDITOR_GET(&quot;network/connection/check_for_updates&quot;)));
+	if (update_mode == UpdateMode::AUTO) {
+		if (_get_version_type(GODOT_VERSION_STATUS) == VersionType::STABLE) {
+			update_mode = UpdateMode::NEWEST_STABLE;
+		} else {
+			update_mode = UpdateMode::NEWEST_UNSTABLE;
+		}
+	}
+	bool stable_only = update_mode == UpdateMode::NEWEST_STABLE || update_mode == UpdateMode::NEWEST_PATCH;
+
+	available_newer_version = String();
+	for (const Variant &amp;data_bit : version_array) {
+		const Dictionary version_info = data_bit;
+
+		const String base_version_string = version_info.get(&quot;name&quot;, &quot;&quot;);
+		const PackedStringArray version_bits = base_version_string.split(&quot;.&quot;);
+
+		if (version_bits.size() &lt; 2) {
+			continue;
+		}
+
+		int minor = version_bits[1].to_int();
+		if (version_bits[0].to_int() != GODOT_VERSION_MAJOR || minor &lt; GODOT_VERSION_MINOR) {
+			continue;
+		}
+
+		int patch = 0;
+		if (version_bits.size() &gt;= 3) {
+			patch = version_bits[2].to_int();
+		}
+
+		if (minor == GODOT_VERSION_MINOR &amp;&amp; patch &lt; GODOT_VERSION_PATCH) {
+			continue;
+		}
+
+		if (update_mode == UpdateMode::NEWEST_PATCH &amp;&amp; minor &gt; GODOT_VERSION_MINOR) {
+			continue;
+		}
+
+		const Array releases = version_info.get(&quot;releases&quot;, Array());
+		if (releases.is_empty()) {
+			continue;
+		}
+
+		const Dictionary newest_release = releases[0];
+		const String release_string = newest_release.get(&quot;name&quot;, &quot;unknown&quot;);
+
+		int release_index;
+		VersionType release_type = _get_version_type(release_string, &amp;release_index);
+
+		if (minor &gt; GODOT_VERSION_MINOR || patch &gt; GODOT_VERSION_PATCH) {
+			if (stable_only &amp;&amp; release_type != VersionType::STABLE) {
+				continue;
+			}
+
+			available_newer_version = vformat(&quot;%s-%s&quot;, base_version_string, release_string);
+			break;
+		}
+
+		int current_version_index;
+		VersionType current_version_type = _get_version_type(GODOT_VERSION_STATUS, &amp;current_version_index);
+
+		if (int(release_type) &gt; int(current_version_type)) {
+			break;
+		}
+
+		if (int(release_type) == int(current_version_type) &amp;&amp; release_index &lt;= current_version_index) {
+			break;
+		}
+
+		available_newer_version = vformat(&quot;%s-%s&quot;, base_version_string, release_string);
+		break;
+	}
+
+	if (!available_newer_version.is_empty()) {
+		_set_status(UpdateStatus::UPDATE_AVAILABLE);
+		_set_message(vformat(TTR(&quot;Update available: %s.&quot;), available_newer_version), theme_cache.update_color);
+	} else if (available_newer_version.is_empty()) {
+		_set_status(UpdateStatus::UP_TO_DATE);
+	}
+}</pre></details></section><section><h2 id="f3"><code>void EngineUpdateLabel::_set_message(const String &amp; p_message,const Color &amp; p_color)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/project_manager/engine_update_label.cpp#L166-L173">Строки 166–173</a> · Объявление или определение<p>Вызовы в исходнике · <code>EngineUpdateLabel::_set_message</code></p><details><summary>Текст исходника</summary><pre>void EngineUpdateLabel::_set_message(const String &amp;p_message, const Color &amp;p_color) {
+	if (is_disabled()) {
+		add_theme_color_override(&quot;font_disabled_color&quot;, p_color);
+	} else {
+		add_theme_color_override(SceneStringName(font_color), p_color);
+	}
+	set_text(p_message);
+}</pre></details></section><section><h2 id="f4"><code>void EngineUpdateLabel::_set_status(UpdateStatus p_status)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/project_manager/engine_update_label.cpp#L175-L213">Строки 175–213</a> · Объявление или определение<p>Вызовы в исходнике · <code>EngineUpdateLabel::_set_status</code></p><details><summary>Текст исходника</summary><pre>void EngineUpdateLabel::_set_status(UpdateStatus p_status) {
+	status = p_status;
+	if (status == UpdateStatus::BUSY || status == UpdateStatus::UP_TO_DATE) {
+		// Hide the label to prevent unnecessary distraction.
+		hide();
+		return;
+	} else {
+		show();
+	}
+
+	switch (status) {
+		case UpdateStatus::OFFLINE: {
+			set_disabled(false);
+			if (int(EDITOR_GET(&quot;network/connection/network_mode&quot;)) == EditorSettings::NETWORK_OFFLINE) {
+				_set_message(TTR(&quot;Offline mode, update checks disabled.&quot;), theme_cache.disabled_color);
+			} else {
+				_set_message(TTR(&quot;Update checks disabled.&quot;), theme_cache.disabled_color);
+			}
+			set_accessibility_live(AccessibilityServerEnums::AccessibilityLiveMode::LIVE_OFF);
+			set_tooltip_text(&quot;&quot;);
+			break;
+		}
+
+		case UpdateStatus::ERROR: {
+			set_disabled(false);
+			set_accessibility_live(AccessibilityServerEnums::AccessibilityLiveMode::LIVE_POLITE);
+			set_tooltip_text(TTR(&quot;An error has occurred. Click to try again.&quot;));
+		} break;
+
+		case UpdateStatus::UPDATE_AVAILABLE: {
+			set_disabled(false);
+			set_accessibility_live(AccessibilityServerEnums::AccessibilityLiveMode::LIVE_POLITE);
+			set_tooltip_text(TTR(&quot;Click to open download page.&quot;));
+		} break;
+
+		default: {
+		}
+	}
+}</pre></details></section><section><h2 id="f5"><code>EngineUpdateLabel::VersionType EngineUpdateLabel::_get_version_type(const String &amp; p_string,int * r_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/project_manager/engine_update_label.cpp#L215-L244">Строки 215–244</a> · Объявление или определение<p>Выражения возврата · <code>type</code></p><p>Вызовы в исходнике · <code>EngineUpdateLabel::_get_version_type</code>, <code>type_map.is_empty</code>, <code>p_string.begins_with</code>, <code>p_string.trim_prefix</code>, <code>index_string.is_empty</code>, <code>index_string.to_int</code></p><details><summary>Текст исходника</summary><pre>EngineUpdateLabel::VersionType EngineUpdateLabel::_get_version_type(const String &amp;p_string, int *r_index) const {
+	VersionType type = VersionType::UNKNOWN;
+	String index_string;
+
+	static HashMap&lt;String, VersionType&gt; type_map;
+	if (type_map.is_empty()) {
+		type_map[&quot;stable&quot;] = VersionType::STABLE;
+		type_map[&quot;rc&quot;] = VersionType::RC;
+		type_map[&quot;beta&quot;] = VersionType::BETA;
+		type_map[&quot;alpha&quot;] = VersionType::ALPHA;
+		type_map[&quot;dev&quot;] = VersionType::DEV;
+	}
+
+	for (const KeyValue&lt;String, VersionType&gt; &amp;kv : type_map) {
+		if (p_string.begins_with(kv.key)) {
+			index_string = p_string.trim_prefix(kv.key);
+			type = kv.value;
+			break;
+		}
+	}
+
+	if (r_index) {
+		if (index_string.is_empty()) {
+			*r_index = DEV_VERSION;
+		} else {
+			*r_index = index_string.to_int();
+		}
+	}
+	return type;
+}</pre></details></section><section><h2 id="f6"><code>String EngineUpdateLabel::_extract_sub_string(const String &amp; p_line) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/project_manager/engine_update_label.cpp#L246-L249">Строки 246–249</a> · Объявление или определение<p>Выражения возврата · <code>p_line.substr(j, p_line.find_char(&#x27;&quot;&#x27;, j) - j)</code></p><p>Вызовы в исходнике · <code>EngineUpdateLabel::_extract_sub_string</code>, <code>p_line.find_char</code>, <code>p_line.substr</code></p><details><summary>Текст исходника</summary><pre>String EngineUpdateLabel::_extract_sub_string(const String &amp;p_line) const {
+	int j = p_line.find_char(&#x27;&quot;&#x27;) + 1;
+	return p_line.substr(j, p_line.find_char(&#x27;&quot;&#x27;, j) - j);
+}</pre></details></section><section><h2 id="f7"><code>void EngineUpdateLabel::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/project_manager/engine_update_label.cpp#L251-L280">Строки 251–280</a> · Объявление или определение<p>Вызовы в исходнике · <code>EngineUpdateLabel::_notification</code>, <code>EditorSettings::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void EngineUpdateLabel::_notification(int p_what) {
+	switch (p_what) {
+		case EditorSettings::NOTIFICATION_EDITOR_SETTINGS_CHANGED: {
+			if (!EditorSettings::get_singleton()-&gt;check_changed_settings_in_group(&quot;network/connection&quot;)) {
+				break;
+			}
+
+			if (_can_check_updates()) {
+				_check_update();
+			} else {
+				_set_status(UpdateStatus::OFFLINE);
+			}
+		} break;
+
+		case NOTIFICATION_THEME_CHANGED: {
+			theme_cache.default_color = get_theme_color(SceneStringName(font_color), &quot;Button&quot;);
+			theme_cache.disabled_color = get_theme_color(&quot;font_disabled_color&quot;, &quot;Button&quot;);
+			theme_cache.error_color = get_theme_color(&quot;error_color&quot;, EditorStringName(Editor));
+			theme_cache.update_color = get_theme_color(&quot;warning_color&quot;, EditorStringName(Editor));
+		} break;
+
+		case NOTIFICATION_READY: {
+			if (_can_check_updates()) {
+				_check_update();
+			} else {
+				_set_status(UpdateStatus::OFFLINE);
+			}
+		} break;
+	}
+}</pre></details></section><section><h2 id="f8"><code>void EngineUpdateLabel::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/project_manager/engine_update_label.cpp#L282-L284">Строки 282–284</a> · Объявление или определение<p>Вызовы в исходнике · <code>EngineUpdateLabel::_bind_methods</code></p><details><summary>Текст исходника</summary><pre>void EngineUpdateLabel::_bind_methods() {
+	ADD_SIGNAL(MethodInfo(&quot;offline_clicked&quot;));
+}</pre></details></section><section><h2 id="f9"><code>void EngineUpdateLabel::pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/project_manager/engine_update_label.cpp#L286-L303">Строки 286–303</a> · Объявление или определение<p>Вызовы в исходнике · <code>EngineUpdateLabel::pressed</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void EngineUpdateLabel::pressed() {
+	switch (status) {
+		case UpdateStatus::OFFLINE: {
+			emit_signal(&quot;offline_clicked&quot;);
+		} break;
+
+		case UpdateStatus::ERROR: {
+			_check_update();
+		} break;
+
+		case UpdateStatus::UPDATE_AVAILABLE: {
+			OS::get_singleton()-&gt;shell_open(&quot;https://godotengine.org/download/archive/&quot; + available_newer_version);
+		} break;
+
+		default: {
+		}
+	}
+}</pre></details></section><section><h2 id="f10"><code>EngineUpdateLabel::EngineUpdateLabel()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/project_manager/engine_update_label.cpp#L305-L313">Строки 305–313</a> · Объявление или определение<p>Вызовы в исходнике · <code>EngineUpdateLabel::EngineUpdateLabel</code>, <code>http-&gt;set_https_proxy</code>, <code>http-&gt;set_timeout</code>, <code>http-&gt;connect</code></p><details><summary>Текст исходника</summary><pre>EngineUpdateLabel::EngineUpdateLabel() {
+	set_underline_mode(UNDERLINE_MODE_ON_HOVER);
+
+	http = memnew(HTTPRequest);
+	http-&gt;set_https_proxy(EDITOR_GET(&quot;network/http_proxy/host&quot;), EDITOR_GET(&quot;network/http_proxy/port&quot;));
+	http-&gt;set_timeout(10.0);
+	add_child(http);
+	http-&gt;connect(&quot;request_completed&quot;, callable_mp(this, &amp;EngineUpdateLabel::_http_request_completed));
+}</pre></details></section></main></html>

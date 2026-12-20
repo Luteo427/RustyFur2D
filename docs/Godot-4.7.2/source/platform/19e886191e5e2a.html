@@ -1,0 +1,1224 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java">Файл в релизе</a><section><h2 id="f0"><code>V1SchemeVerifier::V1SchemeVerifier()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L91">Строки 91–91</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>    private V1SchemeVerifier() {}</pre></details></section><section><h2 id="f1"><code>V1SchemeVerifier::verify( DataSource apk, ApkUtils.ZipSections apkSections, Map&lt;Integer, String&gt; supportedApkSigSchemeNames, Set&lt;Integer&gt; foundApkSigSchemeIds, int minSdkVersion, int maxSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L109-L144">Строки 109–144</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>result.containsErrors</code>, <code>Signers.verify</code>, <code>apkSections.getZipCentralDirectoryOffset</code></p><details><summary>Текст исходника</summary><pre>    public static Result verify(
+            DataSource apk,
+            ApkUtils.ZipSections apkSections,
+            Map&lt;Integer, String&gt; supportedApkSigSchemeNames,
+            Set&lt;Integer&gt; foundApkSigSchemeIds,
+            int minSdkVersion,
+            int maxSdkVersion) throws IOException, ApkFormatException, NoSuchAlgorithmException {
+        if (minSdkVersion &gt; maxSdkVersion) {
+            throw new IllegalArgumentException(
+                    &quot;minSdkVersion (&quot; + minSdkVersion + &quot;) &gt; maxSdkVersion (&quot; + maxSdkVersion
+                            + &quot;)&quot;);
+        }
+
+        Result result = new Result();
+
+        // Parse the ZIP Central Directory and check that there are no entries with duplicate names.
+        List&lt;CentralDirectoryRecord&gt; cdRecords = parseZipCentralDirectory(apk, apkSections);
+        Set&lt;String&gt; cdEntryNames = checkForDuplicateEntries(cdRecords, result);
+        if (result.containsErrors()) {
+            return result;
+        }
+
+        // Verify JAR signature(s).
+        Signers.verify(
+                apk,
+                apkSections.getZipCentralDirectoryOffset(),
+                cdRecords,
+                cdEntryNames,
+                supportedApkSigSchemeNames,
+                foundApkSigSchemeIds,
+                minSdkVersion,
+                maxSdkVersion,
+                result);
+
+        return result;
+    }</pre></details></section><section><h2 id="f2"><code>V1SchemeVerifier::checkForDuplicateEntries( List&lt;CentralDirectoryRecord&gt; cdRecords, Result result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L150-L167">Строки 150–167</a> · Объявление или определение<p>Выражения возврата · <code>cdEntryNames</code></p><p>Вызовы в исходнике · <code>cdRecords.size</code>, <code>cdRecord.getName</code>, <code>cdEntryNames.add</code>, <code>duplicateCdEntryNames.add</code>, <code>result.addError</code></p><details><summary>Текст исходника</summary><pre>    private static Set&lt;String&gt; checkForDuplicateEntries(
+            List&lt;CentralDirectoryRecord&gt; cdRecords, Result result) {
+        Set&lt;String&gt; cdEntryNames = new HashSet&lt;&gt;(cdRecords.size());
+        Set&lt;String&gt; duplicateCdEntryNames = null;
+        for (CentralDirectoryRecord cdRecord : cdRecords) {
+            String entryName = cdRecord.getName();
+            if (!cdEntryNames.add(entryName)) {
+                // This is an error. Report this once per duplicate name.
+                if (duplicateCdEntryNames == null) {
+                    duplicateCdEntryNames = new HashSet&lt;&gt;();
+                }
+                if (duplicateCdEntryNames.add(entryName)) {
+                    result.addError(Issue.JAR_SIG_DUPLICATE_ZIP_ENTRY, entryName);
+                }
+            }
+        }
+        return cdEntryNames;
+    }</pre></details></section><section><h2 id="f3"><code>V1SchemeVerifier::parseManifest( byte[] manifestBytes, Set&lt;String&gt; cdEntryNames, Result result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L179-L205">Строки 179–205</a> · Объявление или определение<p>Выражения возврата · <code>Pair.of(manifestMainSection, entryNameToManifestSection)</code></p><p>Вызовы в исходнике · <code>manifest.readSection</code>, <code>manifest.readAllSections</code>, <code>manifestIndividualSections.size</code>, <code>manifestSection.getName</code>, <code>result.addError</code>, <code>entryNameToManifestSection.put</code>, <code>cdEntryNames.contains</code>, <code>Pair.of</code></p><details><summary>Текст исходника</summary><pre>    public static Pair&lt;ManifestParser.Section, Map&lt;String, ManifestParser.Section&gt;&gt; parseManifest(
+            byte[] manifestBytes, Set&lt;String&gt; cdEntryNames, Result result) {
+        ManifestParser manifest = new ManifestParser(manifestBytes);
+        ManifestParser.Section manifestMainSection = manifest.readSection();
+        List&lt;ManifestParser.Section&gt; manifestIndividualSections = manifest.readAllSections();
+        Map&lt;String, ManifestParser.Section&gt; entryNameToManifestSection =
+                new HashMap&lt;&gt;(manifestIndividualSections.size());
+        int manifestSectionNumber = 0;
+        for (ManifestParser.Section manifestSection : manifestIndividualSections) {
+            manifestSectionNumber++;
+            String entryName = manifestSection.getName();
+            if (entryName == null) {
+                result.addError(Issue.JAR_SIG_UNNNAMED_MANIFEST_SECTION, manifestSectionNumber);
+                continue;
+            }
+            if (entryNameToManifestSection.put(entryName, manifestSection) != null) {
+                result.addError(Issue.JAR_SIG_DUPLICATE_MANIFEST_SECTION, entryName);
+                continue;
+            }
+            if (!cdEntryNames.contains(entryName)) {
+                result.addError(
+                        Issue.JAR_SIG_MISSING_ZIP_ENTRY_REFERENCED_IN_MANIFEST, entryName);
+                continue;
+            }
+        }
+        return Pair.of(manifestMainSection, entryNameToManifestSection);
+    }</pre></details></section><section><h2 id="f4"><code>V1SchemeVerifier.Signers::verify( DataSource apk, long cdStartOffset, List&lt;CentralDirectoryRecord&gt; cdRecords, Set&lt;String&gt; cdEntryNames, Map&lt;Integer, String&gt; supportedApkSigSchemeNames, Set&lt;Integer&gt; foundApkSigSchemeIds, int minSdkVersion, int maxSdkVersion, Result result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L217-L420">Строки 217–420</a> · Объявление или определение<p>Вызовы в исходнике · <code>cdRecord.getName</code>, <code>entryName.startsWith</code>, <code>MANIFEST_ENTRY_NAME.equals</code>, <code>entryName.endsWith</code>, <code>sigFileEntries.put</code>, <code>sigBlockEntries.add</code>, <code>result.addError</code>, <code>LocalFileRecord.getUncompressedData</code></p><details><summary>Текст исходника</summary><pre>        private static void verify(
+                DataSource apk,
+                long cdStartOffset,
+                List&lt;CentralDirectoryRecord&gt; cdRecords,
+                Set&lt;String&gt; cdEntryNames,
+                Map&lt;Integer, String&gt; supportedApkSigSchemeNames,
+                Set&lt;Integer&gt; foundApkSigSchemeIds,
+                int minSdkVersion,
+                int maxSdkVersion,
+                Result result) throws ApkFormatException, IOException, NoSuchAlgorithmException {
+
+            // Find JAR manifest and signature block files.
+            CentralDirectoryRecord manifestEntry = null;
+            Map&lt;String, CentralDirectoryRecord&gt; sigFileEntries = new HashMap&lt;&gt;(1);
+            List&lt;CentralDirectoryRecord&gt; sigBlockEntries = new ArrayList&lt;&gt;(1);
+            for (CentralDirectoryRecord cdRecord : cdRecords) {
+                String entryName = cdRecord.getName();
+                if (!entryName.startsWith(&quot;META-INF/&quot;)) {
+                    continue;
+                }
+                if ((manifestEntry == null) &amp;&amp; (V1SchemeConstants.MANIFEST_ENTRY_NAME.equals(
+                        entryName))) {
+                    manifestEntry = cdRecord;
+                    continue;
+                }
+                if (entryName.endsWith(&quot;.SF&quot;)) {
+                    sigFileEntries.put(entryName, cdRecord);
+                    continue;
+                }
+                if ((entryName.endsWith(&quot;.RSA&quot;))
+                        || (entryName.endsWith(&quot;.DSA&quot;))
+                        || (entryName.endsWith(&quot;.EC&quot;))) {
+                    sigBlockEntries.add(cdRecord);
+                    continue;
+                }
+            }
+            if (manifestEntry == null) {
+                result.addError(Issue.JAR_SIG_NO_MANIFEST);
+                return;
+            }
+
+            // Parse the JAR manifest and check that all JAR entries it references exist in the APK.
+            byte[] manifestBytes;
+            try {
+                manifestBytes =
+                        LocalFileRecord.getUncompressedData(apk, manifestEntry, cdStartOffset);
+            } catch (ZipFormatException e) {
+                throw new ApkFormatException(&quot;Malformed ZIP entry: &quot; + manifestEntry.getName(), e);
+            }
+
+            Pair&lt;ManifestParser.Section, Map&lt;String, ManifestParser.Section&gt;&gt; manifestSections =
+                    parseManifest(manifestBytes, cdEntryNames, result);
+
+            if (result.containsErrors()) {
+                return;
+            }
+
+            ManifestParser.Section manifestMainSection = manifestSections.getFirst();
+            Map&lt;String, ManifestParser.Section&gt; entryNameToManifestSection =
+                    manifestSections.getSecond();
+
+            // STATE OF AFFAIRS:
+            // * All JAR entries listed in JAR manifest are present in the APK.
+
+            // Identify signers
+            List&lt;Signer&gt; signers = new ArrayList&lt;&gt;(sigBlockEntries.size());
+            for (CentralDirectoryRecord sigBlockEntry : sigBlockEntries) {
+                String sigBlockEntryName = sigBlockEntry.getName();
+                int extensionDelimiterIndex = sigBlockEntryName.lastIndexOf(&#x27;.&#x27;);
+                if (extensionDelimiterIndex == -1) {
+                    throw new RuntimeException(
+                            &quot;Signature block file name does not contain extension: &quot;
+                                    + sigBlockEntryName);
+                }
+                String sigFileEntryName =
+                        sigBlockEntryName.substring(0, extensionDelimiterIndex) + &quot;.SF&quot;;
+                CentralDirectoryRecord sigFileEntry = sigFileEntries.get(sigFileEntryName);
+                if (sigFileEntry == null) {
+                    result.addWarning(
+                            Issue.JAR_SIG_MISSING_FILE, sigBlockEntryName, sigFileEntryName);
+                    continue;
+                }
+                String signerName = sigBlockEntryName.substring(&quot;META-INF/&quot;.length());
+                Result.SignerInfo signerInfo =
+                        new Result.SignerInfo(
+                                signerName, sigBlockEntryName, sigFileEntry.getName());
+                Signer signer = new Signer(signerName, sigBlockEntry, sigFileEntry, signerInfo);
+                signers.add(signer);
+            }
+            if (signers.isEmpty()) {
+                result.addError(Issue.JAR_SIG_NO_SIGNATURES);
+                return;
+            }
+            if (signers.size() &gt; MAX_APK_SIGNERS) {
+                result.addError(Issue.JAR_SIG_MAX_SIGNATURES_EXCEEDED, MAX_APK_SIGNERS,
+                        signers.size());
+                return;
+            }
+
+            // Verify each signer&#x27;s signature block file .(RSA|DSA|EC) against the corresponding
+            // signature file .SF. Any error encountered for any signer terminates verification, to
+            // mimic Android&#x27;s behavior.
+            for (Signer signer : signers) {
+                signer.verifySigBlockAgainstSigFile(
+                        apk, cdStartOffset, minSdkVersion, maxSdkVersion);
+                if (signer.getResult().containsErrors()) {
+                    result.signers.add(signer.getResult());
+                }
+            }
+            if (result.containsErrors()) {
+                return;
+            }
+            // STATE OF AFFAIRS:
+            // * All JAR entries listed in JAR manifest are present in the APK.
+            // * All signature files (.SF) verify against corresponding block files (.RSA|.DSA|.EC).
+
+            // Verify each signer&#x27;s signature file (.SF) against the JAR manifest.
+            List&lt;Signer&gt; remainingSigners = new ArrayList&lt;&gt;(signers.size());
+            for (Signer signer : signers) {
+                signer.verifySigFileAgainstManifest(
+                        manifestBytes,
+                        manifestMainSection,
+                        entryNameToManifestSection,
+                        supportedApkSigSchemeNames,
+                        foundApkSigSchemeIds,
+                        minSdkVersion,
+                        maxSdkVersion);
+                if (signer.isIgnored()) {
+                    result.ignoredSigners.add(signer.getResult());
+                } else {
+                    if (signer.getResult().containsErrors()) {
+                        result.signers.add(signer.getResult());
+                    } else {
+                        remainingSigners.add(signer);
+                    }
+                }
+            }
+            if (result.containsErrors()) {
+                return;
+            }
+            signers = remainingSigners;
+            if (signers.isEmpty()) {
+                result.addError(Issue.JAR_SIG_NO_SIGNATURES);
+                return;
+            }
+            // STATE OF AFFAIRS:
+            // * All signature files (.SF) verify against corresponding block files (.RSA|.DSA|.EC).
+            // * Contents of all JAR manifest sections listed in .SF files verify against .SF files.
+            // * All JAR entries listed in JAR manifest are present in the APK.
+
+            // Verify data of JAR entries against JAR manifest and .SF files. On Android, an APK&#x27;s
+            // JAR entry is considered signed by signers associated with an .SF file iff the entry
+            // is mentioned in the .SF file and the entry&#x27;s digest(s) mentioned in the JAR manifest
+            // match theentry&#x27;s uncompressed data. Android requires that all such JAR entries are
+            // signed by the same set of signers. This set may be smaller than the set of signers
+            // we&#x27;ve identified so far.
+            Set&lt;Signer&gt; apkSigners =
+                    verifyJarEntriesAgainstManifestAndSigners(
+                            apk,
+                            cdStartOffset,
+                            cdRecords,
+                            entryNameToManifestSection,
+                            signers,
+                            minSdkVersion,
+                            maxSdkVersion,
+                            result);
+            if (result.containsErrors()) {
+                return;
+            }
+            // STATE OF AFFAIRS:
+            // * All signature files (.SF) verify against corresponding block files (.RSA|.DSA|.EC).
+            // * Contents of all JAR manifest sections listed in .SF files verify against .SF files.
+            // * All JAR entries listed in JAR manifest are present in the APK.
+            // * All JAR entries present in the APK and supposed to be covered by JAR signature
+            //   (i.e., reside outside of META-INF/) are covered by signatures from the same set
+            //   of signers.
+
+            // Report any JAR entries which aren&#x27;t covered by signature.
+            Set&lt;String&gt; signatureEntryNames = new HashSet&lt;&gt;(1 + result.signers.size() * 2);
+            signatureEntryNames.add(manifestEntry.getName());
+            for (Signer signer : apkSigners) {
+                signatureEntryNames.add(signer.getSignatureBlockEntryName());
+                signatureEntryNames.add(signer.getSignatureFileEntryName());
+            }
+            for (CentralDirectoryRecord cdRecord : cdRecords) {
+                String entryName = cdRecord.getName();
+                if ((entryName.startsWith(&quot;META-INF/&quot;))
+                        &amp;&amp; (!entryName.endsWith(&quot;/&quot;))
+                        &amp;&amp; (!signatureEntryNames.contains(entryName))) {
+                    result.addWarning(Issue.JAR_SIG_UNPROTECTED_ZIP_ENTRY, entryName);
+                }
+            }
+
+            // Reflect the sets of used signers and ignored signers in the result.
+            for (Signer signer : signers) {
+                if (apkSigners.contains(signer)) {
+                    result.signers.add(signer.getResult());
+                } else {
+                    result.ignoredSigners.add(signer.getResult());
+                }
+            }
+
+            result.verified = true;
+        }</pre></details></section><section><h2 id="f5"><code>V1SchemeVerifier.Signer::Signer( String name, CentralDirectoryRecord sigBlockEntry, CentralDirectoryRecord sigFileEntry, Result.SignerInfo result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L433-L442">Строки 433–442</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        private Signer(
+                String name,
+                CentralDirectoryRecord sigBlockEntry,
+                CentralDirectoryRecord sigFileEntry,
+                Result.SignerInfo result) {
+            mName = name;
+            mResult = result;
+            mSignatureBlockEntry = sigBlockEntry;
+            mSignatureFileEntry = sigFileEntry;
+        }</pre></details></section><section><h2 id="f6"><code>V1SchemeVerifier.Signer::getName()</code></h2><p>Возвращает <code>mName</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L444-L446">Строки 444–446</a> · Объявление или определение<p>Выражения возврата · <code>mName</code></p><details><summary>Текст исходника</summary><pre>        public String getName() {
+            return mName;
+        }</pre></details></section><section><h2 id="f7"><code>V1SchemeVerifier.Signer::getSignatureFileEntryName()</code></h2><p>Возвращает <code>mSignatureFileEntry.getName()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L448-L450">Строки 448–450</a> · Объявление или определение<p>Выражения возврата · <code>mSignatureFileEntry.getName()</code></p><p>Вызовы в исходнике · <code>mSignatureFileEntry.getName</code></p><details><summary>Текст исходника</summary><pre>        public String getSignatureFileEntryName() {
+            return mSignatureFileEntry.getName();
+        }</pre></details></section><section><h2 id="f8"><code>V1SchemeVerifier.Signer::getSignatureBlockEntryName()</code></h2><p>Возвращает <code>mSignatureBlockEntry.getName()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L452-L454">Строки 452–454</a> · Объявление или определение<p>Выражения возврата · <code>mSignatureBlockEntry.getName()</code></p><p>Вызовы в исходнике · <code>mSignatureBlockEntry.getName</code></p><details><summary>Текст исходника</summary><pre>        public String getSignatureBlockEntryName() {
+            return mSignatureBlockEntry.getName();
+        }</pre></details></section><section><h2 id="f9"><code>V1SchemeVerifier.Signer::setIgnored()</code></h2><p>Записывает <code>true</code> в <code>mIgnored</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L456-L458">Строки 456–458</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        void setIgnored() {
+            mIgnored = true;
+        }</pre></details></section><section><h2 id="f10"><code>V1SchemeVerifier.Signer::isIgnored()</code></h2><p>Возвращает <code>mIgnored</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L460-L462">Строки 460–462</a> · Объявление или определение<p>Выражения возврата · <code>mIgnored</code></p><details><summary>Текст исходника</summary><pre>        public boolean isIgnored() {
+            return mIgnored;
+        }</pre></details></section><section><h2 id="f11"><code>V1SchemeVerifier.Signer::getSigFileEntryNames()</code></h2><p>Возвращает <code>mSigFileEntryNames</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L464-L466">Строки 464–466</a> · Объявление или определение<p>Выражения возврата · <code>mSigFileEntryNames</code></p><details><summary>Текст исходника</summary><pre>        public Set&lt;String&gt; getSigFileEntryNames() {
+            return mSigFileEntryNames;
+        }</pre></details></section><section><h2 id="f12"><code>V1SchemeVerifier.Signer::getResult()</code></h2><p>Возвращает <code>mResult</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L468-L470">Строки 468–470</a> · Объявление или определение<p>Выражения возврата · <code>mResult</code></p><details><summary>Текст исходника</summary><pre>        public Result.SignerInfo getResult() {
+            return mResult;
+        }</pre></details></section><section><h2 id="f13"><code>V1SchemeVerifier.Signer::verifySigBlockAgainstSigFile( DataSource apk, long cdStartOffset, int minSdkVersion, int maxSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L472-L593">Строки 472–593</a> · Объявление или определение<p>Вызовы в исходнике · <code>LocalFileRecord.getUncompressedData</code>, <code>mSignatureBlockEntry.getName</code>, <code>mSignatureFileEntry.getName</code>, <code>Asn1BerParser.parse</code>, <code>ByteBuffer.wrap</code>, <code>OID_SIGNED_DATA.equals</code>, <code>content.getEncoded</code>, <code>e.printStackTrace</code></p><details><summary>Текст исходника</summary><pre>        public void verifySigBlockAgainstSigFile(
+                DataSource apk, long cdStartOffset, int minSdkVersion, int maxSdkVersion)
+                        throws IOException, ApkFormatException, NoSuchAlgorithmException {
+            // Obtain the signature block from the APK
+            byte[] sigBlockBytes;
+            try {
+                sigBlockBytes =
+                        LocalFileRecord.getUncompressedData(
+                                apk, mSignatureBlockEntry, cdStartOffset);
+            } catch (ZipFormatException e) {
+                throw new ApkFormatException(
+                        &quot;Malformed ZIP entry: &quot; + mSignatureBlockEntry.getName(), e);
+            }
+            // Obtain the signature file from the APK
+            try {
+                mSigFileBytes =
+                        LocalFileRecord.getUncompressedData(
+                                apk, mSignatureFileEntry, cdStartOffset);
+            } catch (ZipFormatException e) {
+                throw new ApkFormatException(
+                        &quot;Malformed ZIP entry: &quot; + mSignatureFileEntry.getName(), e);
+            }
+
+            // Extract PKCS #7 SignedData from the signature block
+            SignedData signedData;
+            try {
+                ContentInfo contentInfo =
+                        Asn1BerParser.parse(ByteBuffer.wrap(sigBlockBytes), ContentInfo.class);
+                if (!Pkcs7Constants.OID_SIGNED_DATA.equals(contentInfo.contentType)) {
+                    throw new Asn1DecodingException(
+                          &quot;Unsupported ContentInfo.contentType: &quot; + contentInfo.contentType);
+                }
+                signedData =
+                        Asn1BerParser.parse(contentInfo.content.getEncoded(), SignedData.class);
+            } catch (Asn1DecodingException e) {
+                e.printStackTrace();
+                mResult.addError(
+                        Issue.JAR_SIG_PARSE_EXCEPTION, mSignatureBlockEntry.getName(), e);
+                return;
+            }
+
+            if (signedData.signerInfos.isEmpty()) {
+                mResult.addError(Issue.JAR_SIG_NO_SIGNERS, mSignatureBlockEntry.getName());
+                return;
+            }
+
+            // Find the first SignedData.SignerInfos element which verifies against the signature
+            // file
+            SignerInfo firstVerifiedSignerInfo = null;
+            X509Certificate firstVerifiedSignerInfoSigningCertificate = null;
+            // Prior to Android N, Android attempts to verify only the first SignerInfo. From N
+            // onwards, Android attempts to verify all SignerInfos and then picks the first verified
+            // SignerInfo.
+            List&lt;SignerInfo&gt; unverifiedSignerInfosToTry;
+            if (minSdkVersion &lt; AndroidSdkVersion.N) {
+                unverifiedSignerInfosToTry =
+                        Collections.singletonList(signedData.signerInfos.get(0));
+            } else {
+                unverifiedSignerInfosToTry = signedData.signerInfos;
+            }
+            List&lt;X509Certificate&gt; signedDataCertificates = null;
+            for (SignerInfo unverifiedSignerInfo : unverifiedSignerInfosToTry) {
+                // Parse SignedData.certificates -- they are needed to verify SignerInfo
+                if (signedDataCertificates == null) {
+                    try {
+                        signedDataCertificates = parseCertificates(signedData.certificates);
+                    } catch (CertificateException e) {
+                        mResult.addError(
+                                Issue.JAR_SIG_PARSE_EXCEPTION, mSignatureBlockEntry.getName(), e);
+                        return;
+                    }
+                }
+
+                // Verify SignerInfo
+                X509Certificate signingCertificate;
+                try {
+                    signingCertificate =
+                            verifySignerInfoAgainstSigFile(
+                                    signedData,
+                                    signedDataCertificates,
+                                    unverifiedSignerInfo,
+                                    mSigFileBytes,
+                                    minSdkVersion,
+                                    maxSdkVersion);
+                    if (mResult.containsErrors()) {
+                        return;
+                    }
+                    if (signingCertificate != null) {
+                        // SignerInfo verified
+                        if (firstVerifiedSignerInfo == null) {
+                            firstVerifiedSignerInfo = unverifiedSignerInfo;
+                            firstVerifiedSignerInfoSigningCertificate = signingCertificate;
+                        }
+                    }
+                } catch (Pkcs7DecodingException e) {
+                    mResult.addError(
+                            Issue.JAR_SIG_PARSE_EXCEPTION, mSignatureBlockEntry.getName(), e);
+                    return;
+                } catch (InvalidKeyException | SignatureException e) {
+                    mResult.addError(
+                            Issue.JAR_SIG_VERIFY_EXCEPTION,
+                            mSignatureBlockEntry.getName(),
+                            mSignatureFileEntry.getName(),
+                            e);
+                    return;
+                }
+            }
+            if (firstVerifiedSignerInfo == null) {
+                // No SignerInfo verified
+                mResult.addError(
+                        Issue.JAR_SIG_DID_NOT_VERIFY,
+                        mSignatureBlockEntry.getName(),
+                        mSignatureFileEntry.getName());
+                return;
+            }
+            // Verified
+            List&lt;X509Certificate&gt; signingCertChain =
+                    getCertificateChain(
+                            signedDataCertificates, firstVerifiedSignerInfoSigningCertificate);
+            mResult.certChain.clear();
+            mResult.certChain.addAll(signingCertChain);
+        }</pre></details></section><section><h2 id="f14"><code>V1SchemeVerifier.Signer::verifySignerInfoAgainstSigFile( SignedData signedData, Collection&lt;X509Certificate&gt; signedDataCertificates, SignerInfo signerInfo, byte[] signatureFile, int minSdkVersion, int maxSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L599-L798">Строки 599–798</a> · Объявление или определение<p>Выражения возврата · <code>null</code>, <code>signingCertificate</code></p><p>Вызовы в исходнике · <code>InclusiveIntRange.fromTo</code>, <code>desiredApiLevels.getValuesNotIn</code>, <code>apiLevelsWhereDigestAlgorithmNotSupported.isEmpty</code>, <code>OidToUserFriendlyNameMapper.getUserFriendlyNameForOid</code>, <code>apiLevelsUserFriendly.length</code>, <code>apiLevelsUserFriendly.append</code>, <code>range.getMin</code>, <code>range.getMax</code></p><details><summary>Текст исходника</summary><pre>        private X509Certificate verifySignerInfoAgainstSigFile(
+                SignedData signedData,
+                Collection&lt;X509Certificate&gt; signedDataCertificates,
+                SignerInfo signerInfo,
+                byte[] signatureFile,
+                int minSdkVersion,
+                int maxSdkVersion)
+                        throws Pkcs7DecodingException, NoSuchAlgorithmException,
+                                InvalidKeyException, SignatureException {
+            String digestAlgorithmOid = signerInfo.digestAlgorithm.algorithm;
+            String signatureAlgorithmOid = signerInfo.signatureAlgorithm.algorithm;
+            InclusiveIntRange desiredApiLevels =
+                    InclusiveIntRange.fromTo(minSdkVersion, maxSdkVersion);
+            List&lt;InclusiveIntRange&gt; apiLevelsWhereDigestAndSigAlgorithmSupported =
+                    getSigAlgSupportedApiLevels(digestAlgorithmOid, signatureAlgorithmOid);
+            List&lt;InclusiveIntRange&gt; apiLevelsWhereDigestAlgorithmNotSupported =
+                    desiredApiLevels.getValuesNotIn(apiLevelsWhereDigestAndSigAlgorithmSupported);
+            if (!apiLevelsWhereDigestAlgorithmNotSupported.isEmpty()) {
+                String digestAlgorithmUserFriendly =
+                        OidConstants.OidToUserFriendlyNameMapper.getUserFriendlyNameForOid(
+                                digestAlgorithmOid);
+                if (digestAlgorithmUserFriendly == null) {
+                    digestAlgorithmUserFriendly = digestAlgorithmOid;
+                }
+                String signatureAlgorithmUserFriendly =
+                        OidConstants.OidToUserFriendlyNameMapper.getUserFriendlyNameForOid(
+                                signatureAlgorithmOid);
+                if (signatureAlgorithmUserFriendly == null) {
+                    signatureAlgorithmUserFriendly = signatureAlgorithmOid;
+                }
+                StringBuilder apiLevelsUserFriendly = new StringBuilder();
+                for (InclusiveIntRange range : apiLevelsWhereDigestAlgorithmNotSupported) {
+                    if (apiLevelsUserFriendly.length() &gt; 0) {
+                        apiLevelsUserFriendly.append(&quot;, &quot;);
+                    }
+                    if (range.getMin() == range.getMax()) {
+                        apiLevelsUserFriendly.append(String.valueOf(range.getMin()));
+                    } else if (range.getMax() == Integer.MAX_VALUE) {
+                        apiLevelsUserFriendly.append(range.getMin() + &quot;+&quot;);
+                    } else {
+                        apiLevelsUserFriendly.append(range.getMin() + &quot;-&quot; + range.getMax());
+                    }
+                }
+                mResult.addError(
+                        Issue.JAR_SIG_UNSUPPORTED_SIG_ALG,
+                        mSignatureBlockEntry.getName(),
+                        digestAlgorithmOid,
+                        signatureAlgorithmOid,
+                        apiLevelsUserFriendly.toString(),
+                        digestAlgorithmUserFriendly,
+                        signatureAlgorithmUserFriendly);
+                return null;
+            }
+
+            // From the bag of certs, obtain the certificate referenced by the SignerInfo,
+            // and verify the cryptographic signature in the SignerInfo against the certificate.
+
+            // Locate the signing certificate referenced by the SignerInfo
+            X509Certificate signingCertificate =
+                    findCertificate(signedDataCertificates, signerInfo.sid);
+            if (signingCertificate == null) {
+                throw new SignatureException(
+                        &quot;Signing certificate referenced in SignerInfo not found in&quot;
+                                + &quot; SignedData&quot;);
+            }
+
+            // Check whether the signing certificate is acceptable. Android performs these
+            // checks explicitly, instead of delegating this to
+            // Signature.initVerify(Certificate).
+            if (signingCertificate.hasUnsupportedCriticalExtension()) {
+                throw new SignatureException(
+                        &quot;Signing certificate has unsupported critical extensions&quot;);
+            }
+            boolean[] keyUsageExtension = signingCertificate.getKeyUsage();
+            if (keyUsageExtension != null) {
+                boolean digitalSignature =
+                        (keyUsageExtension.length &gt;= 1) &amp;&amp; (keyUsageExtension[0]);
+                boolean nonRepudiation =
+                        (keyUsageExtension.length &gt;= 2) &amp;&amp; (keyUsageExtension[1]);
+                if ((!digitalSignature) &amp;&amp; (!nonRepudiation)) {
+                    throw new SignatureException(
+                            &quot;Signing certificate not authorized for use in digital signatures&quot;
+                                    + &quot;: keyUsage extension missing digitalSignature and&quot;
+                                    + &quot; nonRepudiation&quot;);
+                }
+            }
+
+            // Verify the cryptographic signature in SignerInfo against the certificate&#x27;s
+            // public key
+            String jcaSignatureAlgorithm =
+                    getJcaSignatureAlgorithm(digestAlgorithmOid, signatureAlgorithmOid);
+            Signature s = Signature.getInstance(jcaSignatureAlgorithm);
+            PublicKey publicKey = signingCertificate.getPublicKey();
+            try {
+                s.initVerify(publicKey);
+            } catch (InvalidKeyException e) {
+                // An InvalidKeyException could be caught if the PublicKey in the certificate is not
+                // properly encoded; attempt to resolve any encoding errors, generate a new public
+                // key, and reattempt the initVerify with the newly encoded key.
+                try {
+                    byte[] encodedPublicKey = ApkSigningBlockUtils.encodePublicKey(publicKey);
+                    publicKey = KeyFactory.getInstance(publicKey.getAlgorithm()).generatePublic(
+                            new X509EncodedKeySpec(encodedPublicKey));
+                } catch (InvalidKeySpecException ikse) {
+                    // If an InvalidKeySpecException is caught then throw the original Exception
+                    // since the key couldn&#x27;t be properly re-encoded, and the original Exception
+                    // will have more useful debugging info.
+                    throw e;
+                }
+                s = Signature.getInstance(jcaSignatureAlgorithm);
+                s.initVerify(publicKey);
+            }
+
+            if (signerInfo.signedAttrs != null) {
+                // Signed attributes present -- verify signature against the ASN.1 DER encoded form
+                // of signed attributes. This verifies integrity of the signature file because
+                // signed attributes must contain the digest of the signature file.
+                if (minSdkVersion &lt; AndroidSdkVersion.KITKAT) {
+                    // Prior to Android KitKat, APKs with signed attributes are unsafe:
+                    // * The APK&#x27;s contents are not protected by the JAR signature because the
+                    //   digest in signed attributes is not verified. This means an attacker can
+                    //   arbitrarily modify the APK without invalidating its signature.
+                    // * Luckily, the signature over signed attributes was verified incorrectly
+                    //   (over the verbatim IMPLICIT [0] form rather than over re-encoded
+                    //   UNIVERSAL SET form) which means that JAR signatures which would verify on
+                    //   pre-KitKat Android and yet do not protect the APK from modification could
+                    //   be generated only by broken tools or on purpose by the entity signing the
+                    //   APK.
+                    //
+                    // We thus reject such unsafe APKs, even if they verify on platforms before
+                    // KitKat.
+                    throw new SignatureException(
+                            &quot;APKs with Signed Attributes broken on platforms with API Level &lt; &quot;
+                                    + AndroidSdkVersion.KITKAT);
+                }
+                try {
+                    List&lt;Attribute&gt; signedAttributes =
+                            Asn1BerParser.parseImplicitSetOf(
+                                    signerInfo.signedAttrs.getEncoded(), Attribute.class);
+                    SignedAttributes signedAttrs = new SignedAttributes(signedAttributes);
+                    if (maxSdkVersion &gt;= AndroidSdkVersion.N) {
+                        // Content Type attribute is checked only on Android N and newer
+                        String contentType =
+                                signedAttrs.getSingleObjectIdentifierValue(
+                                        Pkcs7Constants.OID_CONTENT_TYPE);
+                        if (contentType == null) {
+                            throw new SignatureException(&quot;No Content Type in signed attributes&quot;);
+                        }
+                        if (!contentType.equals(signedData.encapContentInfo.contentType)) {
+                            // Did not verify: Content type signed attribute does not match
+                            // SignedData.encapContentInfo.eContentType. This fails verification of
+                            // this SignerInfo but should not prevent verification of other
+                            // SignerInfos. Hence, no exception is thrown.
+                            return null;
+                        }
+                    }
+                    byte[] expectedSignatureFileDigest =
+                            signedAttrs.getSingleOctetStringValue(
+                                    Pkcs7Constants.OID_MESSAGE_DIGEST);
+                    if (expectedSignatureFileDigest == null) {
+                        throw new SignatureException(&quot;No content digest in signed attributes&quot;);
+                    }
+                    byte[] actualSignatureFileDigest =
+                            MessageDigest.getInstance(
+                                    getJcaDigestAlgorithm(digestAlgorithmOid))
+                                    .digest(signatureFile);
+                    if (!Arrays.equals(
+                            expectedSignatureFileDigest, actualSignatureFileDigest)) {
+                        // Skip verification: signature file digest in signed attributes does not
+                        // match the signature file. This fails verification of
+                        // this SignerInfo but should not prevent verification of other
+                        // SignerInfos. Hence, no exception is thrown.
+                        return null;
+                    }
+                } catch (Asn1DecodingException e) {
+                    throw new SignatureException(&quot;Failed to parse signed attributes&quot;, e);
+                }
+                // PKCS #7 requires that signature is over signed attributes re-encoded as
+                // ASN.1 DER. However, Android does not re-encode except for changing the
+                // first byte of encoded form from IMPLICIT [0] to UNIVERSAL SET. We do the
+                // same for maximum compatibility.
+                ByteBuffer signedAttrsOriginalEncoding = signerInfo.signedAttrs.getEncoded();
+                s.update((byte) 0x31); // UNIVERSAL SET
+                signedAttrsOriginalEncoding.position(1);
+                s.update(signedAttrsOriginalEncoding);
+            } else {
+                // No signed attributes present -- verify signature against the contents of the
+                // signature file
+                s.update(signatureFile);
+            }
+            byte[] sigBytes = ByteBufferUtils.toByteArray(signerInfo.signature.slice());
+            if (!s.verify(sigBytes)) {
+                // Cryptographic signature did not verify. This fails verification of this
+                // SignerInfo but should not prevent verification of other SignerInfos. Hence, no
+                // exception is thrown.
+                return null;
+            }
+            // Cryptographic signature verified
+            return signingCertificate;
+        }</pre></details></section><section><h2 id="f15"><code>V1SchemeVerifier.Signer::getCertificateChain( List&lt;X509Certificate&gt; certs, X509Certificate leaf)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L802-L827">Строки 802–827</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>result.add</code>, <code>unusedCerts.remove</code>, <code>root.getSubjectDN</code>, <code>root.getIssuerDN</code>, <code>unusedCerts.size</code>, <code>unusedCerts.get</code>, <code>targetDn.equals</code>, <code>unusedCert.getSubjectDN</code></p><details><summary>Текст исходника</summary><pre>        public static List&lt;X509Certificate&gt; getCertificateChain(
+                List&lt;X509Certificate&gt; certs, X509Certificate leaf) {
+            List&lt;X509Certificate&gt; unusedCerts = new ArrayList&lt;&gt;(certs);
+            List&lt;X509Certificate&gt; result = new ArrayList&lt;&gt;(1);
+            result.add(leaf);
+            unusedCerts.remove(leaf);
+            X509Certificate root = leaf;
+            while (!root.getSubjectDN().equals(root.getIssuerDN())) {
+                Principal targetDn = root.getIssuerDN();
+                boolean issuerFound = false;
+                for (int i = 0; i &lt; unusedCerts.size(); i++) {
+                    X509Certificate unusedCert = unusedCerts.get(i);
+                    if (targetDn.equals(unusedCert.getSubjectDN())) {
+                        issuerFound = true;
+                        unusedCerts.remove(i);
+                        result.add(unusedCert);
+                        root = unusedCert;
+                        break;
+                    }
+                }
+                if (!issuerFound) {
+                    break;
+                }
+            }
+            return result;
+        }</pre></details></section><section><h2 id="f16"><code>V1SchemeVerifier.Signer::verifySigFileAgainstManifest( byte[] manifestBytes, ManifestParser.Section manifestMainSection, Map&lt;String, ManifestParser.Section&gt; entryNameToManifestSection, Map&lt;Integer, String&gt; supportedApkSigSchemeNames, Set&lt;Integer&gt; foundApkSigSchemeIds, int minSdkVersion, int maxSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L832-L936">Строки 832–936</a> · Объявление или определение<p>Вызовы в исходнике · <code>sf.readSection</code>, <code>sfMainSection.getAttributeValue</code>, <code>mResult.addError</code>, <code>mSignatureFileEntry.getName</code>, <code>mResult.containsErrors</code>, <code>createdBy.indexOf</code>, <code>sf.readAllSections</code>, <code>sfSections.size</code></p><details><summary>Текст исходника</summary><pre>        public void verifySigFileAgainstManifest(
+                byte[] manifestBytes,
+                ManifestParser.Section manifestMainSection,
+                Map&lt;String, ManifestParser.Section&gt; entryNameToManifestSection,
+                Map&lt;Integer, String&gt; supportedApkSigSchemeNames,
+                Set&lt;Integer&gt; foundApkSigSchemeIds,
+                int minSdkVersion,
+                int maxSdkVersion) throws NoSuchAlgorithmException {
+            // Inspect the main section of the .SF file.
+            ManifestParser sf = new ManifestParser(mSigFileBytes);
+            ManifestParser.Section sfMainSection = sf.readSection();
+            if (sfMainSection.getAttributeValue(Attributes.Name.SIGNATURE_VERSION) == null) {
+                mResult.addError(
+                        Issue.JAR_SIG_MISSING_VERSION_ATTR_IN_SIG_FILE,
+                        mSignatureFileEntry.getName());
+                setIgnored();
+                return;
+            }
+
+            if (maxSdkVersion &gt;= AndroidSdkVersion.N) {
+                // Android N and newer rejects APKs whose .SF file says they were supposed to be
+                // signed with APK Signature Scheme v2 (or newer) and yet no such signature was
+                // found.
+                checkForStrippedApkSignatures(
+                        sfMainSection, supportedApkSigSchemeNames, foundApkSigSchemeIds);
+                if (mResult.containsErrors()) {
+                    return;
+                }
+            }
+
+            boolean createdBySigntool = false;
+            String createdBy = sfMainSection.getAttributeValue(&quot;Created-By&quot;);
+            if (createdBy != null) {
+                createdBySigntool = createdBy.indexOf(&quot;signtool&quot;) != -1;
+            }
+            boolean manifestDigestVerified =
+                    verifyManifestDigest(
+                            sfMainSection,
+                            createdBySigntool,
+                            manifestBytes,
+                            minSdkVersion,
+                            maxSdkVersion);
+            if (!createdBySigntool) {
+                verifyManifestMainSectionDigest(
+                        sfMainSection,
+                        manifestMainSection,
+                        manifestBytes,
+                        minSdkVersion,
+                        maxSdkVersion);
+            }
+            if (mResult.containsErrors()) {
+                return;
+            }
+
+            // Inspect per-entry sections of .SF file. Technically, if the digest of JAR manifest
+            // verifies, per-entry sections should be ignored. However, most Android platform
+            // implementations require that such sections exist.
+            List&lt;ManifestParser.Section&gt; sfSections = sf.readAllSections();
+            Set&lt;String&gt; sfEntryNames = new HashSet&lt;&gt;(sfSections.size());
+            int sfSectionNumber = 0;
+            for (ManifestParser.Section sfSection : sfSections) {
+                sfSectionNumber++;
+                String entryName = sfSection.getName();
+                if (entryName == null) {
+                    mResult.addError(
+                            Issue.JAR_SIG_UNNNAMED_SIG_FILE_SECTION,
+                            mSignatureFileEntry.getName(),
+                            sfSectionNumber);
+                    setIgnored();
+                    return;
+                }
+                if (!sfEntryNames.add(entryName)) {
+                    mResult.addError(
+                            Issue.JAR_SIG_DUPLICATE_SIG_FILE_SECTION,
+                            mSignatureFileEntry.getName(),
+                            entryName);
+                    setIgnored();
+                    return;
+                }
+                if (manifestDigestVerified) {
+                    // No need to verify this entry&#x27;s corresponding JAR manifest entry because the
+                    // JAR manifest verifies in full.
+                    continue;
+                }
+                // Whole-file digest of JAR manifest hasn&#x27;t been verified. Thus, we need to verify
+                // the digest of the JAR manifest section corresponding to this .SF section.
+                ManifestParser.Section manifestSection = entryNameToManifestSection.get(entryName);
+                if (manifestSection == null) {
+                    mResult.addError(
+                            Issue.JAR_SIG_NO_ZIP_ENTRY_DIGEST_IN_SIG_FILE,
+                            entryName,
+                            mSignatureFileEntry.getName());
+                    setIgnored();
+                    continue;
+                }
+                verifyManifestIndividualSectionDigest(
+                        sfSection,
+                        createdBySigntool,
+                        manifestSection,
+                        manifestBytes,
+                        minSdkVersion,
+                        maxSdkVersion);
+            }
+            mSigFileEntryNames = sfEntryNames;
+        }</pre></details></section><section><h2 id="f17"><code>V1SchemeVerifier.Signer::verifyManifestDigest( ManifestParser.Section sfMainSection, boolean createdBySigntool, byte[] manifestBytes, int minSdkVersion, int maxSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L943-L980">Строки 943–980</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>verified</code></p><p>Вызовы в исходнике · <code>expectedDigests.isEmpty</code>, <code>mResult.addWarning</code>, <code>mSignatureFileEntry.getName</code>, <code>Arrays.equals</code>, <code>Base64.getEncoder</code></p><details><summary>Текст исходника</summary><pre>        private boolean verifyManifestDigest(
+                ManifestParser.Section sfMainSection,
+                boolean createdBySigntool,
+                byte[] manifestBytes,
+                int minSdkVersion,
+                int maxSdkVersion) throws NoSuchAlgorithmException {
+            Collection&lt;NamedDigest&gt; expectedDigests =
+                    getDigestsToVerify(
+                            sfMainSection,
+                            ((createdBySigntool) ? &quot;-Digest&quot; : &quot;-Digest-Manifest&quot;),
+                            minSdkVersion,
+                            maxSdkVersion);
+            boolean digestFound = !expectedDigests.isEmpty();
+            if (!digestFound) {
+                mResult.addWarning(
+                        Issue.JAR_SIG_NO_MANIFEST_DIGEST_IN_SIG_FILE,
+                        mSignatureFileEntry.getName());
+                return false;
+            }
+
+            boolean verified = true;
+            for (NamedDigest expectedDigest : expectedDigests) {
+                String jcaDigestAlgorithm = expectedDigest.jcaDigestAlgorithm;
+                byte[] actual = digest(jcaDigestAlgorithm, manifestBytes);
+                byte[] expected = expectedDigest.digest;
+                if (!Arrays.equals(expected, actual)) {
+                    mResult.addWarning(
+                            Issue.JAR_SIG_ZIP_ENTRY_DIGEST_DID_NOT_VERIFY,
+                            V1SchemeConstants.MANIFEST_ENTRY_NAME,
+                            jcaDigestAlgorithm,
+                            mSignatureFileEntry.getName(),
+                            Base64.getEncoder().encodeToString(actual),
+                            Base64.getEncoder().encodeToString(expected));
+                    verified = false;
+                }
+            }
+            return verified;
+        }</pre></details></section><section><h2 id="f18"><code>V1SchemeVerifier.Signer::verifyManifestMainSectionDigest( ManifestParser.Section sfMainSection, ManifestParser.Section manifestMainSection, byte[] manifestBytes, int minSdkVersion, int maxSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L986-L1020">Строки 986–1020</a> · Объявление или определение<p>Вызовы в исходнике · <code>expectedDigests.isEmpty</code>, <code>manifestMainSection.getStartOffset</code>, <code>manifestMainSection.getSizeBytes</code>, <code>Arrays.equals</code>, <code>mResult.addError</code>, <code>mSignatureFileEntry.getName</code>, <code>Base64.getEncoder</code></p><details><summary>Текст исходника</summary><pre>        private void verifyManifestMainSectionDigest(
+                ManifestParser.Section sfMainSection,
+                ManifestParser.Section manifestMainSection,
+                byte[] manifestBytes,
+                int minSdkVersion,
+                int maxSdkVersion) throws NoSuchAlgorithmException {
+            Collection&lt;NamedDigest&gt; expectedDigests =
+                    getDigestsToVerify(
+                            sfMainSection,
+                            &quot;-Digest-Manifest-Main-Attributes&quot;,
+                            minSdkVersion,
+                            maxSdkVersion);
+            if (expectedDigests.isEmpty()) {
+                return;
+            }
+
+            for (NamedDigest expectedDigest : expectedDigests) {
+                String jcaDigestAlgorithm = expectedDigest.jcaDigestAlgorithm;
+                byte[] actual =
+                        digest(
+                                jcaDigestAlgorithm,
+                                manifestBytes,
+                                manifestMainSection.getStartOffset(),
+                                manifestMainSection.getSizeBytes());
+                byte[] expected = expectedDigest.digest;
+                if (!Arrays.equals(expected, actual)) {
+                    mResult.addError(
+                            Issue.JAR_SIG_MANIFEST_MAIN_SECTION_DIGEST_DID_NOT_VERIFY,
+                            jcaDigestAlgorithm,
+                            mSignatureFileEntry.getName(),
+                            Base64.getEncoder().encodeToString(actual),
+                            Base64.getEncoder().encodeToString(expected));
+                }
+            }
+        }</pre></details></section><section><h2 id="f19"><code>V1SchemeVerifier.Signer::verifyManifestIndividualSectionDigest( ManifestParser.Section sfIndividualSection, boolean createdBySigntool, ManifestParser.Section manifestIndividualSection, byte[] manifestBytes, int minSdkVersion, int maxSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1026-L1073">Строки 1026–1073</a> · Объявление или определение<p>Вызовы в исходнике · <code>sfIndividualSection.getName</code>, <code>expectedDigests.isEmpty</code>, <code>mResult.addError</code>, <code>mSignatureFileEntry.getName</code>, <code>manifestIndividualSection.getStartOffset</code>, <code>manifestIndividualSection.getSizeBytes</code>, <code>Arrays.equals</code>, <code>Base64.getEncoder</code></p><details><summary>Текст исходника</summary><pre>        private void verifyManifestIndividualSectionDigest(
+                ManifestParser.Section sfIndividualSection,
+                boolean createdBySigntool,
+                ManifestParser.Section manifestIndividualSection,
+                byte[] manifestBytes,
+                int minSdkVersion,
+                int maxSdkVersion) throws NoSuchAlgorithmException {
+            String entryName = sfIndividualSection.getName();
+            Collection&lt;NamedDigest&gt; expectedDigests =
+                    getDigestsToVerify(
+                            sfIndividualSection, &quot;-Digest&quot;, minSdkVersion, maxSdkVersion);
+            if (expectedDigests.isEmpty()) {
+                mResult.addError(
+                        Issue.JAR_SIG_NO_ZIP_ENTRY_DIGEST_IN_SIG_FILE,
+                        entryName,
+                        mSignatureFileEntry.getName());
+                return;
+            }
+
+            int sectionStartIndex = manifestIndividualSection.getStartOffset();
+            int sectionSizeBytes = manifestIndividualSection.getSizeBytes();
+            if (createdBySigntool) {
+                int sectionEndIndex = sectionStartIndex + sectionSizeBytes;
+                if ((manifestBytes[sectionEndIndex - 1] == &#x27;\n&#x27;)
+                        &amp;&amp; (manifestBytes[sectionEndIndex - 2] == &#x27;\n&#x27;)) {
+                    sectionSizeBytes--;
+                }
+            }
+            for (NamedDigest expectedDigest : expectedDigests) {
+                String jcaDigestAlgorithm = expectedDigest.jcaDigestAlgorithm;
+                byte[] actual =
+                        digest(
+                                jcaDigestAlgorithm,
+                                manifestBytes,
+                                sectionStartIndex,
+                                sectionSizeBytes);
+                byte[] expected = expectedDigest.digest;
+                if (!Arrays.equals(expected, actual)) {
+                    mResult.addError(
+                            Issue.JAR_SIG_MANIFEST_SECTION_DIGEST_DID_NOT_VERIFY,
+                            entryName,
+                            jcaDigestAlgorithm,
+                            mSignatureFileEntry.getName(),
+                            Base64.getEncoder().encodeToString(actual),
+                            Base64.getEncoder().encodeToString(expected));
+                }
+            }
+        }</pre></details></section><section><h2 id="f20"><code>V1SchemeVerifier.Signer::checkForStrippedApkSignatures( ManifestParser.Section sfMainSection, Map&lt;Integer, String&gt; supportedApkSigSchemeNames, Set&lt;Integer&gt; foundApkSigSchemeIds)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1075-L1137">Строки 1075–1137</a> · Объявление или определение<p>Вызовы в исходнике · <code>sfMainSection.getAttributeValue</code>, <code>foundApkSigSchemeIds.isEmpty</code>, <code>mResult.addWarning</code>, <code>mSignatureFileEntry.getName</code>, <code>supportedApkSigSchemeNames.isEmpty</code>, <code>supportedApkSigSchemeNames.keySet</code>, <code>tokenizer.hasMoreTokens</code>, <code>tokenizer.nextToken</code></p><details><summary>Текст исходника</summary><pre>        private void checkForStrippedApkSignatures(
+                ManifestParser.Section sfMainSection,
+                Map&lt;Integer, String&gt; supportedApkSigSchemeNames,
+                Set&lt;Integer&gt; foundApkSigSchemeIds) {
+            String signedWithApkSchemes =
+                    sfMainSection.getAttributeValue(
+                            V1SchemeConstants.SF_ATTRIBUTE_NAME_ANDROID_APK_SIGNED_NAME_STR);
+            // This field contains a comma-separated list of APK signature scheme IDs which were
+            // used to sign this APK. Android rejects APKs where an ID is known to the platform but
+            // the APK didn&#x27;t verify using that scheme.
+
+            if (signedWithApkSchemes == null) {
+                // APK signature (e.g., v2 scheme) stripping protections not enabled.
+                if (!foundApkSigSchemeIds.isEmpty()) {
+                    // APK is signed with an APK signature scheme such as v2 scheme.
+                    mResult.addWarning(
+                            Issue.JAR_SIG_NO_APK_SIG_STRIP_PROTECTION,
+                            mSignatureFileEntry.getName());
+                }
+                return;
+            }
+
+            if (supportedApkSigSchemeNames.isEmpty()) {
+                return;
+            }
+
+            Set&lt;Integer&gt; supportedApkSigSchemeIds = supportedApkSigSchemeNames.keySet();
+            Set&lt;Integer&gt; supportedExpectedApkSigSchemeIds = new HashSet&lt;&gt;(1);
+            StringTokenizer tokenizer = new StringTokenizer(signedWithApkSchemes, &quot;,&quot;);
+            while (tokenizer.hasMoreTokens()) {
+                String idText = tokenizer.nextToken().trim();
+                if (idText.isEmpty()) {
+                    continue;
+                }
+                int id;
+                try {
+                    id = Integer.parseInt(idText);
+                } catch (Exception ignored) {
+                    continue;
+                }
+                // This APK was supposed to be signed with the APK signature scheme having
+                // this ID.
+                if (supportedApkSigSchemeIds.contains(id)) {
+                    supportedExpectedApkSigSchemeIds.add(id);
+                } else {
+                    mResult.addWarning(
+                            Issue.JAR_SIG_UNKNOWN_APK_SIG_SCHEME_ID,
+                            mSignatureFileEntry.getName(),
+                            id);
+                }
+            }
+
+            for (int id : supportedExpectedApkSigSchemeIds) {
+                if (!foundApkSigSchemeIds.contains(id)) {
+                    String apkSigSchemeName = supportedApkSigSchemeNames.get(id);
+                    mResult.addError(
+                            Issue.JAR_SIG_MISSING_APK_SIG_REFERENCED,
+                            mSignatureFileEntry.getName(),
+                            id,
+                            apkSigSchemeName);
+                }
+            }
+        }</pre></details></section><section><h2 id="f21"><code>V1SchemeVerifier::getDigestsToVerify( ManifestParser.Section section, String digestAttrSuffix, int minSdkVersion, int maxSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1140-L1203">Строки 1140–1203</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>Base64.getDecoder</code>, <code>section.getAttributeValue</code>, <code>tokens.hasMoreTokens</code>, <code>tokens.nextToken</code>, <code>result.add</code>, <code>base64Decoder.decode</code>, <code>result.isEmpty</code>, <code>Arrays.equals</code></p><details><summary>Текст исходника</summary><pre>    public static Collection&lt;NamedDigest&gt; getDigestsToVerify(
+            ManifestParser.Section section,
+            String digestAttrSuffix,
+            int minSdkVersion,
+            int maxSdkVersion) {
+        Decoder base64Decoder = Base64.getDecoder();
+        List&lt;NamedDigest&gt; result = new ArrayList&lt;&gt;(1);
+        if (minSdkVersion &lt; AndroidSdkVersion.JELLY_BEAN_MR2) {
+            // Prior to JB MR2, Android platform&#x27;s logic for picking a digest algorithm to verify is
+            // to rely on the ancient Digest-Algorithms attribute which contains
+            // whitespace-separated list of digest algorithms (defaulting to SHA-1) to try. The
+            // first digest attribute (with supported digest algorithm) found using the list is
+            // used.
+            String algs = section.getAttributeValue(&quot;Digest-Algorithms&quot;);
+            if (algs == null) {
+                algs = &quot;SHA SHA1&quot;;
+            }
+            StringTokenizer tokens = new StringTokenizer(algs);
+            while (tokens.hasMoreTokens()) {
+                String alg = tokens.nextToken();
+                String attrName = alg + digestAttrSuffix;
+                String digestBase64 = section.getAttributeValue(attrName);
+                if (digestBase64 == null) {
+                    // Attribute not found
+                    continue;
+                }
+                alg = getCanonicalJcaMessageDigestAlgorithm(alg);
+                if ((alg == null)
+                        || (getMinSdkVersionFromWhichSupportedInManifestOrSignatureFile(alg)
+                                &gt; minSdkVersion)) {
+                    // Unsupported digest algorithm
+                    continue;
+                }
+                // Supported digest algorithm
+                result.add(new NamedDigest(alg, base64Decoder.decode(digestBase64)));
+                break;
+            }
+            // No supported digests found -- this will fail to verify on pre-JB MR2 Androids.
+            if (result.isEmpty()) {
+                return result;
+            }
+        }
+
+        if (maxSdkVersion &gt;= AndroidSdkVersion.JELLY_BEAN_MR2) {
+            // On JB MR2 and newer, Android platform picks the strongest algorithm out of:
+            // SHA-512, SHA-384, SHA-256, SHA-1.
+            for (String alg : JB_MR2_AND_NEWER_DIGEST_ALGS) {
+                String attrName = getJarDigestAttributeName(alg, digestAttrSuffix);
+                String digestBase64 = section.getAttributeValue(attrName);
+                if (digestBase64 == null) {
+                    // Attribute not found
+                    continue;
+                }
+                byte[] digest = base64Decoder.decode(digestBase64);
+                byte[] digestInResult = getDigest(result, alg);
+                if ((digestInResult == null) || (!Arrays.equals(digestInResult, digest))) {
+                    result.add(new NamedDigest(alg, digest));
+                }
+                break;
+            }
+        }
+
+        return result;
+    }</pre></details></section><section><h2 id="f22"><code>V1SchemeVerifier::getCanonicalJcaMessageDigestAlgorithm(String algorithm)</code></h2><p>Возвращает <code>UPPER_CASE_JCA_DIGEST_ALG_TO_CANONICAL.get(algorithm.toUpperCase(Locale.US))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1212-L1214">Строки 1212–1214</a> · Объявление или определение<p>Выражения возврата · <code>UPPER_CASE_JCA_DIGEST_ALG_TO_CANONICAL.get(algorithm.toUpperCase(Locale.US))</code></p><p>Вызовы в исходнике · <code>UPPER_CASE_JCA_DIGEST_ALG_TO_CANONICAL.get</code>, <code>algorithm.toUpperCase</code></p><details><summary>Текст исходника</summary><pre>    private static String getCanonicalJcaMessageDigestAlgorithm(String algorithm) {
+        return UPPER_CASE_JCA_DIGEST_ALG_TO_CANONICAL.get(algorithm.toUpperCase(Locale.US));
+    }</pre></details></section><section><h2 id="f23"><code>V1SchemeVerifier::getMinSdkVersionFromWhichSupportedInManifestOrSignatureFile( String jcaAlgorithmName)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1216-L1222">Строки 1216–1222</a> · Объявление или определение<p>Выражения возврата · <code>(result != null) ? result : Integer.MAX_VALUE</code></p><p>Вызовы в исходнике · <code>MIN_SDK_VESION_FROM_WHICH_DIGEST_SUPPORTED_IN_MANIFEST.get</code>, <code>jcaAlgorithmName.toUpperCase</code></p><details><summary>Текст исходника</summary><pre>    public static int getMinSdkVersionFromWhichSupportedInManifestOrSignatureFile(
+            String jcaAlgorithmName) {
+        Integer result =
+                MIN_SDK_VESION_FROM_WHICH_DIGEST_SUPPORTED_IN_MANIFEST.get(
+                        jcaAlgorithmName.toUpperCase(Locale.US));
+        return (result != null) ? result : Integer.MAX_VALUE;
+    }</pre></details></section><section><h2 id="f24"><code>V1SchemeVerifier::getJarDigestAttributeName( String jcaDigestAlgorithm, String attrNameSuffix)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1224-L1231">Строки 1224–1231</a> · Объявление или определение<p>Выражения возврата · <code>&quot;SHA1&quot; + attrNameSuffix</code>, <code>jcaDigestAlgorithm + attrNameSuffix</code></p><details><summary>Текст исходника</summary><pre>    private static String getJarDigestAttributeName(
+            String jcaDigestAlgorithm, String attrNameSuffix) {
+        if (&quot;SHA-1&quot;.equalsIgnoreCase(jcaDigestAlgorithm)) {
+            return &quot;SHA1&quot; + attrNameSuffix;
+        } else {
+            return jcaDigestAlgorithm + attrNameSuffix;
+        }
+    }</pre></details></section><section><h2 id="f25"><code>V1SchemeVerifier::getDigest(Collection&lt;NamedDigest&gt; digests, String jcaDigestAlgorithm)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1258-L1265">Строки 1258–1265</a> · Объявление или определение<p>Выражения возврата · <code>digest.digest</code>, <code>null</code></p><p>Вызовы в исходнике · <code>jcaDigestAlgorithm.equalsIgnoreCase</code></p><details><summary>Текст исходника</summary><pre>    private static byte[] getDigest(Collection&lt;NamedDigest&gt; digests, String jcaDigestAlgorithm) {
+        for (NamedDigest digest : digests) {
+            if (digest.jcaDigestAlgorithm.equalsIgnoreCase(jcaDigestAlgorithm)) {
+                return digest.digest;
+            }
+        }
+        return null;
+    }</pre></details></section><section><h2 id="f26"><code>V1SchemeVerifier::parseZipCentralDirectory( DataSource apk, ApkUtils.ZipSections apkSections)</code></h2><p>Возвращает <code>ZipUtils.parseZipCentralDirectory(apk, apkSections)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1267-L1272">Строки 1267–1272</a> · Объявление или определение<p>Выражения возврата · <code>ZipUtils.parseZipCentralDirectory(apk, apkSections)</code></p><p>Вызовы в исходнике · <code>ZipUtils.parseZipCentralDirectory</code></p><details><summary>Текст исходника</summary><pre>    public static List&lt;CentralDirectoryRecord&gt; parseZipCentralDirectory(
+            DataSource apk,
+            ApkUtils.ZipSections apkSections)
+                    throws IOException, ApkFormatException {
+        return ZipUtils.parseZipCentralDirectory(apk, apkSections);
+    }</pre></details></section><section><h2 id="f27"><code>V1SchemeVerifier::isJarEntryDigestNeededInManifest(String entryName)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1278-L1287">Строки 1278–1287</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>!entryName.endsWith(&quot;/&quot;)</code></p><p>Вызовы в исходнике · <code>entryName.startsWith</code>, <code>entryName.endsWith</code></p><details><summary>Текст исходника</summary><pre>    private static boolean isJarEntryDigestNeededInManifest(String entryName) {
+        // NOTE: This logic is different from what&#x27;s required by the JAR signing scheme. This is
+        // because Android&#x27;s APK verification logic differs from that spec. In particular, JAR
+        // signing spec includes into JAR manifest all files in subdirectories of META-INF and
+        // any files inside META-INF not related to signatures.
+        if (entryName.startsWith(&quot;META-INF/&quot;)) {
+            return false;
+        }
+        return !entryName.endsWith(&quot;/&quot;);
+    }</pre></details></section><section><h2 id="f28"><code>V1SchemeVerifier::verifyJarEntriesAgainstManifestAndSigners( DataSource apk, long cdOffsetInApk, Collection&lt;CentralDirectoryRecord&gt; cdRecords, Map&lt;String, ManifestParser.Section&gt; entryNameToManifestSection, List&lt;Signer&gt; signers, int minSdkVersion, int maxSdkVersion, Result result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1289-L1388">Строки 1289–1388</a> · Объявление или определение<p>Выражения возврата · <code>Collections.emptySet()</code>, <code>new HashSet&lt;&gt;(firstSignedEntrySigners)</code></p><p>Вызовы в исходнике · <code>Collections.sort</code>, <code>cdRecord.getName</code>, <code>entryNameToManifestSection.get</code>, <code>result.addError</code>, <code>signers.size</code>, <code>signer.getSigFileEntryNames</code>, <code>entrySigners.add</code>, <code>entrySigners.isEmpty</code></p><details><summary>Текст исходника</summary><pre>    private static Set&lt;Signer&gt; verifyJarEntriesAgainstManifestAndSigners(
+            DataSource apk,
+            long cdOffsetInApk,
+            Collection&lt;CentralDirectoryRecord&gt; cdRecords,
+            Map&lt;String, ManifestParser.Section&gt; entryNameToManifestSection,
+            List&lt;Signer&gt; signers,
+            int minSdkVersion,
+            int maxSdkVersion,
+            Result result) throws ApkFormatException, IOException, NoSuchAlgorithmException {
+        // Iterate over APK contents as sequentially as possible to improve performance.
+        List&lt;CentralDirectoryRecord&gt; cdRecordsSortedByLocalFileHeaderOffset =
+                new ArrayList&lt;&gt;(cdRecords);
+        Collections.sort(
+                cdRecordsSortedByLocalFileHeaderOffset,
+                CentralDirectoryRecord.BY_LOCAL_FILE_HEADER_OFFSET_COMPARATOR);
+        List&lt;Signer&gt; firstSignedEntrySigners = null;
+        String firstSignedEntryName = null;
+        for (CentralDirectoryRecord cdRecord : cdRecordsSortedByLocalFileHeaderOffset) {
+            String entryName = cdRecord.getName();
+            if (!isJarEntryDigestNeededInManifest(entryName)) {
+                continue;
+            }
+
+            ManifestParser.Section manifestSection = entryNameToManifestSection.get(entryName);
+            if (manifestSection == null) {
+                result.addError(Issue.JAR_SIG_NO_ZIP_ENTRY_DIGEST_IN_MANIFEST, entryName);
+                continue;
+            }
+
+            List&lt;Signer&gt; entrySigners = new ArrayList&lt;&gt;(signers.size());
+            for (Signer signer : signers) {
+                if (signer.getSigFileEntryNames().contains(entryName)) {
+                    entrySigners.add(signer);
+                }
+            }
+            if (entrySigners.isEmpty()) {
+                result.addError(Issue.JAR_SIG_ZIP_ENTRY_NOT_SIGNED, entryName);
+                continue;
+            }
+            if (firstSignedEntrySigners == null) {
+                firstSignedEntrySigners = entrySigners;
+                firstSignedEntryName = entryName;
+            } else if (!entrySigners.equals(firstSignedEntrySigners)) {
+                result.addError(
+                        Issue.JAR_SIG_ZIP_ENTRY_SIGNERS_MISMATCH,
+                        firstSignedEntryName,
+                        getSignerNames(firstSignedEntrySigners),
+                        entryName,
+                        getSignerNames(entrySigners));
+                continue;
+            }
+
+            List&lt;NamedDigest&gt; expectedDigests =
+                    new ArrayList&lt;&gt;(
+                            getDigestsToVerify(
+                                    manifestSection, &quot;-Digest&quot;, minSdkVersion, maxSdkVersion));
+            if (expectedDigests.isEmpty()) {
+                result.addError(Issue.JAR_SIG_NO_ZIP_ENTRY_DIGEST_IN_MANIFEST, entryName);
+                continue;
+            }
+
+            MessageDigest[] mds = new MessageDigest[expectedDigests.size()];
+            for (int i = 0; i &lt; expectedDigests.size(); i++) {
+                mds[i] = getMessageDigest(expectedDigests.get(i).jcaDigestAlgorithm);
+            }
+
+            try {
+                LocalFileRecord.outputUncompressedData(
+                        apk,
+                        cdRecord,
+                        cdOffsetInApk,
+                        DataSinks.asDataSink(mds));
+            } catch (ZipFormatException e) {
+                throw new ApkFormatException(&quot;Malformed ZIP entry: &quot; + entryName, e);
+            } catch (IOException e) {
+                throw new IOException(&quot;Failed to read entry: &quot; + entryName, e);
+            }
+
+            for (int i = 0; i &lt; expectedDigests.size(); i++) {
+                NamedDigest expectedDigest = expectedDigests.get(i);
+                byte[] actualDigest = mds[i].digest();
+                if (!Arrays.equals(expectedDigest.digest, actualDigest)) {
+                    result.addError(
+                            Issue.JAR_SIG_ZIP_ENTRY_DIGEST_DID_NOT_VERIFY,
+                            entryName,
+                            expectedDigest.jcaDigestAlgorithm,
+                            V1SchemeConstants.MANIFEST_ENTRY_NAME,
+                            Base64.getEncoder().encodeToString(actualDigest),
+                            Base64.getEncoder().encodeToString(expectedDigest.digest));
+                }
+            }
+        }
+
+        if (firstSignedEntrySigners == null) {
+            result.addError(Issue.JAR_SIG_NO_SIGNED_ZIP_ENTRIES);
+            return Collections.emptySet();
+        } else {
+            return new HashSet&lt;&gt;(firstSignedEntrySigners);
+        }
+    }</pre></details></section><section><h2 id="f29"><code>V1SchemeVerifier::getSignerNames(List&lt;Signer&gt; signers)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1390-L1399">Строки 1390–1399</a> · Объявление или определение<p>Выражения возврата · <code>Collections.emptyList()</code>, <code>result</code></p><p>Вызовы в исходнике · <code>signers.isEmpty</code>, <code>Collections.emptyList</code>, <code>signers.size</code>, <code>result.add</code>, <code>signer.getName</code></p><details><summary>Текст исходника</summary><pre>    private static List&lt;String&gt; getSignerNames(List&lt;Signer&gt; signers) {
+        if (signers.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List&lt;String&gt; result = new ArrayList&lt;&gt;(signers.size());
+        for (Signer signer : signers) {
+            result.add(signer.getName());
+        }
+        return result;
+    }</pre></details></section><section><h2 id="f30"><code>V1SchemeVerifier::getMessageDigest(String algorithm)</code></h2><p>Возвращает <code>MessageDigest.getInstance(algorithm)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1401-L1404">Строки 1401–1404</a> · Объявление или определение<p>Выражения возврата · <code>MessageDigest.getInstance(algorithm)</code></p><p>Вызовы в исходнике · <code>MessageDigest.getInstance</code></p><details><summary>Текст исходника</summary><pre>    private static MessageDigest getMessageDigest(String algorithm)
+            throws NoSuchAlgorithmException {
+        return MessageDigest.getInstance(algorithm);
+    }</pre></details></section><section><h2 id="f31"><code>V1SchemeVerifier::digest(String algorithm, byte[] data, int offset, int length)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1406-L1411">Строки 1406–1411</a> · Объявление или определение<p>Выражения возврата · <code>md.digest()</code></p><p>Вызовы в исходнике · <code>md.update</code>, <code>md.digest</code></p><details><summary>Текст исходника</summary><pre>    private static byte[] digest(String algorithm, byte[] data, int offset, int length)
+            throws NoSuchAlgorithmException {
+        MessageDigest md = getMessageDigest(algorithm);
+        md.update(data, offset, length);
+        return md.digest();
+    }</pre></details></section><section><h2 id="f32"><code>V1SchemeVerifier::digest(String algorithm, byte[] data)</code></h2><p>Возвращает <code>getMessageDigest(algorithm).digest(data)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1413-L1415">Строки 1413–1415</a> · Объявление или определение<p>Выражения возврата · <code>getMessageDigest(algorithm).digest(data)</code></p><details><summary>Текст исходника</summary><pre>    private static byte[] digest(String algorithm, byte[] data) throws NoSuchAlgorithmException {
+        return getMessageDigest(algorithm).digest(data);
+    }</pre></details></section><section><h2 id="f33"><code>V1SchemeVerifier.NamedDigest::NamedDigest(String jcaDigestAlgorithm, byte[] digest)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1421-L1424">Строки 1421–1424</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        private NamedDigest(String jcaDigestAlgorithm, byte[] digest) {
+            this.jcaDigestAlgorithm = jcaDigestAlgorithm;
+            this.digest = digest;
+        }</pre></details></section><section><h2 id="f34"><code>V1SchemeVerifier.Result::containsErrors()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1444-L1454">Строки 1444–1454</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>mErrors.isEmpty</code>, <code>signer.containsErrors</code></p><details><summary>Текст исходника</summary><pre>        private boolean containsErrors() {
+            if (!mErrors.isEmpty()) {
+                return true;
+            }
+            for (SignerInfo signer : signers) {
+                if (signer.containsErrors()) {
+                    return true;
+                }
+            }
+            return false;
+        }</pre></details></section><section><h2 id="f35"><code>V1SchemeVerifier.Result::addError(Issue msg, Object... parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1456-L1458">Строки 1456–1458</a> · Объявление или определение<p>Вызовы в исходнике · <code>mErrors.add</code></p><details><summary>Текст исходника</summary><pre>        private void addError(Issue msg, Object... parameters) {
+            mErrors.add(new IssueWithParams(msg, parameters));
+        }</pre></details></section><section><h2 id="f36"><code>V1SchemeVerifier.Result::addWarning(Issue msg, Object... parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1460-L1462">Строки 1460–1462</a> · Объявление или определение<p>Вызовы в исходнике · <code>mWarnings.add</code></p><details><summary>Текст исходника</summary><pre>        private void addWarning(Issue msg, Object... parameters) {
+            mWarnings.add(new IssueWithParams(msg, parameters));
+        }</pre></details></section><section><h2 id="f37"><code>V1SchemeVerifier.Result::getErrors()</code></h2><p>Возвращает <code>mErrors</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1464-L1466">Строки 1464–1466</a> · Объявление или определение<p>Выражения возврата · <code>mErrors</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;IssueWithParams&gt; getErrors() {
+            return mErrors;
+        }</pre></details></section><section><h2 id="f38"><code>V1SchemeVerifier.Result::getWarnings()</code></h2><p>Возвращает <code>mWarnings</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1468-L1470">Строки 1468–1470</a> · Объявление или определение<p>Выражения возврата · <code>mWarnings</code></p><details><summary>Текст исходника</summary><pre>        public List&lt;IssueWithParams&gt; getWarnings() {
+            return mWarnings;
+        }</pre></details></section><section><h2 id="f39"><code>V1SchemeVerifier.Result.SignerInfo::SignerInfo( String name, String signatureBlockFileName, String signatureFileName)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1481-L1486">Строки 1481–1486</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>            private SignerInfo(
+                    String name, String signatureBlockFileName, String signatureFileName) {
+                this.name = name;
+                this.signatureBlockFileName = signatureBlockFileName;
+                this.signatureFileName = signatureFileName;
+            }</pre></details></section><section><h2 id="f40"><code>V1SchemeVerifier.Result.SignerInfo::containsErrors()</code></h2><p>Возвращает <code>!mErrors.isEmpty()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1488-L1490">Строки 1488–1490</a> · Объявление или определение<p>Выражения возврата · <code>!mErrors.isEmpty()</code></p><p>Вызовы в исходнике · <code>mErrors.isEmpty</code></p><details><summary>Текст исходника</summary><pre>            private boolean containsErrors() {
+                return !mErrors.isEmpty();
+            }</pre></details></section><section><h2 id="f41"><code>V1SchemeVerifier.Result.SignerInfo::addError(Issue msg, Object... parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1492-L1494">Строки 1492–1494</a> · Объявление или определение<p>Вызовы в исходнике · <code>mErrors.add</code></p><details><summary>Текст исходника</summary><pre>            private void addError(Issue msg, Object... parameters) {
+                mErrors.add(new IssueWithParams(msg, parameters));
+            }</pre></details></section><section><h2 id="f42"><code>V1SchemeVerifier.Result.SignerInfo::addWarning(Issue msg, Object... parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1496-L1498">Строки 1496–1498</a> · Объявление или определение<p>Вызовы в исходнике · <code>mWarnings.add</code></p><details><summary>Текст исходника</summary><pre>            private void addWarning(Issue msg, Object... parameters) {
+                mWarnings.add(new IssueWithParams(msg, parameters));
+            }</pre></details></section><section><h2 id="f43"><code>V1SchemeVerifier.Result.SignerInfo::getErrors()</code></h2><p>Возвращает <code>mErrors</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1500-L1502">Строки 1500–1502</a> · Объявление или определение<p>Выражения возврата · <code>mErrors</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;IssueWithParams&gt; getErrors() {
+                return mErrors;
+            }</pre></details></section><section><h2 id="f44"><code>V1SchemeVerifier.Result.SignerInfo::getWarnings()</code></h2><p>Возвращает <code>mWarnings</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1504-L1506">Строки 1504–1506</a> · Объявление или определение<p>Выражения возврата · <code>mWarnings</code></p><details><summary>Текст исходника</summary><pre>            public List&lt;IssueWithParams&gt; getWarnings() {
+                return mWarnings;
+            }</pre></details></section><section><h2 id="f45"><code>V1SchemeVerifier.SignedAttributes::SignedAttributes(Collection&lt;Attribute&gt; attrs)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1513-L1521">Строки 1513–1521</a> · Объявление или определение<p>Вызовы в исходнике · <code>attrs.size</code>, <code>result.put</code></p><details><summary>Текст исходника</summary><pre>        public SignedAttributes(Collection&lt;Attribute&gt; attrs) throws Pkcs7DecodingException {
+            Map&lt;String, List&lt;Asn1OpaqueObject&gt;&gt; result = new HashMap&lt;&gt;(attrs.size());
+            for (Attribute attr : attrs) {
+                if (result.put(attr.attrType, attr.attrValues) != null) {
+                    throw new Pkcs7DecodingException(&quot;Duplicate signed attribute: &quot; + attr.attrType);
+                }
+            }
+            mAttrs = result;
+        }</pre></details></section><section><h2 id="f46"><code>V1SchemeVerifier.SignedAttributes::getSingleValue(String attrOid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1523-L1532">Строки 1523–1532</a> · Объявление или определение<p>Выражения возврата · <code>null</code>, <code>values.get(0)</code></p><p>Вызовы в исходнике · <code>mAttrs.get</code>, <code>values.isEmpty</code>, <code>values.size</code>, <code>values.get</code></p><details><summary>Текст исходника</summary><pre>        private Asn1OpaqueObject getSingleValue(String attrOid) throws Pkcs7DecodingException {
+            List&lt;Asn1OpaqueObject&gt; values = mAttrs.get(attrOid);
+            if ((values == null) || (values.isEmpty())) {
+                return null;
+            }
+            if (values.size() &gt; 1) {
+                throw new Pkcs7DecodingException(&quot;Attribute &quot; + attrOid + &quot; has multiple values&quot;);
+            }
+            return values.get(0);
+        }</pre></details></section><section><h2 id="f47"><code>V1SchemeVerifier.SignedAttributes::getSingleObjectIdentifierValue(String attrOid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1534-L1544">Строки 1534–1544</a> · Объявление или определение<p>Выражения возврата · <code>null</code>, <code>Asn1BerParser.parse(value.getEncoded(), ObjectIdentifierChoice.class).value</code></p><p>Вызовы в исходнике · <code>Asn1BerParser.parse</code>, <code>value.getEncoded</code></p><details><summary>Текст исходника</summary><pre>        public String getSingleObjectIdentifierValue(String attrOid) throws Pkcs7DecodingException {
+            Asn1OpaqueObject value = getSingleValue(attrOid);
+            if (value == null) {
+                return null;
+            }
+            try {
+                return Asn1BerParser.parse(value.getEncoded(), ObjectIdentifierChoice.class).value;
+            } catch (Asn1DecodingException e) {
+                throw new Pkcs7DecodingException(&quot;Failed to decode OBJECT IDENTIFIER&quot;, e);
+            }
+        }</pre></details></section><section><h2 id="f48"><code>V1SchemeVerifier.SignedAttributes::getSingleOctetStringValue(String attrOid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java#L1546-L1556">Строки 1546–1556</a> · Объявление или определение<p>Выражения возврата · <code>null</code>, <code>Asn1BerParser.parse(value.getEncoded(), OctetStringChoice.class).value</code></p><p>Вызовы в исходнике · <code>Asn1BerParser.parse</code>, <code>value.getEncoded</code></p><details><summary>Текст исходника</summary><pre>        public byte[] getSingleOctetStringValue(String attrOid) throws Pkcs7DecodingException {
+            Asn1OpaqueObject value = getSingleValue(attrOid);
+            if (value == null) {
+                return null;
+            }
+            try {
+                return Asn1BerParser.parse(value.getEncoded(), OctetStringChoice.class).value;
+            } catch (Asn1DecodingException e) {
+                throw new Pkcs7DecodingException(&quot;Failed to decode OBJECT IDENTIFIER&quot;, e);
+            }
+        }</pre></details></section></main></html>

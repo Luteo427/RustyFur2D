@@ -1,0 +1,160 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/scene/3d/lightmap_gi_editor_plugin.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/scene/3d/lightmap_gi_editor_plugin.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/lightmap_gi_editor_plugin.cpp">Файл в релизе</a><section><h2 id="f0"><code>void LightmapGIEditorPlugin::_bake_select_file(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/lightmap_gi_editor_plugin.cpp#L47-L134">Строки 47–134</a> · Объявление или определение<p>Вызовы в исходнике · <code>LightmapGIEditorPlugin::_bake_select_file</code>, <code>OS::get_singleton</code>, <code>lightmap-&gt;get_light_data</code>, <code>lightmapGIData.is_valid</code>, <code>lightmapGIData-&gt;get_path</code>, <code>path.is_resource_file</code>, <code>path.find</code>, <code>path.substr</code></p><details><summary>Текст исходника</summary><pre>void LightmapGIEditorPlugin::_bake_select_file(const String &amp;p_file) {
+	if (lightmap) {
+		LightmapGI::BakeError err = LightmapGI::BAKE_ERROR_OK;
+		const uint64_t time_started = OS::get_singleton()-&gt;get_ticks_msec();
+		if (get_tree()-&gt;get_edited_scene_root()) {
+			Ref&lt;LightmapGIData&gt; lightmapGIData = lightmap-&gt;get_light_data();
+
+			if (lightmapGIData.is_valid()) {
+				String path = lightmapGIData-&gt;get_path();
+				if (!path.is_resource_file()) {
+					int srpos = path.find(&quot;::&quot;);
+					if (srpos != -1) {
+						String base = path.substr(0, srpos);
+						if (ResourceLoader::get_resource_type(base) == &quot;PackedScene&quot;) {
+							if (!get_tree()-&gt;get_edited_scene_root() || get_tree()-&gt;get_edited_scene_root()-&gt;get_scene_file_path() != base) {
+								err = LightmapGI::BAKE_ERROR_FOREIGN_DATA;
+							}
+						} else {
+							if (FileAccess::exists(base + &quot;.import&quot;)) {
+								err = LightmapGI::BAKE_ERROR_FOREIGN_DATA;
+							}
+						}
+					}
+				} else {
+					if (FileAccess::exists(path + &quot;.import&quot;)) {
+						err = LightmapGI::BAKE_ERROR_FOREIGN_DATA;
+					}
+				}
+			}
+
+			if (err == LightmapGI::BAKE_ERROR_OK) {
+				if (get_tree()-&gt;get_edited_scene_root() == lightmap) {
+					err = lightmap-&gt;bake(lightmap, p_file, bake_func_step);
+				} else {
+					err = lightmap-&gt;bake(lightmap-&gt;get_parent(), p_file, bake_func_step);
+				}
+			}
+		} else {
+			err = LightmapGI::BAKE_ERROR_NO_SCENE_ROOT;
+		}
+
+		bake_func_end(time_started);
+
+		switch (err) {
+			case LightmapGI::BAKE_ERROR_NO_SAVE_PATH: {
+				String scene_path = lightmap-&gt;get_scene_file_path();
+				if (scene_path.is_empty() &amp;&amp; lightmap-&gt;get_owner()) {
+					scene_path = lightmap-&gt;get_owner()-&gt;get_scene_file_path();
+				}
+				if (scene_path.is_empty()) {
+					EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;Can&#x27;t determine a save path for lightmap images.\nSave your scene and try again.&quot;));
+					break;
+				}
+				scene_path = scene_path.get_basename() + &quot;.lmbake&quot;;
+
+				file_dialog-&gt;set_current_path(scene_path);
+				file_dialog-&gt;popup_file_dialog();
+			} break;
+			case LightmapGI::BAKE_ERROR_NO_MESHES: {
+				EditorNode::get_singleton()-&gt;show_warning(
+						TTR(&quot;No meshes with lightmapping support to bake. Make sure they contain UV2 data and their Global Illumination property is set to Static.&quot;) +
+						String::utf8(&quot;\n\n•  &quot;) + TTR(&quot;To import a scene with lightmapping support, set Meshes &gt; Light Baking to Static Lightmaps in the Import dock.&quot;) +
+						String::utf8(&quot;\n•  &quot;) + TTR(&quot;To enable lightmapping support on a primitive mesh, edit the PrimitiveMesh resource in the inspector and check Add UV2.&quot;) +
+						String::utf8(&quot;\n•  &quot;) + TTR(&quot;To enable lightmapping support on a CSG mesh, select the root CSG node and choose CSG &gt; Bake Mesh Instance at the top of the 3D editor viewport.\nSelect the generated MeshInstance3D node and choose Mesh &gt; Unwrap UV2 for Lightmap/AO at the top of the 3D editor viewport.&quot;));
+			} break;
+			case LightmapGI::BAKE_ERROR_CANT_CREATE_IMAGE: {
+				EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;Failed creating lightmap images. Make sure the lightmap destination path is writable.&quot;));
+			} break;
+			case LightmapGI::BAKE_ERROR_NO_SCENE_ROOT: {
+				EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;No editor scene root found.&quot;));
+			} break;
+			case LightmapGI::BAKE_ERROR_FOREIGN_DATA: {
+				EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;Lightmap data is not local to the scene.&quot;));
+			} break;
+			case LightmapGI::BAKE_ERROR_TEXTURE_SIZE_TOO_SMALL: {
+				EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;Maximum texture size is too small for the lightmap images.\nWhile this can be fixed by increasing the maximum texture size, it is recommended you split the scene into more objects instead.&quot;));
+			} break;
+			case LightmapGI::BAKE_ERROR_LIGHTMAP_TOO_SMALL: {
+				EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;Failed creating lightmap images. Make sure all meshes to bake have the Lightmap Size Hint property set high enough, and the LightmapGI&#x27;s Texel Scale value is not too low.&quot;));
+			} break;
+			case LightmapGI::BAKE_ERROR_ATLAS_TOO_SMALL: {
+				EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;Failed fitting a lightmap image into an atlas. This should never happen and should be reported.&quot;));
+			} break;
+			default: {
+			} break;
+		}
+	}
+}</pre></details></section><section><h2 id="f1"><code>void LightmapGIEditorPlugin::_bake()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/lightmap_gi_editor_plugin.cpp#L136-L138">Строки 136–138</a> · Объявление или определение<p>Вызовы в исходнике · <code>LightmapGIEditorPlugin::_bake</code></p><details><summary>Текст исходника</summary><pre>void LightmapGIEditorPlugin::_bake() {
+	_bake_select_file(&quot;&quot;);
+}</pre></details></section><section><h2 id="f2"><code>void LightmapGIEditorPlugin::edit(Object * p_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/lightmap_gi_editor_plugin.cpp#L140-L147">Строки 140–147</a> · Объявление или определение<p>Вызовы в исходнике · <code>LightmapGIEditorPlugin::edit</code></p><details><summary>Текст исходника</summary><pre>void LightmapGIEditorPlugin::edit(Object *p_object) {
+	LightmapGI *s = Object::cast_to&lt;LightmapGI&gt;(p_object);
+	if (!s) {
+		return;
+	}
+
+	lightmap = s;
+}</pre></details></section><section><h2 id="f3"><code>bool LightmapGIEditorPlugin::handles(Object * p_object) const</code></h2><p>Возвращает <code>p_object-&gt;is_class(&quot;LightmapGI&quot;)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/lightmap_gi_editor_plugin.cpp#L149-L151">Строки 149–151</a> · Объявление или определение<p>Выражения возврата · <code>p_object-&gt;is_class(&quot;LightmapGI&quot;)</code></p><p>Вызовы в исходнике · <code>LightmapGIEditorPlugin::handles</code>, <code>p_object-&gt;is_class</code></p><details><summary>Текст исходника</summary><pre>bool LightmapGIEditorPlugin::handles(Object *p_object) const {
+	return p_object-&gt;is_class(&quot;LightmapGI&quot;);
+}</pre></details></section><section><h2 id="f4"><code>void LightmapGIEditorPlugin::make_visible(bool p_visible)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/lightmap_gi_editor_plugin.cpp#L153-L159">Строки 153–159</a> · Объявление или определение<p>Вызовы в исходнике · <code>LightmapGIEditorPlugin::make_visible</code>, <code>bake-&gt;show</code>, <code>bake-&gt;hide</code></p><details><summary>Текст исходника</summary><pre>void LightmapGIEditorPlugin::make_visible(bool p_visible) {
+	if (p_visible) {
+		bake-&gt;show();
+	} else {
+		bake-&gt;hide();
+	}
+}</pre></details></section><section><h2 id="f5"><code>bool LightmapGIEditorPlugin::bake_func_step(float p_progress,const String &amp; p_description,void *,bool p_refresh)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/lightmap_gi_editor_plugin.cpp#L163-L169">Строки 163–169</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(tmp_progress, false);</code></p><p>Выражения возврата · <code>tmp_progress-&gt;step(p_description, p_progress * 1000, p_refresh)</code></p><p>Вызовы в исходнике · <code>LightmapGIEditorPlugin::bake_func_step</code>, <code>tmp_progress-&gt;step</code></p><details><summary>Текст исходника</summary><pre>bool LightmapGIEditorPlugin::bake_func_step(float p_progress, const String &amp;p_description, void *, bool p_refresh) {
+	if (!tmp_progress) {
+		tmp_progress = memnew(EditorProgress(&quot;bake_lightmaps&quot;, TTR(&quot;Bake Lightmaps&quot;), 1000, true));
+		ERR_FAIL_NULL_V(tmp_progress, false);
+	}
+	return tmp_progress-&gt;step(p_description, p_progress * 1000, p_refresh);
+}</pre></details></section><section><h2 id="f6"><code>void LightmapGIEditorPlugin::bake_func_end(uint64_t p_time_started)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/lightmap_gi_editor_plugin.cpp#L171-L183">Строки 171–183</a> · Объявление или определение<p>Вызовы в исходнике · <code>LightmapGIEditorPlugin::bake_func_end</code>, <code>OS::get_singleton</code>, <code>DisplayServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void LightmapGIEditorPlugin::bake_func_end(uint64_t p_time_started) {
+	if (tmp_progress != nullptr) {
+		memdelete(tmp_progress);
+		tmp_progress = nullptr;
+	}
+
+	const int time_taken = OS::get_singleton()-&gt;get_ticks_msec() - p_time_started;
+	print_line(vformat(&quot;Done baking lightmaps in %02d:%02d:%02d.%02d.&quot;, time_taken / 3&#x27;600&#x27;000, (time_taken % 3&#x27;600&#x27;000) / 60&#x27;000, (time_taken % 60&#x27;000) / 1000, (time_taken % 1000) / 10));
+	// Request attention in case the user was doing something else.
+	// Baking lightmaps is likely the editor task that can take the most time,
+	// so only request the attention for baking lightmaps.
+	DisplayServer::get_singleton()-&gt;window_request_attention();
+}</pre></details></section><section><h2 id="f7"><code>void LightmapGIEditorPlugin::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/lightmap_gi_editor_plugin.cpp#L185-L187">Строки 185–187</a> · Объявление или определение<p>Вызовы в исходнике · <code>LightmapGIEditorPlugin::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void LightmapGIEditorPlugin::_bind_methods() {
+	ClassDB::bind_method(&quot;_bake&quot;, &amp;LightmapGIEditorPlugin::_bake);
+}</pre></details></section><section><h2 id="f8"><code>LightmapGIEditorPlugin::LightmapGIEditorPlugin()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/scene/3d/lightmap_gi_editor_plugin.cpp#L189-L224">Строки 189–224</a> · Объявление или определение<p>Вызовы в исходнике · <code>LightmapGIEditorPlugin::LightmapGIEditorPlugin</code>, <code>bake-&gt;set_theme_type_variation</code>, <code>bake-&gt;set_button_icon</code>, <code>EditorNode::get_singleton</code>, <code>bake-&gt;set_text</code>, <code>DisplayServer::get_singleton</code>, <code>bake-&gt;set_disabled</code>, <code>bake-&gt;set_tooltip_text</code></p><details><summary>Текст исходника</summary><pre>LightmapGIEditorPlugin::LightmapGIEditorPlugin() {
+	bake = memnew(Button);
+	bake-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	// TODO: Rework this as a dedicated toolbar control so we can hook into theme changes and update it
+	// when the editor theme updates.
+	bake-&gt;set_button_icon(EditorNode::get_singleton()-&gt;get_editor_theme()-&gt;get_icon(SNAME(&quot;Bake&quot;), EditorStringName(EditorIcons)));
+	bake-&gt;set_text(TTR(&quot;Bake Lightmaps&quot;));
+
+#ifdef MODULE_LIGHTMAPPER_RD_ENABLED
+	// Disable lightmap baking if not supported on the current GPU.
+	if (!DisplayServer::get_singleton()-&gt;can_create_rendering_device()) {
+		bake-&gt;set_disabled(true);
+		bake-&gt;set_tooltip_text(vformat(TTR(&quot;Lightmap baking is not supported on this GPU (%s).&quot;), RenderingServer::get_singleton()-&gt;get_video_adapter_name()));
+	}
+#else
+	// Disable lightmap baking if the module is disabled at compile-time.
+	bake-&gt;set_disabled(true);
+#if defined(ANDROID_ENABLED) || defined(APPLE_EMBEDDED_ENABLED)
+	bake-&gt;set_tooltip_text(vformat(TTR(&quot;Lightmaps cannot be baked on %s.&quot;), OS::get_singleton()-&gt;get_name()));
+#else
+	bake-&gt;set_tooltip_text(TTR(&quot;Lightmaps cannot be baked, as the `lightmapper_rd` module was disabled at compile-time.&quot;));
+#endif
+#endif // MODULE_LIGHTMAPPER_RD_ENABLED
+
+	bake-&gt;hide();
+	bake-&gt;connect(SceneStringName(pressed), Callable(this, &quot;_bake&quot;));
+	add_control_to_container(CONTAINER_SPATIAL_EDITOR_MENU, bake);
+	lightmap = nullptr;
+
+	file_dialog = memnew(EditorFileDialog);
+	file_dialog-&gt;set_file_mode(EditorFileDialog::FILE_MODE_SAVE_FILE);
+	file_dialog-&gt;add_filter(&quot;*.lmbake&quot;, TTR(&quot;LightMap Bake&quot;));
+	file_dialog-&gt;set_title(TTR(&quot;Select lightmap bake file:&quot;));
+	file_dialog-&gt;connect(&quot;file_selected&quot;, callable_mp(this, &amp;LightmapGIEditorPlugin::_bake_select_file));
+	bake-&gt;add_child(file_dialog);
+}</pre></details></section></main></html>

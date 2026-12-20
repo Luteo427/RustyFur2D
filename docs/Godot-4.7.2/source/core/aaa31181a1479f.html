@@ -1,0 +1,380 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/templates/rid_owner.h</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/templates/rid_owner.h</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h">Файл в релизе</a><section><h2 id="f0"><code>RID RID_AllocBase::_make_from_id(uint64_t p_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L71-L75">Строки 71–75</a> · Объявление или определение<p>Выражения возврата · <code>rid</code></p><details><summary>Текст исходника</summary><pre>	static RID _make_from_id(uint64_t p_id) {
+		RID rid;
+		rid._id = p_id;
+		return rid;
+	}</pre></details></section><section><h2 id="f1"><code>RID RID_AllocBase::_gen_rid()</code></h2><p>Возвращает <code>_make_from_id(_gen_id())</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L77-L79">Строки 77–79</a> · Объявление или определение<p>Выражения возврата · <code>_make_from_id(_gen_id())</code></p><details><summary>Текст исходника</summary><pre>	static RID _gen_rid() {
+		return _make_from_id(_gen_id());
+	}</pre></details></section><section><h2 id="f2"><code>uint64_t RID_AllocBase::_gen_id()</code></h2><p>Возвращает <code>base_id.increment()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L83-L85">Строки 83–85</a> · Объявление или определение<p>Выражения возврата · <code>base_id.increment()</code></p><p>Вызовы в исходнике · <code>base_id.increment</code></p><details><summary>Текст исходника</summary><pre>	static uint64_t _gen_id() {
+		return base_id.increment();
+	}</pre></details></section><section><h2 id="f3"><code>RID_AllocBase::~RID_AllocBase()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L88">Строки 88–88</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual ~RID_AllocBase() {}</pre></details></section><section><h2 id="f4"><code>_FORCE_INLINE_ RID RID_Alloc::_allocate_rid()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L109-L172">Строки 109–172</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(RID(), vformat(&quot;Element limit for RID of type &#x27;%s&#x27; reached.&quot;, String(description)));</code>, <code>ERR_FAIL_V_MSG(RID(), &quot;Element limit reached.&quot;);</code></p><p>Выражения возврата · <code>_make_from_id(id)</code></p><p>Вызовы в исходнике · <code>mutex.lock</code>, <code>mutex.unlock</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID _allocate_rid() {
+		if constexpr (THREAD_SAFE) {
+			mutex.lock();
+		}
+
+		if (alloc_count == max_alloc) {
+			//allocate a new chunk
+			uint32_t chunk_count = alloc_count == 0 ? 0 : (max_alloc / elements_in_chunk);
+			if (THREAD_SAFE &amp;&amp; chunk_count == chunk_limit) {
+				mutex.unlock();
+				if (description != nullptr) {
+					ERR_FAIL_V_MSG(RID(), vformat(&quot;Element limit for RID of type &#x27;%s&#x27; reached.&quot;, String(description)));
+				} else {
+					ERR_FAIL_V_MSG(RID(), &quot;Element limit reached.&quot;);
+				}
+			}
+
+			//grow chunks
+			if constexpr (!THREAD_SAFE) {
+				chunks = (Chunk **)memrealloc(chunks, sizeof(Chunk *) * (chunk_count + 1));
+			}
+			chunks[chunk_count] = (Chunk *)memalloc(sizeof(Chunk) * elements_in_chunk); //but don&#x27;t initialize
+			//grow free lists
+			if constexpr (!THREAD_SAFE) {
+				free_list_chunks = (uint32_t **)memrealloc(free_list_chunks, sizeof(uint32_t *) * (chunk_count + 1));
+			}
+			free_list_chunks[chunk_count] = (uint32_t *)memalloc(sizeof(uint32_t) * elements_in_chunk);
+
+			//initialize
+			for (uint32_t i = 0; i &lt; elements_in_chunk; i++) {
+				// Don&#x27;t initialize chunk.
+				chunks[chunk_count][i].validator = 0xFFFFFFFF;
+				free_list_chunks[chunk_count][i] = alloc_count + i;
+			}
+
+			if constexpr (THREAD_SAFE) {
+				// Store atomically to avoid data race with the load in get_or_null().
+				((std::atomic&lt;uint32_t&gt; *)&amp;max_alloc)-&gt;store(max_alloc + elements_in_chunk, std::memory_order_relaxed);
+			} else {
+				max_alloc += elements_in_chunk;
+			}
+		}
+
+		uint32_t free_index = free_list_chunks[alloc_count / elements_in_chunk][alloc_count % elements_in_chunk];
+
+		uint32_t free_chunk = free_index / elements_in_chunk;
+		uint32_t free_element = free_index % elements_in_chunk;
+
+		uint32_t validator = 1 + (uint32_t)(_gen_id() % 0x7FFFFFFF);
+		uint64_t id = validator;
+		id &lt;&lt;= 32;
+		id |= free_index;
+
+		chunks[free_chunk][free_element].validator = validator;
+		chunks[free_chunk][free_element].validator |= 0x80000000; //mark uninitialized bit
+
+		alloc_count++;
+
+		if constexpr (THREAD_SAFE) {
+			mutex.unlock();
+		}
+
+		return _make_from_id(id);
+	}</pre></details></section><section><h2 id="f5"><code>RID RID_Alloc::make_rid()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L175-L179">Строки 175–179</a> · Объявление или определение<p>Выражения возврата · <code>rid</code></p><details><summary>Текст исходника</summary><pre>	RID make_rid() {
+		RID rid = _allocate_rid();
+		initialize_rid(rid);
+		return rid;
+	}</pre></details></section><section><h2 id="f6"><code>RID RID_Alloc::make_rid(const T &amp; p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L180-L184">Строки 180–184</a> · Объявление или определение<p>Выражения возврата · <code>rid</code></p><details><summary>Текст исходника</summary><pre>	RID make_rid(const T &amp;p_value) {
+		RID rid = _allocate_rid();
+		initialize_rid(rid, p_value);
+		return rid;
+	}</pre></details></section><section><h2 id="f7"><code>RID RID_Alloc::allocate_rid()</code></h2><p>Возвращает <code>_allocate_rid()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L187-L189">Строки 187–189</a> · Объявление или определение<p>Выражения возврата · <code>_allocate_rid()</code></p><details><summary>Текст исходника</summary><pre>	RID allocate_rid() {
+		return _allocate_rid();
+	}</pre></details></section><section><h2 id="f8"><code>_FORCE_INLINE_ T * RID_Alloc::get_or_null(const RID &amp; p_rid,bool p_initialize=false)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L191-L261">Строки 191–261</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(nullptr, &quot;Initializing already initialized RID&quot;);</code>, <code>ERR_FAIL_V_MSG(nullptr, &quot;Attempting to initialize the wrong RID&quot;);</code>, <code>ERR_FAIL_V_MSG(nullptr, &quot;Attempting to use an uninitialized RID&quot;);</code></p><p>Выражения возврата · <code>nullptr</code>, <code>ptr</code></p><p>Вызовы в исходнике · <code>p_rid.get_id</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ T *get_or_null(const RID &amp;p_rid, bool p_initialize = false) {
+		if (p_rid == RID()) {
+			return nullptr;
+		}
+
+		if constexpr (THREAD_SAFE) {
+			SYNC_ACQUIRE;
+		}
+
+		uint64_t id = p_rid.get_id();
+		uint32_t idx = uint32_t(id &amp; 0xFFFFFFFF);
+		uint32_t ma;
+		if constexpr (THREAD_SAFE) { // Read atomically to avoid data race with the store in _allocate_rid().
+			ma = ((std::atomic&lt;uint32_t&gt; *)&amp;max_alloc)-&gt;load(std::memory_order_relaxed);
+		} else {
+			ma = max_alloc;
+		}
+		if (unlikely(idx &gt;= ma)) {
+			return nullptr;
+		}
+
+		uint32_t idx_chunk = idx / elements_in_chunk;
+		uint32_t idx_element = idx % elements_in_chunk;
+
+		uint32_t validator = uint32_t(id &gt;&gt; 32);
+
+		if constexpr (THREAD_SAFE) {
+#ifdef TSAN_ENABLED
+			__tsan_acquire(&amp;chunks[idx_chunk]); // We know not a race in practice.
+			__tsan_acquire(&amp;chunks[idx_chunk][idx_element]); // We know not a race in practice.
+#endif
+		}
+
+		Chunk &amp;c = chunks[idx_chunk][idx_element];
+
+		if constexpr (THREAD_SAFE) {
+#ifdef TSAN_ENABLED
+			__tsan_release(&amp;chunks[idx_chunk]);
+			__tsan_release(&amp;chunks[idx_chunk][idx_element]);
+			__tsan_acquire(&amp;c.validator); // We know not a race in practice.
+#endif
+		}
+
+		if (unlikely(p_initialize)) {
+			if (unlikely(!(c.validator &amp; 0x80000000))) {
+				ERR_FAIL_V_MSG(nullptr, &quot;Initializing already initialized RID&quot;);
+			}
+
+			if (unlikely((c.validator &amp; 0x7FFFFFFF) != validator)) {
+				ERR_FAIL_V_MSG(nullptr, &quot;Attempting to initialize the wrong RID&quot;);
+			}
+
+			c.validator &amp;= 0x7FFFFFFF; //initialized
+
+		} else if (unlikely(c.validator != validator)) {
+			if ((c.validator &amp; 0x80000000) &amp;&amp; c.validator != 0xFFFFFFFF) {
+				ERR_FAIL_V_MSG(nullptr, &quot;Attempting to use an uninitialized RID&quot;);
+			}
+			return nullptr;
+		}
+
+		if constexpr (THREAD_SAFE) {
+#ifdef TSAN_ENABLED
+			__tsan_release(&amp;c.validator);
+#endif
+		}
+
+		T *ptr = &amp;c.data;
+
+		return ptr;
+	}</pre></details></section><section><h2 id="f9"><code>void RID_Alloc::initialize_rid(RID p_rid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L262-L280">Строки 262–280</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(mem);</code></p><details><summary>Текст исходника</summary><pre>	void initialize_rid(RID p_rid) {
+		T *mem = get_or_null(p_rid, true);
+		ERR_FAIL_NULL(mem);
+
+		if constexpr (THREAD_SAFE) {
+#ifdef TSAN_ENABLED
+			__tsan_acquire(mem); // We know not a race in practice.
+#endif
+		}
+
+		memnew_placement(mem, T);
+
+		if constexpr (THREAD_SAFE) {
+#ifdef TSAN_ENABLED
+			__tsan_release(mem);
+#endif
+			SYNC_RELEASE;
+		}
+	}</pre></details></section><section><h2 id="f10"><code>void RID_Alloc::initialize_rid(RID p_rid,const T &amp; p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L282-L300">Строки 282–300</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(mem);</code></p><details><summary>Текст исходника</summary><pre>	void initialize_rid(RID p_rid, const T &amp;p_value) {
+		T *mem = get_or_null(p_rid, true);
+		ERR_FAIL_NULL(mem);
+
+		if constexpr (THREAD_SAFE) {
+#ifdef TSAN_ENABLED
+			__tsan_acquire(mem); // We know not a race in practice.
+#endif
+		}
+
+		memnew_placement(mem, T(p_value));
+
+		if constexpr (THREAD_SAFE) {
+#ifdef TSAN_ENABLED
+			__tsan_release(mem);
+#endif
+			SYNC_RELEASE;
+		}
+	}</pre></details></section><section><h2 id="f11"><code>_FORCE_INLINE_ bool RID_Alloc::owns(const RID &amp; p_rid) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L302-L328">Строки 302–328</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>owned</code></p><p>Вызовы в исходнике · <code>mutex.lock</code>, <code>p_rid.get_id</code>, <code>mutex.unlock</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool owns(const RID &amp;p_rid) const {
+		if constexpr (THREAD_SAFE) {
+			mutex.lock();
+		}
+
+		uint64_t id = p_rid.get_id();
+		uint32_t idx = uint32_t(id &amp; 0xFFFFFFFF);
+		if (unlikely(idx &gt;= max_alloc)) {
+			if constexpr (THREAD_SAFE) {
+				mutex.unlock();
+			}
+			return false;
+		}
+
+		uint32_t idx_chunk = idx / elements_in_chunk;
+		uint32_t idx_element = idx % elements_in_chunk;
+
+		uint32_t validator = uint32_t(id &gt;&gt; 32);
+
+		bool owned = (chunks[idx_chunk][idx_element].validator &amp; 0x7FFFFFFF) == validator;
+
+		if constexpr (THREAD_SAFE) {
+			mutex.unlock();
+		}
+
+		return owned;
+	}</pre></details></section><section><h2 id="f12"><code>_FORCE_INLINE_ void RID_Alloc::free(const RID &amp; p_rid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L330-L369">Строки 330–369</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_MSG(&quot;Attempted to free an uninitialized or invalid RID&quot;);</code></p><p>Вызовы в исходнике · <code>mutex.lock</code>, <code>p_rid.get_id</code>, <code>mutex.unlock</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void free(const RID &amp;p_rid) {
+		if constexpr (THREAD_SAFE) {
+			mutex.lock();
+		}
+
+		uint64_t id = p_rid.get_id();
+		uint32_t idx = uint32_t(id &amp; 0xFFFFFFFF);
+		if (unlikely(idx &gt;= max_alloc)) {
+			if constexpr (THREAD_SAFE) {
+				mutex.unlock();
+			}
+			ERR_FAIL();
+		}
+
+		uint32_t idx_chunk = idx / elements_in_chunk;
+		uint32_t idx_element = idx % elements_in_chunk;
+
+		uint32_t validator = uint32_t(id &gt;&gt; 32);
+		if (unlikely(chunks[idx_chunk][idx_element].validator &amp; 0x80000000)) {
+			if constexpr (THREAD_SAFE) {
+				mutex.unlock();
+			}
+			ERR_FAIL_MSG(&quot;Attempted to free an uninitialized or invalid RID&quot;);
+		} else if (unlikely(chunks[idx_chunk][idx_element].validator != validator)) {
+			if constexpr (THREAD_SAFE) {
+				mutex.unlock();
+			}
+			ERR_FAIL();
+		}
+
+		chunks[idx_chunk][idx_element].data.~T();
+		chunks[idx_chunk][idx_element].validator = 0xFFFFFFFF; // go invalid
+
+		alloc_count--;
+		free_list_chunks[alloc_count / elements_in_chunk][alloc_count % elements_in_chunk] = idx;
+
+		if constexpr (THREAD_SAFE) {
+			mutex.unlock();
+		}
+	}</pre></details></section><section><h2 id="f13"><code>_FORCE_INLINE_ uint32_t RID_Alloc::get_rid_count() const</code></h2><p>Возвращает <code>alloc_count</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L371-L373">Строки 371–373</a> · Объявление или определение<p>Выражения возврата · <code>alloc_count</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t get_rid_count() const {
+		return alloc_count;
+	}</pre></details></section><section><h2 id="f14"><code>LocalVector&lt;RID&gt; RID_Alloc::get_owned_list() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L374-L389">Строки 374–389</a> · Объявление или определение<p>Выражения возврата · <code>owned</code></p><p>Вызовы в исходнике · <code>mutex.lock</code>, <code>owned.push_back</code>, <code>mutex.unlock</code></p><details><summary>Текст исходника</summary><pre>	LocalVector&lt;RID&gt; get_owned_list() const {
+		LocalVector&lt;RID&gt; owned;
+		if constexpr (THREAD_SAFE) {
+			mutex.lock();
+		}
+		for (size_t i = 0; i &lt; max_alloc; i++) {
+			uint64_t validator = chunks[i / elements_in_chunk][i % elements_in_chunk].validator;
+			if (validator != 0xFFFFFFFF) {
+				owned.push_back(_make_from_id((validator &lt;&lt; 32) | i));
+			}
+		}
+		if constexpr (THREAD_SAFE) {
+			mutex.unlock();
+		}
+		return owned;
+	}</pre></details></section><section><h2 id="f15"><code>void RID_Alloc::fill_owned_buffer(RID * p_rid_buffer) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L392-L408">Строки 392–408</a> · Объявление или определение<p>Вызовы в исходнике · <code>mutex.lock</code>, <code>mutex.unlock</code></p><details><summary>Текст исходника</summary><pre>	void fill_owned_buffer(RID *p_rid_buffer) const {
+		if constexpr (THREAD_SAFE) {
+			mutex.lock();
+		}
+		uint32_t idx = 0;
+		for (size_t i = 0; i &lt; max_alloc; i++) {
+			uint64_t validator = chunks[i / elements_in_chunk][i % elements_in_chunk].validator;
+			if (validator != 0xFFFFFFFF) {
+				p_rid_buffer[idx] = _make_from_id((validator &lt;&lt; 32) | i);
+				idx++;
+			}
+		}
+
+		if constexpr (THREAD_SAFE) {
+			mutex.unlock();
+		}
+	}</pre></details></section><section><h2 id="f16"><code>void RID_Alloc::set_description(const char * p_description)</code></h2><p>Записывает <code>p_description</code> в <code>description</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L410-L412">Строки 410–412</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	void set_description(const char *p_description) {
+		description = p_description;
+	}</pre></details></section><section><h2 id="f17"><code>RID_Alloc::RID_Alloc(uint32_t p_target_chunk_byte_size=65536,uint32_t p_maximum_number_of_elements=262144)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L414-L422">Строки 414–422</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	RID_Alloc(uint32_t p_target_chunk_byte_size = 65536, uint32_t p_maximum_number_of_elements = 262144) {
+		elements_in_chunk = sizeof(T) &gt; p_target_chunk_byte_size ? 1 : (p_target_chunk_byte_size / sizeof(T));
+		if constexpr (THREAD_SAFE) {
+			chunk_limit = (p_maximum_number_of_elements / elements_in_chunk) + 1;
+			chunks = (Chunk **)memalloc(sizeof(Chunk *) * chunk_limit);
+			free_list_chunks = (uint32_t **)memalloc(sizeof(uint32_t *) * chunk_limit);
+			SYNC_RELEASE;
+		}
+	}</pre></details></section><section><h2 id="f18"><code>RID_Alloc::~RID_Alloc()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L424-L454">Строки 424–454</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	~RID_Alloc() {
+		if constexpr (THREAD_SAFE) {
+			SYNC_ACQUIRE;
+		}
+
+		if (alloc_count) {
+			print_error(vformat(&quot;ERROR: %d RID allocations of type &#x27;%s&#x27; were leaked at exit.&quot;,
+					alloc_count, description ? description : typeid(T).name()));
+
+			for (size_t i = 0; i &lt; max_alloc; i++) {
+				uint32_t validator = chunks[i / elements_in_chunk][i % elements_in_chunk].validator;
+				if (validator &amp; 0x80000000) {
+					continue; //uninitialized
+				}
+				if (validator != 0xFFFFFFFF) {
+					chunks[i / elements_in_chunk][i % elements_in_chunk].data.~T();
+				}
+			}
+		}
+
+		uint32_t chunk_count = max_alloc / elements_in_chunk;
+		for (uint32_t i = 0; i &lt; chunk_count; i++) {
+			memfree(chunks[i]);
+			memfree(free_list_chunks[i]);
+		}
+
+		if (chunks) {
+			memfree(chunks);
+			memfree(free_list_chunks);
+		}
+	}</pre></details></section><section><h2 id="f19"><code>_FORCE_INLINE_ RID RID_PtrOwner::make_rid(T * p_ptr)</code></h2><p>Возвращает <code>alloc.make_rid(p_ptr)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L462-L464">Строки 462–464</a> · Объявление или определение<p>Выражения возврата · <code>alloc.make_rid(p_ptr)</code></p><p>Вызовы в исходнике · <code>alloc.make_rid</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID make_rid(T *p_ptr) {
+		return alloc.make_rid(p_ptr);
+	}</pre></details></section><section><h2 id="f20"><code>_FORCE_INLINE_ RID RID_PtrOwner::allocate_rid()</code></h2><p>Возвращает <code>alloc.allocate_rid()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L466-L468">Строки 466–468</a> · Объявление или определение<p>Выражения возврата · <code>alloc.allocate_rid()</code></p><p>Вызовы в исходнике · <code>alloc.allocate_rid</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID allocate_rid() {
+		return alloc.allocate_rid();
+	}</pre></details></section><section><h2 id="f21"><code>_FORCE_INLINE_ void RID_PtrOwner::initialize_rid(RID p_rid,T * p_ptr)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L470-L472">Строки 470–472</a> · Объявление или определение<p>Вызовы в исходнике · <code>alloc.initialize_rid</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void initialize_rid(RID p_rid, T *p_ptr) {
+		alloc.initialize_rid(p_rid, p_ptr);
+	}</pre></details></section><section><h2 id="f22"><code>_FORCE_INLINE_ T * RID_PtrOwner::get_or_null(const RID &amp; p_rid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L474-L480">Строки 474–480</a> · Объявление или определение<p>Выражения возврата · <code>nullptr</code>, <code>*ptr</code></p><p>Вызовы в исходнике · <code>alloc.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ T *get_or_null(const RID &amp;p_rid) {
+		T **ptr = alloc.get_or_null(p_rid);
+		if (unlikely(!ptr)) {
+			return nullptr;
+		}
+		return *ptr;
+	}</pre></details></section><section><h2 id="f23"><code>_FORCE_INLINE_ void RID_PtrOwner::replace(const RID &amp; p_rid,T * p_new_ptr)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L482-L486">Строки 482–486</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(ptr);</code></p><p>Вызовы в исходнике · <code>alloc.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void replace(const RID &amp;p_rid, T *p_new_ptr) {
+		T **ptr = alloc.get_or_null(p_rid);
+		ERR_FAIL_NULL(ptr);
+		*ptr = p_new_ptr;
+	}</pre></details></section><section><h2 id="f24"><code>_FORCE_INLINE_ bool RID_PtrOwner::owns(const RID &amp; p_rid) const</code></h2><p>Возвращает <code>alloc.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L488-L490">Строки 488–490</a> · Объявление или определение<p>Выражения возврата · <code>alloc.owns(p_rid)</code></p><p>Вызовы в исходнике · <code>alloc.owns</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool owns(const RID &amp;p_rid) const {
+		return alloc.owns(p_rid);
+	}</pre></details></section><section><h2 id="f25"><code>_FORCE_INLINE_ void RID_PtrOwner::free(const RID &amp; p_rid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L492-L494">Строки 492–494</a> · Объявление или определение<p>Вызовы в исходнике · <code>alloc.free</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void free(const RID &amp;p_rid) {
+		alloc.free(p_rid);
+	}</pre></details></section><section><h2 id="f26"><code>_FORCE_INLINE_ uint32_t RID_PtrOwner::get_rid_count() const</code></h2><p>Возвращает <code>alloc.get_rid_count()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L496-L498">Строки 496–498</a> · Объявление или определение<p>Выражения возврата · <code>alloc.get_rid_count()</code></p><p>Вызовы в исходнике · <code>alloc.get_rid_count</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t get_rid_count() const {
+		return alloc.get_rid_count();
+	}</pre></details></section><section><h2 id="f27"><code>_FORCE_INLINE_ LocalVector&lt;RID&gt; RID_PtrOwner::get_owned_list() const</code></h2><p>Возвращает <code>alloc.get_owned_list()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L500-L502">Строки 500–502</a> · Объявление или определение<p>Выражения возврата · <code>alloc.get_owned_list()</code></p><p>Вызовы в исходнике · <code>alloc.get_owned_list</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ LocalVector&lt;RID&gt; get_owned_list() const {
+		return alloc.get_owned_list();
+	}</pre></details></section><section><h2 id="f28"><code>void RID_PtrOwner::fill_owned_buffer(RID * p_rid_buffer) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L504-L506">Строки 504–506</a> · Объявление или определение<p>Вызовы в исходнике · <code>alloc.fill_owned_buffer</code></p><details><summary>Текст исходника</summary><pre>	void fill_owned_buffer(RID *p_rid_buffer) const {
+		alloc.fill_owned_buffer(p_rid_buffer);
+	}</pre></details></section><section><h2 id="f29"><code>void RID_PtrOwner::set_description(const char * p_description)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L508-L510">Строки 508–510</a> · Объявление или определение<p>Вызовы в исходнике · <code>alloc.set_description</code></p><details><summary>Текст исходника</summary><pre>	void set_description(const char *p_description) {
+		alloc.set_description(p_description);
+	}</pre></details></section><section><h2 id="f30"><code>RID_PtrOwner::RID_PtrOwner(uint32_t p_target_chunk_byte_size=65536,uint32_t p_maximum_number_of_elements=262144)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L512-L513">Строки 512–513</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	RID_PtrOwner(uint32_t p_target_chunk_byte_size = 65536, uint32_t p_maximum_number_of_elements = 262144) :
+			alloc(p_target_chunk_byte_size, p_maximum_number_of_elements) {}</pre></details></section><section><h2 id="f31"><code>_FORCE_INLINE_ RID RID_Owner::make_rid()</code></h2><p>Возвращает <code>alloc.make_rid()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L521-L523">Строки 521–523</a> · Объявление или определение<p>Выражения возврата · <code>alloc.make_rid()</code></p><p>Вызовы в исходнике · <code>alloc.make_rid</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID make_rid() {
+		return alloc.make_rid();
+	}</pre></details></section><section><h2 id="f32"><code>_FORCE_INLINE_ RID RID_Owner::make_rid(const T &amp; p_ptr)</code></h2><p>Возвращает <code>alloc.make_rid(p_ptr)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L524-L526">Строки 524–526</a> · Объявление или определение<p>Выражения возврата · <code>alloc.make_rid(p_ptr)</code></p><p>Вызовы в исходнике · <code>alloc.make_rid</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID make_rid(const T &amp;p_ptr) {
+		return alloc.make_rid(p_ptr);
+	}</pre></details></section><section><h2 id="f33"><code>_FORCE_INLINE_ RID RID_Owner::allocate_rid()</code></h2><p>Возвращает <code>alloc.allocate_rid()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L528-L530">Строки 528–530</a> · Объявление или определение<p>Выражения возврата · <code>alloc.allocate_rid()</code></p><p>Вызовы в исходнике · <code>alloc.allocate_rid</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID allocate_rid() {
+		return alloc.allocate_rid();
+	}</pre></details></section><section><h2 id="f34"><code>_FORCE_INLINE_ void RID_Owner::initialize_rid(RID p_rid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L532-L534">Строки 532–534</a> · Объявление или определение<p>Вызовы в исходнике · <code>alloc.initialize_rid</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void initialize_rid(RID p_rid) {
+		alloc.initialize_rid(p_rid);
+	}</pre></details></section><section><h2 id="f35"><code>_FORCE_INLINE_ void RID_Owner::initialize_rid(RID p_rid,const T &amp; p_ptr)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L536-L538">Строки 536–538</a> · Объявление или определение<p>Вызовы в исходнике · <code>alloc.initialize_rid</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void initialize_rid(RID p_rid, const T &amp;p_ptr) {
+		alloc.initialize_rid(p_rid, p_ptr);
+	}</pre></details></section><section><h2 id="f36"><code>_FORCE_INLINE_ T * RID_Owner::get_or_null(const RID &amp; p_rid)</code></h2><p>Возвращает <code>alloc.get_or_null(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L540-L542">Строки 540–542</a> · Объявление или определение<p>Выражения возврата · <code>alloc.get_or_null(p_rid)</code></p><p>Вызовы в исходнике · <code>alloc.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ T *get_or_null(const RID &amp;p_rid) {
+		return alloc.get_or_null(p_rid);
+	}</pre></details></section><section><h2 id="f37"><code>_FORCE_INLINE_ bool RID_Owner::owns(const RID &amp; p_rid) const</code></h2><p>Возвращает <code>alloc.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L544-L546">Строки 544–546</a> · Объявление или определение<p>Выражения возврата · <code>alloc.owns(p_rid)</code></p><p>Вызовы в исходнике · <code>alloc.owns</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool owns(const RID &amp;p_rid) const {
+		return alloc.owns(p_rid);
+	}</pre></details></section><section><h2 id="f38"><code>_FORCE_INLINE_ void RID_Owner::free(const RID &amp; p_rid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L548-L550">Строки 548–550</a> · Объявление или определение<p>Вызовы в исходнике · <code>alloc.free</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void free(const RID &amp;p_rid) {
+		alloc.free(p_rid);
+	}</pre></details></section><section><h2 id="f39"><code>_FORCE_INLINE_ uint32_t RID_Owner::get_rid_count() const</code></h2><p>Возвращает <code>alloc.get_rid_count()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L552-L554">Строки 552–554</a> · Объявление или определение<p>Выражения возврата · <code>alloc.get_rid_count()</code></p><p>Вызовы в исходнике · <code>alloc.get_rid_count</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t get_rid_count() const {
+		return alloc.get_rid_count();
+	}</pre></details></section><section><h2 id="f40"><code>_FORCE_INLINE_ LocalVector&lt;RID&gt; RID_Owner::get_owned_list() const</code></h2><p>Возвращает <code>alloc.get_owned_list()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L556-L558">Строки 556–558</a> · Объявление или определение<p>Выражения возврата · <code>alloc.get_owned_list()</code></p><p>Вызовы в исходнике · <code>alloc.get_owned_list</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ LocalVector&lt;RID&gt; get_owned_list() const {
+		return alloc.get_owned_list();
+	}</pre></details></section><section><h2 id="f41"><code>void RID_Owner::fill_owned_buffer(RID * p_rid_buffer) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L559-L561">Строки 559–561</a> · Объявление или определение<p>Вызовы в исходнике · <code>alloc.fill_owned_buffer</code></p><details><summary>Текст исходника</summary><pre>	void fill_owned_buffer(RID *p_rid_buffer) const {
+		alloc.fill_owned_buffer(p_rid_buffer);
+	}</pre></details></section><section><h2 id="f42"><code>void RID_Owner::set_description(const char * p_description)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L563-L565">Строки 563–565</a> · Объявление или определение<p>Вызовы в исходнике · <code>alloc.set_description</code></p><details><summary>Текст исходника</summary><pre>	void set_description(const char *p_description) {
+		alloc.set_description(p_description);
+	}</pre></details></section><section><h2 id="f43"><code>RID_Owner::RID_Owner(uint32_t p_target_chunk_byte_size=65536,uint32_t p_maximum_number_of_elements=262144)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/rid_owner.h#L566-L567">Строки 566–567</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	RID_Owner(uint32_t p_target_chunk_byte_size = 65536, uint32_t p_maximum_number_of_elements = 262144) :
+			alloc(p_target_chunk_byte_size, p_maximum_number_of_elements) {}</pre></details></section></main></html>

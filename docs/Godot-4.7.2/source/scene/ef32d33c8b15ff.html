@@ -1,0 +1,197 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/main/scene_tree_fti_tests.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/main/scene_tree_fti_tests.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti_tests.cpp">Файл в релизе</a><section><h2 id="f0"><code>void SceneTreeFTITests::debug_verify_failed(const Node3D * p_node_3d,const Transform3D &amp; p_test)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti_tests.cpp#L40-L70">Строки 40–70</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTITests::debug_verify_failed</code>, <code>p_node_3d-&gt;_get_scene_tree_depth</code>, <code>p_node_3d-&gt;_get_cached_global_transform_interpolated</code>, <code>p_node_3d-&gt;get_global_transform</code>, <code>p_node_3d-&gt;get_name</code>, <code>p_node_3d-&gt;get_class_name</code>, <code>p_node_3d-&gt;get_parent_node_3d</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTITests::debug_verify_failed(const Node3D *p_node_3d, const Transform3D &amp;p_test) {
+	print_line(&quot;VERIFY FAILED\n&quot;);
+	print_line(&quot;test xform : &quot; + String(Variant(p_test)));
+
+	bool first = true;
+
+	while (p_node_3d) {
+		int32_t depth = MAX(p_node_3d-&gt;_get_scene_tree_depth(), 0);
+		String tabs;
+		for (int32_t n = 0; n &lt; depth; n++) {
+			tabs += &quot;\t&quot;;
+		}
+
+		bool interp_equal = p_node_3d-&gt;_get_cached_global_transform_interpolated() == p_test;
+		bool glob_equal = p_node_3d-&gt;get_global_transform() == p_test;
+
+		String sz = tabs + p_node_3d-&gt;get_name() + &quot; [ &quot; + p_node_3d-&gt;get_class_name() + &quot; ]\n&quot;;
+
+		if (first) {
+			sz += tabs + &quot;... &quot; + String(Variant(p_test)) + &quot;\n&quot;;
+		}
+
+		sz += tabs + (p_node_3d-&gt;data.fti_global_xform_interp_set ? &quot;[I] &quot; : &quot;[i] &quot;) + String(Variant(p_node_3d-&gt;_get_cached_global_transform_interpolated())) + (interp_equal ? &quot; ***&quot; : &quot;&quot;) + &quot;\n&quot;;
+		sz += tabs + &quot;[g] &quot; + String(Variant(p_node_3d-&gt;get_global_transform())) + (glob_equal ? &quot; ***&quot; : &quot;&quot;);
+
+		print_line(sz);
+
+		p_node_3d = p_node_3d-&gt;get_parent_node_3d();
+		first = false;
+	}
+}</pre></details></section><section><h2 id="f1"><code>void SceneTreeFTITests::update_dirty_nodes(Node * p_node,uint32_t p_current_half_frame,float p_interpolation_fraction,bool p_active,const Transform3D * p_parent_global_xform,int p_depth)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti_tests.cpp#L72-L194">Строки 72–194</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(s-&gt;data.global_transform_interpolated == test);</code></p><p>Вызовы в исходнике · <code>SceneTreeFTITests::update_dirty_nodes</code>, <code>s-&gt;is_visible</code>, <code>p_node-&gt;get_child_count</code>, <code>p_node-&gt;get_child</code>, <code>s-&gt;_test_dirty_bits</code>, <code>s-&gt;get_global_transform</code>, <code>s-&gt;is_physics_interpolated</code>, <code>TransformInterpolator::interpolate_transform_3d</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTITests::update_dirty_nodes(Node *p_node, uint32_t p_current_half_frame, float p_interpolation_fraction, bool p_active, const Transform3D *p_parent_global_xform, int p_depth) {
+	SceneTreeFTI::Data &amp;data = _fti.data;
+
+	// There are two runs going on here.
+	// FIRST the naive entire scene tree (reference), where we are
+	// setting state (i.e. writing out xforms, and other state)
+	// SECOND the optimized run, where we are NOT
+	// writing state, but only verifying that the xforms calculated
+	// match those from the reference approach.
+	bool should_verify = (data.traversal_mode == SceneTreeFTI::TM_DEBUG) &amp;&amp; data.use_optimized_traversal_method;
+	bool set_state = !should_verify;
+
+	Node3D *s = Object::cast_to&lt;Node3D&gt;(p_node);
+
+	if (s &amp;&amp; !s-&gt;is_visible()) {
+		return;
+	}
+
+	if (!s) {
+		for (int n = 0; n &lt; p_node-&gt;get_child_count(); n++) {
+			update_dirty_nodes(p_node-&gt;get_child(n), p_current_half_frame, p_interpolation_fraction, p_active, nullptr, p_depth + 1);
+		}
+		return;
+	}
+
+	if (s-&gt;_test_dirty_bits(Node3D::DIRTY_GLOBAL_TRANSFORM)) {
+		_ALLOW_DISCARD_ s-&gt;get_global_transform();
+	}
+
+	if (!p_active) {
+		if (data.frame_start) {
+			if (s-&gt;data.fti_on_frame_xform_list || s-&gt;data.fti_frame_xform_force_update) {
+				p_active = true;
+			}
+		} else {
+			if (s-&gt;_test_dirty_bits(Node3D::DIRTY_GLOBAL_INTERPOLATED_TRANSFORM)) {
+				p_active = true;
+			}
+		}
+	}
+
+	if (data.frame_start) {
+		s-&gt;data.fti_global_xform_interp_set = p_active;
+	}
+
+	if (p_active) {
+		Transform3D local_interp;
+		if (s-&gt;is_physics_interpolated()) {
+			if (s-&gt;data.fti_on_tick_xform_list) {
+				TransformInterpolator::interpolate_transform_3d(s-&gt;data.local_transform_prev, s-&gt;get_transform(), local_interp, p_interpolation_fraction);
+			} else {
+				local_interp = s-&gt;get_transform();
+			}
+		} else {
+			local_interp = s-&gt;get_transform();
+		}
+
+		if (!s-&gt;is_set_as_top_level()) {
+			if (p_parent_global_xform) {
+				if (should_verify) {
+					Transform3D test = (*p_parent_global_xform) * local_interp;
+					if (s-&gt;data.disable_scale) {
+						test.basis.orthonormalize();
+					}
+					if (s-&gt;data.global_transform_interpolated != test) {
+						debug_verify_failed(s, test);
+						DEV_ASSERT(s-&gt;data.global_transform_interpolated == test);
+					}
+				} else {
+					s-&gt;data.global_transform_interpolated = s-&gt;data.fti_is_identity_xform ? (*p_parent_global_xform) : (*p_parent_global_xform) * local_interp;
+				}
+			} else {
+				const Node3D *parent = s-&gt;get_parent_node_3d();
+
+				if (parent) {
+					const Transform3D &amp;parent_glob = parent-&gt;data.fti_global_xform_interp_set ? parent-&gt;data.global_transform_interpolated : parent-&gt;get_global_transform();
+
+					if (should_verify) {
+						Transform3D test = parent_glob * local_interp;
+						if (s-&gt;data.disable_scale) {
+							test.basis.orthonormalize();
+						}
+						if (s-&gt;data.global_transform_interpolated != test) {
+							debug_verify_failed(s, test);
+							DEV_ASSERT(s-&gt;data.global_transform_interpolated == test);
+						}
+
+					} else {
+						s-&gt;data.global_transform_interpolated = s-&gt;data.fti_is_identity_xform ? parent_glob : parent_glob * local_interp;
+					}
+				} else {
+					if (set_state) {
+						s-&gt;data.global_transform_interpolated = local_interp;
+					}
+				}
+			}
+		} else {
+			if (set_state) {
+				s-&gt;data.global_transform_interpolated = local_interp;
+			}
+		}
+
+		if (set_state) {
+			if (s-&gt;data.disable_scale) {
+				s-&gt;data.global_transform_interpolated.basis.orthonormalize();
+			}
+
+			s-&gt;fti_update_servers_xform();
+
+			s-&gt;data.fti_frame_xform_force_update = false;
+		}
+
+		s-&gt;data.fti_processed = true;
+	} // if active.
+
+	if (set_state) {
+		s-&gt;_clear_dirty_bits(Node3D::DIRTY_GLOBAL_INTERPOLATED_TRANSFORM);
+	}
+
+	for (int n = 0; n &lt; p_node-&gt;get_child_count(); n++) {
+		update_dirty_nodes(p_node-&gt;get_child(n), p_current_half_frame, p_interpolation_fraction, p_active, s-&gt;data.fti_global_xform_interp_set ? &amp;s-&gt;data.global_transform_interpolated : &amp;s-&gt;data.global_transform, p_depth + 1);
+	}
+}</pre></details></section><section><h2 id="f2"><code>void SceneTreeFTITests::frame_update(Node * p_root,uint32_t p_half_frame,float p_interpolation_fraction)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti_tests.cpp#L196-L237">Строки 196–237</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTITests::frame_update</code>, <code>_fti._create_depth_lists</code>, <code>list.size</code>, <code>s-&gt;_is_vi_visible</code>, <code>s-&gt;is_visible_in_tree</code>, <code>_fti._clear_depth_lists</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTITests::frame_update(Node *p_root, uint32_t p_half_frame, float p_interpolation_fraction) {
+	SceneTreeFTI::Data &amp;data = _fti.data;
+
+	// For testing, use both methods.
+	// FIRST the entire tree, writing out state.
+	{
+		data.use_optimized_traversal_method = false;
+		update_dirty_nodes(p_root, p_half_frame, p_interpolation_fraction, false);
+	}
+
+	// SECOND the optimized depth lists only,
+	// no writing of state, and verifying results.
+	{
+		data.use_optimized_traversal_method = true;
+
+		_fti._create_depth_lists();
+
+		for (uint32_t d = 0; d &lt; data.scene_tree_depth_limit; d++) {
+			const LocalVector&lt;Node3D *&gt; &amp;list = data.dirty_node_depth_lists[d];
+
+			for (uint32_t n = 0; n &lt; list.size(); n++) {
+				Node3D *s = list[n];
+
+				if (s-&gt;data.fti_processed) {
+					continue;
+				}
+
+				if (Object::cast_to&lt;VisualInstance3D&gt;(s)) {
+					if (!s-&gt;_is_vi_visible()) {
+						continue;
+					}
+				} else if (!s-&gt;is_visible_in_tree()) {
+					continue;
+				}
+
+				update_dirty_nodes(s, p_half_frame, p_interpolation_fraction, true);
+			}
+		}
+
+		_fti._clear_depth_lists();
+	}
+}</pre></details></section><section><h2 id="f3"><code>SceneTreeFTITests::SceneTreeFTITests(SceneTreeFTI &amp; p_fti)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti_tests.cpp#L239-L242">Строки 239–242</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTITests::SceneTreeFTITests</code></p><details><summary>Текст исходника</summary><pre>SceneTreeFTITests::SceneTreeFTITests(SceneTreeFTI &amp;p_fti) :
+		_fti(p_fti) {
+	print_line(&quot;SceneTreeFTI : GODOT_SCENE_TREE_FTI_VERIFY defined&quot;);
+}</pre></details></section></main></html>

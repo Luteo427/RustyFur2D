@@ -1,0 +1,257 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/property_utils.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/property_utils.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/property_utils.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool PropertyUtils::is_property_value_different(const Object * p_object,const Variant &amp; p_a,const Variant &amp; p_b)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/property_utils.cpp#L44-L78">Строки 44–78</a> · Объявление или определение<p>Выражения возврата · <code>!Math::is_equal_approx((float)p_a, (float)p_b)</code>, <code>p_a != base_node-&gt;get_path_to(target_node)</code>, <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>PropertyUtils::is_property_value_different</code>, <code>p_a.get_type</code>, <code>p_b.get_type</code>, <code>Math::is_equal_approx</code>, <code>base_node-&gt;get_path_to</code>, <code>array1.is_empty</code>, <code>array2.size</code>, <code>array1.size</code></p><details><summary>Текст исходника</summary><pre>bool PropertyUtils::is_property_value_different(const Object *p_object, const Variant &amp;p_a, const Variant &amp;p_b) {
+	if (p_a.get_type() == Variant::FLOAT &amp;&amp; p_b.get_type() == Variant::FLOAT) {
+		// This must be done because, as some scenes save as text, there might be a tiny difference in floats due to numerical error.
+		return !Math::is_equal_approx((float)p_a, (float)p_b);
+	} else if (p_a.get_type() == Variant::NODE_PATH &amp;&amp; p_b.get_type() == Variant::OBJECT) {
+		// With properties of type Node, left side is NodePath, while right side is Node.
+		const Node *base_node = Object::cast_to&lt;Node&gt;(p_object);
+		const Node *target_node = Object::cast_to&lt;Node&gt;(p_b);
+		if (base_node &amp;&amp; target_node) {
+			return p_a != base_node-&gt;get_path_to(target_node);
+		}
+	}
+
+	if (p_a.get_type() == Variant::ARRAY &amp;&amp; p_b.get_type() == Variant::ARRAY) {
+		const Node *base_node = Object::cast_to&lt;Node&gt;(p_object);
+		Array array1 = p_a;
+		Array array2 = p_b;
+
+		if (base_node &amp;&amp; !array1.is_empty() &amp;&amp; array2.size() == array1.size() &amp;&amp; array1[0].get_type() == Variant::NODE_PATH &amp;&amp; array2[0].get_type() == Variant::OBJECT) {
+			// Like above, but NodePaths/Nodes are inside arrays.
+			for (int i = 0; i &lt; array1.size(); i++) {
+				const Node *target_node = Object::cast_to&lt;Node&gt;(array2[i]);
+				if (!target_node || array1[i] != base_node-&gt;get_path_to(target_node)) {
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
+	// For our purposes, treating null object as NIL is the right thing to do
+	const Variant &amp;a = p_a.get_type() == Variant::OBJECT &amp;&amp; (Object *)p_a == nullptr ? Variant() : p_a;
+	const Variant &amp;b = p_b.get_type() == Variant::OBJECT &amp;&amp; (Object *)p_b == nullptr ? Variant() : p_b;
+	return a != b;
+}</pre></details></section><section><h2 id="f1"><code>Variant PropertyUtils::get_property_default_value(const Object * p_object,const StringName &amp; p_property,bool * r_is_valid,const Vector&lt;SceneState::PackState&gt; * p_states_stack_cache,bool p_update_exports,const Node * p_owner,bool * r_is_class_default)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/property_utils.cpp#L80-L203">Строки 80–203</a> · Объявление или определение<p>Выражения возврата · <code>ct_scr</code>, <code>value_in_ancestor</code>, <code>default_value</code>, <code>value</code></p><p>Вызовы в исходнике · <code>PropertyUtils::get_property_default_value</code>, <code>p_object-&gt;has_meta</code>, <code>PropertyUtils::get_node_states_stack</code>, <code>states_stack.size</code>, <code>state-&gt;get_property_value</code>, <code>value_in_ancestor.get_type</code>, <code>node-&gt;get</code>, <code>array.duplicate</code></p><details><summary>Текст исходника</summary><pre>Variant PropertyUtils::get_property_default_value(const Object *p_object, const StringName &amp;p_property, bool *r_is_valid, const Vector&lt;SceneState::PackState&gt; *p_states_stack_cache, bool p_update_exports, const Node *p_owner, bool *r_is_class_default) {
+	// This function obeys the way property values are set when an object is instantiated,
+	// which is the following (the latter wins):
+	// 1. Default value from builtin class
+	// 2. Default value from script exported variable (from the topmost script)
+	// 3. Value overrides from the instantiation/inheritance stack
+
+	if (r_is_class_default) {
+		*r_is_class_default = false;
+	}
+	if (r_is_valid) {
+		*r_is_valid = false;
+	}
+
+	// Handle special case &quot;script&quot; property, where the default value is either null or the custom type script.
+	// Do this only if there&#x27;s no states stack cache to trace for default values.
+	if (!p_states_stack_cache &amp;&amp; p_property == CoreStringName(script) &amp;&amp; p_object-&gt;has_meta(SceneStringName(_custom_type_script))) {
+		Ref&lt;Script&gt; ct_scr = get_custom_type_script(p_object);
+		if (r_is_valid) {
+			*r_is_valid = true;
+		}
+		return ct_scr;
+	}
+
+	Ref&lt;Script&gt; topmost_script;
+
+	if (const Node *node = Object::cast_to&lt;Node&gt;(p_object)) {
+		// Check inheritance/instantiation ancestors
+		const Vector&lt;SceneState::PackState&gt; &amp;states_stack = p_states_stack_cache ? *p_states_stack_cache : PropertyUtils::get_node_states_stack(node, p_owner);
+		for (int i = 0; i &lt; states_stack.size(); ++i) {
+			const SceneState::PackState &amp;ia = states_stack[i];
+			bool found = false;
+			bool node_deferred = false;
+			Variant value_in_ancestor = ia.state-&gt;get_property_value(ia.node, p_property, found, node_deferred);
+			if (found) {
+				if (r_is_valid) {
+					*r_is_valid = true;
+				}
+				// Replace properties stored as NodePaths with actual Nodes.
+				// Otherwise, the property value would be considered as overridden.
+				if (node_deferred) {
+					if (value_in_ancestor.get_type() == Variant::ARRAY) {
+						Array paths = value_in_ancestor;
+
+						bool valid = false;
+						Array array = node-&gt;get(p_property, &amp;valid);
+						ERR_CONTINUE(!valid);
+						array = array.duplicate();
+
+						array.resize(paths.size());
+						for (int j = 0; j &lt; array.size(); j++) {
+							array.set(j, node-&gt;get_node_or_null(paths[j]));
+						}
+						value_in_ancestor = array;
+					} else {
+						value_in_ancestor = node-&gt;get_node_or_null(value_in_ancestor);
+					}
+				}
+				return value_in_ancestor;
+			}
+			// Save script for later
+			bool has_script = false;
+			Variant script = ia.state-&gt;get_property_value(ia.node, SNAME(&quot;script&quot;), has_script, node_deferred);
+			if (has_script) {
+				Ref&lt;Script&gt; scr = script;
+				if (scr.is_valid()) {
+					topmost_script = scr;
+				}
+			}
+		}
+	}
+
+	// Let&#x27;s see what default is set by the topmost script having a default, if any
+	if (topmost_script.is_null()) {
+		topmost_script = p_object-&gt;get_script();
+	}
+	if (topmost_script.is_valid()) {
+		// Should be called in the editor only and not at runtime,
+		// otherwise it can cause problems because of missing instance state support
+		if (p_update_exports &amp;&amp; Engine::get_singleton()-&gt;is_editor_hint()) {
+			topmost_script-&gt;update_exports();
+		}
+		Variant default_value;
+		if (topmost_script-&gt;get_property_default_value(p_property, default_value)) {
+			if (r_is_valid) {
+				*r_is_valid = true;
+			}
+			return default_value;
+		}
+	}
+
+	// Fall back to the default from the native class
+	{
+		if (r_is_class_default) {
+			*r_is_class_default = true;
+		}
+		bool valid = false;
+		Variant value = ClassDB::class_get_default_property_value(p_object-&gt;get_class_name(), p_property, &amp;valid);
+		if (valid) {
+			if (r_is_valid) {
+				*r_is_valid = true;
+			}
+			return value;
+		} else {
+			// Heuristically check if this is a synthetic property (whatever/0, whatever/1, etc.)
+			// because they are not in the class DB yet must have a default (null).
+			String prop_str = String(p_property);
+			int p = prop_str.rfind_char(&#x27;/&#x27;);
+			if (p != -1 &amp;&amp; p &lt; prop_str.length() - 1) {
+				bool all_digits = true;
+				for (int i = p + 1; i &lt; prop_str.length(); i++) {
+					if (!is_digit(prop_str[i])) {
+						all_digits = false;
+						break;
+					}
+				}
+				if (r_is_valid) {
+					*r_is_valid = all_digits;
+				}
+			}
+			return Variant();
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>bool _collect_inheritance_chain(const Ref&lt;SceneState&gt; &amp; p_state,const NodePath &amp; p_path,LocalVector&lt;_FastPackState&gt; &amp; r_states_stack)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/property_utils.cpp#L214-L237">Строки 214–237</a> · Объявление или определение<p>Выражения возврата · <code>found</code></p><p>Вызовы в исходнике · <code>state.is_valid</code>, <code>state-&gt;find_node_by_path</code>, <code>inheritance_states.push_back</code>, <code>state.ptr</code>, <code>state-&gt;get_base_scene_state</code>, <code>inheritance_states.size</code>, <code>r_states_stack.push_back</code></p><details><summary>Текст исходника</summary><pre>static bool _collect_inheritance_chain(const Ref&lt;SceneState&gt; &amp;p_state, const NodePath &amp;p_path, LocalVector&lt;_FastPackState&gt; &amp;r_states_stack) {
+	bool found = false;
+
+	LocalVector&lt;_FastPackState&gt; inheritance_states;
+
+	Ref&lt;SceneState&gt; state = p_state;
+	while (state.is_valid()) {
+		int node = state-&gt;find_node_by_path(p_path);
+		if (node &gt;= 0) {
+			// This one has state for this node
+			inheritance_states.push_back({ state.ptr(), node });
+			found = true;
+		}
+		state = state-&gt;get_base_scene_state();
+	}
+
+	if (inheritance_states.size() &gt; 0) {
+		for (int i = inheritance_states.size() - 1; i &gt;= 0; --i) {
+			r_states_stack.push_back(inheritance_states[i]);
+		}
+	}
+
+	return found;
+}</pre></details></section><section><h2 id="f3"><code>Vector&lt;SceneState::PackState&gt; PropertyUtils::get_node_states_stack(const Node * p_node,const Node * p_owner,bool * r_instantiated_by_owner)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/property_utils.cpp#L239-L286">Строки 239–286</a> · Объявление или определение<p>Выражения возврата · <code>states_stack_ret</code></p><p>Вызовы в исходнике · <code>PropertyUtils::get_node_states_stack</code>, <code>Engine::get_singleton</code>, <code>EditorNode::get_singleton</code>, <code>n-&gt;get_scene_inherited_state</code>, <code>n-&gt;get_path_to</code>, <code>n-&gt;is_instance</code>, <code>n-&gt;get_scene_instance_state</code>, <code>n-&gt;get_owner</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;SceneState::PackState&gt; PropertyUtils::get_node_states_stack(const Node *p_node, const Node *p_owner, bool *r_instantiated_by_owner) {
+	if (r_instantiated_by_owner) {
+		*r_instantiated_by_owner = true;
+	}
+
+	LocalVector&lt;_FastPackState&gt; states_stack;
+	{
+		const Node *owner = p_owner;
+#ifdef TOOLS_ENABLED
+		if (!p_owner &amp;&amp; Engine::get_singleton()-&gt;is_editor_hint()) {
+			owner = EditorNode::get_singleton()-&gt;get_edited_scene();
+		}
+#endif
+
+		const Node *n = p_node;
+		while (n) {
+			if (n == owner) {
+				const Ref&lt;SceneState&gt; &amp;state = n-&gt;get_scene_inherited_state();
+				if (_collect_inheritance_chain(state, n-&gt;get_path_to(p_node), states_stack)) {
+					if (r_instantiated_by_owner) {
+						*r_instantiated_by_owner = false;
+					}
+				}
+				break;
+			} else if (n-&gt;is_instance()) {
+				const Ref&lt;SceneState&gt; &amp;state = n-&gt;get_scene_instance_state();
+				_collect_inheritance_chain(state, n-&gt;get_path_to(p_node), states_stack);
+			}
+			n = n-&gt;get_owner();
+		}
+	}
+
+	// Convert to the proper type for returning, inverting the vector on the go
+	// (it was more convenient to fill the vector in reverse order)
+	Vector&lt;SceneState::PackState&gt; states_stack_ret;
+	{
+		states_stack_ret.resize(states_stack.size());
+		_FastPackState *ps = states_stack.ptr();
+		if (states_stack.size() &gt; 0) {
+			for (int i = states_stack.size() - 1; i &gt;= 0; --i) {
+				states_stack_ret.write[i].state.reference_ptr(ps-&gt;state);
+				states_stack_ret.write[i].node = ps-&gt;node;
+				++ps;
+			}
+		}
+	}
+	return states_stack_ret;
+}</pre></details></section><section><h2 id="f4"><code>void PropertyUtils::assign_custom_type_script(Object * p_object,const Ref&lt;Script&gt; &amp; p_script)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/property_utils.cpp#L288-L299">Строки 288–299</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(p_object);</code>, <code>ERR_FAIL_COND(p_script.is_null());</code>, <code>ERR_FAIL_COND(!path.is_resource_file());</code></p><p>Вызовы в исходнике · <code>PropertyUtils::assign_custom_type_script</code>, <code>p_script.is_null</code>, <code>p_script-&gt;get_path</code>, <code>path.is_resource_file</code>, <code>ResourceLoader::get_resource_uid</code>, <code>p_object-&gt;set_meta</code>, <code>ResourceUID::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void PropertyUtils::assign_custom_type_script(Object *p_object, const Ref&lt;Script&gt; &amp;p_script) {
+	ERR_FAIL_NULL(p_object);
+	ERR_FAIL_COND(p_script.is_null());
+
+	const String &amp;path = p_script-&gt;get_path();
+	ERR_FAIL_COND(!path.is_resource_file());
+
+	ResourceUID::ID script_uid = ResourceLoader::get_resource_uid(path);
+	if (script_uid != ResourceUID::INVALID_ID) {
+		p_object-&gt;set_meta(SceneStringName(_custom_type_script), ResourceUID::get_singleton()-&gt;id_to_text(script_uid));
+	}
+}</pre></details></section><section><h2 id="f5"><code>Ref&lt;Script&gt; PropertyUtils::get_custom_type_script(const Object * p_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/property_utils.cpp#L301-L319">Строки 301–319</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(Ref&lt;Script&gt;(), vformat(&quot;Invalid custom type script UID: %s. Removing.&quot;, custom_script.operator String()));</code></p><p>Выражения возврата · <code>script_object</code>, <code>ResourceLoader::load(custom_script)</code></p><p>Вызовы в исходнике · <code>PropertyUtils::get_custom_type_script</code>, <code>p_object-&gt;get_meta</code>, <code>custom_script.get_type</code>, <code>ResourceUID::get_singleton</code>, <code>ResourceLoader::load</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Script&gt; PropertyUtils::get_custom_type_script(const Object *p_object) {
+	Variant custom_script = p_object-&gt;get_meta(SceneStringName(_custom_type_script));
+#ifndef DISABLE_DEPRECATED
+	if (custom_script.get_type() == Variant::OBJECT) {
+		// Convert old script meta.
+		Ref&lt;Script&gt; script_object(custom_script);
+		assign_custom_type_script(const_cast&lt;Object *&gt;(p_object), script_object);
+		return script_object;
+	}
+#endif
+	ResourceUID::ID id = ResourceUID::get_singleton()-&gt;text_to_id(custom_script);
+	if (unlikely(id == ResourceUID::INVALID_ID || !ResourceUID::get_singleton()-&gt;has_id(id))) {
+		const_cast&lt;Object *&gt;(p_object)-&gt;remove_meta(SceneStringName(_custom_type_script));
+		ERR_FAIL_V_MSG(Ref&lt;Script&gt;(), vformat(&quot;Invalid custom type script UID: %s. Removing.&quot;, custom_script.operator String()));
+	} else {
+		custom_script = ResourceUID::get_singleton()-&gt;get_id_path(id);
+	}
+	return ResourceLoader::load(custom_script);
+}</pre></details></section></main></html>

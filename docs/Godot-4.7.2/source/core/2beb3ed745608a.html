@@ -1,0 +1,712 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/io/http_client_tcp.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/io/http_client_tcp.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp">Файл в релизе</a><section><h2 id="f0"><code>HTTPClient * HTTPClientTCP::_create_func(bool p_notify_postinitialize)</code></h2><p>Возвращает <code>static_cast&lt;HTTPClient *&gt;(ClassDB::creator&lt;HTTPClientTCP&gt;(p_notify_postinitialize))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L41-L43">Строки 41–43</a> · Объявление или определение<p>Выражения возврата · <code>static_cast&lt;HTTPClient *&gt;(ClassDB::creator&lt;HTTPClientTCP&gt;(p_notify_postinitialize))</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::_create_func</code></p><details><summary>Текст исходника</summary><pre>HTTPClient *HTTPClientTCP::_create_func(bool p_notify_postinitialize) {
+	return static_cast&lt;HTTPClient *&gt;(ClassDB::creator&lt;HTTPClientTCP&gt;(p_notify_postinitialize));
+}</pre></details></section><section><h2 id="f1"><code>Error HTTPClientTCP::connect_to_host(const String &amp; p_host,int p_port,Ref&lt;TLSOptions&gt; p_options)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L45-L111">Строки 45–111</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(tls_options.is_valid() &amp;&amp; tls_options-&gt;is_server(), ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V_MSG(tls_options.is_valid() &amp;&amp; !StreamPeerTLS::is_available(), ERR_UNAVAILABLE, &quot;HTTPS is not available in this build.&quot;);</code>, <code>ERR_FAIL_COND_V(conn_host.length() &lt; HOST_MIN_LEN, ERR_INVALID_PARAMETER);</code></p><p>Выражения возврата · <code>err</code>, <code>ERR_CANT_RESOLVE</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::connect_to_host</code>, <code>ip_candidates.clear</code>, <code>conn_host.to_lower</code>, <code>host_lower.begins_with</code>, <code>conn_host.substr</code>, <code>tls_options.unref</code>, <code>tls_options.is_null</code>, <code>TLSOptions::client</code></p><details><summary>Текст исходника</summary><pre>Error HTTPClientTCP::connect_to_host(const String &amp;p_host, int p_port, Ref&lt;TLSOptions&gt; p_options) {
+	close();
+
+	conn_port = p_port;
+	conn_host = p_host;
+	tls_options = p_options;
+
+	ip_candidates.clear();
+
+	String host_lower = conn_host.to_lower();
+	if (host_lower.begins_with(&quot;http://&quot;)) {
+		conn_host = conn_host.substr(7);
+		tls_options.unref();
+	} else if (host_lower.begins_with(&quot;https://&quot;)) {
+		if (tls_options.is_null()) {
+			tls_options = TLSOptions::client();
+		}
+		conn_host = conn_host.substr(8);
+	}
+
+	ERR_FAIL_COND_V(tls_options.is_valid() &amp;&amp; tls_options-&gt;is_server(), ERR_INVALID_PARAMETER);
+	ERR_FAIL_COND_V_MSG(tls_options.is_valid() &amp;&amp; !StreamPeerTLS::is_available(), ERR_UNAVAILABLE, &quot;HTTPS is not available in this build.&quot;);
+	ERR_FAIL_COND_V(conn_host.length() &lt; HOST_MIN_LEN, ERR_INVALID_PARAMETER);
+
+	if (conn_port &lt; 0) {
+		if (tls_options.is_valid()) {
+			conn_port = PORT_HTTPS;
+		} else {
+			conn_port = PORT_HTTP;
+		}
+	}
+
+	connection = tcp_connection;
+
+	if (tls_options.is_valid() &amp;&amp; https_proxy_port != -1) {
+		proxy_client.instantiate(); // Needs proxy negotiation.
+		server_host = https_proxy_host;
+		server_port = https_proxy_port;
+	} else if (tls_options.is_null() &amp;&amp; http_proxy_port != -1) {
+		server_host = http_proxy_host;
+		server_port = http_proxy_port;
+	} else {
+		server_host = conn_host;
+		server_port = conn_port;
+	}
+
+	if (server_host.is_valid_ip_address()) {
+		// Host contains valid IP.
+		Error err = tcp_connection-&gt;connect_to_host(IPAddress(server_host), server_port);
+		if (err) {
+			status = STATUS_CANT_CONNECT;
+			return err;
+		}
+
+		status = STATUS_CONNECTING;
+	} else {
+		// Host contains hostname and needs to be resolved to IP.
+		resolving = IP::get_singleton()-&gt;resolve_hostname_queue_item(server_host);
+		if (resolving == IP::RESOLVER_INVALID_ID) {
+			status = STATUS_CANT_RESOLVE;
+			return ERR_CANT_RESOLVE;
+		}
+		status = STATUS_RESOLVING;
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f2"><code>void HTTPClientTCP::set_connection(const Ref&lt;StreamPeer&gt; &amp; p_connection)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L113-L128">Строки 113–128</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_connection.is_null(), &quot;Connection is not a reference to a valid StreamPeer object.&quot;);</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::set_connection</code>, <code>p_connection.is_null</code>, <code>tls_options.is_valid</code>, <code>p_connection.ptr</code></p><details><summary>Текст исходника</summary><pre>void HTTPClientTCP::set_connection(const Ref&lt;StreamPeer&gt; &amp;p_connection) {
+	ERR_FAIL_COND_MSG(p_connection.is_null(), &quot;Connection is not a reference to a valid StreamPeer object.&quot;);
+
+	if (tls_options.is_valid()) {
+		ERR_FAIL_NULL_MSG(Object::cast_to&lt;StreamPeerTLS&gt;(p_connection.ptr()),
+				&quot;Connection is not a reference to a valid StreamPeerTLS object.&quot;);
+	}
+
+	if (connection == p_connection) {
+		return;
+	}
+
+	close();
+	connection = p_connection;
+	status = STATUS_CONNECTED;
+}</pre></details></section><section><h2 id="f3"><code>Ref&lt;StreamPeer&gt; HTTPClientTCP::get_connection() const</code></h2><p>Возвращает <code>connection</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L130-L132">Строки 130–132</a> · Объявление или определение<p>Выражения возврата · <code>connection</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::get_connection</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;StreamPeer&gt; HTTPClientTCP::get_connection() const {
+	return connection;
+}</pre></details></section><section><h2 id="f4"><code>bool _check_request_url(HTTPClientTCP::Method p_method,const String &amp; p_url)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L134-L151">Строки 134–151</a> · Объявление или определение<p>Выражения возврата · <code>0 &lt; pos &amp;&amp; pos &lt; p_url.length() - 1</code>, <code>true</code>, <code>p_url.begins_with(&quot;/&quot;) || p_url.begins_with(&quot;http://&quot;) || p_url.begins_with(&quot;https://&quot;)</code></p><p>Вызовы в исходнике · <code>p_url.find_char</code>, <code>p_url.length</code>, <code>p_url.begins_with</code></p><details><summary>Текст исходника</summary><pre>static bool _check_request_url(HTTPClientTCP::Method p_method, const String &amp;p_url) {
+	switch (p_method) {
+		case HTTPClientTCP::METHOD_CONNECT: {
+			// Authority in host:port format, as in RFC7231.
+			int pos = p_url.find_char(&#x27;:&#x27;);
+			return 0 &lt; pos &amp;&amp; pos &lt; p_url.length() - 1;
+		}
+		case HTTPClientTCP::METHOD_OPTIONS: {
+			if (p_url == &quot;*&quot;) {
+				return true;
+			}
+			[[fallthrough]];
+		}
+		default:
+			// Absolute path or absolute URL.
+			return p_url.begins_with(&quot;/&quot;) || p_url.begins_with(&quot;http://&quot;) || p_url.begins_with(&quot;https://&quot;);
+	}
+}</pre></details></section><section><h2 id="f5"><code>Error HTTPClientTCP::request(Method p_method,const String &amp; p_url,const Vector&lt;String&gt; &amp; p_headers,const uint8_t * p_body,int p_body_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L153-L221">Строки 153–221</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_method, METHOD_MAX, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V(!_check_request_url(p_method, p_url), ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V(status != STATUS_CONNECTED, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V(connection.is_null(), ERR_INVALID_DATA);</code></p><p>Выражения возврата · <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::request</code>, <code>connection.is_null</code>, <code>tls_options.is_null</code>, <code>p_headers.size</code>, <code>tls_options.is_valid</code>, <code>OS::get_singleton</code>, <code>request.utf8</code>, <code>request_buffer-&gt;clear</code></p><details><summary>Текст исходника</summary><pre>Error HTTPClientTCP::request(Method p_method, const String &amp;p_url, const Vector&lt;String&gt; &amp;p_headers, const uint8_t *p_body, int p_body_size) {
+	ERR_FAIL_INDEX_V(p_method, METHOD_MAX, ERR_INVALID_PARAMETER);
+	ERR_FAIL_COND_V(!_check_request_url(p_method, p_url), ERR_INVALID_PARAMETER);
+	ERR_FAIL_COND_V(status != STATUS_CONNECTED, ERR_INVALID_PARAMETER);
+	ERR_FAIL_COND_V(connection.is_null(), ERR_INVALID_DATA);
+
+	Error err = verify_headers(p_headers);
+	if (err) {
+		return err;
+	}
+
+	String uri = p_url;
+	if (tls_options.is_null() &amp;&amp; http_proxy_port != -1) {
+		uri = vformat(&quot;http://%s:%d%s&quot;, conn_host, conn_port, p_url);
+	}
+
+	String request = String(_methods[p_method]) + &quot; &quot; + uri + &quot; HTTP/1.1\r\n&quot;;
+	bool add_host = true;
+	bool add_clen = p_body_size &gt; 0;
+	bool add_uagent = true;
+	bool add_accept = true;
+	for (int i = 0; i &lt; p_headers.size(); i++) {
+		request += p_headers[i] + &quot;\r\n&quot;;
+		if (add_host &amp;&amp; p_headers[i].findn(&quot;Host:&quot;) == 0) {
+			add_host = false;
+		}
+		if (add_clen &amp;&amp; p_headers[i].findn(&quot;Content-Length:&quot;) == 0) {
+			add_clen = false;
+		}
+		if (add_uagent &amp;&amp; p_headers[i].findn(&quot;User-Agent:&quot;) == 0) {
+			add_uagent = false;
+		}
+		if (add_accept &amp;&amp; p_headers[i].findn(&quot;Accept:&quot;) == 0) {
+			add_accept = false;
+		}
+	}
+	if (add_host) {
+		if ((tls_options.is_valid() &amp;&amp; conn_port == PORT_HTTPS) || (tls_options.is_null() &amp;&amp; conn_port == PORT_HTTP)) {
+			// Don&#x27;t append the standard ports.
+			request += &quot;Host: &quot; + conn_host + &quot;\r\n&quot;;
+		} else {
+			request += &quot;Host: &quot; + conn_host + &quot;:&quot; + itos(conn_port) + &quot;\r\n&quot;;
+		}
+	}
+	if (add_clen) {
+		request += &quot;Content-Length: &quot; + itos(p_body_size) + &quot;\r\n&quot;;
+		// Should it add utf8 encoding?
+	}
+	if (add_uagent) {
+		request += &quot;User-Agent: GodotEngine/&quot; + String(GODOT_VERSION_FULL_BUILD) + &quot; (&quot; + OS::get_singleton()-&gt;get_name() + &quot;)\r\n&quot;;
+	}
+	if (add_accept) {
+		request += &quot;Accept: */*\r\n&quot;;
+	}
+	request += &quot;\r\n&quot;;
+	CharString cs = request.utf8();
+
+	request_buffer-&gt;clear();
+	request_buffer-&gt;put_data((const uint8_t *)cs.get_data(), cs.length());
+	if (p_body_size &gt; 0) {
+		request_buffer-&gt;put_data(p_body, p_body_size);
+	}
+	request_buffer-&gt;seek(0);
+
+	status = STATUS_REQUESTING;
+	head_request = p_method == METHOD_HEAD;
+
+	return OK;
+}</pre></details></section><section><h2 id="f6"><code>bool HTTPClientTCP::has_response() const</code></h2><p>Возвращает <code>response_headers.size() != 0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L223-L225">Строки 223–225</a> · Объявление или определение<p>Выражения возврата · <code>response_headers.size() != 0</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::has_response</code>, <code>response_headers.size</code></p><details><summary>Текст исходника</summary><pre>bool HTTPClientTCP::has_response() const {
+	return response_headers.size() != 0;
+}</pre></details></section><section><h2 id="f7"><code>bool HTTPClientTCP::is_response_chunked() const</code></h2><p>Возвращает <code>chunked</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L227-L229">Строки 227–229</a> · Объявление или определение<p>Выражения возврата · <code>chunked</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::is_response_chunked</code></p><details><summary>Текст исходника</summary><pre>bool HTTPClientTCP::is_response_chunked() const {
+	return chunked;
+}</pre></details></section><section><h2 id="f8"><code>int HTTPClientTCP::get_response_code() const</code></h2><p>Возвращает <code>response_num</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L231-L233">Строки 231–233</a> · Объявление или определение<p>Выражения возврата · <code>response_num</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::get_response_code</code></p><details><summary>Текст исходника</summary><pre>int HTTPClientTCP::get_response_code() const {
+	return response_num;
+}</pre></details></section><section><h2 id="f9"><code>Error HTTPClientTCP::get_response_headers(List&lt;String&gt; * r_response)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L235-L247">Строки 235–247</a> · Объявление или определение<p>Выражения возврата · <code>ERR_INVALID_PARAMETER</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::get_response_headers</code>, <code>response_headers.size</code>, <code>r_response-&gt;push_back</code>, <code>response_headers.clear</code></p><details><summary>Текст исходника</summary><pre>Error HTTPClientTCP::get_response_headers(List&lt;String&gt; *r_response) {
+	if (!response_headers.size()) {
+		return ERR_INVALID_PARAMETER;
+	}
+
+	for (int i = 0; i &lt; response_headers.size(); i++) {
+		r_response-&gt;push_back(response_headers[i]);
+	}
+
+	response_headers.clear();
+
+	return OK;
+}</pre></details></section><section><h2 id="f10"><code>void HTTPClientTCP::close()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L249-L274">Строки 249–274</a> · Объявление или определение<p>Вызовы в исходнике · <code>HTTPClientTCP::close</code>, <code>tcp_connection-&gt;get_status</code>, <code>tcp_connection-&gt;disconnect_from_host</code>, <code>connection.unref</code>, <code>proxy_client.unref</code>, <code>IP::get_singleton</code>, <code>ip_candidates.clear</code>, <code>response_headers.clear</code></p><details><summary>Текст исходника</summary><pre>void HTTPClientTCP::close() {
+	if (tcp_connection-&gt;get_status() != StreamPeerTCP::STATUS_NONE) {
+		tcp_connection-&gt;disconnect_from_host();
+	}
+
+	connection.unref();
+	proxy_client.unref();
+	status = STATUS_DISCONNECTED;
+	head_request = false;
+	if (resolving != IP::RESOLVER_INVALID_ID) {
+		IP::get_singleton()-&gt;erase_resolve_item(resolving);
+		resolving = IP::RESOLVER_INVALID_ID;
+	}
+
+	ip_candidates.clear();
+	response_headers.clear();
+	response_str.clear();
+	request_buffer-&gt;clear();
+	body_size = -1;
+	body_left = 0;
+	chunk_left = 0;
+	chunk_trailer_part = false;
+	read_until_eof = false;
+	response_num = 0;
+	handshaking = false;
+}</pre></details></section><section><h2 id="f11"><code>Error HTTPClientTCP::poll()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L276-L567">Строки 276–567</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(resolving == IP::RESOLVER_INVALID_ID, ERR_BUG);</code>, <code>ERR_FAIL_V(ERR_BUG);</code></p><p>Выражения возврата · <code>OK</code>, <code>err</code>, <code>ERR_CANT_RESOLVE</code>, <code>ERR_CANT_CONNECT</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::poll</code>, <code>tcp_connection.is_valid</code>, <code>tcp_connection-&gt;poll</code>, <code>IP::get_singleton</code>, <code>ip_candidates.size</code>, <code>tcp_connection-&gt;connect_to_host</code>, <code>ip_candidates.pop_front</code>, <code>tcp_connection-&gt;get_status</code></p><details><summary>Текст исходника</summary><pre>Error HTTPClientTCP::poll() {
+	if (tcp_connection.is_valid()) {
+		tcp_connection-&gt;poll();
+	}
+	switch (status) {
+		case STATUS_RESOLVING: {
+			ERR_FAIL_COND_V(resolving == IP::RESOLVER_INVALID_ID, ERR_BUG);
+
+			IP::ResolverStatus rstatus = IP::get_singleton()-&gt;get_resolve_item_status(resolving);
+			switch (rstatus) {
+				case IP::RESOLVER_STATUS_WAITING:
+					return OK; // Still resolving.
+
+				case IP::RESOLVER_STATUS_DONE: {
+					ip_candidates = IP::get_singleton()-&gt;get_resolve_item_addresses(resolving);
+					IP::get_singleton()-&gt;erase_resolve_item(resolving);
+					resolving = IP::RESOLVER_INVALID_ID;
+
+					Error err = ERR_BUG; // Should be at least one entry.
+					while (ip_candidates.size() &gt; 0) {
+						err = tcp_connection-&gt;connect_to_host(ip_candidates.pop_front(), server_port);
+						if (err == OK) {
+							break;
+						}
+					}
+					if (err) {
+						status = STATUS_CANT_CONNECT;
+						return err;
+					}
+
+					status = STATUS_CONNECTING;
+				} break;
+				case IP::RESOLVER_STATUS_NONE:
+				case IP::RESOLVER_STATUS_ERROR: {
+					IP::get_singleton()-&gt;erase_resolve_item(resolving);
+					resolving = IP::RESOLVER_INVALID_ID;
+					close();
+					status = STATUS_CANT_RESOLVE;
+					return ERR_CANT_RESOLVE;
+				} break;
+			}
+		} break;
+		case STATUS_CONNECTING: {
+			StreamPeerTCP::Status s = tcp_connection-&gt;get_status();
+			switch (s) {
+				case StreamPeerTCP::STATUS_CONNECTING: {
+					return OK;
+				} break;
+				case StreamPeerTCP::STATUS_CONNECTED: {
+					if (tls_options.is_valid() &amp;&amp; proxy_client.is_valid()) {
+						Error err = proxy_client-&gt;poll();
+						if (err == ERR_UNCONFIGURED) {
+							proxy_client-&gt;set_connection(tcp_connection);
+							const Vector&lt;String&gt; headers;
+							err = proxy_client-&gt;request(METHOD_CONNECT, vformat(&quot;%s:%d&quot;, conn_host, conn_port), headers, nullptr, 0);
+							if (err != OK) {
+								status = STATUS_CANT_CONNECT;
+								return err;
+							}
+						} else if (err != OK) {
+							status = STATUS_CANT_CONNECT;
+							return err;
+						}
+						switch (proxy_client-&gt;get_status()) {
+							case STATUS_REQUESTING: {
+								return OK;
+							} break;
+							case STATUS_BODY: {
+								proxy_client-&gt;read_response_body_chunk();
+								return OK;
+							} break;
+							case STATUS_CONNECTED: {
+								if (proxy_client-&gt;get_response_code() != RESPONSE_OK) {
+									status = STATUS_CANT_CONNECT;
+									return ERR_CANT_CONNECT;
+								}
+								proxy_client.unref();
+								return OK;
+							}
+							case STATUS_DISCONNECTED:
+							case STATUS_RESOLVING:
+							case STATUS_CONNECTING: {
+								status = STATUS_CANT_CONNECT;
+								ERR_FAIL_V(ERR_BUG);
+							} break;
+							default: {
+								status = STATUS_CANT_CONNECT;
+								return ERR_CANT_CONNECT;
+							} break;
+						}
+					} else if (tls_options.is_valid()) {
+						Ref&lt;StreamPeerTLS&gt; tls_conn;
+						if (!handshaking) {
+							// Connect the StreamPeerTLS and start handshaking.
+							tls_conn = Ref&lt;StreamPeerTLS&gt;(StreamPeerTLS::create());
+							Error err = tls_conn-&gt;connect_to_stream(tcp_connection, conn_host, tls_options);
+							if (err != OK) {
+								close();
+								status = STATUS_TLS_HANDSHAKE_ERROR;
+								return ERR_CANT_CONNECT;
+							}
+							connection = tls_conn;
+							handshaking = true;
+						} else {
+							// We are already handshaking, which means we can use your already active TLS connection.
+							tls_conn = static_cast&lt;Ref&lt;StreamPeerTLS&gt;&gt;(connection);
+							if (tls_conn.is_null()) {
+								close();
+								status = STATUS_TLS_HANDSHAKE_ERROR;
+								return ERR_CANT_CONNECT;
+							}
+
+							tls_conn-&gt;poll(); // Try to finish the handshake.
+						}
+
+						if (tls_conn-&gt;get_status() == StreamPeerTLS::STATUS_CONNECTED) {
+							// Handshake has been successful.
+							handshaking = false;
+							ip_candidates.clear();
+							status = STATUS_CONNECTED;
+							return OK;
+						} else if (tls_conn-&gt;get_status() != StreamPeerTLS::STATUS_HANDSHAKING) {
+							// Handshake has failed.
+							close();
+							status = STATUS_TLS_HANDSHAKE_ERROR;
+							return ERR_CANT_CONNECT;
+						}
+						// ... we will need to poll more for handshake to finish.
+					} else {
+						ip_candidates.clear();
+						status = STATUS_CONNECTED;
+					}
+					return OK;
+				} break;
+				case StreamPeerTCP::STATUS_ERROR:
+				case StreamPeerTCP::STATUS_NONE: {
+					Error err = ERR_CANT_CONNECT;
+					while (ip_candidates.size() &gt; 0) {
+						tcp_connection-&gt;disconnect_from_host();
+						err = tcp_connection-&gt;connect_to_host(ip_candidates.pop_front(), server_port);
+						if (err == OK) {
+							return OK;
+						}
+					}
+					close();
+					status = STATUS_CANT_CONNECT;
+					return err;
+				} break;
+			}
+		} break;
+		case STATUS_BODY:
+		case STATUS_CONNECTED: {
+			// Check if we are still connected.
+			if (tls_options.is_valid()) {
+				Ref&lt;StreamPeerTLS&gt; tmp = connection;
+				tmp-&gt;poll();
+				if (tmp-&gt;get_status() != StreamPeerTLS::STATUS_CONNECTED) {
+					status = STATUS_CONNECTION_ERROR;
+					return ERR_CONNECTION_ERROR;
+				}
+			} else if (tcp_connection-&gt;get_status() != StreamPeerTCP::STATUS_CONNECTED) {
+				status = STATUS_CONNECTION_ERROR;
+				return ERR_CONNECTION_ERROR;
+			}
+			// Connection established, requests can now be made.
+			return OK;
+		} break;
+		case STATUS_REQUESTING: {
+			if (request_buffer-&gt;get_available_bytes()) {
+				int avail = request_buffer-&gt;get_available_bytes();
+				int pos = request_buffer-&gt;get_position();
+				const Vector&lt;uint8_t&gt; data = request_buffer-&gt;get_data_array();
+				int wrote = 0;
+				Error err;
+				if (blocking) {
+					err = connection-&gt;put_data(data.ptr() + pos, avail);
+					wrote += avail;
+				} else {
+					err = connection-&gt;put_partial_data(data.ptr() + pos, avail, wrote);
+				}
+				if (err != OK) {
+					close();
+					status = STATUS_CONNECTION_ERROR;
+					return ERR_CONNECTION_ERROR;
+				}
+				pos += wrote;
+				request_buffer-&gt;seek(pos);
+				if (avail - wrote &gt; 0) {
+					return OK;
+				}
+				request_buffer-&gt;clear();
+			}
+			while (true) {
+				uint8_t byte;
+				int rec = 0;
+				Error err = _get_http_data(&amp;byte, 1, rec);
+				if (err != OK) {
+					close();
+					status = STATUS_CONNECTION_ERROR;
+					return ERR_CONNECTION_ERROR;
+				}
+
+				if (rec == 0) {
+					return OK; // Still requesting, keep trying!
+				}
+
+				response_str.push_back(byte);
+				int rs = response_str.size();
+				if (
+						(rs &gt;= 2 &amp;&amp; response_str[rs - 2] == &#x27;\n&#x27; &amp;&amp; response_str[rs - 1] == &#x27;\n&#x27;) ||
+						(rs &gt;= 4 &amp;&amp; response_str[rs - 4] == &#x27;\r&#x27; &amp;&amp; response_str[rs - 3] == &#x27;\n&#x27; &amp;&amp; response_str[rs - 2] == &#x27;\r&#x27; &amp;&amp; response_str[rs - 1] == &#x27;\n&#x27;)) {
+					// End of response, parse.
+					response_str.push_back(0);
+					String response = String::utf8((const char *)response_str.ptr(), response_str.size());
+					Vector&lt;String&gt; responses = response.split(&quot;\n&quot;);
+					body_size = -1;
+					chunked = false;
+					body_left = 0;
+					chunk_left = 0;
+					chunk_trailer_part = false;
+					read_until_eof = false;
+					response_str.clear();
+					response_headers.clear();
+					response_num = RESPONSE_OK;
+
+					// Per the HTTP 1.1 spec, keep-alive is the default.
+					// Not following that specification breaks standard implementations.
+					// Broken web servers should be fixed.
+					bool keep_alive = true;
+
+					for (int i = 0; i &lt; responses.size(); i++) {
+						String header = responses[i].strip_edges();
+						String s = header.to_lower();
+						if (s.length() == 0) {
+							continue;
+						}
+						if (s.begins_with(&quot;content-length:&quot;)) {
+							body_size = s.substr(s.find_char(&#x27;:&#x27;) + 1).strip_edges().to_int();
+							body_left = body_size;
+
+						} else if (s.begins_with(&quot;transfer-encoding:&quot;)) {
+							String encoding = header.substr(header.find_char(&#x27;:&#x27;) + 1).strip_edges();
+							if (encoding == &quot;chunked&quot;) {
+								chunked = true;
+							}
+						} else if (s.begins_with(&quot;connection: close&quot;)) {
+							keep_alive = false;
+						}
+
+						if (i == 0 &amp;&amp; responses[i].begins_with(&quot;HTTP&quot;)) {
+							String num = responses[i].get_slicec(&#x27; &#x27;, 1);
+							response_num = num.to_int();
+						} else {
+							response_headers.push_back(header);
+						}
+					}
+
+					// This is a HEAD request, we won&#x27;t receive anything.
+					if (head_request) {
+						body_size = 0;
+						body_left = 0;
+					}
+
+					if (body_size != -1 || chunked) {
+						status = STATUS_BODY;
+					} else if (!keep_alive) {
+						read_until_eof = true;
+						status = STATUS_BODY;
+					} else {
+						status = STATUS_CONNECTED;
+					}
+					return OK;
+				}
+			}
+		} break;
+		case STATUS_DISCONNECTED: {
+			return ERR_UNCONFIGURED;
+		} break;
+		case STATUS_CONNECTION_ERROR:
+		case STATUS_TLS_HANDSHAKE_ERROR: {
+			return ERR_CONNECTION_ERROR;
+		} break;
+		case STATUS_CANT_CONNECT: {
+			return ERR_CANT_CONNECT;
+		} break;
+		case STATUS_CANT_RESOLVE: {
+			return ERR_CANT_RESOLVE;
+		} break;
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f12"><code>int64_t HTTPClientTCP::get_response_body_length() const</code></h2><p>Возвращает <code>body_size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L569-L571">Строки 569–571</a> · Объявление или определение<p>Выражения возврата · <code>body_size</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::get_response_body_length</code></p><details><summary>Текст исходника</summary><pre>int64_t HTTPClientTCP::get_response_body_length() const {
+	return body_size;
+}</pre></details></section><section><h2 id="f13"><code>PackedByteArray HTTPClientTCP::read_response_body_chunk()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L573-L724">Строки 573–724</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(status != STATUS_BODY, PackedByteArray());</code></p><p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::read_response_body_chunk</code>, <code>chunk.push_back</code>, <code>chunk.size</code>, <code>chunk.clear</code>, <code>chunk.resize</code>, <code>ret.resize</code>, <code>ret.ptrw</code>, <code>chunk.ptr</code></p><details><summary>Текст исходника</summary><pre>PackedByteArray HTTPClientTCP::read_response_body_chunk() {
+	ERR_FAIL_COND_V(status != STATUS_BODY, PackedByteArray());
+
+	PackedByteArray ret;
+	Error err = OK;
+
+	if (chunked) {
+		while (true) {
+			if (chunk_trailer_part) {
+				// We need to consume the trailer part too or keep-alive will break.
+				uint8_t b;
+				int rec = 0;
+				err = _get_http_data(&amp;b, 1, rec);
+
+				if (rec == 0) {
+					break;
+				}
+
+				chunk.push_back(b);
+				int cs = chunk.size();
+				if ((cs &gt;= 2 &amp;&amp; chunk[cs - 2] == &#x27;\r&#x27; &amp;&amp; chunk[cs - 1] == &#x27;\n&#x27;)) {
+					if (cs == 2) {
+						// Finally over.
+						chunk_trailer_part = false;
+						status = STATUS_CONNECTED;
+						chunk.clear();
+						break;
+					} else {
+						// We do not process nor return the trailer data.
+						chunk.clear();
+					}
+				}
+			} else if (chunk_left == 0) {
+				// Reading length.
+				uint8_t b;
+				int rec = 0;
+				err = _get_http_data(&amp;b, 1, rec);
+
+				if (rec == 0) {
+					break;
+				}
+
+				chunk.push_back(b);
+
+				if (chunk.size() &gt; 32) {
+					ERR_PRINT(&quot;HTTP Invalid chunk hex len&quot;);
+					status = STATUS_CONNECTION_ERROR;
+					break;
+				}
+
+				if (chunk.size() &gt; 2 &amp;&amp; chunk[chunk.size() - 2] == &#x27;\r&#x27; &amp;&amp; chunk[chunk.size() - 1] == &#x27;\n&#x27;) {
+					int len = 0;
+					for (int i = 0; i &lt; chunk.size() - 2; i++) {
+						char c = chunk[i];
+						int v = 0;
+						if (is_digit(c)) {
+							v = c - &#x27;0&#x27;;
+						} else if (c &gt;= &#x27;a&#x27; &amp;&amp; c &lt;= &#x27;f&#x27;) {
+							v = c - &#x27;a&#x27; + 10;
+						} else if (c &gt;= &#x27;A&#x27; &amp;&amp; c &lt;= &#x27;F&#x27;) {
+							v = c - &#x27;A&#x27; + 10;
+						} else {
+							ERR_PRINT(&quot;HTTP Chunk len not in hex!!&quot;);
+							status = STATUS_CONNECTION_ERROR;
+							break;
+						}
+						len &lt;&lt;= 4;
+						len |= v;
+						if (len &gt; (1 &lt;&lt; 24)) {
+							ERR_PRINT(&quot;HTTP Chunk too big!! &gt;16mb&quot;);
+							status = STATUS_CONNECTION_ERROR;
+							break;
+						}
+					}
+
+					if (len == 0) {
+						// End reached!
+						chunk_trailer_part = true;
+						chunk.clear();
+						break;
+					}
+
+					chunk_left = len + 2;
+					chunk.resize(chunk_left);
+				}
+			} else {
+				int rec = 0;
+				err = _get_http_data(&amp;chunk.write[chunk.size() - chunk_left], chunk_left, rec);
+				if (rec == 0) {
+					break;
+				}
+				chunk_left -= rec;
+
+				if (chunk_left == 0) {
+					const int chunk_size = chunk.size();
+					if (chunk[chunk_size - 2] != &#x27;\r&#x27; || chunk[chunk_size - 1] != &#x27;\n&#x27;) {
+						ERR_PRINT(&quot;HTTP Invalid chunk terminator (not \\r\\n)&quot;);
+						status = STATUS_CONNECTION_ERROR;
+						break;
+					}
+
+					ret.resize(chunk_size - 2);
+					uint8_t *w = ret.ptrw();
+					memcpy(w, chunk.ptr(), chunk_size - 2);
+					chunk.clear();
+				}
+
+				break;
+			}
+		}
+
+	} else {
+		int to_read = !read_until_eof ? MIN(body_left, read_chunk_size) : read_chunk_size;
+		ret.resize(to_read);
+		int _offset = 0;
+		while (to_read &gt; 0) {
+			int rec = 0;
+			{
+				uint8_t *w = ret.ptrw();
+				err = _get_http_data(w + _offset, to_read, rec);
+			}
+			if (rec &lt;= 0) { // Ended up reading less.
+				ret.resize(_offset);
+				break;
+			} else {
+				_offset += rec;
+				to_read -= rec;
+				if (!read_until_eof) {
+					body_left -= rec;
+				}
+			}
+			if (err != OK) {
+				ret.resize(_offset);
+				break;
+			}
+		}
+	}
+
+	if (err != OK) {
+		close();
+
+		if (err == ERR_FILE_EOF) {
+			status = STATUS_DISCONNECTED; // Server disconnected.
+		} else {
+			status = STATUS_CONNECTION_ERROR;
+		}
+	} else if (body_left == 0 &amp;&amp; !chunked &amp;&amp; !read_until_eof) {
+		status = STATUS_CONNECTED;
+	}
+
+	return ret;
+}</pre></details></section><section><h2 id="f14"><code>HTTPClientTCP::Status HTTPClientTCP::get_status() const</code></h2><p>Возвращает <code>status</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L726-L728">Строки 726–728</a> · Объявление или определение<p>Выражения возврата · <code>status</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::get_status</code></p><details><summary>Текст исходника</summary><pre>HTTPClientTCP::Status HTTPClientTCP::get_status() const {
+	return status;
+}</pre></details></section><section><h2 id="f15"><code>void HTTPClientTCP::set_blocking_mode(bool p_enable)</code></h2><p>Записывает <code>p_enable</code> в <code>blocking</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L730-L732">Строки 730–732</a> · Объявление или определение<p>Вызовы в исходнике · <code>HTTPClientTCP::set_blocking_mode</code></p><details><summary>Текст исходника</summary><pre>void HTTPClientTCP::set_blocking_mode(bool p_enable) {
+	blocking = p_enable;
+}</pre></details></section><section><h2 id="f16"><code>bool HTTPClientTCP::is_blocking_mode_enabled() const</code></h2><p>Возвращает <code>blocking</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L734-L736">Строки 734–736</a> · Объявление или определение<p>Выражения возврата · <code>blocking</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::is_blocking_mode_enabled</code></p><details><summary>Текст исходника</summary><pre>bool HTTPClientTCP::is_blocking_mode_enabled() const {
+	return blocking;
+}</pre></details></section><section><h2 id="f17"><code>Error HTTPClientTCP::_get_http_data(uint8_t * p_buffer,int p_bytes,int &amp; r_received)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L738-L762">Строки 738–762</a> · Объявление или определение<p>Выражения возврата · <code>err</code>, <code>connection-&gt;get_partial_data(p_buffer, p_bytes, r_received)</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::_get_http_data</code>, <code>connection-&gt;get_partial_data</code></p><details><summary>Текст исходника</summary><pre>Error HTTPClientTCP::_get_http_data(uint8_t *p_buffer, int p_bytes, int &amp;r_received) {
+	if (blocking) {
+		// We can&#x27;t use StreamPeer.get_data, since when reaching EOF we will get an
+		// error without knowing how many bytes we received.
+		Error err = ERR_FILE_EOF;
+		int read = 0;
+		int left = p_bytes;
+		r_received = 0;
+		while (left &gt; 0) {
+			err = connection-&gt;get_partial_data(p_buffer + r_received, left, read);
+			if (err == OK) {
+				r_received += read;
+			} else if (err == ERR_FILE_EOF) {
+				r_received += read;
+				return err;
+			} else {
+				return err;
+			}
+			left -= read;
+		}
+		return err;
+	} else {
+		return connection-&gt;get_partial_data(p_buffer, p_bytes, r_received);
+	}
+}</pre></details></section><section><h2 id="f18"><code>void HTTPClientTCP::set_read_chunk_size(int p_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L764-L767">Строки 764–767</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_size &lt; 256 || p_size &gt; (1 &lt;&lt; 24));</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::set_read_chunk_size</code></p><details><summary>Текст исходника</summary><pre>void HTTPClientTCP::set_read_chunk_size(int p_size) {
+	ERR_FAIL_COND(p_size &lt; 256 || p_size &gt; (1 &lt;&lt; 24));
+	read_chunk_size = p_size;
+}</pre></details></section><section><h2 id="f19"><code>int HTTPClientTCP::get_read_chunk_size() const</code></h2><p>Возвращает <code>read_chunk_size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L769-L771">Строки 769–771</a> · Объявление или определение<p>Выражения возврата · <code>read_chunk_size</code></p><p>Вызовы в исходнике · <code>HTTPClientTCP::get_read_chunk_size</code></p><details><summary>Текст исходника</summary><pre>int HTTPClientTCP::get_read_chunk_size() const {
+	return read_chunk_size;
+}</pre></details></section><section><h2 id="f20"><code>void HTTPClientTCP::set_http_proxy(const String &amp; p_host,int p_port)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L773-L781">Строки 773–781</a> · Объявление или определение<p>Вызовы в исходнике · <code>HTTPClientTCP::set_http_proxy</code>, <code>p_host.is_empty</code></p><details><summary>Текст исходника</summary><pre>void HTTPClientTCP::set_http_proxy(const String &amp;p_host, int p_port) {
+	if (p_host.is_empty() || p_port == -1) {
+		http_proxy_host = &quot;&quot;;
+		http_proxy_port = -1;
+	} else {
+		http_proxy_host = p_host;
+		http_proxy_port = p_port;
+	}
+}</pre></details></section><section><h2 id="f21"><code>void HTTPClientTCP::set_https_proxy(const String &amp; p_host,int p_port)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L783-L791">Строки 783–791</a> · Объявление или определение<p>Вызовы в исходнике · <code>HTTPClientTCP::set_https_proxy</code>, <code>p_host.is_empty</code></p><details><summary>Текст исходника</summary><pre>void HTTPClientTCP::set_https_proxy(const String &amp;p_host, int p_port) {
+	if (p_host.is_empty() || p_port == -1) {
+		https_proxy_host = &quot;&quot;;
+		https_proxy_port = -1;
+	} else {
+		https_proxy_host = p_host;
+		https_proxy_port = p_port;
+	}
+}</pre></details></section><section><h2 id="f22"><code>HTTPClientTCP::HTTPClientTCP()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/http_client_tcp.cpp#L793-L796">Строки 793–796</a> · Объявление или определение<p>Вызовы в исходнике · <code>HTTPClientTCP::HTTPClientTCP</code>, <code>tcp_connection.instantiate</code>, <code>request_buffer.instantiate</code></p><details><summary>Текст исходника</summary><pre>HTTPClientTCP::HTTPClientTCP() {
+	tcp_connection.instantiate();
+	request_buffer.instantiate();
+}</pre></details></section></main></html>

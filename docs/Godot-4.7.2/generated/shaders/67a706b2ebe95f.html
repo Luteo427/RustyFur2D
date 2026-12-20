@@ -1,0 +1,458 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl</title><link rel="stylesheet" href="../../reader/docs.css"><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30rem;overflow:auto}article{border-top:1px solid #888}</style><main><nav><a href="../../index.html">Общий поиск</a> · <a href="../index.html">Нативные функции</a> · <a href="index.html">Шейдеры</a></nav><h1>servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl</h1><p>Требуется выбор соответствующего шейдера или включение этого файла в компилируемую стадию. Ветви внутри тела остаются видны в исходном коде.</p><article id="L110"><h2><code>octahedron_wrap</code></h2><pre>vec2 octahedron_wrap(vec2 v)</pre><p>Вспомогательная функция. Тип результата — vec2. Среди записываемых величин: signVal.x, signVal.y.</p><p>Стадия · compute. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl#L110">servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl · 110</a><details><summary>Тело функции</summary><pre>{
+	vec2 signVal;
+	signVal.x = v.x &gt;= 0.0 ? 1.0 : -1.0;
+	signVal.y = v.y &gt;= 0.0 ? 1.0 : -1.0;
+	return (1.0 - abs(v.yx)) * signVal;
+}</pre></details></article><article id="L117"><h2><code>octahedron_encode</code></h2><pre>vec2 octahedron_encode(vec3 n)</pre><p>Вспомогательная функция. Тип результата — vec2. Среди записываемых величин: n.xy.</p><p>Стадия · compute. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl#L117">servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl · 117</a><details><summary>Тело функции</summary><pre>{
+	// https://twitter.com/Stubbesaurus/status/937994790553227264
+	n /= (abs(n.x) + abs(n.y) + abs(n.z));
+	n.xy = n.z &gt;= 0.0 ? n.xy : octahedron_wrap(n.xy);
+	n.xy = n.xy * 0.5 + 0.5;
+	return n.xy;
+}</pre></details></article><article id="L125"><h2><code>get_omni_attenuation</code></h2><pre>float get_omni_attenuation(float distance, float inv_range, float decay)</pre><p>Вспомогательная функция. Тип результата — float.</p><p>Стадия · compute. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl#L125">servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl · 125</a><details><summary>Тело функции</summary><pre>{
+	float nd = distance * inv_range;
+	nd *= nd;
+	nd *= nd; // nd^4
+	nd = max(1.0 - nd, 0.0);
+	nd *= nd; // nd^2
+	return nd * pow(max(distance, 0.0001), -decay);
+}</pre></details></article><article id="L134"><h2><code>compute_area_light</code></h2><pre>void compute_area_light(uint index, vec3 position, out float attenuation, out vec3 light_vec, out float light_distance, out vec3 texture_color)</pre><p>Вспомогательная функция. Тип результата — void.</p><p>Стадия · compute. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl#L134">servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl · 134</a><details><summary>Тело функции</summary><pre>{
+	vec3 area_width = lights.data[index].area_width.xyz;
+	vec3 area_height = lights.data[index].area_height.xyz;
+	vec3 area_direction = lights.data[index].direction;
+	float a_len = length(area_width);
+	float b_len = length(area_height);
+	vec3 area_width_norm = normalize(area_width);
+	vec3 area_height_norm = normalize(area_height);
+	float a_half_len = a_len / 2.0;
+	float b_half_len = b_len / 2.0;
+	vec3 light_center = lights.data[index].position;
+	vec3 light_to_vert = position - light_center;
+	vec3 pos_local_to_light = vec3(dot(light_to_vert, area_width_norm), dot(light_to_vert, area_height_norm), dot(light_to_vert, -area_direction)); // position in LIGHT SPACE
+	vec3 closest_point_local_to_light = vec3(clamp(pos_local_to_light.x, -a_half_len, a_half_len), clamp(pos_local_to_light.y, -b_half_len, b_half_len), 0.0); // LIGHT SPACE
+	float inv_center_range = lights.data[index].inv_spot_attenuation;
+	vec3 closest_point_on_light = light_center + closest_point_local_to_light.x * area_width_norm + closest_point_local_to_light.y * area_height_norm; // VIEW SPACE
+	vec3 light_rel_vec = closest_point_on_light - position;
+	light_distance = length(light_rel_vec);
+	light_vec = light_rel_vec / light_distance;
+	float EPSILON = 1e-4f;
+	if (light_distance &lt; EPSILON) {
+		light_vec = area_direction;
+	}
+	float max_mipmap = lights.data[index].cos_spot_angle;
+
+	if (light_distance * inv_center_range &gt;= 1.0) { // position in range
+		attenuation = 0.0;
+		return;
+	}
+
+	vec3 h_area_width = area_width / 2.0;
+	vec3 h_area_height = area_height / 2.0;
+	vec3 light_points[4];
+	light_points[0] = lights.data[index].position - h_area_width - h_area_height - position;
+	light_points[1] = lights.data[index].position + h_area_width - h_area_height - position;
+	light_points[2] = lights.data[index].position + h_area_width + h_area_height - position;
+	light_points[3] = lights.data[index].position - h_area_width + h_area_height - position;
+
+	attenuation = get_omni_attenuation(light_distance, 1.0 / lights.data[index].radius, lights.data[index].attenuation - 2.0);
+	float ltc_diffuse = 0.0;
+	vec3 normal = light_vec;
+	ltc_evaluate_diff(normal, light_points, lights.data[index].area_projector_rect, max_mipmap, area_light_atlas, linear_sampler_with_mipmaps, ltc_diffuse, texture_color);
+	attenuation *= ltc_diffuse;
+}</pre></details></article><article id="L179"><h2><code>main</code></h2><pre>void main()</pre><p>Точка входа стадии compute. Среди записываемых величин: tex_pos.xy, aniso0.r, aniso0.g, aniso0.b, aniso0.a, aniso1.r, aniso1.g. Обращения к ресурсам или синхронизации: textureLod, texture, imageStore.</p><p>Стадия · compute. Дополнительная локальная ветвь у определения отсутствует.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl#L179">servers/rendering/renderer_rd/shaders/environment/sdfgi_direct_light.glsl · 179</a><details><summary>Тело функции</summary><pre>{
+	uint voxel_index = uint(gl_GlobalInvocationID.x);
+
+	//used for skipping voxels every N frames
+	if (params.process_increment &gt; 1) {
+		voxel_index *= params.process_increment;
+		voxel_index += params.process_offset;
+	}
+
+	if (voxel_index &gt;= dispatch_data.total_count) {
+		return;
+	}
+
+	uint voxel_position = process_voxels.data[voxel_index].position;
+
+	//keep for storing to texture
+	ivec3 positioni = ivec3((uvec3(voxel_position, voxel_position, voxel_position) &gt;&gt; uvec3(0, 7, 14)) &amp; uvec3(0x7F));
+
+	vec3 position = vec3(positioni) + vec3(0.5);
+	position /= cascades.data[params.cascade].to_cell;
+	position += cascades.data[params.cascade].offset;
+
+	uint voxel_albedo = process_voxels.data[voxel_index].albedo;
+
+	vec3 albedo = vec3(uvec3(voxel_albedo &gt;&gt; 10, voxel_albedo &gt;&gt; 5, voxel_albedo) &amp; uvec3(0x1F)) / float(0x1F);
+	vec3 light_accum[6] = vec3[](vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0));
+	uint valid_aniso = (voxel_albedo &gt;&gt; 15) &amp; 0x3F;
+
+	const vec3 aniso_dir[6] = vec3[](
+			vec3(1, 0, 0),
+			vec3(0, 1, 0),
+			vec3(0, 0, 1),
+			vec3(-1, 0, 0),
+			vec3(0, -1, 0),
+			vec3(0, 0, -1));
+
+	// Add indirect light first, in order to save computation resources
+#ifdef MODE_PROCESS_DYNAMIC
+	if (params.bounce_feedback &gt; 0.001) {
+		vec3 feedback = (params.bounce_feedback &lt; 1.0) ? (albedo * params.bounce_feedback) : mix(albedo, vec3(1.0), params.bounce_feedback - 1.0);
+		vec3 pos = (vec3(positioni) + vec3(0.5)) * float(params.probe_axis_size - 1) / params.grid_size;
+		ivec3 probe_base_pos = ivec3(pos);
+
+		float weight_accum[6] = float[](0, 0, 0, 0, 0, 0);
+
+		ivec3 tex_pos = ivec3(probe_base_pos.xy, int(params.cascade));
+		tex_pos.x += probe_base_pos.z * int(params.probe_axis_size);
+
+		tex_pos.xy = tex_pos.xy * (OCT_SIZE + 2) + ivec2(1);
+
+		vec3 base_tex_posf = vec3(tex_pos);
+		vec2 tex_pixel_size = 1.0 / vec2(ivec2((OCT_SIZE + 2) * params.probe_axis_size * params.probe_axis_size, (OCT_SIZE + 2) * params.probe_axis_size));
+		vec3 probe_uv_offset = vec3(ivec3(OCT_SIZE + 2, OCT_SIZE + 2, (OCT_SIZE + 2) * params.probe_axis_size)) * tex_pixel_size.xyx;
+
+		for (uint j = 0; j &lt; 8; j++) {
+			ivec3 offset = (ivec3(j) &gt;&gt; ivec3(0, 1, 2)) &amp; ivec3(1, 1, 1);
+			ivec3 probe_posi = probe_base_pos;
+			probe_posi += offset;
+
+			// Compute weight
+
+			vec3 probe_pos = vec3(probe_posi);
+			vec3 probe_to_pos = pos - probe_pos;
+			vec3 probe_dir = normalize(-probe_to_pos);
+
+			// Compute lightprobe texture position
+
+			vec3 trilinear = vec3(1.0) - abs(probe_to_pos);
+
+			for (uint k = 0; k &lt; 6; k++) {
+				if (bool(valid_aniso &amp; (1 &lt;&lt; k))) {
+					vec3 n = aniso_dir[k];
+					float weight = trilinear.x * trilinear.y * trilinear.z * max(0, dot(n, probe_dir));
+
+					if (weight &gt; 0.0 &amp;&amp; params.use_occlusion) {
+						ivec3 occ_indexv = abs((cascades.data[params.cascade].probe_world_offset + probe_posi) &amp; ivec3(1, 1, 1)) * ivec3(1, 2, 4);
+						vec4 occ_mask = mix(vec4(0.0), vec4(1.0), equal(ivec4(occ_indexv.x | occ_indexv.y), ivec4(0, 1, 2, 3)));
+
+						vec3 occ_pos = (vec3(positioni) + aniso_dir[k] + vec3(0.5)) / params.grid_size;
+						occ_pos.z += float(params.cascade);
+						if (occ_indexv.z != 0) { //z bit is on, means index is &gt;=4, so make it switch to the other half of textures
+							occ_pos.x += 1.0;
+						}
+						occ_pos *= vec3(0.5, 1.0, 1.0 / float(params.max_cascades)); //renormalize
+						float occlusion = dot(textureLod(sampler3D(occlusion_texture, linear_sampler), occ_pos, 0.0), occ_mask);
+
+						weight *= occlusion;
+					}
+
+					if (weight &gt; 0.0) {
+						vec3 tex_posf = base_tex_posf + vec3(octahedron_encode(n) * float(OCT_SIZE), 0.0);
+						tex_posf.xy *= tex_pixel_size;
+
+						vec3 pos_uvw = tex_posf;
+						pos_uvw.xy += vec2(offset.xy) * probe_uv_offset.xy;
+						pos_uvw.x += float(offset.z) * probe_uv_offset.z;
+						vec3 indirect_light = textureLod(sampler2DArray(lightprobe_texture, linear_sampler), pos_uvw, 0.0).rgb;
+
+						light_accum[k] += indirect_light * weight;
+						weight_accum[k] += weight;
+					}
+				}
+			}
+		}
+
+		for (uint k = 0; k &lt; 6; k++) {
+			if (weight_accum[k] &gt; 0.0) {
+				light_accum[k] /= weight_accum[k];
+				light_accum[k] *= feedback;
+			}
+		}
+	}
+
+#endif
+
+	{
+		uint rgbe = process_voxels.data[voxel_index].light;
+
+		//read rgbe8985
+		float r = float((rgbe &amp; 0xff) &lt;&lt; 1);
+		float g = float((rgbe &gt;&gt; 8) &amp; 0x1ff);
+		float b = float(((rgbe &gt;&gt; 17) &amp; 0xff) &lt;&lt; 1);
+		float e = float((rgbe &gt;&gt; 25) &amp; 0x1F);
+		float m = pow(2.0, e - 15.0 - 9.0);
+
+		vec3 l = vec3(r, g, b) * m;
+
+		uint aniso = process_voxels.data[voxel_index].light_aniso;
+		for (uint i = 0; i &lt; 6; i++) {
+			float strength = ((aniso &gt;&gt; (i * 5)) &amp; 0x1F) / float(0x1F);
+			light_accum[i] += l * strength;
+		}
+	}
+
+	// Raytrace light
+
+	vec3 pos_to_uvw = 1.0 / params.grid_size;
+	vec3 uvw_ofs = pos_to_uvw * 0.5;
+
+	for (uint i = 0; i &lt; params.light_count; i++) {
+		float attenuation = 1.0;
+		vec3 direction;
+		float light_distance = 1e20;
+		vec3 texture_color = vec3(1.0);
+
+		switch (lights.data[i].type) {
+			case LIGHT_TYPE_DIRECTIONAL: {
+				direction = -lights.data[i].direction;
+			} break;
+			case LIGHT_TYPE_OMNI: {
+				vec3 rel_vec = lights.data[i].position - position;
+				direction = normalize(rel_vec);
+				light_distance = length(rel_vec);
+				rel_vec.y /= params.y_mult;
+				attenuation = get_omni_attenuation(light_distance, 1.0 / lights.data[i].radius, lights.data[i].attenuation);
+
+			} break;
+			case LIGHT_TYPE_SPOT: {
+				vec3 rel_vec = lights.data[i].position - position;
+				direction = normalize(rel_vec);
+				light_distance = length(rel_vec);
+				rel_vec.y /= params.y_mult;
+				attenuation = get_omni_attenuation(light_distance, 1.0 / lights.data[i].radius, lights.data[i].attenuation);
+
+				float cos_spot_angle = lights.data[i].cos_spot_angle;
+				float cos_angle = dot(-direction, lights.data[i].direction);
+
+				if (cos_angle &lt; cos_spot_angle) {
+					continue;
+				}
+
+				float scos = max(cos_angle, cos_spot_angle);
+				float spot_rim = max(0.0001, (1.0 - scos) / (1.0 - cos_spot_angle));
+				attenuation *= 1.0 - pow(spot_rim, lights.data[i].inv_spot_attenuation);
+			} break;
+			case LIGHT_TYPE_AREA: {
+				float EPSILON = 1e-7f;
+				vec3 area_width = lights.data[i].area_width.xyz;
+				vec3 area_height = lights.data[i].area_height.xyz;
+				if (dot(area_width, area_width) &lt; EPSILON || dot(area_height, area_height) &lt; EPSILON) {
+					continue; // area is 0
+				}
+				if (dot(lights.data[i].direction, position - lights.data[i].position) &lt;= 0) {
+					continue; // position is behind light
+				}
+				compute_area_light(i, position, attenuation, direction, light_distance, texture_color);
+			} break;
+		}
+
+		if (attenuation &lt; 0.001) {
+			continue;
+		}
+
+		bool hit = false;
+
+		vec3 ray_pos = position;
+		vec3 ray_dir = direction;
+		vec3 inv_dir = 1.0 / ray_dir;
+
+		//this is how to properly bias outgoing rays
+		float cell_size = 1.0 / cascades.data[params.cascade].to_cell;
+		ray_pos += sign(direction) * cell_size * 0.48; // go almost to the box edge but remain inside
+		ray_pos += ray_dir * 0.4 * cell_size; //apply a small bias from there
+
+		for (uint j = params.cascade; j &lt; params.max_cascades; j++) {
+			//convert to local bounds
+			vec3 pos = ray_pos - cascades.data[j].offset;
+			pos *= cascades.data[j].to_cell;
+			float local_distance = light_distance * cascades.data[j].to_cell;
+
+			if (any(lessThan(pos, vec3(0.0))) || any(greaterThanEqual(pos, params.grid_size))) {
+				continue; //already past bounds for this cascade, goto next
+			}
+
+			//find maximum advance distance (until reaching bounds)
+			vec3 t0 = -pos * inv_dir;
+			vec3 t1 = (params.grid_size - pos) * inv_dir;
+			vec3 tmax = max(t0, t1);
+			float max_advance = min(tmax.x, min(tmax.y, tmax.z));
+
+			max_advance = min(local_distance, max_advance);
+
+			float advance = 0.0;
+			float occlusion = 1.0;
+
+			while (advance &lt; max_advance) {
+				//read how much to advance from SDF
+				vec3 uvw = (pos + ray_dir * advance) * pos_to_uvw;
+
+				float distance = texture(sampler3D(sdf_cascades[j], linear_sampler), uvw).r * 255.0 - 1.0;
+				if (distance &lt; 0.001) {
+					//consider hit
+					hit = true;
+					break;
+				}
+
+				occlusion = min(occlusion, distance);
+
+				advance += distance;
+			}
+
+			if (hit) {
+				attenuation *= occlusion;
+				break;
+			}
+
+			if (advance &gt;= local_distance) {
+				break; //past light distance, abandon search
+			}
+			//change ray origin to collision with bounds
+			pos += ray_dir * max_advance;
+			pos /= cascades.data[j].to_cell;
+			pos += cascades.data[j].offset;
+			light_distance -= max_advance / cascades.data[j].to_cell;
+			ray_pos = pos;
+		}
+
+		if (!hit) {
+			vec3 light = albedo * lights.data[i].color.rgb * texture_color * lights.data[i].energy * attenuation;
+
+			for (int j = 0; j &lt; 6; j++) {
+				if (bool(valid_aniso &amp; (1 &lt;&lt; j))) {
+					light_accum[j] += max(0.0, dot(aniso_dir[j], direction)) * light;
+				}
+			}
+		}
+	}
+
+	// Store the light in the light texture
+
+	float lumas[6];
+	vec3 light_total = vec3(0);
+
+	for (int i = 0; i &lt; 6; i++) {
+		light_total += light_accum[i];
+		lumas[i] = max(light_accum[i].r, max(light_accum[i].g, light_accum[i].b));
+	}
+
+	float luma_total = max(light_total.r, max(light_total.g, light_total.b));
+
+	uint light_total_rgbe;
+
+	{
+		//compress to RGBE9995 to save space
+
+		const float pow2to9 = 512.0f;
+		const float B = 15.0f;
+		const float N = 9.0f;
+		const float LN2 = 0.6931471805599453094172321215;
+
+		float cRed = clamp(light_total.r, 0.0, 65408.0);
+		float cGreen = clamp(light_total.g, 0.0, 65408.0);
+		float cBlue = clamp(light_total.b, 0.0, 65408.0);
+
+		float cMax = max(cRed, max(cGreen, cBlue));
+
+		float expp = max(-B - 1.0f, floor(log(cMax) / LN2)) + 1.0f + B;
+
+		float sMax = floor((cMax / pow(2.0f, expp - B - N)) + 0.5f);
+
+		float exps = expp + 1.0f;
+
+		if (0.0 &lt;= sMax &amp;&amp; sMax &lt; pow2to9) {
+			exps = expp;
+		}
+
+		float sRed = floor((cRed / pow(2.0f, exps - B - N)) + 0.5f);
+		float sGreen = floor((cGreen / pow(2.0f, exps - B - N)) + 0.5f);
+		float sBlue = floor((cBlue / pow(2.0f, exps - B - N)) + 0.5f);
+#ifdef MODE_PROCESS_STATIC
+		//since its self-save, use RGBE8985
+		light_total_rgbe = ((uint(sRed) &amp; 0x1FF) &gt;&gt; 1) | ((uint(sGreen) &amp; 0x1FF) &lt;&lt; 8) | (((uint(sBlue) &amp; 0x1FF) &gt;&gt; 1) &lt;&lt; 17) | ((uint(exps) &amp; 0x1F) &lt;&lt; 25);
+
+#else
+		light_total_rgbe = (uint(sRed) &amp; 0x1FF) | ((uint(sGreen) &amp; 0x1FF) &lt;&lt; 9) | ((uint(sBlue) &amp; 0x1FF) &lt;&lt; 18) | ((uint(exps) &amp; 0x1F) &lt;&lt; 27);
+#endif
+	}
+
+#ifdef MODE_PROCESS_DYNAMIC
+
+	vec4 aniso0;
+	aniso0.r = lumas[0] / luma_total;
+	aniso0.g = lumas[1] / luma_total;
+	aniso0.b = lumas[2] / luma_total;
+	aniso0.a = lumas[3] / luma_total;
+
+	vec2 aniso1;
+	aniso1.r = lumas[4] / luma_total;
+	aniso1.g = lumas[5] / luma_total;
+
+	//save to 3D textures
+	imageStore(dst_aniso0, positioni, aniso0);
+	imageStore(dst_aniso1, positioni, vec4(aniso1, 0.0, 0.0));
+	imageStore(dst_light, positioni, uvec4(light_total_rgbe));
+
+	//also fill neighbors, so light interpolation during the indirect pass works
+
+	//recover the neighbor list from the leftover bits
+	uint neighbors = (voxel_albedo &gt;&gt; 21) | ((voxel_position &gt;&gt; 21) &lt;&lt; 11) | ((process_voxels.data[voxel_index].light &gt;&gt; 30) &lt;&lt; 22) | ((process_voxels.data[voxel_index].light_aniso &gt;&gt; 30) &lt;&lt; 24);
+
+	const uint max_neighbours = 26;
+	const ivec3 neighbour_positions[max_neighbours] = ivec3[](
+			ivec3(-1, -1, -1),
+			ivec3(-1, -1, 0),
+			ivec3(-1, -1, 1),
+			ivec3(-1, 0, -1),
+			ivec3(-1, 0, 0),
+			ivec3(-1, 0, 1),
+			ivec3(-1, 1, -1),
+			ivec3(-1, 1, 0),
+			ivec3(-1, 1, 1),
+			ivec3(0, -1, -1),
+			ivec3(0, -1, 0),
+			ivec3(0, -1, 1),
+			ivec3(0, 0, -1),
+			ivec3(0, 0, 1),
+			ivec3(0, 1, -1),
+			ivec3(0, 1, 0),
+			ivec3(0, 1, 1),
+			ivec3(1, -1, -1),
+			ivec3(1, -1, 0),
+			ivec3(1, -1, 1),
+			ivec3(1, 0, -1),
+			ivec3(1, 0, 0),
+			ivec3(1, 0, 1),
+			ivec3(1, 1, -1),
+			ivec3(1, 1, 0),
+			ivec3(1, 1, 1));
+
+	for (uint i = 0; i &lt; max_neighbours; i++) {
+		if (bool(neighbors &amp; (1 &lt;&lt; i))) {
+			ivec3 neighbour_pos = positioni + neighbour_positions[i];
+			imageStore(dst_light, neighbour_pos, uvec4(light_total_rgbe));
+			imageStore(dst_aniso0, neighbour_pos, aniso0);
+			imageStore(dst_aniso1, neighbour_pos, vec4(aniso1, 0.0, 0.0));
+		}
+	}
+
+#endif
+
+#ifdef MODE_PROCESS_STATIC
+
+	//save back the anisotropic
+
+	uint light = process_voxels.data[voxel_index].light &amp; (3 &lt;&lt; 30);
+	light |= light_total_rgbe;
+	process_voxels.data[voxel_index].light = light; //replace
+
+	uint light_aniso = process_voxels.data[voxel_index].light_aniso &amp; (3 &lt;&lt; 30);
+	for (int i = 0; i &lt; 6; i++) {
+		light_aniso |= min(31, uint((lumas[i] / luma_total) * 31.0)) &lt;&lt; (i * 5);
+	}
+
+	process_voxels.data[voxel_index].light_aniso = light_aniso;
+
+#endif
+}</pre></details></article></main></html>

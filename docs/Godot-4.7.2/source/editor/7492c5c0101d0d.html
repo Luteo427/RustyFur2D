@@ -1,0 +1,129 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/export/gdextension_export_plugin.h</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/export/gdextension_export_plugin.h</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/gdextension_export_plugin.h">Файл в релизе</a><section><h2 id="f0"><code>String GDExtensionExportPlugin::get_name() const</code></h2><p>Возвращает <code>&quot;GDExtension&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/gdextension_export_plugin.h#L41">Строки 41–41</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual String get_name() const override { return &quot;GDExtension&quot;; }</pre></details></section><section><h2 id="f1"><code>void GDExtensionExportPlugin::_export_file(const String &amp; p_path,const String &amp; p_type,const HashSet&lt;String&gt; &amp; p_features)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/gdextension_export_plugin.h#L44-L172">Строки 44–172</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(err, &quot;Failed to load GDExtension file: &quot; + p_path);</code>, <code>ERR_FAIL_COND_MSG(!config-&gt;has_section_key(&quot;configuration&quot;, &quot;entry_symbol&quot;), &quot;Failed to export GDExtension file, missing entry symbol: &quot; + p_path);</code></p><p>Вызовы в исходнике · <code>GDExtensionExportPlugin::_export_file</code>, <code>config.instantiate</code>, <code>config-&gt;load</code>, <code>config-&gt;get_value</code>, <code>p_features.has</code>, <code>config-&gt;has_section_key</code>, <code>all_archs.insert</code>, <code>all_archs.has</code></p><details><summary>Текст исходника</summary><pre>void GDExtensionExportPlugin::_export_file(const String &amp;p_path, const String &amp;p_type, const HashSet&lt;String&gt; &amp;p_features) {
+	if (p_type != &quot;GDExtension&quot;) {
+		return;
+	}
+
+	Ref&lt;ConfigFile&gt; config;
+	config.instantiate();
+
+	Error err = config-&gt;load(p_path);
+	ERR_FAIL_COND_MSG(err, &quot;Failed to load GDExtension file: &quot; + p_path);
+
+	// Check whether this GDExtension should be exported.
+	bool android_aar_plugin = config-&gt;get_value(&quot;configuration&quot;, &quot;android_aar_plugin&quot;, false);
+	if (android_aar_plugin &amp;&amp; p_features.has(&quot;android&quot;)) {
+		// The gdextension configuration and Android .so files will be provided by the Android aar
+		// plugin it&#x27;s part of, so we abort here.
+		skip();
+		return;
+	}
+
+	ERR_FAIL_COND_MSG(!config-&gt;has_section_key(&quot;configuration&quot;, &quot;entry_symbol&quot;), &quot;Failed to export GDExtension file, missing entry symbol: &quot; + p_path);
+
+	String entry_symbol = config-&gt;get_value(&quot;configuration&quot;, &quot;entry_symbol&quot;);
+
+	HashSet&lt;String&gt; all_archs;
+	all_archs.insert(&quot;x86_32&quot;);
+	all_archs.insert(&quot;x86_64&quot;);
+	all_archs.insert(&quot;arm32&quot;);
+	all_archs.insert(&quot;arm64&quot;);
+	all_archs.insert(&quot;rv64&quot;);
+	all_archs.insert(&quot;ppc64&quot;);
+	all_archs.insert(&quot;wasm32&quot;);
+	all_archs.insert(&quot;loongarch64&quot;);
+	all_archs.insert(&quot;universal&quot;);
+
+	HashSet&lt;String&gt; archs;
+	HashSet&lt;String&gt; features_wo_arch;
+	Vector&lt;String&gt; features_vector;
+	for (const String &amp;tag : p_features) {
+		if (all_archs.has(tag)) {
+			archs.insert(tag);
+		} else {
+			features_wo_arch.insert(tag);
+		}
+		features_vector.append(tag);
+	}
+
+	if (archs.is_empty()) {
+		archs.insert(&quot;unknown_arch&quot;); // Not archs specified, still try to match.
+	}
+
+	HashSet&lt;String&gt; libs_added;
+	struct FoundLibInfo {
+		int count = 0;
+		Vector&lt;String&gt; libs;
+	};
+	HashMap&lt;String, FoundLibInfo&gt; libs_found;
+	for (const String &amp;arch_tag : archs) {
+		if (arch_tag != &quot;universal&quot;) {
+			libs_found[arch_tag] = FoundLibInfo();
+		}
+	}
+
+	for (const String &amp;arch_tag : archs) {
+		PackedStringArray tags;
+		String library_path = GDExtensionLibraryLoader::find_extension_library(
+				p_path, config, [features_wo_arch, arch_tag](const String &amp;p_feature) { return features_wo_arch.has(p_feature) || (p_feature == arch_tag); }, &amp;tags);
+
+		if (libs_added.has(library_path)) {
+			continue; // Universal library, already added for another arch, do not duplicate.
+		}
+		if (!library_path.is_empty()) {
+			libs_added.insert(library_path);
+			add_shared_object(library_path, tags);
+
+			if (p_features.has(&quot;apple_embedded&quot;) &amp;&amp; (library_path.ends_with(&quot;.a&quot;) || library_path.ends_with(&quot;.xcframework&quot;))) {
+				String additional_code = &quot;extern void register_dynamic_symbol(char *name, void *address);\n&quot;
+										 &quot;extern void add_apple_embedded_platform_init_callback(void (*cb)());\n&quot;
+										 &quot;\n&quot;
+										 &quot;extern \&quot;C\&quot; void $ENTRY();\n&quot;
+										 &quot;void $ENTRY_init() {\n&quot;
+										 &quot;  if (&amp;$ENTRY) register_dynamic_symbol((char *)\&quot;$ENTRY\&quot;, (void *)$ENTRY);\n&quot;
+										 &quot;}\n&quot;
+										 &quot;struct $ENTRY_struct {\n&quot;
+										 &quot;  $ENTRY_struct() {\n&quot;
+										 &quot;    add_apple_embedded_platform_init_callback($ENTRY_init);\n&quot;
+										 &quot;  }\n&quot;
+										 &quot;};\n&quot;
+										 &quot;$ENTRY_struct $ENTRY_struct_instance;\n\n&quot;;
+				additional_code = additional_code.replace(&quot;$ENTRY&quot;, entry_symbol);
+				add_apple_embedded_platform_cpp_code(additional_code);
+
+				String linker_flags = &quot;-Wl,-U,_&quot; + entry_symbol;
+				add_apple_embedded_platform_linker_flags(linker_flags);
+			}
+
+			// Update found library info.
+			if (arch_tag == &quot;universal&quot;) {
+				for (const String &amp;sub_arch_tag : archs) {
+					if (sub_arch_tag != &quot;universal&quot;) {
+						libs_found[sub_arch_tag].count++;
+						libs_found[sub_arch_tag].libs.push_back(library_path);
+					}
+				}
+			} else {
+				libs_found[arch_tag].count++;
+				libs_found[arch_tag].libs.push_back(library_path);
+			}
+		}
+
+		Vector&lt;SharedObject&gt; dependencies_shared_objects = GDExtensionLibraryLoader::find_extension_dependencies(
+				p_path, config, [features_wo_arch, arch_tag](String p_feature) { return features_wo_arch.has(p_feature) || (p_feature == arch_tag); });
+		for (const SharedObject &amp;shared_object : dependencies_shared_objects) {
+			_add_shared_object(shared_object);
+		}
+	}
+
+	for (const KeyValue&lt;String, FoundLibInfo&gt; &amp;E : libs_found) {
+		if (E.value.count == 0) {
+			if (get_export_platform().is_valid()) {
+				get_export_platform()-&gt;add_message(EditorExportPlatform::EXPORT_MESSAGE_WARNING, TTR(&quot;GDExtension&quot;), vformat(TTR(&quot;No \&quot;%s\&quot; library found for GDExtension: \&quot;%s\&quot;. Possible feature flags for your platform: %s&quot;), E.key, p_path, String(&quot;, &quot;).join(features_vector)));
+			}
+		} else if (E.value.count &gt; 1) {
+			if (get_export_platform().is_valid()) {
+				get_export_platform()-&gt;add_message(EditorExportPlatform::EXPORT_MESSAGE_WARNING, TTR(&quot;GDExtension&quot;), vformat(TTR(&quot;Multiple \&quot;%s\&quot; libraries found for GDExtension: \&quot;%s\&quot;: \&quot;%s\&quot;.&quot;), E.key, p_path, String(&quot;, &quot;).join(E.value.libs)));
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>GDExtensionExportPlugin::_export_file::__anonf1d398360102(const String &amp;p_feature) </code></h2><p>Возвращает <code>features_wo_arch.has(p_feature) || (p_feature == arch_tag)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/gdextension_export_plugin.h#L110">Строки 110–110</a> · Объявление или определение<p>Вызовы в исходнике · <code>features_wo_arch.has</code></p><details><summary>Текст исходника</summary><pre>				p_path, config, [features_wo_arch, arch_tag](const String &amp;p_feature) { return features_wo_arch.has(p_feature) || (p_feature == arch_tag); }, &amp;tags);</pre></details></section><section><h2 id="f3"><code>GDExtensionExportPlugin::_export_file::__anonf1d398360202(String p_feature) </code></h2><p>Возвращает <code>features_wo_arch.has(p_feature) || (p_feature == arch_tag)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/gdextension_export_plugin.h#L155">Строки 155–155</a> · Объявление или определение<p>Вызовы в исходнике · <code>features_wo_arch.has</code></p><details><summary>Текст исходника</summary><pre>				p_path, config, [features_wo_arch, arch_tag](String p_feature) { return features_wo_arch.has(p_feature) || (p_feature == arch_tag); });</pre></details></section></main></html>

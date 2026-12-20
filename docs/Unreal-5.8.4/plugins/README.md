@@ -1,0 +1,91 @@
+# Плагины
+
+Каждая карточка указывает путь к дескриптору и перечисляет модули, типы хоста и фазы загрузки. Названия категорий взяты из установленной поставки.
+
+- [2D](001.md) — 1
+- [AI](002.md) — 11
+- [Accessibility](003.md) — 3
+- [Advertising](004.md) — 1
+- [Analytics](005.md) — 4
+- [Android](006.md) — 3
+- [Android Background Service](007.md) — 1
+- [Animation](008.md) — 83
+- [Audio](009.md) — 33
+- [Augmented Reality](010.md) — 5
+- [BackgroundHTTP](011.md) — 1
+- [BlendSpace](012.md) — 1
+- [Blueprints](013.md) — 5
+- [Build Distribution](014.md) — 4
+- [Cameras](015.md) — 3
+- [Cloth](016.md) — 1
+- [Codecs](017.md) — 6
+- [Compositing](018.md) — 7
+- [Compression](019.md) — 2
+- [Computer Vision](020.md) — 1
+- [Content](021.md) — 1
+- [Content Browser](022.md) — 4
+- [CustomizableObjects](023.md) — 2
+- [Database](024.md) — 4
+- [Dataflow](025.md) — 1
+- [Dataprep](026.md) — 2
+- [Denoising](027.md) — 4
+- [Developer](028.md) — 2
+- [Device Profile Selectors](029.md) — 5
+- [Editor](030.md) — 69
+- [Encoders](031.md) — 1
+- [Engine](032.md) — 1
+- [Examples](033.md) — 3
+- [Experimental](034.md) — 26
+- [Exporters](035.md) — 1
+- [FX](036.md) — 10
+- [Framework](037.md) — 2
+- [Gameplay](038.md) — 29
+- [Gameplay Streaming](039.md) — 1
+- [Geometry](040.md) — 11
+- [Graphics](041.md) — 4
+- [IOT](042.md) — 1
+- [Importers](043.md) — 22
+- [Input](044.md) — 2
+- [Input Devices](045.md) — 10
+- [Insights](046.md) — 13
+- [Learning](047.md) — 2
+- [Localization](048.md) — 2
+- [ML](049.md) — 5
+- [Media](050.md) — 2
+- [Media Players](051.md) — 41
+- [Mesh](052.md) — 1
+- [Mesh Partition](053.md) — 4
+- [Messaging](054.md) — 15
+- [MetaHuman](055.md) — 12
+- [Misc](056.md) — 19
+- [Mixed Reality](057.md) — 1
+- [Mobile](058.md) — 6
+- [Movie Capture](059.md) — 1
+- [Movie Players](060.md) — 1
+- [Mutable](061.md) — 1
+- [Networking](062.md) — 19
+- [Online](063.md) — 1
+- [Online Platform](064.md) — 36
+- [Other](065.md) — 80
+- [Performance](066.md) — 5
+- [Peripherals](067.md) — 1
+- [Physics](068.md) — 24
+- [Platform](069.md) — 9
+- [PreLoadScreenMoviePlayer](070.md) — 1
+- [Profiling](071.md) — 2
+- [Programming](072.md) — 12
+- [Rendering](073.md) — 26
+- [Runtime](074.md) — 4
+- [Scripting](075.md) — 9
+- [Security](076.md) — 1
+- [Source Control](077.md) — 6
+- [Telemetry](078.md) — 2
+- [Testing](079.md) — 20
+- [Text](080.md) — 2
+- [UI](081.md) — 11
+- [Virtual Production](082.md) — 73
+- [Virtual Reality](083.md) — 13
+- [Water](084.md) — 4
+- [Web](085.md) — 2
+- [World Building](086.md) — 1
+- [Без категории](087.md) — 18

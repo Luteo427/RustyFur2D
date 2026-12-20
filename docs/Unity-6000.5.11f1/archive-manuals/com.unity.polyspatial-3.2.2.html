@@ -1,0 +1,1140 @@
+<!doctype html><meta charset=utf-8><style>body{font:16px/1.5 system-ui;max-width:76rem;margin:2rem auto}pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}article{border-top:1px solid #ccc;padding:1rem}</style><title>com.unity.polyspatial 3.2.2</title><nav><a href="../index.html">Справочник</a> · <a href="index.html">Архивы</a></nav><h1>com.unity.polyspatial 3.2.2</h1><p>Исходный текст статей из Documentation~. Пути иллюстраций и относительных ссылок относятся к структуре пакета.</p><article id="p0"><h2>Unity PolySpatial</h2><small>package/Documentation~/index.md</small><pre>---
+uid: psl-index
+---
+# Unity PolySpatial
+
+For documentation about Unity PolySpatial, please refer to the documentation found in the [com.unity.polyspatial.visionos](xref:psl-vos-index) package.
+
+## Unity License Requirement
+
+Unity PolySpatial and visionOS support is only available to Unity Pro, Unity Enterprise, and Unity Industry users. [Learn more about these plans](https://unity.com/pricing).
+</pre></article><article id="p1"><h2>ShaderLab → MTLX Conversion System</h2><small>package/Editor/ShaderLabConversion/Documentation~/README.md</small><pre># ShaderLab → MTLX Conversion System
+
+Documentation for the system that converts Unity `.shader` (ShaderLab/HLSL) assets
+into MaterialX `.mtlx` files for PolySpatial rendering on visionOS (RealityKit) and
+UGC Engine.
+
+Source: `Packages/com.unity.polyspatial/Editor/ShaderLabConversion/`
+
+---
+
+## Documents
+
+| File | What it covers |
+|------|----------------|
+| [pipeline.md](pipeline.md) | End-to-end data flow: trigger → parse → convert → output |
+| [shaderlab-layer.md](shaderlab-layer.md) | ShaderLab parsing (`ShaderLabParser`, `ShaderLabReader`, `ShaderLabData`) |
+| [hlsl-layer.md](hlsl-layer.md) | HLSL parsing (`HlslParser`, `HlslBodyParser`, `HlslProgram`, AST nodes) |
+| [conversion-layer.md](conversion-layer.md) | MTLX conversion (`HlslToMtlxConverter`, the four phases, `ConversionContext`) |
+| [builtin-adapters.md](builtin-adapters.md) | The builtin adapter system (`HlslBuiltinAdapter`, `HlslBuiltinRegistry`, all adapter files) |
+| [adding-a-builtin.md](adding-a-builtin.md) | Step-by-step: add support for a new HLSL function |
+| [known-gaps.md](known-gaps.md) | Documented limitations and GAP/BUG/TODO comments |
+
+---
+
+## Quick Orientation
+
+The system has three major layers:
+
+```
+.shader file
+    │
+    ▼
+[ShaderLabParser]          reads ShaderLab DSL → ShaderLabData
+    │
+    ▼
+[HlslParser]               reads CGPROGRAM/HLSLPROGRAM block → HlslProgram
+[HlslBodyParser]           reads function bodies → List&lt;HlslStatement&gt;
+    │
+    ▼
+[HlslToMtlxConverter]      walks HlslProgram → emits MtlxGraphData nodes
+    │
+    ├── [HlslBuiltinRegistry]  dispatches function calls to HlslBuiltinAdapter subclasses
+    │
+    ▼
+[MtlxGraphProcessor]       serializes MtlxGraphData → .mtlx XML string
+    │
+    ▼
+Library/ShaderLabs/*.mtlx  (debug output + Unity artifact consumed by PolySpatial runtime)
+```
+
+The builtin adapter system is the primary extension point. Adding support for a new
+HLSL function requires one new `sealed class` with no registration code. See
+[adding-a-builtin.md](adding-a-builtin.md).
+</pre></article><article id="p2"><h2>Adding a New HLSL Builtin</h2><small>package/Editor/ShaderLabConversion/Documentation~/adding-a-builtin.md</small><pre># Adding a New HLSL Builtin
+
+This covers the common case: translating a new HLSL function call into MTLX nodes.
+
+---
+
+## The Short Version
+
+Create a new `sealed class` in any file in the assembly that:
+1. Inherits from `HlslBuiltinAdapter`
+2. Returns the HLSL function name(s) from `FunctionNames`
+3. Emits MTLX nodes in `Emit` and returns the output node name
+
+No registration. Compile. It works.
+
+---
+
+## Step-by-step
+
+### 1. Decide where to put it
+
+If the function is a standard math operation, add it to `MathAdapters.cs`.
+If it relates to position or space transforms, add it to `PositionAdapters.cs`.
+If it&#x27;s a new category, create a new file in `Hlsl/Adapters/`.
+
+File placement does not affect auto-discovery.
+
+### 2. Write the adapter class
+
+```csharp
+sealed class MyFunctionAdapter : HlslBuiltinAdapter
+{
+    public override IEnumerable&lt;string&gt; FunctionNames =&gt; new[] { &quot;MyFunction&quot; };
+
+    public override string Emit(HlslCallExpr call, ConversionContext ctx, ref int index)
+    {
+        // Validate argument count.
+        if (call.args.Count &lt; 1) return null;
+
+        // Emit MTLX nodes for each argument.
+        var inputNode = HlslToMtlxConverter.EmitExpr(call.args[0], ctx, ref index);
+        if (inputNode == null) return null;
+
+        // Infer the data type from the input.
+        var dtype = HlslToMtlxConverter.InferNodeType(inputNode, ctx.graph);
+
+        // Create the output node.
+        var name = HlslToMtlxConverter.NextName(&quot;myfunction&quot;, ref index);
+        ctx.graph.AddNode(name, MtlxNodeTypes.SomeNodeType, dtype);
+        ctx.graph.AddPortAndEdge(inputNode, name, &quot;in&quot;, dtype);
+
+        return name;
+    }
+}
+```
+
+### 3. Common patterns
+
+**Unary operation** (one input, same type out):
+
+```csharp
+public override string Emit(HlslCallExpr call, ConversionContext ctx, ref int index)
+    =&gt; MathHelpers.EmitUnaryOp(MtlxNodeTypes.SomeNodeType, call, ctx, ref index);
+```
+
+**Binary operation** (two inputs, ports `in1` and `in2`):
+
+```csharp
+public override string Emit(HlslCallExpr call, ConversionContext ctx, ref int index)
+    =&gt; MathHelpers.EmitBinaryFn(MtlxNodeTypes.SomeNodeType, call, ctx, ref index);
+```
+
+**N-ary operation with named ports**:
+
+```csharp
+public override string Emit(HlslCallExpr call, ConversionContext ctx, ref int index)
+    =&gt; MathHelpers.EmitNaryFn(MtlxNodeTypes.SomeNodeType, call, ctx, ref index, &quot;portA&quot;, &quot;portB&quot;);
+```
+
+**Multiple aliases** (one adapter, multiple HLSL names):
+
+```csharp
+public override IEnumerable&lt;string&gt; FunctionNames =&gt; new[] { &quot;lerp&quot;, &quot;mix&quot; };
+```
+
+**Idempotent node** (create only once, return fixed name):
+
+```csharp
+public override string Emit(HlslCallExpr call, ConversionContext ctx, ref int index)
+{
+    const string nodeName = &quot;MyUniqueNode&quot;;
+    if (ctx.graph.HasNode(nodeName)) return nodeName;
+    ctx.graph.AddNode(nodeName, MtlxNodeTypes.SomeSingleton, MtlxDataTypes.Vector3);
+    // ... configure ports ...
+    return nodeName;
+}
+```
+
+Use this pattern for nodes that represent global inputs (view direction, screen
+position, etc.) where creating multiple identical nodes would be wasteful.
+
+**No MTLX equivalent** (degrade gracefully):
+
+```csharp
+public override string Emit(HlslCallExpr call, ConversionContext ctx, ref int index)
+    =&gt; SceneHelpers.EmitUnsupported(call, ctx, ref index, MtlxDataTypes.Float);
+```
+
+This emits a zero constant of the appropriate type so downstream expressions
+continue to compute rather than propagating null.
+
+**Side-effect-only** (e.g. sets `requiresTransparency`):
+
+```csharp
+ctx.graph.requiresTransparency = true;
+// ... also emit a node and return its name ...
+```
+
+### 4. Key APIs
+
+```csharp
+// Emit a subexpression and get its output node name (null on failure).
+string node = HlslToMtlxConverter.EmitExpr(call.args[0], ctx, ref index);
+
+// Infer the MTLX type of an existing node.
+string dtype = HlslToMtlxConverter.InferNodeType(node, ctx.graph);
+
+// Generate a unique node name.
+string name = HlslToMtlxConverter.NextName(&quot;prefix&quot;, ref index);
+
+// Add a node to the graph.
+var node = ctx.graph.AddNode(name, MtlxNodeTypes.SomeType, dtype);
+// OR with isInput=true (shows up as a material parameter):
+var node = ctx.graph.AddNode(name, MtlxNodeTypes.Constant, dtype, isInput: true);
+
+// Wire an edge from sourceNode&#x27;s output to targetNode&#x27;s named port.
+ctx.graph.AddPortAndEdge(sourceNode, targetNode, &quot;portName&quot;, dtype);
+
+// Set a port to a constant float value (instead of wiring an edge).
+node.AddPortValue(&quot;portName&quot;, dtype, new[] { 1f, 0f, 0f });
+
+// Set a port to a string value.
+node.AddPortString(&quot;channels&quot;, MtlxDataTypes.String, &quot;rgb&quot;);
+
+// Check if a node already exists (for idempotent patterns).
+ctx.graph.HasNode(nodeName);
+```
+
+### 5. Verify
+
+Force reimport any `.shader` that calls the new function. Check
+`Library/ShaderLabs/&lt;path&gt;/&lt;shader&gt;.mtlx` to confirm the expected nodes appear.
+`grep` for `your_node_type` to spot-check the structure.
+
+---
+
+## What NOT to do
+
+**Don&#x27;t call `ctx.graph.AddNode` with the same name twice.** The graph will throw
+or silently corrupt. Use `HasNode` first if there&#x27;s any chance the node already
+exists (idempotent pattern above).
+
+**Don&#x27;t return null if partial output is useful.** Returning null for any required
+argument is correct, but consider `SceneHelpers.EmitUnsupported` for cases where
+the function has no MTLX equivalent but the caller can still produce meaningful
+output from a zero default.
+
+**Don&#x27;t create multiple adapters for the same function name.** The last one wins
+in `BuildRegistry`. Use the multi-name pattern instead.
+
+**Don&#x27;t modify the registry manually.** `TypeCache` does the discovery. If your
+adapter isn&#x27;t being called, verify the class is non-abstract, is in the same
+assembly (`Unity.PolySpatial.Editor.ShaderLab.asmdef`), and that the function name
+string matches exactly (case-sensitive).
+</pre></article><article id="p3"><h2>Builtin Adapter System</h2><small>package/Editor/ShaderLabConversion/Documentation~/builtin-adapters.md</small><pre># Builtin Adapter System
+
+Files: `Hlsl/Adapters/HlslBuiltinAdapter.cs`, `Hlsl/Adapters/HlslBuiltinRegistry.cs`,
+`Hlsl/Adapters/MathAdapters.cs`, `Hlsl/Adapters/LightingAdapters.cs`,
+`Hlsl/Adapters/SceneAdapters.cs`, `Hlsl/Adapters/PositionAdapters.cs`,
+`Hlsl/Adapters/UvAdapters.cs`, `Hlsl/Adapters/TextureAdapters.cs`
+
+---
+
+## Overview
+
+HLSL shader code calls a set of well-known functions (`tex2D`, `saturate`, `dot`,
+`TRANSFORM_TEX`, `GetMainLight`, etc.). The converter needs to translate each of
+these into a subgraph of MTLX nodes. Rather than a large switch statement, this is
+implemented as a **TypeCache-based adapter registry**: one class per function (or
+alias group), auto-discovered on first use.
+
+The pattern mirrors the ShaderGraph adapter system
+(`ShaderGraphConversion/System/INodeAdapter.cs`, `MtlxAdapterMap.cs`), adapted for
+string-keyed dispatch instead of C# node-type dispatch.
+
+---
+
+## HlslBuiltinAdapter
+
+```csharp
+abstract class HlslBuiltinAdapter
+{
+    public abstract IEnumerable&lt;string&gt; FunctionNames { get; }
+    public abstract string Emit(HlslCallExpr call, ConversionContext ctx, ref int index);
+}
+```
+
+`FunctionNames` — one or more HLSL function name strings this adapter handles.
+Multiple names let one adapter cover aliases (e.g. `&quot;lerp&quot;` and `&quot;mix&quot;`).
+
+`Emit` — emits whatever MTLX nodes are needed and returns the **output node name**.
+Returns `null` on failure. A null propagates up through `EmitExpr` and silently
+drops the expression from the graph.
+
+`index` is passed by `ref` so `NextName` calls produce globally-unique node names
+across the entire conversion pass.
+
+---
+
+## HlslBuiltinRegistry
+
+Singleton lazy-initialized dictionary. On first access, `BuildRegistry()` runs:
+
+```csharp
+foreach (var type in TypeCache.GetTypesDerivedFrom&lt;HlslBuiltinAdapter&gt;()
+    .Where(t =&gt; !t.IsAbstract))
+{
+    var adapter = (HlslBuiltinAdapter)Activator.CreateInstance(type);
+    foreach (var name in adapter.FunctionNames)
+        map[name] = adapter;
+}
+```
+
+`TypeCache` (Unity Editor API) discovers all non-abstract subclasses in the assembly
+without reflection scanning at runtime. No manual registration is required.
+
+**Adding a new adapter requires only creating a new file — the registry picks it up
+automatically.**
+
+Public API:
+
+```csharp
+HlslBuiltinRegistry.HasAdapter(string functionName)  // bool
+HlslBuiltinRegistry.Emit(HlslCallExpr, ConversionContext, ref int index)  // string
+```
+
+---
+
+## Adapter Files
+
+### MathAdapters.cs
+
+Standard HLSL math functions, organized into adapter classes and `MathHelpers`
+(shared helper statics).
+
+| Adapter | HLSL names | MTLX node |
+|---------|-----------|-----------|
+| `SaturateAdapter` | `saturate` | `clamp` (clamped 0–1) |
+| `AbsAdapter` | `abs` | `absval` |
+| `SqrtAdapter` | `sqrt` | `sqrt` |
+| `NormalizeAdapter` | `normalize`, `NormalizeNormalPerVertex`, `SafeNormalize` | `normalize` |
+| `FloorAdapter` | `floor` | `floor` |
+| `CeilAdapter` | `ceil` | `ceil` |
+| `RoundAdapter` | `round` | `round` |
+| `SignAdapter` | `sign` | `sign` |
+| `FracAdapter` | `frac` | `realitykit_fractional` |
+| `SinAdapter` | `sin` | `sin` |
+| `CosAdapter` | `cos` | `cos` |
+| `TanAdapter` | `tan` | `tan` |
+| `AsinAdapter` | `asin` | `asin` |
+| `AcosAdapter` | `acos` | `acos` |
+| `ExpAdapter` | `exp` | `exp` |
+| `LogAdapter` | `log` | `ln` |
+| `LengthAdapter` | `length` | `magnitude` |
+| `DdxAdapter` | `ddx` | `realitykit_dfdx` (port: `p`) |
+| `DdyAdapter` | `ddy` | `realitykit_dfdy` (port: `p`) |
+| `DotAdapter` | `dot` | `dotproduct` |
+| `PowAdapter` | `pow` | `power` |
+| `MinAdapter` | `min` | `min` |
+| `MaxAdapter` | `max` | `max` |
+| `MulAdapter` | `mul` | `multiply` |
+| `CrossAdapter` | `cross` | `crossproduct` |
+| `FmodAdapter` | `fmod` | `modulo` |
+| `Atan2Adapter` | `atan2` | `atan2` (ports: `iny`, `inx`) |
+| `ReflectAdapter` | `reflect` | `realitykit_reflect` (ports: `in`, `normal`) |
+| `StepAdapter` | `step` | `realitykit_step` (ports: `edge`, `in`) |
+| `LerpAdapter` | `lerp`, `mix` | `mix` (ports: `fg`, `bg`, `mix`) |
+| `ClampAdapter` | `clamp` | `clamp` |
+| `SmoothStepAdapter` | `smoothstep` | `smoothstep` |
+
+**`MathHelpers`** provides:
+
+| Helper | What it emits |
+|--------|--------------|
+| `EmitUnaryOp` | one input port (`in` or custom), infers dtype from source |
+| `EmitBinaryFn` | two inputs `in1`, `in2` (calls `EmitNaryFn`) |
+| `EmitNaryFn` | N inputs with named ports, infers dtype from first input |
+| `EmitLerp` | `mix` node with `fg`/`bg`/`mix` ports; mix port is always `float` |
+| `EmitClamp` | `clamp` with optional `low`/`high` edges or zero/one defaults |
+| `EmitSmoothStep` | `smoothstep`; edge ports are always `float` |
+
+### LightingAdapters.cs
+
+| Adapter | HLSL names | Description |
+|---------|-----------|-------------|
+| `ViewDirectionAdapter` | `GetWorldSpaceNormalizeViewDir` | `realitykit_viewdirection{space=world}` multiplied by `(1,1,-1)` to flip Z into Unity space |
+| `MainLightAdapter` | `GetMainLight`, `GetMainLightColorShadow` | Emits `ugc_sky_atmosphere_light_direction` → negate → swizzle `yzx` for direction; `polySpatial_LightColor0.rgb` for color; constant 1.0 for attenuation. Writes results into `varMap` under a sentinel key so struct field accesses (`mainLight.direction`, `mainLight.color`) resolve correctly. |
+
+**`MainLightAdapter.k_Sentinel`** (`&quot;__MainLight&quot;`) is the private sentinel key stored
+in `varMap` to proxy URP `Light` struct field access. For example, after
+`GetMainLight()`, `varMap[&quot;mainLight&quot;] = &quot;__MainLight&quot;` and
+`varMap[&quot;__MainLight.direction&quot;] = &quot;MainLight_Direction&quot;`. When the fragment body
+evaluates `mainLight.direction`, `ResolveVar` finds `&quot;__MainLight&quot;` and does a
+second lookup for `&quot;__MainLight.direction&quot;`.
+
+### SceneAdapters.cs
+
+| Adapter | HLSL names | Description |
+|---------|-----------|-------------|
+| `ScreenSpaceUvAdapter` | `GetNormalizedScreenSpaceUV` | `ugc_screen_position` × `(1,−1)` + `(0,1)` to flip Y from UE to Unity convention |
+| `SampleSceneColorAdapter` | `SampleSceneColor` | `ugc_scene_color` with optional UV arg (Y-flipped); sets `requiresTransparency` |
+| `SampleSceneDepthAdapter` | `SampleSceneDepth` | Emits a typed zero constant (no MTLX equivalent) |
+| `FogAdapter` | `ComputeFogFactor`, `InitializeInputDataFog` | Emits a typed zero constant |
+| `ShadowMaskAdapter` | `CalculateShadowMask` | Emits a zero `vector4` constant |
+| `MixFogAdapter` | `MixFog` | Pass-through: returns `EmitExpr(args[0])` unchanged (visionOS has no atmospheric fog) |
+
+**`SceneHelpers.EmitUnsupported`** emits a zero-filled typed constant. Used for
+features with no MTLX equivalent. Allows downstream expressions to degrade
+gracefully instead of propagating null.
+
+### PositionAdapters.cs
+
+Space-transform functions that use RealityKit surface-stage matrix nodes.
+
+| Adapter | HLSL name | Description |
+|---------|-----------|-------------|
+| `TransformObjectToWorldAdapter` | `TransformObjectToWorld` | Returns `geomposition{space=world}` — MaterialX surface shaders read world position natively |
+| `TransformObjectToHClipAdapter` | `TransformObjectToHClip` | Object-pos arg (or `geomposition`) → `EmitClipSpaceChain` |
+| `TransformWorldToHClipAdapter` | `TransformWorldToHClip` | World-pos arg → convert to vec4 → world-to-view matrix → view-to-projection matrix |
+| `ComputeScreenPosAdapter` | `ComputeScreenPos` | clip.xy / clip.w → × 0.5 + 0.5 (NDC to screen UV [0,1]) |
+| `UnityObjectToWorldNormalAdapter` | `UnityObjectToWorldNormal` | `transformnormal{fromspace=object, tospace=world}` |
+
+**`PositionHelpers`** (not adapters — called directly from `HlslToMtlxConverter`):
+
+| Helper | Purpose |
+|--------|---------|
+| `EmitGetVertexPositionInputs` | Populates `varMap` with `.positionWS` and `.positionCS` sub-nodes |
+| `EmitGetVertexNormalInputs` | Populates `varMap` with `.normalWS`, `.tangentWS`, `.bitangentWS` |
+| `EmitClipSpaceChain` | Object-pos → Convert(vec4) → ModelToView → ViewToProjection; sets `ctx.vertexModelPositionNode` |
+| `EnsureObjectPosition` | Returns (creating if needed) `geomposition{space=object}` node |
+| `EnsureWorldPosition` | Returns (creating if needed) `geomposition{space=world}` node |
+| `EnsureWorldNormal` | Returns (creating if needed) `geomnormal{space=world}` node |
+| `EnsureWorldTangent` | Returns (creating if needed) `geomtangent{space=world}` node |
+| `EnsureWorldBitangent` | Returns (creating if needed) `geombitangent{space=world}` node |
+
+### UvAdapters.cs
+
+| Adapter | HLSL name | Description |
+|---------|-----------|-------------|
+| `TransformTexAdapter` | `TRANSFORM_TEX` | Expands `uv * tex_ST.xy + tex_ST.zw`; if `tex_ST` node exists in graph, emits the multiply-add chain; otherwise returns the raw UV node |
+
+### TextureAdapters.cs
+
+| Adapter | HLSL names | Description |
+|---------|-----------|-------------|
+| `TextureSampleAdapter` | `tex2D`, `tex2Dlod`, `SAMPLE_TEXTURE2D`, `SAMPLE_TEXTURE2D_LOD` | Emits an `image` node with `file` port from the sampler arg and optional `texcoord` port from the UV arg. For `tex2Dlod` and `SAMPLE_TEXTURE2D_LOD` the UV is a packed `float4(u, v, 0, lod)`; a `swizzle` node extracts `.xy` before wiring to `texcoord`. The LOD component is dropped (no MTLX equivalent). |
+</pre></article><article id="p4"><h2>MTLX Conversion Layer</h2><small>package/Editor/ShaderLabConversion/Documentation~/conversion-layer.md</small><pre># MTLX Conversion Layer
+
+Files: `HlslToMtlxConverter.cs` (pipeline orchestration), `HlslExprEmitter.cs` (expression/statement emission),
+`HlslConversionHelpers.cs` (type utilities + semantic mapping), `ConversionContext.cs`
+
+---
+
+## ConversionContext
+
+Holds all mutable state for a single function-body conversion pass:
+
+| Field | Type | Purpose |
+|-------|------|---------|
+| `graph` | `MtlxGraphData` | The graph being built; all nodes are added here |
+| `varMap` | `Dictionary&lt;string, string&gt;` | Maps HLSL variable names → MTLX node names |
+| `program` | `HlslProgram` | Used to look up function definitions for inlining |
+| `inliningStack` | `HashSet&lt;string&gt;` | Tracks functions currently being inlined (cycle guard) |
+| `outputNode` | `string` | Set when a `return` or SV_Target assignment is encountered |
+| `vertexModelPositionNode` | `string` | Set by `EmitClipSpaceChain`; used to wire the geometry modifier |
+
+A new `ConversionContext` is created for the vertex phase and again for the fragment
+phase. Branch handling (if/else, early-return-if) creates child contexts by copying
+the parent `varMap` so branch-local variables don&#x27;t leak.
+
+---
+
+## HlslToMtlxConverter
+
+Entry point: `HlslToMtlxConverter.Convert(program, graph, properties, isUnlit)`
+
+### Phase 1 — Global constant inputs (`AddGlobalConstantInputs`)
+
+For each `HlslGlobal` in `program.AllGlobals()`:
+
+- Skip `SamplerState` and `sampler_*` types (GPU sampler descriptors, not parameters).
+- Skip globals with no `Properties` match unless they are a sampler/texture type
+  (internal URP uniforms have no property entry and should not become material inputs).
+- Texture globals become `constant` nodes of type `filename`.
+- Float/vector/color globals become `constant` nodes of the corresponding MTLX type.
+- `float4` HLSL globals default to `vector4`; the Properties declaration overrides
+  this to `color4` if declared as `Color`.
+
+### Phase 2 — Vertex function (`ProcessVertexFunction`)
+
+Walks the vertex function body to build a `v2fMap: string → string` (output struct
+field name → MTLX node name). This captures per-vertex computations that the
+fragment shader reads back from the interpolated struct.
+
+The appdata (input) struct fields are seeded into the vertex `varMap` by mapping
+their GPU semantics to standard MTLX geometry nodes (see `AddSemanticNode`).
+Common semantics:
+
+| Semantic | MTLX node |
+|----------|-----------|
+| `POSITION`, `SV_POSITION` | `geomposition` (world space) |
+| `NORMAL` | `geomnormal` (world space) |
+| `TANGENT` | `geomtangent` (world space) |
+| `TEXCOORD0`–`TEXCOORD7` | `texcoord` index 0–7 |
+| `COLOR`, `COLOR0` | `geomcolor` index 0 |
+
+Two Unity URP struct-returning functions are handled directly (not via the adapter
+registry) because they return structs and populate multiple `varMap` entries at once:
+- `GetVertexPositionInputs(posOS)` → `PositionHelpers.EmitGetVertexPositionInputs`
+- `GetVertexNormalInputs(normalOS, tangentOS)` → `PositionHelpers.EmitGetVertexNormalInputs`
+
+The vertex body is also where `TRANSFORM_TEX` and clip-space chains are emitted.
+`ctx.vertexModelPositionNode` is set whenever a clip-space transform chain is
+emitted (`TransformObjectToHClipAdapter`, `EmitClipSpaceChain`).
+
+If there is no vertex function, semantic nodes are added from the fragment input
+struct directly.
+
+### Phase 3 — Fragment function (`ConvertFragmentBody`)
+
+Walks `statements` in order:
+
+```
+HlslDeclStatement (with initializer)
+    → EmitExpr(value)  → nodeName
+    → varMap[decl.name] = nodeName
+
+HlslAssignStatement
+    → EmitExpr(value) → nodeName
+    → if swizzle: EmitSwizzleWrite(existing, nodeName, swizzle) → combined
+    → varMap[target] = nodeName
+    → if target is SV_Target0/SV_Target out-param: ctx.outputNode = nodeName
+
+HlslReturnStatement
+    → EmitExpr(value) → nodeName
+    → ctx.outputNode = nodeName
+
+HlslCallStatement
+    → EmitExpr(call)  (side effects via out-param inlining)
+
+HlslIfStatement (no else, then-branch returns)
+    → EmitEarlyReturnIf (merges remaining statements as implicit else)
+
+HlslIfStatement (general)
+    → EmitIfStatement
+```
+
+### Phase 4 — Surface wiring (`WireOutputToSurface`, `WireVertexStage`)
+
+- Creates `realitykit_pbr` or `realitykit_unlit` surface node + wrapping `material` node.
+- Wires `outputNode` to `baseColor` (lit) or `color` (unlit). Extracts `.rgb` and
+  `.a` from 4-component outputs for `baseColor` and `opacity`.
+- Creates `realitykit_geometry_modifier` node and wires the object-space model
+  position node into it (if captured during vertex phase).
+
+---
+
+## Expression emission (`EmitExpr`)
+
+`EmitExpr` dispatches on AST node type and returns the name of the MTLX node that
+produces the value, or `null` on failure. A null from any sub-expression propagates
+up, silently dropping that branch from the graph.
+
+| AST type | Behaviour |
+|----------|-----------|
+| `HlslLiteralExpr` | Emits a `constant` node with the parsed float values |
+| `HlslVarExpr` | Calls `ResolveVar` (varMap lookup + swizzle emission) |
+| `HlslCallExpr` | Calls `EmitCall` (swizzle pseudo-calls, registry lookup, or inlining) |
+| `HlslBinaryExpr` | Emits operator node (`add`, `subtract`, `multiply`, `divide`) |
+| `HlslUnaryExpr` | Emits `multiply` by -1 for negation |
+| `HlslCompareExpr` | Only valid as if-condition; returns null in expression position |
+
+### Variable resolution (`ResolveVar`)
+
+1. Look up `name` in `varMap`. If found and has no swizzle → return node name.
+2. If found and has swizzle → emit a `swizzle` node.
+3. If `name` is `__MainLight` (the `MainLightAdapter` sentinel) and the full
+   `name.fieldname` key is in `varMap` → return the field&#x27;s node name.
+4. If not found → return null (unresolved variable, graph branch silently dropped).
+
+### Function call emission (`EmitCall`)
+
+1. If `call.function` starts with `__swizzle_` — this is a swizzle pseudo-call
+   injected by the parser for multi-level swizzles. Extract the channels suffix and
+   call `EmitSwizzle`.
+2. If `HlslBuiltinRegistry.HasAdapter(call.function)` — dispatch to the adapter.
+3. Otherwise — attempt to inline the function from the `HlslProgram` via
+   `EmitIncludedFunction`. If the function is not found in any project-local
+   `#include`, the call silently returns null.
+
+### If/else emission
+
+**General `if/else`** (`EmitIfStatement`): Both branches are emitted into child
+contexts. The condition is converted into a MaterialX `ifgreater`/`ifgreaterequal`/
+`ifequal` node pair. Each output variable that differs between branches is wired
+through the condition node.
+
+**Early-return if** (`EmitEarlyReturnIf`): Applied when the then-branch returns and
+there is no else. The then-branch output and the remaining statements (the implicit
+else) are both emitted. The condition selects between them.
+
+**`ParseCondition`** is a shared helper that converts any `HlslExpr` to
+`(nodeType, left, right, flip)`. Comparisons map directly; non-comparison
+expressions are treated as `expr &gt; 0`.
+
+### Swizzle write (`EmitSwizzleWrite`)
+
+`name.xy = expr` where `name` already exists requires patching the existing node&#x27;s
+channels. This emits a `combine2`/`combine3`/`combine4` node that assembles the
+final value from the new expression (for the written channels) and the old node
+(for unwritten channels).
+
+### Function inlining (`EmitIncludedFunction`)
+
+When a called function is not in the builtin registry, the converter looks it up in
+`HlslProgram.FindFunction`. If found, the function is inlined:
+
+1. A child `ConversionContext` is created with a fresh `varMap` seeded from the
+   call arguments mapped to parameter names.
+2. Out-parameters are tracked; after the body runs their final `varMap` values are
+   written back to the caller&#x27;s `varMap`.
+3. The `inliningStack` prevents recursive inlining.
+
+---
+
+## Type inference (`InferNodeType`)
+
+`InferNodeType(nodeName, graph)` returns the MTLX data type of a named node.
+Used throughout the converter to propagate types through operations without needing
+explicit type annotations in the HLSL source.
+
+---
+
+## Node naming (`NextName`)
+
+`NextName(prefix, ref index)` returns `prefix_N` where N is the current value of
+`index`, then increments `index`. The index is per-conversion-pass and produces
+unique names within a single `MtlxGraphData`.
+
+---
+
+## `UniformValue(float v, string dtype)`
+
+Returns a `float[]` of length matching `dtype` filled with `v`. Used to set default
+port values (e.g. `saturate` clamp bounds of 0 and 1).
+</pre></article><article id="p5"><h2>HLSL Parsing Layer</h2><small>package/Editor/ShaderLabConversion/Documentation~/hlsl-layer.md</small><pre># HLSL Parsing Layer
+
+Files: `HlslParser.cs`, `HlslBodyParser.cs`, `HlslProgram.cs`, `HlslStatement.cs`,
+`HlslIncludeResolver.cs`
+
+---
+
+## HlslProgram (data model)
+
+```
+HlslProgram
+├── vertexEntry: string          (from #pragma vertex)
+├── fragmentEntry: string        (from #pragma fragment)
+├── structs: Dictionary&lt;name, HlslStruct&gt;
+│   └── HlslStruct: name, fields: List&lt;HlslField&gt;
+│       └── HlslField: type, name, semantic, isOut
+├── globals: List&lt;HlslGlobal&gt;
+│   └── HlslGlobal: type, name
+├── functions: Dictionary&lt;name, HlslFunction&gt;
+│   └── HlslFunction: returnType, returnSemantic, name, parameters, body (raw string)
+└── includedPrograms: List&lt;HlslProgram&gt;  (depth-first, in include order)
+```
+
+`HlslProgram.FindFunction(name)` and `FindStruct(name)` search the program and all
+included programs depth-first. `AllGlobals()` yields globals from all programs in
+the same order.
+
+---
+
+## HlslParser
+
+`HlslParser.Parse(hlsl, assetPath)` processes the raw CGPROGRAM/HLSLPROGRAM block.
+
+### Steps
+
+1. **Comment stripping** — `// line` and `/* block */` comments are removed with a
+   single regex pass. This simplifies all subsequent parsing.
+
+2. **Preprocessor directives** (`#pragma`, `#include`, `#define`, etc.) — Line by
+   line. Pragmas populate `vertexEntry` / `fragmentEntry`. `#include` paths are
+   resolved by `HlslIncludeResolver`; resolved files are parsed recursively and
+   appended to `includedPrograms`. Unity built-in includes (`UnityCG`, `Packages/`,
+   etc.) are ignored silently.
+
+3. **CBUFFER macros** — `CBUFFER_START(name) … CBUFFER_END` and
+   `UNITY_INSTANCING_BUFFER_START … UNITY_INSTANCING_BUFFER_END` blocks are matched
+   and their contents parsed as global variable declarations.
+
+4. **Texture/sampler macros** — `TEXTURE2D(name)`, `TEXTURE2D_ARRAY(name)`,
+   `SAMPLER(name)`, `SAMPLER_CMP(name)`, `TEXTURE3D(name)`, `TEXTURECUBE(name)` are
+   recognized and emit `HlslGlobal` entries with synthetic HLSL types (`Texture2D`,
+   `SamplerState`, etc.).
+
+5. **Declarations** — Each remaining token sequence is classified as:
+   - A `struct { … }` definition
+   - A function definition: `returnType name(params) { body }`
+   - A global variable: `type name;` or `type name = value;`
+
+Function bodies are stored verbatim as raw strings; they are not parsed here.
+
+### Include resolution (`HlslIncludeResolver`)
+
+`HlslIncludeResolver.Resolve(includePath, shaderAssetPath)` maps a `#include` path
+to an absolute filesystem path, or returns null to ignore it.
+
+Resolution order:
+1. Shader-directory-relative: `Path.Combine(shaderDir, includePath)`
+2. Project-root-relative: `Path.GetFullPath(includePath)` (for `Assets/…` style paths)
+
+The result must be under the project&#x27;s `Assets/` folder. All paths starting with
+`UnityCG`, `UnityShader`, `UnityInstancing`, `Packages/`, `CGIncludes/`, etc. are
+rejected as Unity built-ins before filesystem resolution.
+
+Circular includes are prevented by a `visited` `HashSet&lt;string&gt;` passed recursively.
+
+---
+
+## HlslBodyParser
+
+`HlslBodyParser.Parse(body)` converts a raw function body string into a flat
+`List&lt;HlslStatement&gt;`.
+
+### Pre-processing
+
+`StripIfdefBlocks` removes `#if`/`#ifdef`/`#ifndef` conditional blocks:
+- The **then-branch is always dropped** (conditions are not evaluated — there is no
+  define symbol table).
+- The **else-branch is always kept** (if present and not inside a skipped outer block).
+- `#elif` branches are always dropped.
+
+This is a known limitation. Most HLSL shaders put the standard code path in `#else`
+blocks (guarded by platform capability defines), so the else-keep heuristic covers
+the common case.
+
+### Statement parsing
+
+Each semicolon-delimited statement is classified into one of:
+
+| AST node | HLSL syntax |
+|----------|-------------|
+| `HlslDeclStatement` | `type name = expr;` or `type name;` |
+| `HlslAssignStatement` | `name = expr;` or `name.swizzle = expr;` |
+| `HlslReturnStatement` | `return expr;` |
+| `HlslCallStatement` | `func(args);` (void call — side effects via out-params) |
+| `HlslIfStatement` | `if (cond) { … } [else { … }]` |
+
+`for`, `while`, `do`, `switch`, `break`, `continue`, `discard` are silently dropped
+(no MaterialX equivalent).
+
+### Expression parsing (`HlslExpr` AST)
+
+Expressions are parsed recursively into:
+
+| AST node | Examples |
+|----------|---------|
+| `HlslLiteralExpr` | `1.0`, `float4(1,0,0,1)`, `half3(0,0,0)` |
+| `HlslVarExpr` | `_MainTex`, `i.uv`, `col.rgb`, `_Color.x` |
+| `HlslCallExpr` | `tex2D(...)`, `saturate(...)`, `dot(a, b)` |
+| `HlslBinaryExpr` | `a * b`, `a + b`, `a - b`, `a / b` |
+| `HlslCompareExpr` | `a &gt; b`, `a == b`, `a &lt;= b` |
+| `HlslUnaryExpr` | `-x` |
+
+Swizzles on variable references (`.rgb`, `.xy`, `.z`) are stored as `HlslVarExpr.swizzle`
+and handled by `EmitSwizzle` in the converter.
+</pre></article><article id="p6"><h2>Known Gaps and Limitations</h2><small>package/Editor/ShaderLabConversion/Documentation~/known-gaps.md</small><pre># Known Gaps and Limitations
+
+This documents known holes in the system — places where the implementation is
+intentionally incomplete, has edge cases that are not handled, or silently degrades
+rather than erroring. These are marked with GAP, BUG, or TODO in the source.
+
+---
+
+## Pass Selection
+
+**GAP — custom LightMode values are not recognized**
+Only the following `LightMode` tag values trigger surface pass selection:
+`ForwardBase`, `UniversalForward`, `UniversalForwardOnly`, `LitForward`, `Forward`.
+
+Custom or pipeline-specific LightMode values (e.g. `&quot;SRPDefaultUnlit&quot;`,
+`&quot;DepthNormals&quot;`, vendor-specific tags) miss this list and fall through to the
+no-LightMode fallback, which may select a non-surface pass.
+
+*Fix: add new values to the list in `BuildMtlxGraph` as they are encountered.*
+*Source: `ShaderLabPostProcessor.cs`*
+
+---
+
+## Render State
+
+**GAP — unresolvable property references in render commands are silently discarded**
+Commands like `ZWrite [_ZWrite]` or `ZTest [unity_GUIZTestMode]` that reference
+Unity built-in globals (which have no static default in the Properties block) are
+silently dropped, leaving the state at its SubShader-level default.
+
+*Source: `ShaderLabParser.cs` (`Resolve`)*
+
+---
+
+## HLSL Parsing
+
+**GAP — `#if`/`#ifdef` conditions are not evaluated**
+Inside function bodies, preprocessor conditionals are handled by always skipping
+the then-branch and keeping the else-branch. No define symbol table is maintained.
+This works for the common pattern where the &quot;real&quot; code is guarded by capability
+defines in an `#else` block, but fails when the then-branch is the primary path.
+
+*Source: `HlslBodyParser.cs` (`StripIfdefBlocks`)*
+
+**GAP — globals outside CBUFFER blocks are not parsed**
+Only globals inside `CBUFFER_START … CBUFFER_END` and
+`UNITY_INSTANCING_BUFFER_START … UNITY_INSTANCING_BUFFER_END` are captured. Globals
+declared at file scope outside these blocks are missed.
+
+*Source: `HlslParser.cs` (TODO comment)*
+
+**GAP — `for`/`while`/`do`/`switch`/`break`/`continue`/`discard` are silently dropped**
+None of these have MaterialX equivalents and are not represented in the AST.
+Shader code that uses loops will have its loop bodies silently omitted from the
+output graph.
+
+*Source: `HlslBodyParser.cs`*
+
+**GAP — `if`/`else` where both branches lack braces loses the `else`**
+`SplitStatements` yields on `;`, so `if (cond) a = b; else c = d;` splits into two
+tokens. The `else c = d` token is discarded. The then-branch is captured; the else is
+silently dropped. Fixing this requires restructuring `SplitStatements` to defer across
+a braceless then-body the same way it defers across a braced `} else`.
+
+*Source: `HlslBodyParser.cs` (`SplitStatements`)*
+
+---
+
+## Conversion
+
+**GAP — unresolved variable references silently drop the expression**
+If `ResolveVar` fails to find a name in `varMap`, it returns null. This null
+propagates through `EmitExpr` and silently removes the entire expression subtree
+from the graph. There is no warning at import time.
+
+**GAP — function calls not in the builtin registry and not in any project-local
+`#include` silently return null**, dropping the entire call expression from the graph.
+
+**GAP — world-space vertex displacement is not wired to the geometry modifier**
+`TransformWorldToHClipAdapter` builds a world-to-clip chain but does not set
+`ctx.vertexModelPositionNode`. The geometry modifier only receives the object-space
+position node from the `TransformObjectToHClip` / `GetVertexPositionInputs` path.
+Shaders that compute clip space from world space (rather than object space) will not
+drive vertex displacement.
+
+*Fix requires a `realitykit_geometry_modifier_world_to_model` transform before
+computing the object-space offset.*
+*Source: `PositionAdapters.cs` (TODO comment on `TransformWorldToHClipAdapter`)*
+
+---
+
+## Builtin Functions
+
+**GAP — `SampleSceneDepth`, `ComputeFogFactor`, `InitializeInputDataFog`,
+`CalculateShadowMask`**
+These have no MaterialX/RealityKit equivalent. They emit a zero-filled typed
+constant so downstream expressions degrade gracefully rather than propagating null.
+
+**GAP — `MixFog`**
+visionOS has no atmospheric fog. `MixFog(color, fogFactor)` passes the color through
+unchanged (returns the first argument, ignoring the fog factor).
+
+**GAP — texture functions beyond 2D sampling**
+`tex2D`, `tex2Dlod`, `SAMPLE_TEXTURE2D`, `SAMPLE_TEXTURE2D_LOD` are covered.
+3D textures, cubemaps, texture arrays, comparison samplers, gradient sampling, and
+explicit mip-level sampling variants are not.
+
+---
+
+## Surface Wiring
+
+**Limitation — scalar and single/dual-component fragment outputs are not wired**
+`WireOutputToSurface` only connects to `baseColor`/`color` when the output node has
+3+ components. A fragment shader returning a `float` or `float2` will not drive
+any surface output. Combined with other gaps (unresolved includes, empty fragment body),
+this leaves `hasValidSurface = false`, which triggers the default-material fallback —
+no MTLX artifact is written and the runtime/UGC plugin uses its default material.
+
+**Limitation — only one output channel is wired**
+The first color output (`SV_Target0` or `SV_Target` or the return value) is used.
+Multi-render-target shaders writing to `SV_Target1`, `SV_Target2`, etc. have their
+additional outputs ignored.
+
+**Limitation — only `baseColor` and `opacity` are wired**
+`realitykit_pbr` inputs for `metallic`, `roughness`, `specular`, `emissiveColor`,
+and `ambientOcclusion` are set to hardcoded defaults (0, 0.5, 0.5, black, 1). There
+is no mechanism to route separate HLSL outputs to these ports.
+</pre></article><article id="p7"><h2>End-to-End Pipeline</h2><small>package/Editor/ShaderLabConversion/Documentation~/pipeline.md</small><pre># End-to-End Pipeline
+
+## Trigger
+
+`ShaderLabPostProcessor` implements `IPolySpatialAssetImporter`, which Unity calls
+during asset import for every `.shader` file. It also exposes `ConvertToMtlx(path)`
+as a static helper for tests and editor tooling.
+
+```
+.shader asset import
+    → ShaderLabPostProcessor.OnImportAsset(AssetImportContext)
+        → ShaderLabParser.Parse(assetPath)          → ShaderLabData
+        → BuildMtlxGraph(data, assetPath)           → MtlxGraphData
+            → HlslParser.Parse(hlsl, assetPath)     → HlslProgram
+            → HlslToMtlxConverter.Convert(...)
+        → if !graph.hasValidSurface:                (no fragment output connected)
+            Debug.LogWarning(...)                   warn, return early — no artifact written
+        → foreach IGraphProcessor:
+            processor.ProcessGraph(MtlxGraphData)   → string (MTLX XML / USD etc.)
+            ctx.SetOutputArtifactFile(...)           (Unity artifact, consumed by runtime)
+            File.WriteAllText(Library/ShaderLabs/)  (debug intermediate file)
+```
+
+`IGraphProcessor` implementations are discovered via `TypeCache` — `MtlxGraphProcessor`
+is the primary one that produces `.mtlx` output.
+
+---
+
+## Phase 1 — ShaderLab Parse
+
+`ShaderLabParser.Parse` reads the `.shader` file using `ShaderLabReader` (a
+cursor-based forward-only reader). It populates a `ShaderLabData` object with:
+
+- `properties` — the `Properties { }` block (name, type, default value).
+- `passes` — one `ShaderLabPass` per `Pass { }` block, carrying its tags, render
+  state overrides, and the raw CGPROGRAM/HLSLPROGRAM block text.
+- Shader-level render state: `isTransparent`, `cullMode`, `zTestMode`, `zWrite`.
+
+Only the first `SubShader` is parsed. Additional SubShaders are skipped (they are
+GPU-capability fallbacks not needed for MTLX).
+
+---
+
+## Phase 2 — HLSL Parse
+
+`HlslParser.Parse` processes the raw `pass.hlsl` string:
+
+1. Strips comments and resolves `#include` directives (project-local only; Unity
+   built-in includes are silently ignored via `HlslIncludeResolver`).
+2. Expands Unity CBUFFER macros (`CBUFFER_START`, `UNITY_INSTANCING_BUFFER_START`)
+   and texture macros (`TEXTURE2D`, `SAMPLER`, etc.).
+3. Parses struct definitions, global variable declarations, and function signatures.
+4. Stores function **bodies as raw strings** — bodies are not parsed here.
+
+`HlslBodyParser.Parse` parses a single function body string on demand. It produces
+a flat `List&lt;HlslStatement&gt;` (declarations, assignments, returns, void calls,
+if/else). Pre-processor `#if/#ifdef/#else/#endif` blocks inside bodies are handled
+by always skipping the then-branch and keeping the else-branch; condition evaluation
+is not implemented.
+
+Both parsers write into `HlslProgram`, which holds structs, globals, functions, and
+a recursive list of `includedPrograms` for any resolved `#include` files.
+
+---
+
+## Phase 3 — MTLX Conversion
+
+`HlslToMtlxConverter.Convert` runs four sub-phases:
+
+### 3a — Global constant inputs
+Each CBUFFER global that has a matching `Properties` entry becomes a `constant`
+input node in the graph. Texture/sampler globals become `filename` input nodes.
+Globals with no property match and non-sampler type are skipped (they are internal
+URP uniforms, not material parameters).
+
+### 3b — Vertex function
+The vertex function body is walked to build a `v2fMap`: a dictionary from output
+struct field name to the MTLX node that computes its value. This captures
+transformations like `TRANSFORM_TEX` (UV tiling/offset) that the fragment shader
+consumes. The clip-space position chain is also emitted here if a
+`TransformObjectToHClip`-style call is found, and the resulting object-space model
+position node is saved for the geometry modifier.
+
+### 3c — Fragment function
+The fragment function body is walked statement by statement. Expressions produce MTLX
+node names. Variable names are tracked in `ConversionContext.varMap` so subsequent
+statements can reference earlier results. The final node wired to `ctx.outputNode`
+(from a `return` statement or assignment to an SV_Target parameter) is used as the
+color output.
+
+### 3d — Surface wiring
+The color output node is connected to the appropriate surface shader node
+(`realitykit_pbr` for lit, `realitykit_unlit` for unlit shaders). A `material` node
+wraps the surface shader. If the output has 4 components, `.rgb` goes to `baseColor`
+and `.a` goes to `opacity`. The vertex model position node (from 3b) is wired into
+a `realitykit_geometry_modifier` node.
+
+`MtlxGraphData.hasValidSurface` is set to `true` here when the fragment body produced
+a node to wire. If the fragment body produced no output (e.g. package includes
+unresolved, empty body), the flag stays `false` and the surface receives hardcoded
+default color/opacity values but is considered invalid.
+
+---
+
+## Phase 4 — Serialization
+
+`MtlxGraphProcessor.ProcessGraph` serializes `MtlxGraphData` to a MaterialX XML
+string. This is written as:
+
+- A Unity import artifact (`.mtlx.polyspatial`), consumed by `PolySpatialShader.Populate`
+  at runtime.
+- A human-readable intermediate file at `Library/ShaderLabs/&lt;path&gt;/&lt;name&gt;.mtlx` for
+  debugging.
+
+**Fallback on invalid surface**: if `graph.hasValidSurface` is `false` after
+`BuildMtlxGraph`, `OnImportAsset` logs a warning and returns before reaching this
+phase — no artifact is written. `ConvertToMtlx` (used by the UGC exporter) returns
+`null` in the same case, causing `ShaderExportHelper.Init` to return `false` and
+exclude the shader from the UGC export. In both cases the runtime/plugin falls back
+to its default material, matching the behavior before ShaderLab conversion support was
+added.
+
+---
+
+## Phase 5 — UGC Consumption
+
+There are two distinct paths by which the MTLX data reaches UGC.
+
+### 5a — Static export (Tools → Import Assets)
+
+`ShaderExportHelper.Init` calls `ConvertToMtlx` for each `.shader` asset referenced
+by the project&#x27;s scenes and resources. This re-runs conversion independently — it does
+not read the Unity import artifact.
+
+| Conversion result | What happens in UE |
+|---|---|
+| **Succeeded** | `WriteAssetToDisk` writes `&lt;guid&gt;_&lt;localid&gt;.mtlx` to UE&#x27;s intermediate directory. UE&#x27;s Python import script (`import_assets.py`) creates a `UMaterial` asset from the MTLX. Any mesh whose material references this shader GUID renders with the converted material. |
+| **Failed** (`null`) | `ShaderExportHelper.Init` returns `false`. No `.mtlx` file is written. UE has no material asset for this shader GUID. Any mesh whose material references it renders with UE&#x27;s default/error material — the same behavior as before ShaderLab conversion support was added. |
+
+### 5b — Runtime streaming (Play to Device)
+
+At runtime, Unity&#x27;s serialization layer calls `PolySpatialAssetData.ReadDataForAsset`
+on the shader&#x27;s GUID to retrieve the `.mtlx.polyspatial` import artifact.
+
+| Import result | What happens in UE |
+|---|---|
+| **Artifact present** | MTLX bytes are streamed to the UE plugin. The plugin creates a transient `UMaterial` dynamically and applies it to any mesh referencing this shader. |
+| **No artifact** | The read fails. The material command sent to UE carries no shader data. The UE plugin applies its error/default material to the mesh. |
+</pre></article><article id="p8"><h2>ShaderLab Parsing Layer</h2><small>package/Editor/ShaderLabConversion/Documentation~/shaderlab-layer.md</small><pre># ShaderLab Parsing Layer
+
+Files: `ShaderLabReader.cs`, `ShaderLabParser.cs`, `ShaderLabData.cs`
+
+---
+
+## ShaderLabReader
+
+A cursor-based, forward-only reader over a ShaderLab source string. All public
+methods skip leading whitespace and `//` and `/* */` comments before attempting a
+match, so callers never need to manage whitespace manually.
+
+### Key methods
+
+| Method | What it does |
+|--------|-------------|
+| `TryReadIdentifier(out id)` | Reads `[A-Za-z0-9_]+`, returns false if not at an identifier |
+| `TryReadString(out value)` | Reads a double-quoted string, returns the content without quotes |
+| `ReadLine()` | Reads to end of current line (trimmed) |
+| `TryReadUntil(closeKeyword, out content)` | Reads until `closeKeyword` and consumes it — used for `ENDCG`/`ENDHLSL` |
+| `TryConsume(char/string)` | Advances past a literal token, returns false if not found |
+| `Peek(char)` | Returns true if the next non-whitespace character matches, without consuming |
+| `TryReadBlock(handler)` | Enters a `{ }` block; calls `handler` with a child `ShaderLabReader` scoped to the block interior |
+| `SkipBlock()` | Skips a `{ }` block entirely |
+| `SkipToClose(closeChar)` | Advances past all characters up to and including `closeChar` (used for `[Attribute]` brackets) |
+
+### Brace depth tracking
+
+`TryReadBlock` finds the matching `}` by tracking brace depth. It skips over:
+- Quoted strings (which may contain `{` or `}`)
+- `CGPROGRAM...ENDCG` and `HLSLPROGRAM...ENDHLSL` blocks (which may have unbalanced braces)
+
+### Comment stripping
+
+`SkipTrivia` (called by all public methods) strips `//` line comments and `/* */`
+block comments inline as the cursor advances. There is no separate pre-processing
+step.
+
+---
+
+## ShaderLabParser
+
+`ShaderLabParser.Parse(assetPath)` reads the `.shader` file and returns a
+`ShaderLabData`.
+
+### Pass selection
+
+Only the first `SubShader` block is fully parsed. Within it, **all** `Pass` blocks
+are captured as `ShaderLabPass` objects (with their tags and raw HLSL text).
+`BuildMtlxGraph` (in `ShaderLabPostProcessor`) selects the surface pass from this
+list:
+
+1. Prefer a pass whose `Tags { &quot;LightMode&quot; = ... }` is one of:
+   `ForwardBase`, `UniversalForward`, `UniversalForwardOnly`, `LitForward`, `Forward`
+2. Fall back to the first pass with **no** `LightMode` tag.
+
+Passes with `LightMode` values like `ShadowCaster`, `DepthOnly`, `Meta`,
+`ForwardAdd` are automatically excluded by this selection logic.
+
+### Render state
+
+Both SubShader-level and Pass-level blocks are parsed for the same four commands:
+
+| Command | Effect |
+|---------|--------|
+| `Cull Off/Front/Back` | Sets `cullMode` |
+| `ZTest Less/Greater/LEqual/…` | Sets `zTestMode` |
+| `ZWrite On/Off` | Sets `zWrite` |
+| `Blend …` | Consumed (line skipped); does not affect transparency |
+
+Pass-level values take priority over SubShader-level because they are written to
+nullable fields (`CullMode?`, `CompareFunction?`, `bool?`) and the converter checks
+`HasValue` when applying them.
+
+Render state commands that reference `[_PropertyName]` tokens are resolved against
+the Properties block default values. Commands referencing unresolvable names (e.g.
+Unity built-in globals like `unity_GUIZTestMode`) are silently discarded and the
+SubShader-level default stands.
+
+### Transparency detection
+
+Transparency is OR&#x27;d from multiple sources — it is never cleared once set:
+- `Queue = Transparent` or `AlphaTest` in SubShader Tags
+- `RenderType = Transparent` or `TransparentCutout` in SubShader Tags
+- `SampleSceneColorAdapter` setting `graph.requiresTransparency = true`
+
+The `Blend` command is intentionally not used as a transparency signal — shaders
+can use alpha blending for visual effects while still being declared opaque via Tags.
+
+---
+
+## ShaderLabData
+
+```
+ShaderLabData
+├── shaderName: string
+├── properties: List&lt;ShaderLabProperty&gt;
+│   └── referenceName, mtlxDataType, defaultFloats[], defaultTexture
+├── passes: List&lt;ShaderLabPass&gt;
+│   └── name, tags, hlsl (raw CGPROGRAM text), cullMode?, zTestMode?, zWrite?, isTransparent?
+└── isTransparent, cullMode, zTestMode, zWrite  (SubShader-level render state)
+```
+
+### Property type mapping
+
+| ShaderLab type | MTLX type |
+|----------------|-----------|
+| `Float`, `Range` | `float` |
+| `Int`, `Integer` | `float` (MTLX has no integer scalar) |
+| `Color` | `color4` |
+| `Vector` | `vector4` |
+| `2D`, `3D`, `Cube`, `2DArray`, `CubeArray` | `filename` |
+</pre></article>

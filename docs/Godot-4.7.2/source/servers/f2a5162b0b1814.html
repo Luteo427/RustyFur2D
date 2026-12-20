@@ -1,0 +1,342 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/rendering/rendering_server_default.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/rendering/rendering_server_default.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp">Файл в релизе</a><section><h2 id="f0"><code>void RenderingServerDefault::_free(RID p_rid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L52-L68">Строки 52–68</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::_free</code>, <code>p_rid.is_null</code>, <code>RSG::utilities-&gt;free</code>, <code>RSG::canvas-&gt;free</code>, <code>RSG::viewport-&gt;free</code>, <code>RSG::scene-&gt;free</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::_free(RID p_rid) {
+	if (unlikely(p_rid.is_null())) {
+		return;
+	}
+	if (RSG::utilities-&gt;free(p_rid)) {
+		return;
+	}
+	if (RSG::canvas-&gt;free(p_rid)) {
+		return;
+	}
+	if (RSG::viewport-&gt;free(p_rid)) {
+		return;
+	}
+	if (RSG::scene-&gt;free(p_rid)) {
+		return;
+	}
+}</pre></details></section><section><h2 id="f1"><code>void RenderingServerDefault::request_frame_drawn_callback(const Callable &amp; p_callable)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L72-L74">Строки 72–74</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::request_frame_drawn_callback</code>, <code>frame_drawn_callbacks.push_back</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::request_frame_drawn_callback(const Callable &amp;p_callable) {
+	frame_drawn_callbacks.push_back(p_callable);
+}</pre></details></section><section><h2 id="f2"><code>void RenderingServerDefault::_draw(bool p_swap_buffers,double frame_step)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L76-L213">Строки 76–213</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::_draw</code>, <code>RSG::rasterizer-&gt;begin_frame</code>, <code>OS::get_singleton</code>, <code>XRServer::get_singleton</code>, <code>xr_server-&gt;pre_render</code>, <code>RSG::scene-&gt;update</code>, <code>RSG::canvas-&gt;update</code>, <code>RSG::particles_storage-&gt;update_particles</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::_draw(bool p_swap_buffers, double frame_step) {
+	GodotProfileZoneGroupedFirst(_profile_zone, &quot;rasterizer-&gt;begin_frame&quot;);
+	RSG::rasterizer-&gt;begin_frame(frame_step);
+
+	TIMESTAMP_BEGIN()
+
+	uint64_t time_usec = OS::get_singleton()-&gt;get_ticks_usec();
+
+	RENDER_TIMESTAMP(&quot;Prepare Render Frame&quot;);
+
+#ifndef XR_DISABLED
+	GodotProfileZoneGrouped(_profile_zone, &quot;xr_server-&gt;pre_render&quot;);
+	XRServer *xr_server = XRServer::get_singleton();
+	if (xr_server != nullptr) {
+		// Let XR server know we&#x27;re about to render a frame.
+		xr_server-&gt;pre_render();
+	}
+#endif // XR_DISABLED
+
+	GodotProfileZoneGrouped(_profile_zone, &quot;scene-&gt;update&quot;);
+	RSG::scene-&gt;update(); //update scenes stuff before updating instances
+	GodotProfileZoneGrouped(_profile_zone, &quot;canvas-&gt;update&quot;);
+	RSG::canvas-&gt;update();
+
+	frame_setup_time = double(OS::get_singleton()-&gt;get_ticks_usec() - time_usec) / 1000.0;
+
+	GodotProfileZoneGrouped(_profile_zone, &quot;particles_storage-&gt;update_particles&quot;);
+	RSG::particles_storage-&gt;update_particles(); //need to be done after instances are updated (colliders and particle transforms), and colliders are rendered
+
+	GodotProfileZoneGrouped(_profile_zone, &quot;scene-&gt;render_probes&quot;);
+	RSG::scene-&gt;render_probes();
+
+	GodotProfileZoneGrouped(_profile_zone, &quot;viewport-&gt;draw_viewports&quot;);
+	RSG::viewport-&gt;draw_viewports(p_swap_buffers);
+
+	GodotProfileZoneGrouped(_profile_zone, &quot;canvas_render-&gt;update&quot;);
+	RSG::canvas_render-&gt;update();
+
+	GodotProfileZoneGrouped(_profile_zone, &quot;rasterizer-&gt;end_frame&quot;);
+	RSG::rasterizer-&gt;end_frame(p_swap_buffers);
+
+#ifndef XR_DISABLED
+	if (xr_server != nullptr) {
+		GodotProfileZone(&quot;xr_server-&gt;end_frame&quot;);
+		// let our XR server know we&#x27;re done so we can get our frame timing
+		xr_server-&gt;end_frame();
+	}
+#endif // XR_DISABLED
+
+	GodotProfileZoneGrouped(_profile_zone, &quot;update_visibility_notifiers&quot;);
+	RSG::canvas-&gt;update_visibility_notifiers();
+	RSG::scene-&gt;update_visibility_notifiers();
+
+	GodotProfileZoneGrouped(_profile_zone, &quot;post_draw_steps&quot;);
+	if (create_thread) {
+		callable_mp(this, &amp;RenderingServerDefault::_run_post_draw_steps).call_deferred();
+	} else {
+		_run_post_draw_steps();
+	}
+
+	if (RSG::utilities-&gt;get_captured_timestamps_count()) {
+		GodotProfileZoneGrouped(_profile_zone, &quot;frame_profile&quot;);
+		Vector&lt;RenderingServerTypes::FrameProfileArea&gt; new_profile;
+		if (RSG::utilities-&gt;capturing_timestamps) {
+			new_profile.resize(RSG::utilities-&gt;get_captured_timestamps_count());
+		}
+
+		uint64_t base_cpu = RSG::utilities-&gt;get_captured_timestamp_cpu_time(0);
+		uint64_t base_gpu = RSG::utilities-&gt;get_captured_timestamp_gpu_time(0);
+		for (uint32_t i = 0; i &lt; RSG::utilities-&gt;get_captured_timestamps_count(); i++) {
+			uint64_t time_cpu = RSG::utilities-&gt;get_captured_timestamp_cpu_time(i);
+			uint64_t time_gpu = RSG::utilities-&gt;get_captured_timestamp_gpu_time(i);
+
+			String name = RSG::utilities-&gt;get_captured_timestamp_name(i);
+
+			if (name.begins_with(&quot;vp_&quot;)) {
+				RSG::viewport-&gt;handle_timestamp(name, time_cpu, time_gpu);
+			}
+
+			if (RSG::utilities-&gt;capturing_timestamps) {
+				new_profile.write[i].gpu_msec = double((time_gpu - base_gpu) / 1000) / 1000.0;
+				new_profile.write[i].cpu_msec = double(time_cpu - base_cpu) / 1000.0;
+				new_profile.write[i].name = RSG::utilities-&gt;get_captured_timestamp_name(i);
+			}
+		}
+
+		frame_profile = new_profile;
+	}
+
+	frame_profile_frame = RSG::utilities-&gt;get_captured_timestamps_frame();
+
+	if (print_gpu_profile) {
+		GodotProfileZoneGrouped(_profile_zone, &quot;gpu_profile&quot;);
+		if (print_frame_profile_ticks_from == 0) {
+			print_frame_profile_ticks_from = OS::get_singleton()-&gt;get_ticks_usec();
+		}
+		double total_time = 0.0;
+
+		for (int i = 0; i &lt; frame_profile.size() - 1; i++) {
+			String name = frame_profile[i].name;
+			if (name[0] == &#x27;&lt;&#x27; || name[0] == &#x27;&gt;&#x27;) {
+				continue;
+			}
+
+			double time = frame_profile[i + 1].gpu_msec - frame_profile[i].gpu_msec;
+
+			if (print_gpu_profile_task_time.has(name)) {
+				print_gpu_profile_task_time[name] += time;
+			} else {
+				print_gpu_profile_task_time[name] = time;
+			}
+		}
+
+		if (frame_profile.size()) {
+			total_time = frame_profile[frame_profile.size() - 1].gpu_msec;
+		}
+
+		uint64_t ticks_elapsed = OS::get_singleton()-&gt;get_ticks_usec() - print_frame_profile_ticks_from;
+		print_frame_profile_frame_count++;
+		if (ticks_elapsed &gt; 1000000) {
+			print_line(&quot;GPU PROFILE (total &quot; + rtos(total_time) + &quot;ms): &quot;);
+
+			float print_threshold = 0.01;
+			for (const KeyValue&lt;String, float&gt; &amp;E : print_gpu_profile_task_time) {
+				double time = E.value / double(print_frame_profile_frame_count);
+				if (time &gt; print_threshold) {
+					print_line(&quot;\t-&quot; + E.key + &quot;: &quot; + rtos(time) + &quot;ms&quot;);
+				}
+			}
+			print_gpu_profile_task_time.clear();
+			print_frame_profile_ticks_from = OS::get_singleton()-&gt;get_ticks_usec();
+			print_frame_profile_frame_count = 0;
+		}
+	}
+
+	GodotProfileZoneGrouped(_profile_zone, &quot;memory_info&quot;);
+	RSG::utilities-&gt;update_memory_info();
+}</pre></details></section><section><h2 id="f3"><code>void RenderingServerDefault::_run_post_draw_steps()</code></h2><p>Сигналы в теле · <code>frame_post_draw</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L215-L230">Строки 215–230</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::_run_post_draw_steps</code>, <code>frame_drawn_callbacks.front</code>, <code>c.callp</code>, <code>Variant::get_callable_error_text</code>, <code>frame_drawn_callbacks.pop_front</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::_run_post_draw_steps() {
+	while (frame_drawn_callbacks.front()) {
+		Callable c = frame_drawn_callbacks.front()-&gt;get();
+		Variant result;
+		Callable::CallError ce;
+		c.callp(nullptr, 0, result, ce);
+		if (ce.error != Callable::CallError::CALL_OK) {
+			String err = Variant::get_callable_error_text(c, nullptr, 0, ce);
+			ERR_PRINT(&quot;Error calling frame drawn function: &quot; + err);
+		}
+
+		frame_drawn_callbacks.pop_front();
+	}
+
+	emit_signal(SNAME(&quot;frame_post_draw&quot;));
+}</pre></details></section><section><h2 id="f4"><code>double RenderingServerDefault::get_frame_setup_time_cpu() const</code></h2><p>Возвращает <code>frame_setup_time</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L232-L234">Строки 232–234</a> · Объявление или определение<p>Выражения возврата · <code>frame_setup_time</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::get_frame_setup_time_cpu</code></p><details><summary>Текст исходника</summary><pre>double RenderingServerDefault::get_frame_setup_time_cpu() const {
+	return frame_setup_time;
+}</pre></details></section><section><h2 id="f5"><code>bool RenderingServerDefault::has_changed() const</code></h2><p>Возвращает <code>changes &gt; 0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L236-L238">Строки 236–238</a> · Объявление или определение<p>Выражения возврата · <code>changes &gt; 0</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::has_changed</code></p><details><summary>Текст исходника</summary><pre>bool RenderingServerDefault::has_changed() const {
+	return changes &gt; 0;
+}</pre></details></section><section><h2 id="f6"><code>void RenderingServerDefault::_init()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L240-L260">Строки 240–260</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::_init</code>, <code>RendererCompositor::create</code>, <code>RSG::rasterizer-&gt;get_utilities</code>, <code>RSG::rasterizer-&gt;initialize</code>, <code>RSG::rasterizer-&gt;get_light_storage</code>, <code>RSG::rasterizer-&gt;get_material_storage</code>, <code>RSG::rasterizer-&gt;get_mesh_storage</code>, <code>RSG::rasterizer-&gt;get_particles_storage</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::_init() {
+	RSG::threaded = create_thread;
+
+	RSG::canvas = memnew(RendererCanvasCull);
+	RSG::viewport = memnew(RendererViewport);
+	RendererSceneCull *sr = memnew(RendererSceneCull);
+	RSG::camera_attributes = memnew(RendererCameraAttributes);
+	RSG::scene = sr;
+	RSG::rasterizer = RendererCompositor::create();
+	RSG::utilities = RSG::rasterizer-&gt;get_utilities();
+	RSG::rasterizer-&gt;initialize();
+	RSG::light_storage = RSG::rasterizer-&gt;get_light_storage();
+	RSG::material_storage = RSG::rasterizer-&gt;get_material_storage();
+	RSG::mesh_storage = RSG::rasterizer-&gt;get_mesh_storage();
+	RSG::particles_storage = RSG::rasterizer-&gt;get_particles_storage();
+	RSG::texture_storage = RSG::rasterizer-&gt;get_texture_storage();
+	RSG::gi = RSG::rasterizer-&gt;get_gi();
+	RSG::fog = RSG::rasterizer-&gt;get_fog();
+	RSG::canvas_render = RSG::rasterizer-&gt;get_canvas();
+	sr-&gt;set_scene_render(RSG::rasterizer-&gt;get_scene());
+}</pre></details></section><section><h2 id="f7"><code>void RenderingServerDefault::_finish()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L262-L274">Строки 262–274</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::_finish</code>, <code>test_cube.is_valid</code>, <code>RSG::canvas-&gt;finalize</code>, <code>RSG::rasterizer-&gt;finalize</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::_finish() {
+	if (test_cube.is_valid()) {
+		free_rid(test_cube);
+	}
+
+	RSG::canvas-&gt;finalize();
+	memdelete(RSG::canvas);
+	RSG::rasterizer-&gt;finalize();
+	memdelete(RSG::viewport);
+	memdelete(RSG::rasterizer);
+	memdelete(RSG::scene);
+	memdelete(RSG::camera_attributes);
+}</pre></details></section><section><h2 id="f8"><code>void RenderingServerDefault::init()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L276-L289">Строки 276–289</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(server_task_id == tid);</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::init</code>, <code>DisplayServer::get_singleton</code>, <code>WorkerThreadPool::get_singleton</code>, <code>command_queue.set_pump_task_id</code>, <code>command_queue.push</code>, <code>command_queue.push_and_sync</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::init() {
+	if (create_thread) {
+		print_verbose(&quot;RenderingServerWrapMT: Starting render thread&quot;);
+		DisplayServer::get_singleton()-&gt;release_rendering_thread();
+		WorkerThreadPool::TaskID tid = WorkerThreadPool::get_singleton()-&gt;add_task(callable_mp(this, &amp;RenderingServerDefault::_thread_loop), true, &quot;Rendering Server pump task&quot;, true);
+		command_queue.set_pump_task_id(tid);
+		command_queue.push(this, &amp;RenderingServerDefault::_assign_mt_ids, tid);
+		command_queue.push_and_sync(this, &amp;RenderingServerDefault::_init);
+		DEV_ASSERT(server_task_id == tid);
+	} else {
+		server_thread = Thread::MAIN_ID;
+		_init();
+	}
+}</pre></details></section><section><h2 id="f9"><code>void RenderingServerDefault::finish()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L291-L303">Строки 291–303</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::finish</code>, <code>command_queue.push</code>, <code>WorkerThreadPool::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::finish() {
+	if (create_thread) {
+		command_queue.push(this, &amp;RenderingServerDefault::_finish);
+		command_queue.push(this, &amp;RenderingServerDefault::_thread_exit);
+		if (server_task_id != WorkerThreadPool::INVALID_TASK_ID) {
+			WorkerThreadPool::get_singleton()-&gt;wait_for_task_completion(server_task_id);
+			server_task_id = WorkerThreadPool::INVALID_TASK_ID;
+		}
+		server_thread = Thread::MAIN_ID;
+	} else {
+		_finish();
+	}
+}</pre></details></section><section><h2 id="f10"><code>uint64_t RenderingServerDefault::get_rendering_info(RSE::RenderingInfo p_info)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L307-L326">Строки 307–326</a> · Объявление или определение<p>Выражения возврата · <code>RSG::viewport-&gt;get_total_objects_drawn()</code>, <code>RSG::viewport-&gt;get_total_primitives_drawn()</code>, <code>RSG::viewport-&gt;get_total_draw_calls_used()</code>, <code>RSG::canvas_render-&gt;get_pipeline_compilations(RSE::PIPELINE_SOURCE_CANVAS)</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::get_rendering_info</code>, <code>RSG::viewport-&gt;get_total_objects_drawn</code>, <code>RSG::viewport-&gt;get_total_primitives_drawn</code>, <code>RSG::viewport-&gt;get_total_draw_calls_used</code>, <code>RSG::canvas_render-&gt;get_pipeline_compilations</code>, <code>RSG::scene-&gt;get_pipeline_compilations</code>, <code>RSG::utilities-&gt;get_rendering_info</code></p><details><summary>Текст исходника</summary><pre>uint64_t RenderingServerDefault::get_rendering_info(RSE::RenderingInfo p_info) {
+	if (p_info == RSE::RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME) {
+		return RSG::viewport-&gt;get_total_objects_drawn();
+	} else if (p_info == RSE::RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) {
+		return RSG::viewport-&gt;get_total_primitives_drawn();
+	} else if (p_info == RSE::RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME) {
+		return RSG::viewport-&gt;get_total_draw_calls_used();
+	} else if (p_info == RSE::RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS) {
+		return RSG::canvas_render-&gt;get_pipeline_compilations(RSE::PIPELINE_SOURCE_CANVAS);
+	} else if (p_info == RSE::RENDERING_INFO_PIPELINE_COMPILATIONS_MESH) {
+		return RSG::canvas_render-&gt;get_pipeline_compilations(RSE::PIPELINE_SOURCE_MESH) + RSG::scene-&gt;get_pipeline_compilations(RSE::PIPELINE_SOURCE_MESH);
+	} else if (p_info == RSE::RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE) {
+		return RSG::scene-&gt;get_pipeline_compilations(RSE::PIPELINE_SOURCE_SURFACE);
+	} else if (p_info == RSE::RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW) {
+		return RSG::canvas_render-&gt;get_pipeline_compilations(RSE::PIPELINE_SOURCE_DRAW) + RSG::scene-&gt;get_pipeline_compilations(RSE::PIPELINE_SOURCE_DRAW);
+	} else if (p_info == RSE::RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION) {
+		return RSG::canvas_render-&gt;get_pipeline_compilations(RSE::PIPELINE_SOURCE_SPECIALIZATION) + RSG::scene-&gt;get_pipeline_compilations(RSE::PIPELINE_SOURCE_SPECIALIZATION);
+	}
+	return RSG::utilities-&gt;get_rendering_info(p_info);
+}</pre></details></section><section><h2 id="f11"><code>RenderingDeviceEnums::DeviceType RenderingServerDefault::get_video_adapter_type() const</code></h2><p>Возвращает <code>RSG::utilities-&gt;get_video_adapter_type()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L328-L330">Строки 328–330</a> · Объявление или определение<p>Выражения возврата · <code>RSG::utilities-&gt;get_video_adapter_type()</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::get_video_adapter_type</code>, <code>RSG::utilities-&gt;get_video_adapter_type</code></p><details><summary>Текст исходника</summary><pre>RenderingDeviceEnums::DeviceType RenderingServerDefault::get_video_adapter_type() const {
+	return RSG::utilities-&gt;get_video_adapter_type();
+}</pre></details></section><section><h2 id="f12"><code>void RenderingServerDefault::set_frame_profiling_enabled(bool p_enable)</code></h2><p>Записывает <code>p_enable</code> в <code>RSG::utilities-&gt;capturing_timestamps</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L332-L334">Строки 332–334</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::set_frame_profiling_enabled</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::set_frame_profiling_enabled(bool p_enable) {
+	RSG::utilities-&gt;capturing_timestamps = p_enable;
+}</pre></details></section><section><h2 id="f13"><code>uint64_t RenderingServerDefault::get_frame_profile_frame()</code></h2><p>Возвращает <code>frame_profile_frame</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L336-L338">Строки 336–338</a> · Объявление или определение<p>Выражения возврата · <code>frame_profile_frame</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::get_frame_profile_frame</code></p><details><summary>Текст исходника</summary><pre>uint64_t RenderingServerDefault::get_frame_profile_frame() {
+	return frame_profile_frame;
+}</pre></details></section><section><h2 id="f14"><code>Vector&lt;RenderingServerTypes::FrameProfileArea&gt; RenderingServerDefault::get_frame_profile()</code></h2><p>Возвращает <code>frame_profile</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L340-L342">Строки 340–342</a> · Объявление или определение<p>Выражения возврата · <code>frame_profile</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::get_frame_profile</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;RenderingServerTypes::FrameProfileArea&gt; RenderingServerDefault::get_frame_profile() {
+	return frame_profile;
+}</pre></details></section><section><h2 id="f15"><code>Color RenderingServerDefault::get_default_clear_color()</code></h2><p>Возвращает <code>RSG::texture_storage-&gt;get_default_clear_color()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L346-L348">Строки 346–348</a> · Объявление или определение<p>Выражения возврата · <code>RSG::texture_storage-&gt;get_default_clear_color()</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::get_default_clear_color</code>, <code>RSG::texture_storage-&gt;get_default_clear_color</code></p><details><summary>Текст исходника</summary><pre>Color RenderingServerDefault::get_default_clear_color() {
+	return RSG::texture_storage-&gt;get_default_clear_color();
+}</pre></details></section><section><h2 id="f16"><code>void RenderingServerDefault::set_default_clear_color(const Color &amp; p_color)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L350-L352">Строки 350–352</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::set_default_clear_color</code>, <code>RSG::texture_storage-&gt;set_default_clear_color</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::set_default_clear_color(const Color &amp;p_color) {
+	RSG::texture_storage-&gt;set_default_clear_color(p_color);
+}</pre></details></section><section><h2 id="f17"><code>bool RenderingServerDefault::has_feature(RSE::Features p_feature) const</code></h2><p>Возвращает <code>false</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L355-L357">Строки 355–357</a> · Объявление или определение<p>Выражения возврата · <code>false</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::has_feature</code></p><details><summary>Текст исходника</summary><pre>bool RenderingServerDefault::has_feature(RSE::Features p_feature) const {
+	return false;
+}</pre></details></section><section><h2 id="f18"><code>void RenderingServerDefault::sdfgi_set_debug_probe_select(const Vector3 &amp; p_position,const Vector3 &amp; p_dir)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L360-L362">Строки 360–362</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::sdfgi_set_debug_probe_select</code>, <code>RSG::scene-&gt;sdfgi_set_debug_probe_select</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::sdfgi_set_debug_probe_select(const Vector3 &amp;p_position, const Vector3 &amp;p_dir) {
+	RSG::scene-&gt;sdfgi_set_debug_probe_select(p_position, p_dir);
+}</pre></details></section><section><h2 id="f19"><code>void RenderingServerDefault::set_print_gpu_profile(bool p_enable)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L364-L367">Строки 364–367</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::set_print_gpu_profile</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::set_print_gpu_profile(bool p_enable) {
+	RSG::utilities-&gt;capturing_timestamps = p_enable;
+	print_gpu_profile = p_enable;
+}</pre></details></section><section><h2 id="f20"><code>RID RenderingServerDefault::get_test_cube()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L369-L374">Строки 369–374</a> · Объявление или определение<p>Выражения возврата · <code>test_cube</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::get_test_cube</code>, <code>test_cube.is_valid</code></p><details><summary>Текст исходника</summary><pre>RID RenderingServerDefault::get_test_cube() {
+	if (!test_cube.is_valid()) {
+		test_cube = _make_test_cube();
+	}
+	return test_cube;
+}</pre></details></section><section><h2 id="f21"><code>bool RenderingServerDefault::has_os_feature(const String &amp; p_feature) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L376-L382">Строки 376–382</a> · Объявление или определение<p>Выражения возврата · <code>RSG::utilities-&gt;has_os_feature(p_feature)</code>, <code>false</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::has_os_feature</code>, <code>RSG::utilities-&gt;has_os_feature</code></p><details><summary>Текст исходника</summary><pre>bool RenderingServerDefault::has_os_feature(const String &amp;p_feature) const {
+	if (RSG::utilities) {
+		return RSG::utilities-&gt;has_os_feature(p_feature);
+	} else {
+		return false;
+	}
+}</pre></details></section><section><h2 id="f22"><code>void RenderingServerDefault::set_debug_generate_wireframes(bool p_generate)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L384-L386">Строки 384–386</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::set_debug_generate_wireframes</code>, <code>RSG::utilities-&gt;set_debug_generate_wireframes</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::set_debug_generate_wireframes(bool p_generate) {
+	RSG::utilities-&gt;set_debug_generate_wireframes(p_generate);
+}</pre></details></section><section><h2 id="f23"><code>bool RenderingServerDefault::is_low_end() const</code></h2><p>Возвращает <code>RendererCompositor::is_low_end()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L388-L390">Строки 388–390</a> · Объявление или определение<p>Выражения возврата · <code>RendererCompositor::is_low_end()</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::is_low_end</code>, <code>RendererCompositor::is_low_end</code></p><details><summary>Текст исходника</summary><pre>bool RenderingServerDefault::is_low_end() const {
+	return RendererCompositor::is_low_end();
+}</pre></details></section><section><h2 id="f24"><code>Size2i RenderingServerDefault::get_maximum_viewport_size() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L392-L398">Строки 392–398</a> · Объявление или определение<p>Выражения возврата · <code>RSG::utilities-&gt;get_maximum_viewport_size()</code>, <code>Size2i()</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::get_maximum_viewport_size</code>, <code>RSG::utilities-&gt;get_maximum_viewport_size</code></p><details><summary>Текст исходника</summary><pre>Size2i RenderingServerDefault::get_maximum_viewport_size() const {
+	if (RSG::utilities) {
+		return RSG::utilities-&gt;get_maximum_viewport_size();
+	} else {
+		return Size2i();
+	}
+}</pre></details></section><section><h2 id="f25"><code>void RenderingServerDefault::_assign_mt_ids(WorkerThreadPool::TaskID p_pump_task_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L400-L409">Строки 400–409</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::_assign_mt_ids</code>, <code>Thread::get_caller_id</code>, <code>RenderingDevice::get_singleton</code>, <code>rd-&gt;make_current</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::_assign_mt_ids(WorkerThreadPool::TaskID p_pump_task_id) {
+	server_thread = Thread::get_caller_id();
+	server_task_id = p_pump_task_id;
+
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (rd) {
+		// This is needed because the main RD is created on the main thread.
+		rd-&gt;make_current();
+	}
+}</pre></details></section><section><h2 id="f26"><code>void RenderingServerDefault::_thread_exit()</code></h2><p>Записывает <code>true</code> в <code>exit</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L411-L413">Строки 411–413</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::_thread_exit</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::_thread_exit() {
+	exit = true;
+}</pre></details></section><section><h2 id="f27"><code>void RenderingServerDefault::_thread_loop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L415-L424">Строки 415–424</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::_thread_loop</code>, <code>DisplayServer::get_singleton</code>, <code>WorkerThreadPool::get_singleton</code>, <code>command_queue.flush_all</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::_thread_loop() {
+	DisplayServer::get_singleton()-&gt;gl_window_make_current(DisplayServerEnums::MAIN_WINDOW_ID); // Move GL to this thread.
+
+	while (!exit) {
+		WorkerThreadPool::get_singleton()-&gt;yield();
+		command_queue.flush_all();
+	}
+
+	DisplayServer::get_singleton()-&gt;release_rendering_thread();
+}</pre></details></section><section><h2 id="f28"><code>void RenderingServerDefault::set_physics_interpolation_enabled(bool p_enabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L428-L431">Строки 428–431</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::set_physics_interpolation_enabled</code>, <code>RSG::canvas-&gt;set_physics_interpolation_enabled</code>, <code>RSG::scene-&gt;set_physics_interpolation_enabled</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::set_physics_interpolation_enabled(bool p_enabled) {
+	RSG::canvas-&gt;set_physics_interpolation_enabled(p_enabled);
+	RSG::scene-&gt;set_physics_interpolation_enabled(p_enabled);
+}</pre></details></section><section><h2 id="f29"><code>void RenderingServerDefault::sync()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L435-L441">Строки 435–441</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::sync</code>, <code>command_queue.sync</code>, <code>command_queue.flush_all</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::sync() {
+	if (create_thread) {
+		command_queue.sync();
+	} else {
+		command_queue.flush_all(); // Flush all pending from other threads.
+	}
+}</pre></details></section><section><h2 id="f30"><code>void RenderingServerDefault::draw(bool p_present,double frame_step)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L443-L453">Строки 443–453</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(!Thread::is_main_thread(), &quot;Manually triggering the draw function from the RenderingServer can only be done on the main thread. Call this function from the main thread or use call_deferred().&quot;);</code></p><p>Вызовы в исходнике · <code>RenderingServerDefault::draw</code>, <code>Thread::is_main_thread</code>, <code>RS::get_singleton</code>, <code>command_queue.push</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::draw(bool p_present, double frame_step) {
+	ERR_FAIL_COND_MSG(!Thread::is_main_thread(), &quot;Manually triggering the draw function from the RenderingServer can only be done on the main thread. Call this function from the main thread or use call_deferred().&quot;);
+	// Needs to be done before changes is reset to 0, to not force the editor to redraw.
+	RS::get_singleton()-&gt;emit_signal(SNAME(&quot;frame_pre_draw&quot;));
+	changes = 0;
+	if (create_thread) {
+		command_queue.push(this, &amp;RenderingServerDefault::_draw, p_present, frame_step);
+	} else {
+		_draw(p_present, frame_step);
+	}
+}</pre></details></section><section><h2 id="f31"><code>void RenderingServerDefault::tick()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L455-L458">Строки 455–458</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::tick</code>, <code>RSG::canvas-&gt;tick</code>, <code>RSG::scene-&gt;tick</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::tick() {
+	RSG::canvas-&gt;tick();
+	RSG::scene-&gt;tick();
+}</pre></details></section><section><h2 id="f32"><code>void RenderingServerDefault::pre_draw(bool p_will_draw)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L460-L462">Строки 460–462</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::pre_draw</code>, <code>RSG::scene-&gt;pre_draw</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::pre_draw(bool p_will_draw) {
+	RSG::scene-&gt;pre_draw(p_will_draw);
+}</pre></details></section><section><h2 id="f33"><code>void RenderingServerDefault::_call_on_render_thread(const Callable &amp; p_callable)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L464-L466">Строки 464–466</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::_call_on_render_thread</code>, <code>p_callable.call</code></p><details><summary>Текст исходника</summary><pre>void RenderingServerDefault::_call_on_render_thread(const Callable &amp;p_callable) {
+	p_callable.call();
+}</pre></details></section><section><h2 id="f34"><code>RenderingServerDefault::RenderingServerDefault(bool p_create_thread)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L468-L472">Строки 468–472</a> · Объявление или определение<p>Вызовы в исходнике · <code>RenderingServerDefault::RenderingServerDefault</code>, <code>RenderingServer::init</code></p><details><summary>Текст исходника</summary><pre>RenderingServerDefault::RenderingServerDefault(bool p_create_thread) {
+	RenderingServer::init();
+
+	create_thread = p_create_thread;
+}</pre></details></section><section><h2 id="f35"><code>RenderingServerDefault::~RenderingServerDefault()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/rendering_server_default.cpp#L474-L475">Строки 474–475</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>RenderingServerDefault::~RenderingServerDefault() {
+}</pre></details></section></main></html>

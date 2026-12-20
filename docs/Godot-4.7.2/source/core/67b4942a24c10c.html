@@ -1,0 +1,100 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/templates/paged_allocator.h</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/templates/paged_allocator.h</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/paged_allocator.h">Файл в релизе</a><section><h2 id="f0"><code>T * PagedAllocator::alloc(Args &amp;&amp;...p_args)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/paged_allocator.h#L57-L84">Строки 57–84</a> · Объявление или определение<p>Выражения возврата · <code>alloc</code></p><p>Вызовы в исходнике · <code>spin_lock.lock</code>, <code>spin_lock.unlock</code></p><details><summary>Текст исходника</summary><pre>	T *alloc(Args &amp;&amp;...p_args) {
+		if constexpr (thread_safe) {
+			spin_lock.lock();
+		}
+		if (unlikely(allocs_available == 0)) {
+			uint32_t pages_used = pages_allocated;
+
+			pages_allocated++;
+			page_pool = (T **)memrealloc(page_pool, sizeof(T *) * pages_allocated);
+			available_pool = (T ***)memrealloc(available_pool, sizeof(T **) * pages_allocated);
+
+			page_pool[pages_used] = (T *)memalloc(sizeof(T) * page_size);
+			available_pool[pages_used] = (T **)memalloc(sizeof(T *) * page_size);
+
+			for (uint32_t i = 0; i &lt; page_size; i++) {
+				available_pool[0][i] = &amp;page_pool[pages_used][i];
+			}
+			allocs_available += page_size;
+		}
+
+		allocs_available--;
+		T *alloc = available_pool[allocs_available &gt;&gt; page_shift][allocs_available &amp; page_mask];
+		if constexpr (thread_safe) {
+			spin_lock.unlock();
+		}
+		memnew_placement(alloc, T(p_args...));
+		return alloc;
+	}</pre></details></section><section><h2 id="f1"><code>void PagedAllocator::free(T * p_mem)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/paged_allocator.h#L86-L96">Строки 86–96</a> · Объявление или определение<p>Вызовы в исходнике · <code>spin_lock.lock</code>, <code>spin_lock.unlock</code></p><details><summary>Текст исходника</summary><pre>	void free(T *p_mem) {
+		if constexpr (thread_safe) {
+			spin_lock.lock();
+		}
+		p_mem-&gt;~T();
+		available_pool[allocs_available &gt;&gt; page_shift][allocs_available &amp; page_mask] = p_mem;
+		allocs_available++;
+		if constexpr (thread_safe) {
+			spin_lock.unlock();
+		}
+	}</pre></details></section><section><h2 id="f2"><code>T * PagedAllocator::new_allocation(Args &amp;&amp;...p_args)</code></h2><p>Возвращает <code>alloc(p_args...)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/paged_allocator.h#L99">Строки 99–99</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	T *new_allocation(Args &amp;&amp;...p_args) { return alloc(p_args...); }</pre></details></section><section><h2 id="f3"><code>void PagedAllocator::delete_allocation(T * p_mem)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/paged_allocator.h#L100">Строки 100–100</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	void delete_allocation(T *p_mem) { free(p_mem); }</pre></details></section><section><h2 id="f4"><code>void PagedAllocator::_reset(bool p_allow_unfreed)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/paged_allocator.h#L103-L119">Строки 103–119</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(allocs_available &lt; pages_allocated * page_size);</code></p><details><summary>Текст исходника</summary><pre>	void _reset(bool p_allow_unfreed) {
+		if (!p_allow_unfreed || !std::is_trivially_destructible_v&lt;T&gt;) {
+			ERR_FAIL_COND(allocs_available &lt; pages_allocated * page_size);
+		}
+		if (pages_allocated) {
+			for (uint32_t i = 0; i &lt; pages_allocated; i++) {
+				memfree(page_pool[i]);
+				memfree(available_pool[i]);
+			}
+			memfree(page_pool);
+			memfree(available_pool);
+			page_pool = nullptr;
+			available_pool = nullptr;
+			pages_allocated = 0;
+			allocs_available = 0;
+		}
+	}</pre></details></section><section><h2 id="f5"><code>void PagedAllocator::reset(bool p_allow_unfreed=false)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/paged_allocator.h#L122-L130">Строки 122–130</a> · Объявление или определение<p>Вызовы в исходнике · <code>spin_lock.lock</code>, <code>spin_lock.unlock</code></p><details><summary>Текст исходника</summary><pre>	void reset(bool p_allow_unfreed = false) {
+		if constexpr (thread_safe) {
+			spin_lock.lock();
+		}
+		_reset(p_allow_unfreed);
+		if constexpr (thread_safe) {
+			spin_lock.unlock();
+		}
+	}</pre></details></section><section><h2 id="f6"><code>bool PagedAllocator::is_configured() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/paged_allocator.h#L132-L141">Строки 132–141</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>spin_lock.lock</code>, <code>spin_lock.unlock</code></p><details><summary>Текст исходника</summary><pre>	bool is_configured() const {
+		if constexpr (thread_safe) {
+			spin_lock.lock();
+		}
+		bool result = page_size &gt; 0;
+		if constexpr (thread_safe) {
+			spin_lock.unlock();
+		}
+		return result;
+	}</pre></details></section><section><h2 id="f7"><code>void PagedAllocator::configure(uint32_t p_page_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/paged_allocator.h#L143-L155">Строки 143–155</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(page_pool != nullptr);</code>, <code>ERR_FAIL_COND(p_page_size == 0);</code></p><p>Вызовы в исходнике · <code>spin_lock.lock</code>, <code>Math::nearest_power_of_2_templated</code>, <code>Math::get_shift_from_power_of_2</code>, <code>spin_lock.unlock</code></p><details><summary>Текст исходника</summary><pre>	void configure(uint32_t p_page_size) {
+		if constexpr (thread_safe) {
+			spin_lock.lock();
+		}
+		ERR_FAIL_COND(page_pool != nullptr); // Safety check.
+		ERR_FAIL_COND(p_page_size == 0);
+		page_size = Math::nearest_power_of_2_templated(p_page_size);
+		page_mask = page_size - 1;
+		page_shift = Math::get_shift_from_power_of_2(page_size);
+		if constexpr (thread_safe) {
+			spin_lock.unlock();
+		}
+	}</pre></details></section><section><h2 id="f8"><code>PagedAllocator::PagedAllocator(uint32_t p_page_size=DEFAULT_PAGE_SIZE)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/paged_allocator.h#L159-L161">Строки 159–161</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	PagedAllocator(uint32_t p_page_size = DEFAULT_PAGE_SIZE) {
+		configure(p_page_size);
+	}</pre></details></section><section><h2 id="f9"><code>PagedAllocator::~PagedAllocator()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/templates/paged_allocator.h#L163-L178">Строки 163–178</a> · Объявление или определение<p>Вызовы в исходнике · <code>spin_lock.lock</code>, <code>spin_lock.unlock</code></p><details><summary>Текст исходника</summary><pre>	~PagedAllocator() {
+		if constexpr (thread_safe) {
+			spin_lock.lock();
+		}
+		bool leaked = allocs_available &lt; pages_allocated * page_size;
+		if (leaked) {
+			if (CoreGlobals::leak_reporting_enabled) {
+				ERR_PRINT(String(&quot;Pages in use exist at exit in PagedAllocator: &quot;) + String(typeid(T).name()));
+			}
+		} else {
+			_reset(false);
+		}
+		if constexpr (thread_safe) {
+			spin_lock.unlock();
+		}
+	}</pre></details></section></main></html>

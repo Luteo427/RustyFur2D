@@ -1,0 +1,224 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/audio/effects/audio_effect_record.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/audio/effects/audio_effect_record.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp">Файл в релизе</a><section><h2 id="f0"><code>void AudioEffectRecordInstance::process(const AudioFrame * p_src_frames,AudioFrame * p_dst_frames,int p_frame_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L37-L53">Строки 37–53</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectRecordInstance::process</code>, <code>ring_buffer.ptrw</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectRecordInstance::process(const AudioFrame *p_src_frames, AudioFrame *p_dst_frames, int p_frame_count) {
+	if (!is_recording) {
+		for (int i = 0; i &lt; p_frame_count; i++) {
+			p_dst_frames[i] = p_src_frames[i];
+		}
+		return;
+	}
+
+	//Add incoming audio frames to the IO ring buffer
+	const AudioFrame *src = p_src_frames;
+	AudioFrame *rb_buf = ring_buffer.ptrw();
+	for (int i = 0; i &lt; p_frame_count; i++) {
+		p_dst_frames[i] = p_src_frames[i];
+		rb_buf[ring_buffer_pos &amp; ring_buffer_mask] = src[i];
+		ring_buffer_pos++;
+	}
+}</pre></details></section><section><h2 id="f1"><code>void AudioEffectRecordInstance::_update_buffer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L55-L61">Строки 55–61</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectRecordInstance::_update_buffer</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectRecordInstance::_update_buffer() {
+	//Case: Frames are remaining in the buffer
+	while (ring_buffer_read_pos &lt; ring_buffer_pos) {
+		//Read from the buffer into recording_data
+		_io_store_buffer();
+	}
+}</pre></details></section><section><h2 id="f2"><code>void AudioEffectRecordInstance::_update(void * userdata)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L63-L66">Строки 63–66</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectRecordInstance::_update</code>, <code>ins-&gt;_update_buffer</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectRecordInstance::_update(void *userdata) {
+	AudioEffectRecordInstance *ins = static_cast&lt;AudioEffectRecordInstance *&gt;(userdata);
+	ins-&gt;_update_buffer();
+}</pre></details></section><section><h2 id="f3"><code>bool AudioEffectRecordInstance::process_silence() const</code></h2><p>Возвращает <code>true</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L68-L70">Строки 68–70</a> · Объявление или определение<p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>AudioEffectRecordInstance::process_silence</code></p><details><summary>Текст исходника</summary><pre>bool AudioEffectRecordInstance::process_silence() const {
+	return true;
+}</pre></details></section><section><h2 id="f4"><code>void AudioEffectRecordInstance::_io_thread_process()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L72-L80">Строки 72–80</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectRecordInstance::_io_thread_process</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectRecordInstance::_io_thread_process() {
+	while (is_recording) {
+		_update_buffer();
+		if (is_recording) {
+			//Wait to avoid too much busy-wait
+			OS::get_singleton()-&gt;delay_usec(500);
+		}
+	}
+}</pre></details></section><section><h2 id="f5"><code>void AudioEffectRecordInstance::_io_store_buffer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L82-L95">Строки 82–95</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectRecordInstance::_io_store_buffer</code>, <code>ring_buffer.ptrw</code>, <code>recording_data.push_back</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectRecordInstance::_io_store_buffer() {
+	int to_read = ring_buffer_pos - ring_buffer_read_pos;
+
+	AudioFrame *rb_buf = ring_buffer.ptrw();
+
+	while (to_read) {
+		AudioFrame buffered_frame = rb_buf[ring_buffer_read_pos &amp; ring_buffer_mask];
+		recording_data.push_back(buffered_frame.left);
+		recording_data.push_back(buffered_frame.right);
+
+		ring_buffer_read_pos++;
+		to_read--;
+	}
+}</pre></details></section><section><h2 id="f6"><code>void AudioEffectRecordInstance::_thread_callback(void * _instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L97-L101">Строки 97–101</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectRecordInstance::_thread_callback</code>, <code>aeri-&gt;_io_thread_process</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectRecordInstance::_thread_callback(void *_instance) {
+	AudioEffectRecordInstance *aeri = reinterpret_cast&lt;AudioEffectRecordInstance *&gt;(_instance);
+
+	aeri-&gt;_io_thread_process();
+}</pre></details></section><section><h2 id="f7"><code>void AudioEffectRecordInstance::init()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L103-L113">Строки 103–113</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectRecordInstance::init</code>, <code>recording_data.clear</code>, <code>io_thread.start</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectRecordInstance::init() {
+	//Reset recorder status
+	ring_buffer_pos = 0;
+	ring_buffer_read_pos = 0;
+
+	//We start a new recording
+	recording_data.clear(); //Clear data completely and reset length
+	is_recording = true;
+
+	io_thread.start(_thread_callback, this);
+}</pre></details></section><section><h2 id="f8"><code>void AudioEffectRecordInstance::finish()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L115-L120">Строки 115–120</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectRecordInstance::finish</code>, <code>io_thread.is_started</code>, <code>io_thread.wait_to_finish</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectRecordInstance::finish() {
+	is_recording = false;
+	if (io_thread.is_started()) {
+		io_thread.wait_to_finish();
+	}
+}</pre></details></section><section><h2 id="f9"><code>Ref&lt;AudioEffectInstance&gt; AudioEffectRecord::instantiate()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L122-L160">Строки 122–160</a> · Объявление или определение<p><a href="../../api/type-AudioEffectRecord.html">Справка AudioEffectRecord</a></p><p>Выражения возврата · <code>ins</code></p><p>Вызовы в исходнике · <code>AudioEffectRecord::instantiate</code>, <code>ins.instantiate</code>, <code>AudioServer::get_singleton</code>, <code>ring_buffer.resize</code>, <code>current_instance.is_valid</code>, <code>ins-&gt;init</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioEffectInstance&gt; AudioEffectRecord::instantiate() {
+	Ref&lt;AudioEffectRecordInstance&gt; ins;
+	ins.instantiate();
+	ins-&gt;is_recording = false;
+
+	// Reusing the buffer size calculations from audio_effect_delay.cpp.
+	float ring_buffer_max_size = IO_BUFFER_SIZE_MS;
+	ring_buffer_max_size /= 1000.0; //convert to seconds
+	ring_buffer_max_size *= AudioServer::get_singleton()-&gt;get_mix_rate();
+
+	int ringbuff_size = ring_buffer_max_size;
+
+	int bits = 0;
+
+	while (ringbuff_size &gt; 0) {
+		bits++;
+		ringbuff_size /= 2;
+	}
+
+	ringbuff_size = 1 &lt;&lt; bits;
+	ins-&gt;ring_buffer_mask = ringbuff_size - 1;
+	ins-&gt;ring_buffer_pos = 0;
+
+	ins-&gt;ring_buffer.resize(ringbuff_size);
+
+	ins-&gt;ring_buffer_read_pos = 0;
+
+	ensure_thread_stopped();
+	bool is_currently_recording = false;
+	if (current_instance.is_valid()) {
+		is_currently_recording = current_instance-&gt;is_recording;
+	}
+	if (is_currently_recording) {
+		ins-&gt;init();
+	}
+	current_instance = ins;
+
+	return ins;
+}</pre></details></section><section><h2 id="f10"><code>void AudioEffectRecord::ensure_thread_stopped()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L162-L166">Строки 162–166</a> · Объявление или определение<p><a href="../../api/type-AudioEffectRecord.html">Справка AudioEffectRecord</a></p><p>Вызовы в исходнике · <code>AudioEffectRecord::ensure_thread_stopped</code>, <code>current_instance.is_valid</code>, <code>current_instance-&gt;finish</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectRecord::ensure_thread_stopped() {
+	if (current_instance.is_valid()) {
+		current_instance-&gt;finish();
+	}
+}</pre></details></section><section><h2 id="f11"><code>void AudioEffectRecord::set_recording_active(bool p_record)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectRecord.html#entry-56f0b861b52b10">AudioEffectRecord.set_recording_active</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L168-L181">Строки 168–181</a> · Объявление или определение<p><a href="../../api/type-AudioEffectRecord.html">Справка AudioEffectRecord</a></p><p>Вызовы в исходнике · <code>AudioEffectRecord::set_recording_active</code>, <code>current_instance.is_null</code>, <code>current_instance-&gt;init</code>, <code>current_instance.is_valid</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectRecord::set_recording_active(bool p_record) {
+	if (p_record) {
+		if (current_instance.is_null()) {
+			WARN_PRINT(&quot;Recording should not be set as active before Godot has initialized.&quot;);
+			return;
+		}
+		ensure_thread_stopped();
+		current_instance-&gt;init();
+	} else {
+		if (current_instance.is_valid()) {
+			current_instance-&gt;is_recording = false;
+		}
+	}
+}</pre></details></section><section><h2 id="f12"><code>bool AudioEffectRecord::is_recording_active() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectRecord.html#entry-e022a8ee61a8f7">AudioEffectRecord.is_recording_active</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L183-L189">Строки 183–189</a> · Объявление или определение<p><a href="../../api/type-AudioEffectRecord.html">Справка AudioEffectRecord</a></p><p>Выражения возврата · <code>false</code>, <code>current_instance-&gt;is_recording</code></p><p>Вызовы в исходнике · <code>AudioEffectRecord::is_recording_active</code>, <code>current_instance.is_null</code></p><details><summary>Текст исходника</summary><pre>bool AudioEffectRecord::is_recording_active() const {
+	if (current_instance.is_null()) {
+		return false;
+	} else {
+		return current_instance-&gt;is_recording;
+	}
+}</pre></details></section><section><h2 id="f13"><code>void AudioEffectRecord::set_format(AudioStreamWAV::Format p_format)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectRecord.html#entry-f22009173540a2">AudioEffectRecord.set_format</a></p><p>Записывает <code>p_format</code> в <code>format</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L191-L193">Строки 191–193</a> · Объявление или определение<p><a href="../../api/type-AudioEffectRecord.html">Справка AudioEffectRecord</a></p><p>Вызовы в исходнике · <code>AudioEffectRecord::set_format</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectRecord::set_format(AudioStreamWAV::Format p_format) {
+	format = p_format;
+}</pre></details></section><section><h2 id="f14"><code>AudioStreamWAV::Format AudioEffectRecord::get_format() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectRecord.html#entry-5df66442d341ce">AudioEffectRecord.get_format</a></p><p>Возвращает <code>format</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L195-L197">Строки 195–197</a> · Объявление или определение<p><a href="../../api/type-AudioEffectRecord.html">Справка AudioEffectRecord</a></p><p>Выражения возврата · <code>format</code></p><p>Вызовы в исходнике · <code>AudioEffectRecord::get_format</code></p><details><summary>Текст исходника</summary><pre>AudioStreamWAV::Format AudioEffectRecord::get_format() const {
+	return format;
+}</pre></details></section><section><h2 id="f15"><code>Ref&lt;AudioStreamWAV&gt; AudioEffectRecord::get_recording() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectRecord.html#entry-6094e58dfa4275">AudioEffectRecord.get_recording</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L199-L278">Строки 199–278</a> · Объявление или определение<p><a href="../../api/type-AudioEffectRecord.html">Справка AudioEffectRecord</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(current_instance.is_null(), nullptr);</code>, <code>ERR_FAIL_COND_V(current_instance-&gt;recording_data.is_empty(), nullptr);</code></p><p>Выражения возврата · <code>sample</code></p><p>Вызовы в исходнике · <code>AudioEffectRecord::get_recording</code>, <code>current_instance.is_null</code>, <code>recording_data.is_empty</code>, <code>recording_data.size</code>, <code>dst_data.resize</code>, <code>dst_data.ptrw</code>, <code>left.resize</code>, <code>right.resize</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioStreamWAV&gt; AudioEffectRecord::get_recording() const {
+	AudioStreamWAV::Format dst_format = format;
+	bool stereo = true; //forcing mono is not implemented
+
+	Vector&lt;uint8_t&gt; dst_data;
+
+	ERR_FAIL_COND_V(current_instance.is_null(), nullptr);
+	ERR_FAIL_COND_V(current_instance-&gt;recording_data.is_empty(), nullptr);
+
+	if (dst_format == AudioStreamWAV::FORMAT_8_BITS) {
+		int data_size = current_instance-&gt;recording_data.size();
+		dst_data.resize(data_size);
+		uint8_t *w = dst_data.ptrw();
+
+		for (int i = 0; i &lt; data_size; i++) {
+			int8_t v = CLAMP(current_instance-&gt;recording_data[i] * 128, -128, 127);
+			w[i] = v;
+		}
+	} else if (dst_format == AudioStreamWAV::FORMAT_16_BITS) {
+		int data_size = current_instance-&gt;recording_data.size();
+		dst_data.resize(data_size * 2);
+		uint8_t *w = dst_data.ptrw();
+
+		for (int i = 0; i &lt; data_size; i++) {
+			int16_t v = CLAMP(current_instance-&gt;recording_data[i] * 32768, -32768, 32767);
+			encode_uint16(v, &amp;w[i * 2]);
+		}
+	} else if (dst_format == AudioStreamWAV::FORMAT_IMA_ADPCM) {
+		//byte interleave
+		Vector&lt;float&gt; left;
+		Vector&lt;float&gt; right;
+
+		int tframes = current_instance-&gt;recording_data.size() / 2;
+		left.resize(tframes);
+		right.resize(tframes);
+
+		for (int i = 0; i &lt; tframes; i++) {
+			left.set(i, current_instance-&gt;recording_data[i * 2 + 0]);
+			right.set(i, current_instance-&gt;recording_data[i * 2 + 1]);
+		}
+
+		Vector&lt;uint8_t&gt; bleft;
+		Vector&lt;uint8_t&gt; bright;
+
+		AudioStreamWAV::_compress_ima_adpcm(left, bleft);
+		AudioStreamWAV::_compress_ima_adpcm(right, bright);
+
+		int dl = bleft.size();
+		dst_data.resize(dl * 2);
+
+		uint8_t *w = dst_data.ptrw();
+		const uint8_t *rl = bleft.ptr();
+		const uint8_t *rr = bright.ptr();
+
+		for (int i = 0; i &lt; dl; i++) {
+			w[i * 2 + 0] = rl[i];
+			w[i * 2 + 1] = rr[i];
+		}
+	} else if (dst_format == AudioStreamWAV::FORMAT_QOA) {
+		qoa_desc desc = {};
+		desc.samples = current_instance-&gt;recording_data.size() / 2;
+		desc.samplerate = AudioServer::get_singleton()-&gt;get_mix_rate();
+		desc.channels = 2;
+		AudioStreamWAV::_compress_qoa(current_instance-&gt;recording_data, dst_data, &amp;desc);
+	} else {
+		ERR_PRINT(&quot;Format not implemented.&quot;);
+	}
+
+	Ref&lt;AudioStreamWAV&gt; sample;
+	sample.instantiate();
+	sample-&gt;set_data(dst_data);
+	sample-&gt;set_format(dst_format);
+	sample-&gt;set_mix_rate(AudioServer::get_singleton()-&gt;get_mix_rate());
+	sample-&gt;set_loop_mode(AudioStreamWAV::LOOP_DISABLED);
+	sample-&gt;set_loop_begin(0);
+	sample-&gt;set_loop_end(0);
+	sample-&gt;set_stereo(stereo);
+
+	return sample;
+}</pre></details></section><section><h2 id="f16"><code>void AudioEffectRecord::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L280-L288">Строки 280–288</a> · Объявление или определение<p><a href="../../api/type-AudioEffectRecord.html">Справка AudioEffectRecord</a></p><p>Вызовы в исходнике · <code>AudioEffectRecord::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectRecord::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_recording_active&quot;, &quot;record&quot;), &amp;AudioEffectRecord::set_recording_active);
+	ClassDB::bind_method(D_METHOD(&quot;is_recording_active&quot;), &amp;AudioEffectRecord::is_recording_active);
+	ClassDB::bind_method(D_METHOD(&quot;set_format&quot;, &quot;format&quot;), &amp;AudioEffectRecord::set_format);
+	ClassDB::bind_method(D_METHOD(&quot;get_format&quot;), &amp;AudioEffectRecord::get_format);
+	ClassDB::bind_method(D_METHOD(&quot;get_recording&quot;), &amp;AudioEffectRecord::get_recording);
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;format&quot;, PROPERTY_HINT_ENUM, &quot;8-Bit,16-Bit,IMA ADPCM,Quite OK Audio&quot;), &quot;set_format&quot;, &quot;get_format&quot;);
+}</pre></details></section><section><h2 id="f17"><code>AudioEffectRecord::AudioEffectRecord()</code></h2><p>Записывает <code>AudioStreamWAV::FORMAT_16_BITS</code> в <code>format</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L290-L292">Строки 290–292</a> · Объявление или определение<p><a href="../../api/type-AudioEffectRecord.html">Справка AudioEffectRecord</a></p><p>Вызовы в исходнике · <code>AudioEffectRecord::AudioEffectRecord</code></p><details><summary>Текст исходника</summary><pre>AudioEffectRecord::AudioEffectRecord() {
+	format = AudioStreamWAV::FORMAT_16_BITS;
+}</pre></details></section><section><h2 id="f18"><code>AudioEffectRecord::~AudioEffectRecord()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_record.cpp#L294-L296">Строки 294–296</a> · Объявление или определение<p><a href="../../api/type-AudioEffectRecord.html">Справка AudioEffectRecord</a></p><details><summary>Текст исходника</summary><pre>AudioEffectRecord::~AudioEffectRecord() {
+	ensure_thread_stopped();
+}</pre></details></section></main></html>

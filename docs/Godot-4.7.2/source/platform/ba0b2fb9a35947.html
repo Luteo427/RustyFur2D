@@ -1,0 +1,320 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java">Файл в релизе</a><section><h2 id="f0"><code>V3SchemeSigner::V3SchemeSigner(DataSource beforeCentralDir, DataSource centralDir, DataSource eocd, List&lt;SignerConfig&gt; signerConfigs, RunnablesExecutor executor, int blockId, OptionalInt optionalV31MinSdkVersion, boolean rotationTargetsDevRelease)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L76-L92">Строки 76–92</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>    private V3SchemeSigner(DataSource beforeCentralDir,
+            DataSource centralDir,
+            DataSource eocd,
+            List&lt;SignerConfig&gt; signerConfigs,
+            RunnablesExecutor executor,
+            int blockId,
+            OptionalInt optionalV31MinSdkVersion,
+            boolean rotationTargetsDevRelease) {
+        mBeforeCentralDir = beforeCentralDir;
+        mCentralDir = centralDir;
+        mEocd = eocd;
+        mSignerConfigs = signerConfigs;
+        mExecutor = executor;
+        mBlockId = blockId;
+        mOptionalV31MinSdkVersion = optionalV31MinSdkVersion;
+        mRotationTargetsDevRelease = rotationTargetsDevRelease;
+    }</pre></details></section><section><h2 id="f1"><code>V3SchemeSigner::getSuggestedSignatureAlgorithms(PublicKey signingKey, int minSdkVersion, boolean verityEnabled, boolean deterministicDsaSigning)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L103-L157">Строки 103–157</a> · Объявление или определение<p>Выражения возврата · <code>algorithms</code>, <code>Collections.singletonList(SignatureAlgorithm.RSA_PKCS1_V1_5_WITH_SHA512)</code>, <code>Collections.singletonList(SignatureAlgorithm.ECDSA_WITH_SHA512)</code></p><p>Вызовы в исходнике · <code>signingKey.getAlgorithm</code>, <code>algorithms.add</code>, <code>Collections.singletonList</code></p><details><summary>Текст исходника</summary><pre>    public static List&lt;SignatureAlgorithm&gt; getSuggestedSignatureAlgorithms(PublicKey signingKey,
+            int minSdkVersion, boolean verityEnabled, boolean deterministicDsaSigning)
+            throws InvalidKeyException {
+        String keyAlgorithm = signingKey.getAlgorithm();
+        if (&quot;RSA&quot;.equalsIgnoreCase(keyAlgorithm)) {
+            // Use RSASSA-PKCS1-v1_5 signature scheme instead of RSASSA-PSS to guarantee
+            // deterministic signatures which make life easier for OTA updates (fewer files
+            // changed when deterministic signature schemes are used).
+
+            // Pick a digest which is no weaker than the key.
+            int modulusLengthBits = ((RSAKey) signingKey).getModulus().bitLength();
+            if (modulusLengthBits &lt;= 3072) {
+                // 3072-bit RSA is roughly 128-bit strong, meaning SHA-256 is a good fit.
+                List&lt;SignatureAlgorithm&gt; algorithms = new ArrayList&lt;&gt;();
+                algorithms.add(SignatureAlgorithm.RSA_PKCS1_V1_5_WITH_SHA256);
+                if (verityEnabled) {
+                    algorithms.add(SignatureAlgorithm.VERITY_RSA_PKCS1_V1_5_WITH_SHA256);
+                }
+                return algorithms;
+            } else {
+                // Keys longer than 3072 bit need to be paired with a stronger digest to avoid the
+                // digest being the weak link. SHA-512 is the next strongest supported digest.
+                return Collections.singletonList(SignatureAlgorithm.RSA_PKCS1_V1_5_WITH_SHA512);
+            }
+        } else if (&quot;DSA&quot;.equalsIgnoreCase(keyAlgorithm)) {
+            // DSA is supported only with SHA-256.
+            List&lt;SignatureAlgorithm&gt; algorithms = new ArrayList&lt;&gt;();
+            algorithms.add(
+                    deterministicDsaSigning ?
+                            SignatureAlgorithm.DETDSA_WITH_SHA256 :
+                            SignatureAlgorithm.DSA_WITH_SHA256);
+            if (verityEnabled) {
+                algorithms.add(SignatureAlgorithm.VERITY_DSA_WITH_SHA256);
+            }
+            return algorithms;
+        } else if (&quot;EC&quot;.equalsIgnoreCase(keyAlgorithm)) {
+            // Pick a digest which is no weaker than the key.
+            int keySizeBits = ((ECKey) signingKey).getParams().getOrder().bitLength();
+            if (keySizeBits &lt;= 256) {
+                // 256-bit Elliptic Curve is roughly 128-bit strong, meaning SHA-256 is a good fit.
+                List&lt;SignatureAlgorithm&gt; algorithms = new ArrayList&lt;&gt;();
+                algorithms.add(SignatureAlgorithm.ECDSA_WITH_SHA256);
+                if (verityEnabled) {
+                    algorithms.add(SignatureAlgorithm.VERITY_ECDSA_WITH_SHA256);
+                }
+                return algorithms;
+            } else {
+                // Keys longer than 256 bit need to be paired with a stronger digest to avoid the
+                // digest being the weak link. SHA-512 is the next strongest supported digest.
+                return Collections.singletonList(SignatureAlgorithm.ECDSA_WITH_SHA512);
+            }
+        } else {
+            throw new InvalidKeyException(&quot;Unsupported key algorithm: &quot; + keyAlgorithm);
+        }
+    }</pre></details></section><section><h2 id="f2"><code>V3SchemeSigner::generateApkSignatureSchemeV3Block( RunnablesExecutor executor, DataSource beforeCentralDir, DataSource centralDir, DataSource eocd, List&lt;SignerConfig&gt; signerConfigs)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L159-L171">Строки 159–171</a> · Объявление или определение<p>Вызовы в исходнике · <code>V3SchemeSigner.Builder</code></p><details><summary>Текст исходника</summary><pre>    public static SigningSchemeBlockAndDigests generateApkSignatureSchemeV3Block(
+            RunnablesExecutor executor,
+            DataSource beforeCentralDir,
+            DataSource centralDir,
+            DataSource eocd,
+            List&lt;SignerConfig&gt; signerConfigs)
+            throws IOException, InvalidKeyException, NoSuchAlgorithmException, SignatureException {
+        return new V3SchemeSigner.Builder(beforeCentralDir, centralDir, eocd, signerConfigs)
+                .setRunnablesExecutor(executor)
+                .setBlockId(V3SchemeConstants.APK_SIGNATURE_SCHEME_V3_BLOCK_ID)
+                .build()
+                .generateApkSignatureSchemeV3BlockAndDigests();
+    }</pre></details></section><section><h2 id="f3"><code>V3SchemeSigner::generateV3SignerAttribute( SigningCertificateLineage signingCertificateLineage)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L173-L187">Строки 173–187</a> · Объявление или определение<p>Выражения возврата · <code>result.array()</code></p><p>Вызовы в исходнике · <code>signingCertificateLineage.encodeSigningCertificateLineage</code>, <code>ByteBuffer.allocate</code>, <code>result.order</code>, <code>result.putInt</code>, <code>result.put</code>, <code>result.array</code></p><details><summary>Текст исходника</summary><pre>    public static byte[] generateV3SignerAttribute(
+            SigningCertificateLineage signingCertificateLineage) {
+        // FORMAT (little endian):
+        // * length-prefixed bytes: attribute pair
+        //   * uint32: ID
+        //   * bytes: value - encoded V3 SigningCertificateLineage
+        byte[] encodedLineage = signingCertificateLineage.encodeSigningCertificateLineage();
+        int payloadSize = 4 + 4 + encodedLineage.length;
+        ByteBuffer result = ByteBuffer.allocate(payloadSize);
+        result.order(ByteOrder.LITTLE_ENDIAN);
+        result.putInt(4 + encodedLineage.length);
+        result.putInt(V3SchemeConstants.PROOF_OF_ROTATION_ATTR_ID);
+        result.put(encodedLineage);
+        return result.array();
+    }</pre></details></section><section><h2 id="f4"><code>V3SchemeSigner::generateV3RotationMinSdkVersionStrippingProtectionAttribute( int rotationMinSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L189-L202">Строки 189–202</a> · Объявление или определение<p>Выражения возврата · <code>result.array()</code></p><p>Вызовы в исходнике · <code>ByteBuffer.allocate</code>, <code>result.order</code>, <code>result.putInt</code>, <code>result.array</code></p><details><summary>Текст исходника</summary><pre>    private static byte[] generateV3RotationMinSdkVersionStrippingProtectionAttribute(
+            int rotationMinSdkVersion) {
+        // FORMAT (little endian):
+        // * length-prefixed bytes: attribute pair
+        //   * uint32: ID
+        //   * bytes: value - int32 representing minimum SDK version for rotation
+        int payloadSize = 4 + 4 + 4;
+        ByteBuffer result = ByteBuffer.allocate(payloadSize);
+        result.order(ByteOrder.LITTLE_ENDIAN);
+        result.putInt(payloadSize - 4);
+        result.putInt(V3SchemeConstants.ROTATION_MIN_SDK_VERSION_ATTR_ID);
+        result.putInt(rotationMinSdkVersion);
+        return result.array();
+    }</pre></details></section><section><h2 id="f5"><code>V3SchemeSigner::generateV31RotationTargetsDevReleaseAttribute()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L204-L215">Строки 204–215</a> · Объявление или определение<p>Выражения возврата · <code>result.array()</code></p><p>Вызовы в исходнике · <code>ByteBuffer.allocate</code>, <code>result.order</code>, <code>result.putInt</code>, <code>result.array</code></p><details><summary>Текст исходника</summary><pre>    private static byte[] generateV31RotationTargetsDevReleaseAttribute() {
+        // FORMAT (little endian):
+        // * length-prefixed bytes: attribute pair
+        //   * uint32: ID
+        //   * bytes: value - No value is used for this attribute
+        int payloadSize = 4 + 4;
+        ByteBuffer result = ByteBuffer.allocate(payloadSize);
+        result.order(ByteOrder.LITTLE_ENDIAN);
+        result.putInt(payloadSize - 4);
+        result.putInt(V3SchemeConstants.ROTATION_ON_DEV_RELEASE_ATTR_ID);
+        return result.array();
+    }</pre></details></section><section><h2 id="f6"><code>V3SchemeSigner::generateApkSignatureSchemeV3BlockAndDigests()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L228-L235">Строки 228–235</a> · Объявление или определение<p>Вызовы в исходнике · <code>ApkSigningBlockUtils.computeContentDigests</code>, <code>digestInfo.getSecond</code></p><details><summary>Текст исходника</summary><pre>    public SigningSchemeBlockAndDigests generateApkSignatureSchemeV3BlockAndDigests()
+            throws IOException, InvalidKeyException, NoSuchAlgorithmException, SignatureException {
+        Pair&lt;List&lt;SignerConfig&gt;, Map&lt;ContentDigestAlgorithm, byte[]&gt;&gt; digestInfo =
+                ApkSigningBlockUtils.computeContentDigests(
+                        mExecutor, mBeforeCentralDir, mCentralDir, mEocd, mSignerConfigs);
+        return new SigningSchemeBlockAndDigests(
+                generateApkSignatureSchemeV3Block(digestInfo.getSecond()), digestInfo.getSecond());
+    }</pre></details></section><section><h2 id="f7"><code>V3SchemeSigner::generateApkSignatureSchemeV3Block( Map&lt;ContentDigestAlgorithm, byte[]&gt; contentDigests)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L237-L263">Строки 237–263</a> · Объявление или определение<p>Вызовы в исходнике · <code>mSignerConfigs.size</code>, <code>signerBlocks.add</code>, <code>Pair.of</code></p><details><summary>Текст исходника</summary><pre>    private Pair&lt;byte[], Integer&gt; generateApkSignatureSchemeV3Block(
+            Map&lt;ContentDigestAlgorithm, byte[]&gt; contentDigests)
+            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
+        // FORMAT:
+        // * length-prefixed sequence of length-prefixed signer blocks.
+        List&lt;byte[]&gt; signerBlocks = new ArrayList&lt;&gt;(mSignerConfigs.size());
+        int signerNumber = 0;
+        for (SignerConfig signerConfig : mSignerConfigs) {
+            signerNumber++;
+            byte[] signerBlock;
+            try {
+                signerBlock = generateSignerBlock(signerConfig, contentDigests);
+            } catch (InvalidKeyException e) {
+                throw new InvalidKeyException(&quot;Signer #&quot; + signerNumber + &quot; failed&quot;, e);
+            } catch (SignatureException e) {
+                throw new SignatureException(&quot;Signer #&quot; + signerNumber + &quot; failed&quot;, e);
+            }
+            signerBlocks.add(signerBlock);
+        }
+
+        return Pair.of(
+                encodeAsSequenceOfLengthPrefixedElements(
+                        new byte[][] {
+                            encodeAsSequenceOfLengthPrefixedElements(signerBlocks),
+                        }),
+                mBlockId);
+    }</pre></details></section><section><h2 id="f8"><code>V3SchemeSigner::generateSignerBlock( SignerConfig signerConfig, Map&lt;ContentDigestAlgorithm, byte[]&gt; contentDigests)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L265-L313">Строки 265–313</a> · Объявление или определение<p>Выражения возврата · <code>encodeSigner(signer)</code></p><p>Вызовы в исходнике · <code>certificates.isEmpty</code>, <code>certificates.get</code>, <code>V3SignatureSchemeBlock.SignedData</code>, <code>signatureAlgorithms.size</code>, <code>signatureAlgorithm.getContentDigestAlgorithm</code>, <code>contentDigests.get</code>, <code>digests.add</code>, <code>Pair.of</code></p><details><summary>Текст исходника</summary><pre>    private byte[] generateSignerBlock(
+            SignerConfig signerConfig, Map&lt;ContentDigestAlgorithm, byte[]&gt; contentDigests)
+            throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
+        if (signerConfig.certificates.isEmpty()) {
+            throw new SignatureException(&quot;No certificates configured for signer&quot;);
+        }
+        PublicKey publicKey = signerConfig.certificates.get(0).getPublicKey();
+
+        byte[] encodedPublicKey = encodePublicKey(publicKey);
+
+        V3SignatureSchemeBlock.SignedData signedData = new V3SignatureSchemeBlock.SignedData();
+        try {
+            signedData.certificates = encodeCertificates(signerConfig.certificates);
+        } catch (CertificateEncodingException e) {
+            throw new SignatureException(&quot;Failed to encode certificates&quot;, e);
+        }
+
+        List&lt;Pair&lt;Integer, byte[]&gt;&gt; digests =
+                new ArrayList&lt;&gt;(signerConfig.signatureAlgorithms.size());
+        for (SignatureAlgorithm signatureAlgorithm : signerConfig.signatureAlgorithms) {
+            ContentDigestAlgorithm contentDigestAlgorithm =
+                    signatureAlgorithm.getContentDigestAlgorithm();
+            byte[] contentDigest = contentDigests.get(contentDigestAlgorithm);
+            if (contentDigest == null) {
+                throw new RuntimeException(
+                        contentDigestAlgorithm
+                                + &quot; content digest for &quot;
+                                + signatureAlgorithm
+                                + &quot; not computed&quot;);
+            }
+            digests.add(Pair.of(signatureAlgorithm.getId(), contentDigest));
+        }
+        signedData.digests = digests;
+        signedData.minSdkVersion = signerConfig.minSdkVersion;
+        signedData.maxSdkVersion = signerConfig.maxSdkVersion;
+        signedData.additionalAttributes = generateAdditionalAttributes(signerConfig);
+
+        V3SignatureSchemeBlock.Signer signer = new V3SignatureSchemeBlock.Signer();
+
+        signer.signedData = encodeSignedData(signedData);
+
+        signer.minSdkVersion = signerConfig.minSdkVersion;
+        signer.maxSdkVersion = signerConfig.maxSdkVersion;
+        signer.publicKey = encodedPublicKey;
+        signer.signatures =
+                ApkSigningBlockUtils.generateSignaturesOverData(signerConfig, signer.signedData);
+
+        return encodeSigner(signer);
+    }</pre></details></section><section><h2 id="f9"><code>V3SchemeSigner::encodeSigner(V3SignatureSchemeBlock.Signer signer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L315-L342">Строки 315–342</a> · Объявление или определение<p>Выражения возврата · <code>result.array()</code></p><p>Вызовы в исходнике · <code>ByteBuffer.allocate</code>, <code>result.order</code>, <code>result.put</code>, <code>result.putInt</code>, <code>result.array</code></p><details><summary>Текст исходника</summary><pre>    private byte[] encodeSigner(V3SignatureSchemeBlock.Signer signer) {
+        byte[] signedData = encodeAsLengthPrefixedElement(signer.signedData);
+        byte[] signatures =
+                encodeAsLengthPrefixedElement(
+                        encodeAsSequenceOfLengthPrefixedPairsOfIntAndLengthPrefixedBytes(
+                                signer.signatures));
+        byte[] publicKey = encodeAsLengthPrefixedElement(signer.publicKey);
+
+        // FORMAT:
+        // * length-prefixed signed data
+        // * uint32: minSdkVersion
+        // * uint32: maxSdkVersion
+        // * length-prefixed sequence of length-prefixed signatures:
+        //   * uint32: signature algorithm ID
+        //   * length-prefixed bytes: signature of signed data
+        // * length-prefixed bytes: public key (X.509 SubjectPublicKeyInfo, ASN.1 DER encoded)
+        int payloadSize = signedData.length + 4 + 4 + signatures.length + publicKey.length;
+
+        ByteBuffer result = ByteBuffer.allocate(payloadSize);
+        result.order(ByteOrder.LITTLE_ENDIAN);
+        result.put(signedData);
+        result.putInt(signer.minSdkVersion);
+        result.putInt(signer.maxSdkVersion);
+        result.put(signatures);
+        result.put(publicKey);
+
+        return result.array();
+    }</pre></details></section><section><h2 id="f10"><code>V3SchemeSigner::encodeSignedData(V3SignatureSchemeBlock.SignedData signedData)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L344-L378">Строки 344–378</a> · Объявление или определение<p>Выражения возврата · <code>result.array()</code></p><p>Вызовы в исходнике · <code>ByteBuffer.allocate</code>, <code>result.order</code>, <code>result.put</code>, <code>result.putInt</code>, <code>result.array</code></p><details><summary>Текст исходника</summary><pre>    private byte[] encodeSignedData(V3SignatureSchemeBlock.SignedData signedData) {
+        byte[] digests =
+                encodeAsLengthPrefixedElement(
+                        encodeAsSequenceOfLengthPrefixedPairsOfIntAndLengthPrefixedBytes(
+                                signedData.digests));
+        byte[] certs =
+                encodeAsLengthPrefixedElement(
+                        encodeAsSequenceOfLengthPrefixedElements(signedData.certificates));
+        byte[] attributes = encodeAsLengthPrefixedElement(signedData.additionalAttributes);
+
+        // FORMAT:
+        // * length-prefixed sequence of length-prefixed digests:
+        //   * uint32: signature algorithm ID
+        //   * length-prefixed bytes: digest of contents
+        // * length-prefixed sequence of certificates:
+        //   * length-prefixed bytes: X.509 certificate (ASN.1 DER encoded).
+        // * uint-32: minSdkVersion
+        // * uint-32: maxSdkVersion
+        // * length-prefixed sequence of length-prefixed additional attributes:
+        //   * uint32: ID
+        //   * (length - 4) bytes: value
+        //   * uint32: Proof-of-rotation ID: 0x3ba06f8c
+        //   * length-prefixed roof-of-rotation structure
+        int payloadSize = digests.length + certs.length + 4 + 4 + attributes.length;
+
+        ByteBuffer result = ByteBuffer.allocate(payloadSize);
+        result.order(ByteOrder.LITTLE_ENDIAN);
+        result.put(digests);
+        result.put(certs);
+        result.putInt(signedData.minSdkVersion);
+        result.putInt(signedData.maxSdkVersion);
+        result.put(attributes);
+
+        return result.array();
+    }</pre></details></section><section><h2 id="f11"><code>V3SchemeSigner::generateAdditionalAttributes(SignerConfig signerConfig)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L380-L405">Строки 380–405</a> · Объявление или определение<p>Выражения возврата · <code>new byte[0]</code>, <code>attributesBuffer</code></p><p>Вызовы в исходнике · <code>attributes.add</code>, <code>mOptionalV31MinSdkVersion.isPresent</code>, <code>mOptionalV31MinSdkVersion.getAsInt</code>, <code>attributes.stream</code>, <code>System.arraycopy</code></p><details><summary>Текст исходника</summary><pre>    private byte[] generateAdditionalAttributes(SignerConfig signerConfig) {
+        List&lt;byte[]&gt; attributes = new ArrayList&lt;&gt;();
+        if (signerConfig.signingCertificateLineage != null) {
+            attributes.add(generateV3SignerAttribute(signerConfig.signingCertificateLineage));
+        }
+        if ((mRotationTargetsDevRelease || signerConfig.signerTargetsDevRelease)
+                &amp;&amp; mBlockId == V3SchemeConstants.APK_SIGNATURE_SCHEME_V31_BLOCK_ID) {
+            attributes.add(generateV31RotationTargetsDevReleaseAttribute());
+        }
+        if (mOptionalV31MinSdkVersion.isPresent()
+                &amp;&amp; mBlockId == V3SchemeConstants.APK_SIGNATURE_SCHEME_V3_BLOCK_ID) {
+            attributes.add(generateV3RotationMinSdkVersionStrippingProtectionAttribute(
+                    mOptionalV31MinSdkVersion.getAsInt()));
+        }
+        int attributesSize = attributes.stream().mapToInt(attribute -&gt; attribute.length).sum();
+        byte[] attributesBuffer = new byte[attributesSize];
+        if (attributesSize == 0) {
+            return new byte[0];
+        }
+        int index = 0;
+        for (byte[] attribute : attributes) {
+            System.arraycopy(attribute, 0, attributesBuffer, index, attribute.length);
+            index += attribute.length;
+        }
+        return attributesBuffer;
+    }</pre></details></section><section><h2 id="f12"><code>V3SchemeSigner.Builder::Builder(DataSource beforeCentralDir, DataSource centralDir, DataSource eocd, List&lt;SignerConfig&gt; signerConfigs)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L442-L448">Строки 442–448</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public Builder(DataSource beforeCentralDir, DataSource centralDir, DataSource eocd,
+                List&lt;SignerConfig&gt; signerConfigs) {
+            mBeforeCentralDir = beforeCentralDir;
+            mCentralDir = centralDir;
+            mEocd = eocd;
+            mSignerConfigs = signerConfigs;
+        }</pre></details></section><section><h2 id="f13"><code>V3SchemeSigner.Builder::setRunnablesExecutor(RunnablesExecutor executor)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L453-L456">Строки 453–456</a> · Объявление или определение<p>Выражения возврата · <code>this</code></p><details><summary>Текст исходника</summary><pre>        public Builder setRunnablesExecutor(RunnablesExecutor executor) {
+            mExecutor = executor;
+            return this;
+        }</pre></details></section><section><h2 id="f14"><code>V3SchemeSigner.Builder::setBlockId(int blockId)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L465-L468">Строки 465–468</a> · Объявление или определение<p>Выражения возврата · <code>this</code></p><details><summary>Текст исходника</summary><pre>        public Builder setBlockId(int blockId) {
+            mBlockId = blockId;
+            return this;
+        }</pre></details></section><section><h2 id="f15"><code>V3SchemeSigner.Builder::setRotationMinSdkVersion(int rotationMinSdkVersion)</code></h2><p>Возвращает <code>setMinSdkVersionForV31(rotationMinSdkVersion)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L477-L479">Строки 477–479</a> · Объявление или определение<p>Выражения возврата · <code>setMinSdkVersionForV31(rotationMinSdkVersion)</code></p><details><summary>Текст исходника</summary><pre>        public Builder setRotationMinSdkVersion(int rotationMinSdkVersion) {
+            return setMinSdkVersionForV31(rotationMinSdkVersion);
+        }</pre></details></section><section><h2 id="f16"><code>V3SchemeSigner.Builder::setMinSdkVersionForV31(int minSdkVersion)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L488-L494">Строки 488–494</a> · Объявление или определение<p>Выражения возврата · <code>this</code></p><p>Вызовы в исходнике · <code>OptionalInt.of</code></p><details><summary>Текст исходника</summary><pre>        public Builder setMinSdkVersionForV31(int minSdkVersion) {
+            if (minSdkVersion == V3SchemeConstants.DEV_RELEASE) {
+                minSdkVersion = V3SchemeConstants.PROD_RELEASE;
+            }
+            mOptionalV31MinSdkVersion = OptionalInt.of(minSdkVersion);
+            return this;
+        }</pre></details></section><section><h2 id="f17"><code>V3SchemeSigner.Builder::setRotationTargetsDevRelease(boolean enabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L511-L514">Строки 511–514</a> · Объявление или определение<p>Выражения возврата · <code>this</code></p><details><summary>Текст исходника</summary><pre>        public Builder setRotationTargetsDevRelease(boolean enabled) {
+            mRotationTargetsDevRelease = enabled;
+            return this;
+        }</pre></details></section><section><h2 id="f18"><code>V3SchemeSigner.Builder::build()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/v3/V3SchemeSigner.java#L520-L529">Строки 520–529</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public V3SchemeSigner build() {
+            return new V3SchemeSigner(mBeforeCentralDir,
+                    mCentralDir,
+                    mEocd,
+                    mSignerConfigs,
+                    mExecutor,
+                    mBlockId,
+                    mOptionalV31MinSdkVersion,
+                    mRotationTargetsDevRelease);
+        }</pre></details></section></main></html>

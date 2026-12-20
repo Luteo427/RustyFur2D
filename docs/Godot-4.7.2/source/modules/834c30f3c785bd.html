@@ -1,0 +1,152 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/jpg/image_loader_libjpeg_turbo.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/jpg/image_loader_libjpeg_turbo.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jpg/image_loader_libjpeg_turbo.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error jpeg_turbo_load_image_from_buffer(Image * p_image,const uint8_t * p_buffer,int p_buffer_len)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jpg/image_loader_libjpeg_turbo.cpp#L35-L87">Строки 35–87</a> · Объявление или определение<p>Выражения возврата · <code>FAILED</code>, <code>ERR_FILE_CORRUPT</code>, <code>ERR_UNAVAILABLE</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>data.resize</code>, <code>data.ptrw</code>, <code>String::utf8</code>, <code>p_image-&gt;set_data</code></p><details><summary>Текст исходника</summary><pre>Error jpeg_turbo_load_image_from_buffer(Image *p_image, const uint8_t *p_buffer, int p_buffer_len) {
+	tjhandle tj_instance = tj3Init(TJINIT_DECOMPRESS);
+	if (tj_instance == nullptr) {
+		return FAILED;
+	}
+
+	if (tj3DecompressHeader(tj_instance, p_buffer, p_buffer_len) &lt; 0) {
+		tj3Destroy(tj_instance);
+		return ERR_FILE_CORRUPT;
+	}
+
+	const unsigned int width = tj3Get(tj_instance, TJPARAM_JPEGWIDTH);
+	const unsigned int height = tj3Get(tj_instance, TJPARAM_JPEGHEIGHT);
+	const TJCS colorspace = (TJCS)tj3Get(tj_instance, TJPARAM_COLORSPACE);
+
+	if (tj3Get(tj_instance, TJPARAM_PRECISION) &gt; 8) {
+		// TODO: Proceed anyway and convert to rgb8?
+		ERR_PRINT(&quot;JPEGTurbo: JPEG files with precision &gt; 8 are not currently supported.&quot;);
+		tj3Destroy(tj_instance);
+		return ERR_UNAVAILABLE;
+	}
+
+	TJPF tj_pixel_format;
+	Image::Format gd_pixel_format;
+	if (colorspace == TJCS_GRAY) {
+		tj_pixel_format = TJPF_GRAY;
+		gd_pixel_format = Image::FORMAT_L8;
+	} else if (colorspace == TJCS_CMYK || colorspace == TJCS_YCCK) {
+		ERR_PRINT(&quot;JPEGTurbo: JPEG files with CMYK or YCCK colorspaces are not currently supported.&quot;);
+		tj3Destroy(tj_instance);
+		return ERR_UNAVAILABLE;
+	} else {
+		// Other color spaces should be RGB.
+		tj_pixel_format = TJPF_RGB;
+		gd_pixel_format = Image::FORMAT_RGB8;
+	}
+
+	Vector&lt;uint8_t&gt; data;
+	data.resize(width * height * tjPixelSize[tj_pixel_format]);
+
+	if (tj3Decompress8(tj_instance, p_buffer, p_buffer_len, data.ptrw(), 0, tj_pixel_format) &lt; 0) {
+		if (tj3GetErrorCode(tj_instance) == TJERR_FATAL) {
+			tj3Destroy(tj_instance);
+			return ERR_FILE_CORRUPT;
+		} else {
+			WARN_PRINT(String::utf8(tj3GetErrorStr(tj_instance)));
+		}
+	}
+
+	tj3Destroy(tj_instance);
+	p_image-&gt;set_data(width, height, false, gd_pixel_format, data);
+	return OK;
+}</pre></details></section><section><h2 id="f1"><code>Error ImageLoaderLibJPEGTurbo::load_image(Ref&lt;Image&gt; p_image,Ref&lt;FileAccess&gt; f,BitField&lt;ImageFormatLoader::LoaderFlags&gt; p_flags,float p_scale)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jpg/image_loader_libjpeg_turbo.cpp#L89-L102">Строки 89–102</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(src_image_len == 0, ERR_FILE_CORRUPT);</code></p><p>Выражения возврата · <code>err</code></p><p>Вызовы в исходнике · <code>ImageLoaderLibJPEGTurbo::load_image</code>, <code>f-&gt;get_length</code>, <code>src_image.resize</code>, <code>src_image.ptrw</code>, <code>f-&gt;get_buffer</code>, <code>p_image.ptr</code></p><details><summary>Текст исходника</summary><pre>Error ImageLoaderLibJPEGTurbo::load_image(Ref&lt;Image&gt; p_image, Ref&lt;FileAccess&gt; f, BitField&lt;ImageFormatLoader::LoaderFlags&gt; p_flags, float p_scale) {
+	Vector&lt;uint8_t&gt; src_image;
+	uint64_t src_image_len = f-&gt;get_length();
+	ERR_FAIL_COND_V(src_image_len == 0, ERR_FILE_CORRUPT);
+	src_image.resize(src_image_len);
+
+	uint8_t *w = src_image.ptrw();
+
+	f-&gt;get_buffer(&amp;w[0], src_image_len);
+
+	Error err = jpeg_turbo_load_image_from_buffer(p_image.ptr(), w, src_image_len);
+
+	return err;
+}</pre></details></section><section><h2 id="f2"><code>void ImageLoaderLibJPEGTurbo::get_recognized_extensions(List&lt;String&gt; * p_extensions) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jpg/image_loader_libjpeg_turbo.cpp#L104-L107">Строки 104–107</a> · Объявление или определение<p>Вызовы в исходнике · <code>ImageLoaderLibJPEGTurbo::get_recognized_extensions</code>, <code>p_extensions-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void ImageLoaderLibJPEGTurbo::get_recognized_extensions(List&lt;String&gt; *p_extensions) const {
+	p_extensions-&gt;push_back(&quot;jpg&quot;);
+	p_extensions-&gt;push_back(&quot;jpeg&quot;);
+}</pre></details></section><section><h2 id="f3"><code>Ref&lt;Image&gt; _jpeg_turbo_mem_loader_func(const uint8_t * p_data,int p_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jpg/image_loader_libjpeg_turbo.cpp#L109-L115">Строки 109–115</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(err, Ref&lt;Image&gt;());</code></p><p>Выражения возврата · <code>img</code></p><p>Вызовы в исходнике · <code>img.instantiate</code>, <code>img.ptr</code></p><details><summary>Текст исходника</summary><pre>static Ref&lt;Image&gt; _jpeg_turbo_mem_loader_func(const uint8_t *p_data, int p_size) {
+	Ref&lt;Image&gt; img;
+	img.instantiate();
+	Error err = jpeg_turbo_load_image_from_buffer(img.ptr(), p_data, p_size);
+	ERR_FAIL_COND_V(err, Ref&lt;Image&gt;());
+	return img;
+}</pre></details></section><section><h2 id="f4"><code>Vector&lt;uint8_t&gt; _jpeg_turbo_buffer_save_func(const Ref&lt;Image&gt; &amp; p_img,float p_quality)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jpg/image_loader_libjpeg_turbo.cpp#L117-L180">Строки 117–180</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(p_img.is_null() || p_img-&gt;is_empty(), output);</code>, <code>ERR_FAIL_COND_V_MSG(error != OK, output, &quot;Couldn&#x27;t decompress image.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(tj_instance == nullptr, output, &quot;Couldn&#x27;t create tjhandle&quot;);</code>, <code>ERR_FAIL_V_MSG(output, &quot;Couldn&#x27;t set jpg quality&quot;);</code></p><p>Выражения возврата · <code>output</code></p><p>Вызовы в исходнике · <code>p_img.is_null</code>, <code>p_img-&gt;is_empty</code>, <code>p_img-&gt;duplicate</code>, <code>image-&gt;is_compressed</code>, <code>image-&gt;decompress</code>, <code>image-&gt;get_format</code>, <code>image-&gt;duplicate</code>, <code>image-&gt;convert</code></p><details><summary>Текст исходника</summary><pre>static Vector&lt;uint8_t&gt; _jpeg_turbo_buffer_save_func(const Ref&lt;Image&gt; &amp;p_img, float p_quality) {
+	Vector&lt;uint8_t&gt; output;
+
+	ERR_FAIL_COND_V(p_img.is_null() || p_img-&gt;is_empty(), output);
+
+	Ref&lt;Image&gt; image = p_img-&gt;duplicate();
+	if (image-&gt;is_compressed()) {
+		Error error = image-&gt;decompress();
+		ERR_FAIL_COND_V_MSG(error != OK, output, &quot;Couldn&#x27;t decompress image.&quot;);
+	}
+
+	if (image-&gt;get_format() != Image::FORMAT_RGB8) {
+		// Allow grayscale L8?
+		image = image-&gt;duplicate();
+		image-&gt;convert(Image::FORMAT_RGB8);
+	}
+
+	tjhandle tj_instance = tj3Init(TJINIT_COMPRESS);
+	ERR_FAIL_COND_V_MSG(tj_instance == nullptr, output, &quot;Couldn&#x27;t create tjhandle&quot;);
+
+	if (tj3Set(tj_instance, TJPARAM_QUALITY, (int)(p_quality * 100)) &lt; 0) {
+		tj3Destroy(tj_instance);
+		ERR_FAIL_V_MSG(output, &quot;Couldn&#x27;t set jpg quality&quot;);
+	}
+
+	if (tj3Set(tj_instance, TJPARAM_PRECISION, 8) &lt; 0) {
+		tj3Destroy(tj_instance);
+		ERR_FAIL_V_MSG(output, &quot;Couldn&#x27;t set jpg precision&quot;);
+	}
+
+	if (tj3Set(tj_instance, TJPARAM_SUBSAMP, TJSAMP_420) &lt; 0) {
+		tj3Destroy(tj_instance);
+		ERR_FAIL_V_MSG(output, &quot;Couldn&#x27;t set jpg subsamples&quot;);
+	}
+
+	// If the godot image format is `Image::FORMAT_L8` we could set the appropriate
+	// color space here rather than defaulting to RGB.
+
+	unsigned char *jpeg_buff = nullptr;
+	size_t jpeg_size = 0;
+	int code = tj3Compress8(
+			tj_instance,
+			image-&gt;get_data().ptr(),
+			image-&gt;get_width(),
+			0,
+			image-&gt;get_height(),
+			TJPF_RGB,
+			&amp;jpeg_buff,
+			&amp;jpeg_size);
+
+	if (code &lt; 0) {
+		tj3Destroy(tj_instance);
+		tj3Free(jpeg_buff);
+		ERR_FAIL_V_MSG(output, &quot;Couldn&#x27;t compress jpg&quot;);
+	}
+
+	output.resize(jpeg_size);
+	memcpy(output.ptrw(), jpeg_buff, jpeg_size);
+
+	tj3Destroy(tj_instance);
+	tj3Free(jpeg_buff);
+
+	return output;
+}</pre></details></section><section><h2 id="f5"><code>Error _jpeg_turbo_save_func(const String &amp; p_path,const Ref&lt;Image&gt; &amp; p_img,float p_quality)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jpg/image_loader_libjpeg_turbo.cpp#L182-L192">Строки 182–192</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(err, err, vformat(&quot;Can&#x27;t save JPG at path: &#x27;%s&#x27;.&quot;, p_path));</code>, <code>ERR_FAIL_COND_V(data.size() == 0, FAILED);</code>, <code>ERR_FAIL_COND_V_MSG(!file-&gt;store_buffer(data.ptr(), data.size()), FAILED, &quot;Failed writing jpg to file&quot;);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>FileAccess::open</code>, <code>data.size</code>, <code>file-&gt;store_buffer</code>, <code>data.ptr</code></p><details><summary>Текст исходника</summary><pre>static Error _jpeg_turbo_save_func(const String &amp;p_path, const Ref&lt;Image&gt; &amp;p_img, float p_quality) {
+	Error err;
+	Ref&lt;FileAccess&gt; file = FileAccess::open(p_path, FileAccess::WRITE, &amp;err);
+	ERR_FAIL_COND_V_MSG(err, err, vformat(&quot;Can&#x27;t save JPG at path: &#x27;%s&#x27;.&quot;, p_path));
+
+	Vector&lt;uint8_t&gt; data = _jpeg_turbo_buffer_save_func(p_img, p_quality);
+	ERR_FAIL_COND_V(data.size() == 0, FAILED);
+	ERR_FAIL_COND_V_MSG(!file-&gt;store_buffer(data.ptr(), data.size()), FAILED, &quot;Failed writing jpg to file&quot;);
+
+	return OK;
+}</pre></details></section><section><h2 id="f6"><code>ImageLoaderLibJPEGTurbo::ImageLoaderLibJPEGTurbo()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jpg/image_loader_libjpeg_turbo.cpp#L194-L198">Строки 194–198</a> · Объявление или определение<p>Вызовы в исходнике · <code>ImageLoaderLibJPEGTurbo::ImageLoaderLibJPEGTurbo</code></p><details><summary>Текст исходника</summary><pre>ImageLoaderLibJPEGTurbo::ImageLoaderLibJPEGTurbo() {
+	Image::_jpg_mem_loader_func = _jpeg_turbo_mem_loader_func;
+	Image::save_jpg_func = _jpeg_turbo_save_func;
+	Image::save_jpg_buffer_func = _jpeg_turbo_buffer_save_func;
+}</pre></details></section></main></html>

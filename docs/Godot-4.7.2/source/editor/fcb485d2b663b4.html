@@ -1,0 +1,115 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/import/3d/post_import_plugin_skeleton_track_organizer.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/import/3d/post_import_plugin_skeleton_track_organizer.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/post_import_plugin_skeleton_track_organizer.cpp">Файл в релизе</a><section><h2 id="f0"><code>void PostImportPluginSkeletonTrackOrganizer::get_internal_import_options(InternalImportCategory p_category,List&lt;ResourceImporter::ImportOption&gt; * r_options)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/post_import_plugin_skeleton_track_organizer.cpp#L38-L44">Строки 38–44</a> · Объявление или определение<p>Вызовы в исходнике · <code>PostImportPluginSkeletonTrackOrganizer::get_internal_import_options</code>, <code>r_options-&gt;push_back</code>, <code>ResourceImporter::ImportOption</code></p><details><summary>Текст исходника</summary><pre>void PostImportPluginSkeletonTrackOrganizer::get_internal_import_options(InternalImportCategory p_category, List&lt;ResourceImporter::ImportOption&gt; *r_options) {
+	if (p_category == INTERNAL_IMPORT_CATEGORY_SKELETON_3D_NODE) {
+		r_options-&gt;push_back(ResourceImporter::ImportOption(PropertyInfo(Variant::BOOL, &quot;retarget/remove_tracks/except_bone_transform&quot;), false));
+		r_options-&gt;push_back(ResourceImporter::ImportOption(PropertyInfo(Variant::BOOL, &quot;retarget/remove_tracks/unimportant_positions&quot;), true));
+		r_options-&gt;push_back(ResourceImporter::ImportOption(PropertyInfo(Variant::INT, &quot;retarget/remove_tracks/unmapped_bones&quot;, PROPERTY_HINT_ENUM, &quot;None,Remove,Separate Library&quot;), 0));
+	}
+}</pre></details></section><section><h2 id="f1"><code>void PostImportPluginSkeletonTrackOrganizer::internal_process(InternalImportCategory p_category,Node * p_base_scene,Node * p_node,Ref&lt;Resource&gt; p_resource,const Dictionary &amp; p_options)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/post_import_plugin_skeleton_track_organizer.cpp#L46-L154">Строки 46–154</a> · Объявление или определение<p>Вызовы в исходнике · <code>PostImportPluginSkeletonTrackOrganizer::internal_process</code>, <code>bone_map-&gt;get_profile</code>, <code>profile.is_null</code>, <code>p_base_scene-&gt;find_children</code>, <code>nodes.size</code>, <code>nodes.pop_back</code>, <code>unmapped_al.instantiate</code>, <code>ap-&gt;get_sorted_animation_list</code></p><details><summary>Текст исходника</summary><pre>void PostImportPluginSkeletonTrackOrganizer::internal_process(InternalImportCategory p_category, Node *p_base_scene, Node *p_node, Ref&lt;Resource&gt; p_resource, const Dictionary &amp;p_options) {
+	if (p_category == INTERNAL_IMPORT_CATEGORY_SKELETON_3D_NODE) {
+		// Prepare objects.
+		Object *map = p_options[&quot;retarget/bone_map&quot;].get_validated_object();
+		if (!map) {
+			return;
+		}
+		BoneMap *bone_map = Object::cast_to&lt;BoneMap&gt;(map);
+		Ref&lt;SkeletonProfile&gt; profile = bone_map-&gt;get_profile();
+		if (profile.is_null()) {
+			return;
+		}
+		Skeleton3D *src_skeleton = Object::cast_to&lt;Skeleton3D&gt;(p_node);
+		if (!src_skeleton) {
+			return;
+		}
+		bool remove_except_bone = bool(p_options[&quot;retarget/remove_tracks/except_bone_transform&quot;]);
+		bool remove_positions = bool(p_options[&quot;retarget/remove_tracks/unimportant_positions&quot;]);
+		int separate_unmapped_bones = int(p_options[&quot;retarget/remove_tracks/unmapped_bones&quot;]);
+
+		if (!remove_positions &amp;&amp; separate_unmapped_bones == 0) {
+			return;
+		}
+
+		TypedArray&lt;Node&gt; nodes = p_base_scene-&gt;find_children(&quot;*&quot;, &quot;AnimationPlayer&quot;);
+		while (nodes.size()) {
+			AnimationPlayer *ap = Object::cast_to&lt;AnimationPlayer&gt;(nodes.pop_back());
+
+			Ref&lt;AnimationLibrary&gt; unmapped_al;
+			unmapped_al.instantiate();
+
+			for (const StringName &amp;name : ap-&gt;get_sorted_animation_list()) {
+				Ref&lt;Animation&gt; anim = ap-&gt;get_animation(name);
+				int track_len = anim-&gt;get_track_count();
+				Vector&lt;int&gt; remove_indices;
+				Vector&lt;int&gt; mapped_bone_indices;
+				Vector&lt;int&gt; unmapped_bone_indices;
+				for (int i = 0; i &lt; track_len; i++) {
+					String track_path = String(anim-&gt;track_get_path(i).get_concatenated_names());
+					Node *node = (ap-&gt;get_node(ap-&gt;get_root_node()))-&gt;get_node(NodePath(track_path));
+					if (!node) {
+						if (remove_except_bone) {
+							remove_indices.push_back(i);
+						}
+						continue;
+					}
+					Skeleton3D *track_skeleton = Object::cast_to&lt;Skeleton3D&gt;(node);
+					if (track_skeleton &amp;&amp; track_skeleton == src_skeleton) {
+						if (anim-&gt;track_get_path(i).get_subname_count() != 1 || !(anim-&gt;track_get_type(i) == Animation::TYPE_POSITION_3D || anim-&gt;track_get_type(i) == Animation::TYPE_ROTATION_3D || anim-&gt;track_get_type(i) == Animation::TYPE_SCALE_3D)) {
+							if (remove_except_bone) {
+								remove_indices.push_back(i);
+							}
+							continue;
+						}
+						StringName bn = anim-&gt;track_get_path(i).get_subname(0);
+						if (bn) {
+							int prof_idx = profile-&gt;find_bone(bone_map-&gt;find_profile_bone_name(bn));
+							if (prof_idx &lt; 0) {
+								unmapped_bone_indices.push_back(i);
+								continue;
+							}
+							if (remove_positions &amp;&amp; anim-&gt;track_get_type(i) == Animation::TYPE_POSITION_3D &amp;&amp; prof_idx &gt;= 0) {
+								StringName prof_bn = profile-&gt;get_bone_name(prof_idx);
+								if (prof_bn == profile-&gt;get_root_bone() || prof_bn == profile-&gt;get_scale_base_bone()) {
+									mapped_bone_indices.push_back(i);
+									continue;
+								}
+								remove_indices.push_back(i);
+							} else {
+								mapped_bone_indices.push_back(i);
+							}
+						}
+					}
+					if (remove_except_bone) {
+						remove_indices.push_back(i);
+					}
+				}
+
+				if (separate_unmapped_bones == 2 &amp;&amp; !unmapped_bone_indices.is_empty()) {
+					Ref&lt;Animation&gt; unmapped_anim = anim-&gt;duplicate();
+					Vector&lt;int&gt; to_delete;
+					to_delete.append_array(mapped_bone_indices);
+					to_delete.append_array(remove_indices);
+					to_delete.sort();
+					to_delete.reverse();
+					for (int E : to_delete) {
+						unmapped_anim-&gt;remove_track(E);
+					}
+					unmapped_al-&gt;add_animation(name, unmapped_anim);
+				}
+
+				if (separate_unmapped_bones &gt;= 1) {
+					remove_indices.append_array(unmapped_bone_indices);
+					remove_indices.sort();
+				}
+				remove_indices.reverse();
+				for (int i = 0; i &lt; remove_indices.size(); i++) {
+					anim-&gt;remove_track(remove_indices[i]);
+				}
+			}
+
+			if (unmapped_al-&gt;get_animation_list_size() == 0) {
+				unmapped_al.unref();
+			} else if (separate_unmapped_bones == 2) {
+				ap-&gt;add_animation_library(&quot;unmapped_bones&quot;, unmapped_al);
+			}
+		}
+	}
+}</pre></details></section></main></html>

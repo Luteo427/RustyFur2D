@@ -1,0 +1,163 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/java/editor/src/main/java/com/android/apksig/internal/asn1/ber/ByteBufferBerDataValueReader.java</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/java/editor/src/main/java/com/android/apksig/internal/asn1/ber/ByteBufferBerDataValueReader.java</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/asn1/ber/ByteBufferBerDataValueReader.java">Файл в релизе</a><section><h2 id="f0"><code>ByteBufferBerDataValueReader::ByteBufferBerDataValueReader(ByteBuffer buf)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/asn1/ber/ByteBufferBerDataValueReader.java#L28-L33">Строки 28–33</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>    public ByteBufferBerDataValueReader(ByteBuffer buf) {
+        if (buf == null) {
+            throw new NullPointerException(&quot;buf == null&quot;);
+        }
+        mBuf = buf;
+    }</pre></details></section><section><h2 id="f1"><code>ByteBufferBerDataValueReader::readDataValue()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/asn1/ber/ByteBufferBerDataValueReader.java#L36-L91">Строки 36–91</a> · Объявление или определение<p>Выражения возврата · <code>null</code></p><p>Вызовы в исходнике · <code>mBuf.position</code>, <code>mBuf.hasRemaining</code>, <code>mBuf.get</code>, <code>BerEncoding.isConstructed</code>, <code>mBuf.limit</code>, <code>mBuf.slice</code>, <code>encoded.position</code>, <code>encoded.limit</code></p><details><summary>Текст исходника</summary><pre>    public BerDataValue readDataValue() throws BerDataValueFormatException {
+        int startPosition = mBuf.position();
+        if (!mBuf.hasRemaining()) {
+            return null;
+        }
+        byte firstIdentifierByte = mBuf.get();
+        int tagNumber = readTagNumber(firstIdentifierByte);
+        boolean constructed = BerEncoding.isConstructed(firstIdentifierByte);
+
+        if (!mBuf.hasRemaining()) {
+            throw new BerDataValueFormatException(&quot;Missing length&quot;);
+        }
+        int firstLengthByte = mBuf.get() &amp; 0xff;
+        int contentsLength;
+        int contentsOffsetInTag;
+        if ((firstLengthByte &amp; 0x80) == 0) {
+            // short form length
+            contentsLength = readShortFormLength(firstLengthByte);
+            contentsOffsetInTag = mBuf.position() - startPosition;
+            skipDefiniteLengthContents(contentsLength);
+        } else if (firstLengthByte != 0x80) {
+            // long form length
+            contentsLength = readLongFormLength(firstLengthByte);
+            contentsOffsetInTag = mBuf.position() - startPosition;
+            skipDefiniteLengthContents(contentsLength);
+        } else {
+            // indefinite length -- value ends with 0x00 0x00
+            contentsOffsetInTag = mBuf.position() - startPosition;
+            contentsLength =
+                    constructed
+                            ? skipConstructedIndefiniteLengthContents()
+                            : skipPrimitiveIndefiniteLengthContents();
+        }
+
+        // Create the encoded data value ByteBuffer
+        int endPosition = mBuf.position();
+        mBuf.position(startPosition);
+        int bufOriginalLimit = mBuf.limit();
+        mBuf.limit(endPosition);
+        ByteBuffer encoded = mBuf.slice();
+        mBuf.position(mBuf.limit());
+        mBuf.limit(bufOriginalLimit);
+
+        // Create the encoded contents ByteBuffer
+        encoded.position(contentsOffsetInTag);
+        encoded.limit(contentsOffsetInTag + contentsLength);
+        ByteBuffer encodedContents = encoded.slice();
+        encoded.clear();
+
+        return new BerDataValue(
+                encoded,
+                encodedContents,
+                BerEncoding.getTagClass(firstIdentifierByte),
+                constructed,
+                tagNumber);
+    }</pre></details></section><section><h2 id="f2"><code>ByteBufferBerDataValueReader::readTagNumber(byte firstIdentifierByte)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/asn1/ber/ByteBufferBerDataValueReader.java#L93-L104">Строки 93–104</a> · Объявление или определение<p>Выражения возврата · <code>readHighTagNumber()</code>, <code>tagNumber</code></p><p>Вызовы в исходнике · <code>BerEncoding.getTagNumber</code></p><details><summary>Текст исходника</summary><pre>    private int readTagNumber(byte firstIdentifierByte) throws BerDataValueFormatException {
+        int tagNumber = BerEncoding.getTagNumber(firstIdentifierByte);
+        if (tagNumber == 0x1f) {
+            // high-tag-number form, where the tag number follows this byte in base-128
+            // big-endian form, where each byte has the highest bit set, except for the last
+            // byte
+            return readHighTagNumber();
+        } else {
+            // low-tag-number form
+            return tagNumber;
+        }
+    }</pre></details></section><section><h2 id="f3"><code>ByteBufferBerDataValueReader::readHighTagNumber()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/asn1/ber/ByteBufferBerDataValueReader.java#L106-L123">Строки 106–123</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>mBuf.hasRemaining</code>, <code>mBuf.get</code></p><details><summary>Текст исходника</summary><pre>    private int readHighTagNumber() throws BerDataValueFormatException {
+        // Base-128 big-endian form, where each byte has the highest bit set, except for the last
+        // byte
+        int b;
+        int result = 0;
+        do {
+            if (!mBuf.hasRemaining()) {
+                throw new BerDataValueFormatException(&quot;Truncated tag number&quot;);
+            }
+            b = mBuf.get();
+            if (result &gt; Integer.MAX_VALUE &gt;&gt;&gt; 7) {
+                throw new BerDataValueFormatException(&quot;Tag number too large&quot;);
+            }
+            result &lt;&lt;= 7;
+            result |= b &amp; 0x7f;
+        } while ((b &amp; 0x80) != 0);
+        return result;
+    }</pre></details></section><section><h2 id="f4"><code>ByteBufferBerDataValueReader::readShortFormLength(int firstLengthByte)</code></h2><p>Возвращает <code>firstLengthByte &amp; 0x7f</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/asn1/ber/ByteBufferBerDataValueReader.java#L125-L127">Строки 125–127</a> · Объявление или определение<p>Выражения возврата · <code>firstLengthByte &amp; 0x7f</code></p><details><summary>Текст исходника</summary><pre>    private int readShortFormLength(int firstLengthByte) {
+        return firstLengthByte &amp; 0x7f;
+    }</pre></details></section><section><h2 id="f5"><code>ByteBufferBerDataValueReader::readLongFormLength(int firstLengthByte)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/asn1/ber/ByteBufferBerDataValueReader.java#L129-L149">Строки 129–149</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>mBuf.hasRemaining</code>, <code>mBuf.get</code></p><details><summary>Текст исходника</summary><pre>    private int readLongFormLength(int firstLengthByte) throws BerDataValueFormatException {
+        // The low 7 bits of the first byte represent the number of bytes (following the first
+        // byte) in which the length is in big-endian base-256 form
+        int byteCount = firstLengthByte &amp; 0x7f;
+        if (byteCount &gt; 4) {
+            throw new BerDataValueFormatException(&quot;Length too large: &quot; + byteCount + &quot; bytes&quot;);
+        }
+        int result = 0;
+        for (int i = 0; i &lt; byteCount; i++) {
+            if (!mBuf.hasRemaining()) {
+                throw new BerDataValueFormatException(&quot;Truncated length&quot;);
+            }
+            int b = mBuf.get();
+            if (result &gt; Integer.MAX_VALUE &gt;&gt;&gt; 8) {
+                throw new BerDataValueFormatException(&quot;Length too large&quot;);
+            }
+            result &lt;&lt;= 8;
+            result |= b &amp; 0xff;
+        }
+        return result;
+    }</pre></details></section><section><h2 id="f6"><code>ByteBufferBerDataValueReader::skipDefiniteLengthContents(int contentsLength)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/asn1/ber/ByteBufferBerDataValueReader.java#L151-L158">Строки 151–158</a> · Объявление или определение<p>Вызовы в исходнике · <code>mBuf.remaining</code>, <code>mBuf.position</code></p><details><summary>Текст исходника</summary><pre>    private void skipDefiniteLengthContents(int contentsLength) throws BerDataValueFormatException {
+        if (mBuf.remaining() &lt; contentsLength) {
+            throw new BerDataValueFormatException(
+                    &quot;Truncated contents. Need: &quot; + contentsLength + &quot; bytes, available: &quot;
+                            + mBuf.remaining());
+        }
+        mBuf.position(mBuf.position() + contentsLength);
+    }</pre></details></section><section><h2 id="f7"><code>ByteBufferBerDataValueReader::skipPrimitiveIndefiniteLengthContents()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/asn1/ber/ByteBufferBerDataValueReader.java#L160-L185">Строки 160–185</a> · Объявление или определение<p>Выражения возврата · <code>bytesRead - 2</code></p><p>Вызовы в исходнике · <code>mBuf.hasRemaining</code>, <code>mBuf.get</code></p><details><summary>Текст исходника</summary><pre>    private int skipPrimitiveIndefiniteLengthContents() throws BerDataValueFormatException {
+        // Contents are terminated by 0x00 0x00
+        boolean prevZeroByte = false;
+        int bytesRead = 0;
+        while (true) {
+            if (!mBuf.hasRemaining()) {
+                throw new BerDataValueFormatException(
+                        &quot;Truncated indefinite-length contents: &quot; + bytesRead + &quot; bytes read&quot;);
+
+            }
+            int b = mBuf.get();
+            bytesRead++;
+            if (bytesRead &lt; 0) {
+                throw new BerDataValueFormatException(&quot;Indefinite-length contents too long&quot;);
+            }
+            if (b == 0) {
+                if (prevZeroByte) {
+                    // End of contents reached -- we&#x27;ve read the value and its terminator 0x00 0x00
+                    return bytesRead - 2;
+                }
+                prevZeroByte = true;
+            } else {
+                prevZeroByte = false;
+            }
+        }
+    }</pre></details></section><section><h2 id="f8"><code>ByteBufferBerDataValueReader::skipConstructedIndefiniteLengthContents()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/asn1/ber/ByteBufferBerDataValueReader.java#L187-L207">Строки 187–207</a> · Объявление или определение<p>Выражения возврата · <code>contentsLength</code></p><p>Вызовы в исходнике · <code>mBuf.position</code>, <code>mBuf.hasRemaining</code>, <code>mBuf.remaining</code>, <code>mBuf.getShort</code></p><details><summary>Текст исходника</summary><pre>    private int skipConstructedIndefiniteLengthContents() throws BerDataValueFormatException {
+        // Contents are terminated by 0x00 0x00. However, this data value is constructed, meaning it
+        // can contain data values which are themselves indefinite length encoded. As a result, we
+        // must parse the direct children of this data value to correctly skip over the contents of
+        // this data value.
+        int startPos = mBuf.position();
+        while (mBuf.hasRemaining()) {
+            // Check whether the 0x00 0x00 terminator is at current position
+            if ((mBuf.remaining() &gt; 1) &amp;&amp; (mBuf.getShort(mBuf.position()) == 0)) {
+                int contentsLength = mBuf.position() - startPos;
+                mBuf.position(mBuf.position() + 2);
+                return contentsLength;
+            }
+            // No luck. This must be a BER-encoded data value -- skip over it by parsing it
+            readDataValue();
+        }
+
+        throw new BerDataValueFormatException(
+                &quot;Truncated indefinite-length contents: &quot;
+                        + (mBuf.position() - startPos) + &quot; bytes read&quot;);
+    }</pre></details></section></main></html>

@@ -1,0 +1,311 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/io/compression.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/io/compression.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/compression.cpp">Файл в релизе</a><section><h2 id="f0"><code>int64_t Compression::compress(uint8_t * p_dst,const uint8_t * p_src,int64_t p_src_size,Mode p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/compression.cpp#L49-L107">Строки 49–107</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(-1, &quot;Only brotli decompression is supported.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(p_src_size &gt; INT32_MAX, -1, &quot;Cannot compress a FastLZ/LZ77 file 2 GiB or larger. LZ77 supports larger files, but FastLZ&#x27;s implementation uses C++ `int` so is limited to 2 GiB. Consider using Zstd instead.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(p_src_size &gt; INT32_MAX, -1, &quot;Cannot compress a Deflate or GZip file 2 GiB or larger. Deflate and GZip are both limited to 4 GiB, and ZLib&#x27;s implementation uses C++ `int` so is limited to 2 GiB. Consider using Zstd instead.&quot;);</code>, <code>ERR_FAIL_V(-1);</code></p><p>Выражения возврата · <code>fastlz_compress(src, 16, p_dst)</code>, <code>fastlz_compress(p_src, p_src_size, p_dst)</code>, <code>-1</code>, <code>aout</code></p><p>Вызовы в исходнике · <code>Compression::compress</code></p><details><summary>Текст исходника</summary><pre>int64_t Compression::compress(uint8_t *p_dst, const uint8_t *p_src, int64_t p_src_size, Mode p_mode) {
+	switch (p_mode) {
+		case MODE_BROTLI: {
+			ERR_FAIL_V_MSG(-1, &quot;Only brotli decompression is supported.&quot;);
+		} break;
+		case MODE_FASTLZ: {
+			ERR_FAIL_COND_V_MSG(p_src_size &gt; INT32_MAX, -1, &quot;Cannot compress a FastLZ/LZ77 file 2 GiB or larger. LZ77 supports larger files, but FastLZ&#x27;s implementation uses C++ `int` so is limited to 2 GiB. Consider using Zstd instead.&quot;);
+			if (p_src_size &lt; 16) {
+				uint8_t src[16];
+				memset(&amp;src[p_src_size], 0, 16 - p_src_size);
+				memcpy(src, p_src, p_src_size);
+				return fastlz_compress(src, 16, p_dst);
+			} else {
+				return fastlz_compress(p_src, p_src_size, p_dst);
+			}
+
+		} break;
+		case MODE_DEFLATE:
+		case MODE_GZIP: {
+			ERR_FAIL_COND_V_MSG(p_src_size &gt; INT32_MAX, -1, &quot;Cannot compress a Deflate or GZip file 2 GiB or larger. Deflate and GZip are both limited to 4 GiB, and ZLib&#x27;s implementation uses C++ `int` so is limited to 2 GiB. Consider using Zstd instead.&quot;);
+			int window_bits = p_mode == MODE_DEFLATE ? 15 : 15 + 16;
+
+			z_stream strm;
+			strm.zalloc = zipio_alloc;
+			strm.zfree = zipio_free;
+			strm.opaque = Z_NULL;
+			int level = p_mode == MODE_DEFLATE ? zlib_level : gzip_level;
+			int err = deflateInit2(&amp;strm, level, Z_DEFLATED, window_bits, 8, Z_DEFAULT_STRATEGY);
+			if (err != Z_OK) {
+				return -1;
+			}
+
+			strm.avail_in = p_src_size;
+			int aout = deflateBound(&amp;strm, p_src_size);
+			strm.avail_out = aout;
+			strm.next_in = (Bytef *)p_src;
+			strm.next_out = p_dst;
+			deflate(&amp;strm, Z_FINISH);
+			aout = aout - strm.avail_out;
+			deflateEnd(&amp;strm);
+			return aout;
+
+		} break;
+		case MODE_ZSTD: {
+			ZSTD_CCtx *cctx = ZSTD_createCCtx();
+			ZSTD_CCtx_setParameter(cctx, ZSTD_c_compressionLevel, zstd_level);
+			if (zstd_long_distance_matching) {
+				ZSTD_CCtx_setParameter(cctx, ZSTD_c_enableLongDistanceMatching, 1);
+				ZSTD_CCtx_setParameter(cctx, ZSTD_c_windowLog, zstd_window_log_size);
+			}
+			const int64_t max_dst_size = get_max_compressed_buffer_size(p_src_size, MODE_ZSTD);
+			const size_t ret = ZSTD_compressCCtx(cctx, p_dst, max_dst_size, p_src, p_src_size, zstd_level);
+			ZSTD_freeCCtx(cctx);
+			return (int64_t)ret;
+		} break;
+	}
+
+	ERR_FAIL_V(-1);
+}</pre></details></section><section><h2 id="f1"><code>int64_t Compression::get_max_compressed_buffer_size(int64_t p_src_size,Mode p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/compression.cpp#L109-L146">Строки 109–146</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(-1, &quot;Only brotli decompression is supported.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(p_src_size &gt; INT32_MAX, -1, &quot;Cannot compress a FastLZ/LZ77 file 2 GiB or larger. LZ77 supports larger files, but FastLZ&#x27;s implementation uses C++ `int` so is limited to 2 GiB. Consider using Zstd instead.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(p_src_size &gt; INT32_MAX, -1, &quot;Cannot compress a Deflate or GZip file 2 GiB or larger. Deflate and GZip are both limited to 4 GiB, and ZLib&#x27;s implementation uses C++ `int` so is limited to 2 GiB. Consider using Zstd instead.&quot;);</code>, <code>ERR_FAIL_V(-1);</code></p><p>Выражения возврата · <code>ss</code>, <code>-1</code>, <code>aout</code>, <code>ZSTD_compressBound(p_src_size)</code></p><p>Вызовы в исходнике · <code>Compression::get_max_compressed_buffer_size</code></p><details><summary>Текст исходника</summary><pre>int64_t Compression::get_max_compressed_buffer_size(int64_t p_src_size, Mode p_mode) {
+	switch (p_mode) {
+		case MODE_BROTLI: {
+			ERR_FAIL_V_MSG(-1, &quot;Only brotli decompression is supported.&quot;);
+		} break;
+		case MODE_FASTLZ: {
+			ERR_FAIL_COND_V_MSG(p_src_size &gt; INT32_MAX, -1, &quot;Cannot compress a FastLZ/LZ77 file 2 GiB or larger. LZ77 supports larger files, but FastLZ&#x27;s implementation uses C++ `int` so is limited to 2 GiB. Consider using Zstd instead.&quot;);
+			int ss = p_src_size + p_src_size * 6 / 100;
+			if (ss &lt; 66) {
+				ss = 66;
+			}
+			return ss;
+
+		} break;
+		case MODE_DEFLATE:
+		case MODE_GZIP: {
+			ERR_FAIL_COND_V_MSG(p_src_size &gt; INT32_MAX, -1, &quot;Cannot compress a Deflate or GZip file 2 GiB or larger. Deflate and GZip are both limited to 4 GiB, and ZLib&#x27;s implementation uses C++ `int` so is limited to 2 GiB. Consider using Zstd instead.&quot;);
+			int window_bits = p_mode == MODE_DEFLATE ? 15 : 15 + 16;
+
+			z_stream strm;
+			strm.zalloc = zipio_alloc;
+			strm.zfree = zipio_free;
+			strm.opaque = Z_NULL;
+			int err = deflateInit2(&amp;strm, Z_DEFAULT_COMPRESSION, Z_DEFLATED, window_bits, 8, Z_DEFAULT_STRATEGY);
+			if (err != Z_OK) {
+				return -1;
+			}
+			int aout = deflateBound(&amp;strm, p_src_size);
+			deflateEnd(&amp;strm);
+			return aout;
+		} break;
+		case MODE_ZSTD: {
+			return ZSTD_compressBound(p_src_size);
+		} break;
+	}
+
+	ERR_FAIL_V(-1);
+}</pre></details></section><section><h2 id="f2"><code>int64_t Compression::decompress(uint8_t * p_dst,int64_t p_dst_max_size,const uint8_t * p_src,int64_t p_src_size,Mode p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/compression.cpp#L148-L221">Строки 148–221</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(res != BROTLI_DECODER_RESULT_SUCCESS, -1);</code>, <code>ERR_FAIL_V_MSG(-1, &quot;Godot was compiled without brotli support.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(p_dst_max_size &gt; INT32_MAX, -1, &quot;Cannot decompress a FastLZ/LZ77 file 2 GiB or larger. LZ77 supports larger files, but FastLZ&#x27;s implementation uses C++ `int` so is limited to 2 GiB. Consider using Zstd instead.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(p_dst_max_size &gt; INT32_MAX, -1, &quot;Cannot decompress a Deflate or GZip file 2 GiB or larger. Deflate and GZip are both limited to 4 GiB, and ZLib&#x27;s implementation uses C++ `int` so is limited to 2 GiB. Consider using Zstd instead.&quot;);</code></p><p>Выражения возврата · <code>ret_size</code>, <code>total</code>, <code>(int64_t)ret</code></p><p>Вызовы в исходнике · <code>Compression::decompress</code></p><details><summary>Текст исходника</summary><pre>int64_t Compression::decompress(uint8_t *p_dst, int64_t p_dst_max_size, const uint8_t *p_src, int64_t p_src_size, Mode p_mode) {
+	switch (p_mode) {
+		case MODE_BROTLI: {
+#ifdef BROTLI_ENABLED
+			size_t ret_size = p_dst_max_size;
+			BrotliDecoderResult res = BrotliDecoderDecompress(p_src_size, p_src, &amp;ret_size, p_dst);
+			ERR_FAIL_COND_V(res != BROTLI_DECODER_RESULT_SUCCESS, -1);
+			return ret_size;
+#else
+			ERR_FAIL_V_MSG(-1, &quot;Godot was compiled without brotli support.&quot;);
+#endif
+		} break;
+		case MODE_FASTLZ: {
+			ERR_FAIL_COND_V_MSG(p_dst_max_size &gt; INT32_MAX, -1, &quot;Cannot decompress a FastLZ/LZ77 file 2 GiB or larger. LZ77 supports larger files, but FastLZ&#x27;s implementation uses C++ `int` so is limited to 2 GiB. Consider using Zstd instead.&quot;);
+			int ret_size = 0;
+
+			if (p_dst_max_size &lt; 16) {
+				uint8_t dst[16];
+				fastlz_decompress(p_src, p_src_size, dst, 16);
+				memcpy(p_dst, dst, p_dst_max_size);
+				ret_size = p_dst_max_size;
+			} else {
+				ret_size = fastlz_decompress(p_src, p_src_size, p_dst, p_dst_max_size);
+			}
+			return ret_size;
+		} break;
+		case MODE_DEFLATE:
+		case MODE_GZIP: {
+			ERR_FAIL_COND_V_MSG(p_dst_max_size &gt; INT32_MAX, -1, &quot;Cannot decompress a Deflate or GZip file 2 GiB or larger. Deflate and GZip are both limited to 4 GiB, and ZLib&#x27;s implementation uses C++ `int` so is limited to 2 GiB. Consider using Zstd instead.&quot;);
+			int window_bits = p_mode == MODE_DEFLATE ? 15 : 15 + 16;
+
+			z_stream strm;
+			strm.zalloc = zipio_alloc;
+			strm.zfree = zipio_free;
+			strm.opaque = Z_NULL;
+			strm.avail_in = 0;
+			strm.next_in = Z_NULL;
+			int err = inflateInit2(&amp;strm, window_bits);
+			ERR_FAIL_COND_V(err != Z_OK, -1);
+
+			strm.avail_in = p_src_size;
+			strm.avail_out = p_dst_max_size;
+			strm.next_in = (Bytef *)p_src;
+			strm.next_out = p_dst;
+
+			err = inflate(&amp;strm, Z_FINISH);
+			int total = strm.total_out;
+			inflateEnd(&amp;strm);
+			ERR_FAIL_COND_V(err != Z_STREAM_END, -1);
+			return total;
+		} break;
+		case MODE_ZSTD: {
+			MutexLock lock(mutex);
+
+			if (!current_zstd_d_ctx || current_zstd_long_distance_matching != zstd_long_distance_matching || current_zstd_window_log_size != zstd_window_log_size) {
+				if (current_zstd_d_ctx) {
+					ZSTD_freeDCtx(current_zstd_d_ctx);
+				}
+
+				current_zstd_d_ctx = ZSTD_createDCtx();
+				if (zstd_long_distance_matching) {
+					ZSTD_DCtx_setParameter(current_zstd_d_ctx, ZSTD_d_windowLogMax, zstd_window_log_size);
+				}
+				current_zstd_long_distance_matching = zstd_long_distance_matching;
+				current_zstd_window_log_size = zstd_window_log_size;
+			}
+
+			size_t ret = ZSTD_decompressDCtx(current_zstd_d_ctx, p_dst, p_dst_max_size, p_src, p_src_size);
+			return (int64_t)ret;
+		} break;
+	}
+
+	ERR_FAIL_V(-1);
+}</pre></details></section><section><h2 id="f3"><code>int Compression::decompress_dynamic(Vector&lt;uint8_t&gt; * p_dst_vect,int64_t p_max_dst_size,const uint8_t * p_src,int64_t p_src_size,Mode p_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/compression.cpp#L228-L370">Строки 228–370</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(p_src_size &lt;= 0, Z_DATA_ERROR);</code>, <code>ERR_FAIL_NULL_V(state, Z_DATA_ERROR);</code>, <code>ERR_FAIL_V_MSG(Z_ERRNO, &quot;Godot was compiled without brotli support.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(p_mode != MODE_DEFLATE &amp;&amp; p_mode != MODE_GZIP, Z_ERRNO, &quot;Dynamic decompression is only supported with gzip, DEFLATE, and Brotli compression methods.&quot;);</code></p><p>Выражения возврата · <code>Z_DATA_ERROR</code>, <code>Z_BUF_ERROR</code>, <code>Z_OK</code>, <code>ret</code></p><p>Вызовы в исходнике · <code>Compression::decompress_dynamic</code>, <code>p_dst_vect-&gt;clear</code>, <code>p_dst_vect-&gt;resize</code>, <code>p_dst_vect-&gt;size</code>, <code>p_dst_vect-&gt;ptrw</code></p><details><summary>Текст исходника</summary><pre>int Compression::decompress_dynamic(Vector&lt;uint8_t&gt; *p_dst_vect, int64_t p_max_dst_size, const uint8_t *p_src, int64_t p_src_size, Mode p_mode) {
+	uint8_t *dst = nullptr;
+	int out_mark = 0;
+
+	ERR_FAIL_COND_V(p_src_size &lt;= 0, Z_DATA_ERROR);
+
+	if (p_mode == MODE_BROTLI) {
+#ifdef BROTLI_ENABLED
+		BrotliDecoderResult ret;
+		BrotliDecoderState *state = BrotliDecoderCreateInstance(nullptr, nullptr, nullptr);
+		ERR_FAIL_NULL_V(state, Z_DATA_ERROR);
+
+		// Setup the stream inputs.
+		const uint8_t *next_in = p_src;
+		size_t avail_in = p_src_size;
+		uint8_t *next_out = nullptr;
+		size_t avail_out = 0;
+		size_t total_out = 0;
+
+		// Ensure the destination buffer is empty.
+		p_dst_vect-&gt;clear();
+
+		// Decompress until stream ends or end of file.
+		do {
+			// Add another chunk size to the output buffer.
+			// This forces a copy of the whole buffer.
+			p_dst_vect-&gt;resize(p_dst_vect-&gt;size() + gzip_chunk);
+			// Get pointer to the actual output buffer.
+			dst = p_dst_vect-&gt;ptrw();
+
+			// Set the stream to the new output stream.
+			// Since it was copied, we need to reset the stream to the new buffer.
+			next_out = &amp;(dst[out_mark]);
+			avail_out += gzip_chunk;
+
+			ret = BrotliDecoderDecompressStream(state, &amp;avail_in, &amp;next_in, &amp;avail_out, &amp;next_out, &amp;total_out);
+			if (ret == BROTLI_DECODER_RESULT_ERROR) {
+				WARN_PRINT(BrotliDecoderErrorString(BrotliDecoderGetErrorCode(state)));
+				BrotliDecoderDestroyInstance(state);
+				p_dst_vect-&gt;clear();
+				return Z_DATA_ERROR;
+			}
+
+			out_mark += gzip_chunk - avail_out;
+
+			// Enforce max output size.
+			if (p_max_dst_size &gt; -1 &amp;&amp; total_out &gt; (uint64_t)p_max_dst_size) {
+				BrotliDecoderDestroyInstance(state);
+				p_dst_vect-&gt;clear();
+				return Z_BUF_ERROR;
+			}
+		} while (ret != BROTLI_DECODER_RESULT_SUCCESS);
+
+		// If all done successfully, resize the output if it&#x27;s larger than the actual output.
+		if ((unsigned long)p_dst_vect-&gt;size() &gt; total_out) {
+			p_dst_vect-&gt;resize(total_out);
+		}
+
+		// Clean up and return.
+		BrotliDecoderDestroyInstance(state);
+		return Z_OK;
+#else
+		ERR_FAIL_V_MSG(Z_ERRNO, &quot;Godot was compiled without brotli support.&quot;);
+#endif
+	} else {
+		// This function only supports GZip and Deflate.
+		ERR_FAIL_COND_V_MSG(p_mode != MODE_DEFLATE &amp;&amp; p_mode != MODE_GZIP, Z_ERRNO, &quot;Dynamic decompression is only supported with gzip, DEFLATE, and Brotli compression methods.&quot;);
+
+		int ret;
+		z_stream strm;
+		int window_bits = p_mode == MODE_DEFLATE ? 15 : 15 + 16;
+
+		// Initialize the stream.
+		strm.zalloc = Z_NULL;
+		strm.zfree = Z_NULL;
+		strm.opaque = Z_NULL;
+		strm.avail_in = 0;
+		strm.next_in = Z_NULL;
+
+		int err = inflateInit2(&amp;strm, window_bits);
+		ERR_FAIL_COND_V(err != Z_OK, -1);
+
+		// Setup the stream inputs.
+		strm.next_in = (Bytef *)p_src;
+		strm.avail_in = p_src_size;
+
+		// Ensure the destination buffer is empty.
+		p_dst_vect-&gt;clear();
+
+		// Decompress until deflate stream ends or end of file.
+		do {
+			// Add another chunk size to the output buffer.
+			// This forces a copy of the whole buffer.
+			p_dst_vect-&gt;resize(p_dst_vect-&gt;size() + gzip_chunk);
+			// Get pointer to the actual output buffer.
+			dst = p_dst_vect-&gt;ptrw();
+
+			// Set the stream to the new output stream.
+			// Since it was copied, we need to reset the stream to the new buffer.
+			strm.next_out = &amp;(dst[out_mark]);
+			strm.avail_out = gzip_chunk;
+
+			// Run inflate() on input until output buffer is full and needs to be resized or input runs out.
+			do {
+				ret = inflate(&amp;strm, Z_SYNC_FLUSH);
+
+				switch (ret) {
+					case Z_NEED_DICT:
+						ret = Z_DATA_ERROR;
+						[[fallthrough]];
+					case Z_DATA_ERROR:
+					case Z_MEM_ERROR:
+					case Z_STREAM_ERROR:
+					case Z_BUF_ERROR:
+						if (strm.msg) {
+							WARN_PRINT(strm.msg);
+						}
+						(void)inflateEnd(&amp;strm);
+						p_dst_vect-&gt;clear();
+						return ret;
+				}
+			} while (strm.avail_out &gt; 0 &amp;&amp; strm.avail_in &gt; 0);
+
+			out_mark += gzip_chunk;
+
+			// Enforce max output size.
+			if (p_max_dst_size &gt; -1 &amp;&amp; strm.total_out &gt; (uint64_t)p_max_dst_size) {
+				(void)inflateEnd(&amp;strm);
+				p_dst_vect-&gt;clear();
+				return Z_BUF_ERROR;
+			}
+		} while (ret != Z_STREAM_END);
+
+		// If all done successfully, resize the output if it&#x27;s larger than the actual output.
+		if ((unsigned long)p_dst_vect-&gt;size() &gt; strm.total_out) {
+			p_dst_vect-&gt;resize(strm.total_out);
+		}
+
+		// Clean up and return.
+		(void)inflateEnd(&amp;strm);
+		return Z_OK;
+	}
+}</pre></details></section></main></html>

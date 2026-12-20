@@ -1,0 +1,346 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/extension/gdextension_library_loader.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/extension/gdextension_library_loader.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_library_loader.cpp">Файл в релизе</a><section><h2 id="f0"><code>Vector&lt;SharedObject&gt; GDExtensionLibraryLoader::find_extension_dependencies(const String &amp; p_path,Ref&lt;ConfigFile&gt; p_config,std::function&lt;bool (String)&gt; p_has_feature)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_library_loader.cpp#L40-L72">Строки 40–72</a> · Объявление или определение<p>Выражения возврата · <code>dependencies_shared_objects</code></p><p>Вызовы в исходнике · <code>GDExtensionLibraryLoader::find_extension_dependencies</code>, <code>p_config-&gt;has_section</code>, <code>p_config-&gt;get_section_keys</code>, <code>dependency.split</code>, <code>dependency_tags.size</code>, <code>p_config-&gt;get_value</code>, <code>dependency_value.next</code>, <code>dependency_path.is_relative_path</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;SharedObject&gt; GDExtensionLibraryLoader::find_extension_dependencies(const String &amp;p_path, Ref&lt;ConfigFile&gt; p_config, std::function&lt;bool(String)&gt; p_has_feature) {
+	Vector&lt;SharedObject&gt; dependencies_shared_objects;
+	if (p_config-&gt;has_section(&quot;dependencies&quot;)) {
+		Vector&lt;String&gt; config_dependencies = p_config-&gt;get_section_keys(&quot;dependencies&quot;);
+
+		for (const String &amp;dependency : config_dependencies) {
+			Vector&lt;String&gt; dependency_tags = dependency.split(&quot;.&quot;);
+			bool all_tags_met = true;
+			for (int i = 0; i &lt; dependency_tags.size(); i++) {
+				String tag = dependency_tags[i].strip_edges();
+				if (!p_has_feature(tag)) {
+					all_tags_met = false;
+					break;
+				}
+			}
+
+			if (all_tags_met) {
+				Dictionary dependency_value = p_config-&gt;get_value(&quot;dependencies&quot;, dependency);
+				for (const Variant *key = dependency_value.next(nullptr); key; key = dependency_value.next(key)) {
+					String dependency_path = *key;
+					String target_path = dependency_value[*key];
+					if (dependency_path.is_relative_path()) {
+						dependency_path = p_path.get_base_dir().path_join(dependency_path);
+					}
+					dependencies_shared_objects.push_back(SharedObject(dependency_path, dependency_tags, target_path));
+				}
+				break;
+			}
+		}
+	}
+
+	return dependencies_shared_objects;
+}</pre></details></section><section><h2 id="f1"><code>String GDExtensionLibraryLoader::find_extension_library(const String &amp; p_path,Ref&lt;ConfigFile&gt; p_config,std::function&lt;bool (String)&gt; p_has_feature,PackedStringArray * r_tags)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_library_loader.cpp#L74-L176">Строки 74–176</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(String(), vformat(&quot;Error in extension: %s. Could not find folder for automatic detection of libraries files. autodetect_library_prefix=\&quot;%s\&quot;&quot;, p_path, autodetect_library_prefix));</code>, <code>ERR_FAIL_COND_V_MSG(dir.is_null(), String(), vformat(&quot;Error in extension: %s. Could not open folder for automatic detection of libraries files. autodetect_library_prefix=\&quot;%s\&quot;&quot;, p_path, autodetect_library_prefix));</code></p><p>Выражения возврата · <code>best_library_path</code>, <code>library_path</code>, <code>String()</code></p><p>Вызовы в исходнике · <code>GDExtensionLibraryLoader::find_extension_library</code>, <code>p_config-&gt;has_section</code>, <code>p_config-&gt;get_section_keys</code>, <code>E.split</code>, <code>tags.size</code>, <code>best_library_tags.size</code>, <code>p_config-&gt;get_value</code>, <code>best_library_path.is_empty</code></p><details><summary>Текст исходника</summary><pre>String GDExtensionLibraryLoader::find_extension_library(const String &amp;p_path, Ref&lt;ConfigFile&gt; p_config, std::function&lt;bool(String)&gt; p_has_feature, PackedStringArray *r_tags) {
+	// First, check the explicit libraries.
+	if (p_config-&gt;has_section(&quot;libraries&quot;)) {
+		Vector&lt;String&gt; libraries = p_config-&gt;get_section_keys(&quot;libraries&quot;);
+
+		// Iterate the libraries, finding the best matching tags.
+		String best_library_path;
+		Vector&lt;String&gt; best_library_tags;
+		for (const String &amp;E : libraries) {
+			Vector&lt;String&gt; tags = E.split(&quot;.&quot;);
+			bool all_tags_met = true;
+			for (int i = 0; i &lt; tags.size(); i++) {
+				String tag = tags[i].strip_edges();
+				if (!p_has_feature(tag)) {
+					all_tags_met = false;
+					break;
+				}
+			}
+
+			if (all_tags_met &amp;&amp; tags.size() &gt; best_library_tags.size()) {
+				best_library_path = p_config-&gt;get_value(&quot;libraries&quot;, E);
+				best_library_tags = tags;
+			}
+		}
+
+		if (!best_library_path.is_empty()) {
+			if (best_library_path.is_relative_path()) {
+				best_library_path = p_path.get_base_dir().path_join(best_library_path);
+			}
+			if (r_tags != nullptr) {
+				r_tags-&gt;append_array(best_library_tags);
+			}
+			return best_library_path;
+		}
+	}
+
+	// Second, try to autodetect.
+	String autodetect_library_prefix;
+	if (p_config-&gt;has_section_key(&quot;configuration&quot;, &quot;autodetect_library_prefix&quot;)) {
+		autodetect_library_prefix = p_config-&gt;get_value(&quot;configuration&quot;, &quot;autodetect_library_prefix&quot;);
+	}
+	if (!autodetect_library_prefix.is_empty()) {
+		String autodetect_path = autodetect_library_prefix;
+		if (autodetect_path.is_relative_path()) {
+			autodetect_path = p_path.get_base_dir().path_join(autodetect_path);
+		}
+
+		// Find the folder and file parts of the prefix.
+		String folder;
+		String file_prefix;
+		if (DirAccess::dir_exists_absolute(autodetect_path)) {
+			folder = autodetect_path;
+		} else if (DirAccess::dir_exists_absolute(autodetect_path.get_base_dir())) {
+			folder = autodetect_path.get_base_dir();
+			file_prefix = autodetect_path.get_file();
+		} else {
+			ERR_FAIL_V_MSG(String(), vformat(&quot;Error in extension: %s. Could not find folder for automatic detection of libraries files. autodetect_library_prefix=\&quot;%s\&quot;&quot;, p_path, autodetect_library_prefix));
+		}
+
+		// Open the folder.
+		Ref&lt;DirAccess&gt; dir = DirAccess::open(folder);
+		ERR_FAIL_COND_V_MSG(dir.is_null(), String(), vformat(&quot;Error in extension: %s. Could not open folder for automatic detection of libraries files. autodetect_library_prefix=\&quot;%s\&quot;&quot;, p_path, autodetect_library_prefix));
+
+		// Iterate the files and check the prefixes, finding the best matching file.
+		String best_file;
+		Vector&lt;String&gt; best_file_tags;
+		dir-&gt;list_dir_begin();
+		String file_name = dir-&gt;_get_next();
+		while (file_name != &quot;&quot;) {
+			if (!dir-&gt;current_is_dir() &amp;&amp; file_name.begins_with(file_prefix)) {
+				// Check if the files matches all requested feature tags.
+				String tags_str = file_name.trim_prefix(file_prefix);
+				tags_str = tags_str.trim_suffix(tags_str.get_extension());
+
+				Vector&lt;String&gt; tags = tags_str.split(&quot;.&quot;, false);
+				bool all_tags_met = true;
+				for (int i = 0; i &lt; tags.size(); i++) {
+					String tag = tags[i].strip_edges();
+					if (!p_has_feature(tag)) {
+						all_tags_met = false;
+						break;
+					}
+				}
+
+				// If all tags are found in the feature list, and we found more tags than before, use this file.
+				if (all_tags_met &amp;&amp; tags.size() &gt; best_file_tags.size()) {
+					best_file_tags = tags;
+					best_file = file_name;
+				}
+			}
+			file_name = dir-&gt;_get_next();
+		}
+
+		if (!best_file.is_empty()) {
+			String library_path = folder.path_join(best_file);
+			if (r_tags != nullptr) {
+				r_tags-&gt;append_array(best_file_tags);
+			}
+			return library_path;
+		}
+	}
+	return String();
+}</pre></details></section><section><h2 id="f2"><code>Error GDExtensionLibraryLoader::open_library(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_library_loader.cpp#L178-L213">Строки 178–213</a> · Объявление или определение<p>Выражения возврата · <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>GDExtensionLibraryLoader::open_library</code>, <code>ProjectSettings::get_singleton</code>, <code>library_dependencies.is_empty</code>, <code>abs_dependencies_paths.push_back</code>, <code>Engine::get_singleton</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Error GDExtensionLibraryLoader::open_library(const String &amp;p_path) {
+	Error err = parse_gdextension_file(p_path);
+	if (err != OK) {
+		return err;
+	}
+
+	String abs_path = ProjectSettings::get_singleton()-&gt;globalize_path(library_path);
+
+	Vector&lt;String&gt; abs_dependencies_paths;
+	if (!library_dependencies.is_empty()) {
+		for (const SharedObject &amp;dependency : library_dependencies) {
+			abs_dependencies_paths.push_back(ProjectSettings::get_singleton()-&gt;globalize_path(dependency.path));
+		}
+	}
+
+	OS::GDExtensionData data = {
+		true, // also_set_library_path
+		&amp;library_path, // r_resolved_path
+		Engine::get_singleton()-&gt;is_editor_hint(), // generate_temp_files
+		&amp;abs_dependencies_paths, // library_dependencies
+	};
+
+	// Apple has a complex lookup system which goes beyond looking up the filename, so we try that first.
+	err = OS::get_singleton()-&gt;open_dynamic_library(abs_path, library, &amp;data);
+	if (err != OK) {
+#ifdef APPLE_EMBEDDED_ENABLED
+		err = OS::get_singleton()-&gt;open_dynamic_library(String(), library, &amp;data);
+#endif
+
+		if (err != OK) {
+			return err;
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f3"><code>Error GDExtensionLibraryLoader::initialize(GDExtensionInterfaceGetProcAddress p_get_proc_address,const Ref&lt;GDExtension&gt; &amp; p_extension,GDExtensionInitialization * r_initialization)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_library_loader.cpp#L215-L243">Строки 215–243</a> · Объявление или определение<p>Выражения возврата · <code>err</code>, <code>OK</code>, <code>FAILED</code></p><p>Вызовы в исходнике · <code>GDExtensionLibraryLoader::initialize</code>, <code>p_extension-&gt;set_reloadable</code>, <code>Engine::get_singleton</code>, <code>OS::get_singleton</code>, <code>p_extension.ptr</code></p><details><summary>Текст исходника</summary><pre>Error GDExtensionLibraryLoader::initialize(GDExtensionInterfaceGetProcAddress p_get_proc_address, const Ref&lt;GDExtension&gt; &amp;p_extension, GDExtensionInitialization *r_initialization) {
+#ifdef TOOLS_ENABLED
+	p_extension-&gt;set_reloadable(is_reloadable &amp;&amp; Engine::get_singleton()-&gt;is_extension_reloading_enabled());
+#endif
+
+	for (const KeyValue&lt;String, String&gt; &amp;icon : class_icon_paths) {
+		p_extension-&gt;class_icon_paths[icon.key] = icon.value;
+	}
+
+	void *entry_funcptr = nullptr;
+
+	Error err = OS::get_singleton()-&gt;get_dynamic_library_symbol_handle(library, entry_symbol, entry_funcptr, false);
+
+	if (err != OK) {
+		ERR_PRINT(vformat(&quot;GDExtension entry point &#x27;%s&#x27; not found in library %s.&quot;, entry_symbol, library_path));
+		return err;
+	}
+
+	GDExtensionInitializationFunction initialization_function = (GDExtensionInitializationFunction)entry_funcptr;
+
+	GDExtensionBool ret = initialization_function(p_get_proc_address, p_extension.ptr(), r_initialization);
+
+	if (ret) {
+		return OK;
+	} else {
+		ERR_PRINT(vformat(&quot;GDExtension initialization function &#x27;%s&#x27; returned an error.&quot;, entry_symbol));
+		return FAILED;
+	}
+}</pre></details></section><section><h2 id="f4"><code>void GDExtensionLibraryLoader::close_library()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_library_loader.cpp#L245-L248">Строки 245–248</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDExtensionLibraryLoader::close_library</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void GDExtensionLibraryLoader::close_library() {
+	OS::get_singleton()-&gt;close_dynamic_library(library);
+	library = nullptr;
+}</pre></details></section><section><h2 id="f5"><code>bool GDExtensionLibraryLoader::is_library_open() const</code></h2><p>Возвращает <code>library != nullptr</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_library_loader.cpp#L250-L252">Строки 250–252</a> · Объявление или определение<p>Выражения возврата · <code>library != nullptr</code></p><p>Вызовы в исходнике · <code>GDExtensionLibraryLoader::is_library_open</code></p><details><summary>Текст исходника</summary><pre>bool GDExtensionLibraryLoader::is_library_open() const {
+	return library != nullptr;
+}</pre></details></section><section><h2 id="f6"><code>bool GDExtensionLibraryLoader::has_library_changed() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_library_loader.cpp#L254-L267">Строки 254–267</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>GDExtensionLibraryLoader::has_library_changed</code>, <code>FileAccess::get_modified_time</code></p><details><summary>Текст исходника</summary><pre>bool GDExtensionLibraryLoader::has_library_changed() const {
+#ifdef TOOLS_ENABLED
+	// Check only that the last modified time is different (rather than checking
+	// that it&#x27;s newer) since some OS&#x27;s (namely Windows) will preserve the modified
+	// time by default when copying files.
+	if (FileAccess::get_modified_time(resource_path) != resource_last_modified_time) {
+		return true;
+	}
+	if (FileAccess::get_modified_time(library_path) != library_last_modified_time) {
+		return true;
+	}
+#endif
+	return false;
+}</pre></details></section><section><h2 id="f7"><code>bool GDExtensionLibraryLoader::library_exists() const</code></h2><p>Возвращает <code>FileAccess::exists(resource_path)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_library_loader.cpp#L269-L271">Строки 269–271</a> · Объявление или определение<p>Выражения возврата · <code>FileAccess::exists(resource_path)</code></p><p>Вызовы в исходнике · <code>GDExtensionLibraryLoader::library_exists</code>, <code>FileAccess::exists</code></p><details><summary>Текст исходника</summary><pre>bool GDExtensionLibraryLoader::library_exists() const {
+	return FileAccess::exists(resource_path);
+}</pre></details></section><section><h2 id="f8"><code>Error GDExtensionLibraryLoader::parse_gdextension_file(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_library_loader.cpp#L273-L401">Строки 273–401</a> · Объявление или определение<p>Выражения возврата · <code>err</code>, <code>ERR_INVALID_DATA</code>, <code>ERR_FILE_NOT_FOUND</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>GDExtensionLibraryLoader::parse_gdextension_file</code>, <code>config.instantiate</code>, <code>config-&gt;load</code>, <code>config-&gt;has_section_key</code>, <code>config-&gt;get_value</code>, <code>compat_string.split_ints</code>, <code>parts.size</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Error GDExtensionLibraryLoader::parse_gdextension_file(const String &amp;p_path) {
+	resource_path = p_path;
+
+	Ref&lt;ConfigFile&gt; config;
+	config.instantiate();
+
+	Error err = config-&gt;load(p_path);
+
+	if (err != OK) {
+		ERR_PRINT(vformat(&quot;Error loading GDExtension configuration file: &#x27;%s&#x27;.&quot;, p_path));
+		return err;
+	}
+
+	if (!config-&gt;has_section_key(&quot;configuration&quot;, &quot;entry_symbol&quot;)) {
+		ERR_PRINT(vformat(&quot;GDExtension configuration file must contain a \&quot;configuration/entry_symbol\&quot; key: &#x27;%s&#x27;.&quot;, p_path));
+		return ERR_INVALID_DATA;
+	}
+
+	entry_symbol = config-&gt;get_value(&quot;configuration&quot;, &quot;entry_symbol&quot;);
+
+	uint32_t compatibility_minimum[3] = { 0, 0, 0 };
+	if (config-&gt;has_section_key(&quot;configuration&quot;, &quot;compatibility_minimum&quot;)) {
+		String compat_string = config-&gt;get_value(&quot;configuration&quot;, &quot;compatibility_minimum&quot;);
+		Vector&lt;int&gt; parts = compat_string.split_ints(&quot;.&quot;);
+		for (int i = 0; i &lt; parts.size(); i++) {
+			if (i &gt;= 3) {
+				break;
+			}
+			if (parts[i] &gt;= 0) {
+				compatibility_minimum[i] = parts[i];
+			}
+		}
+	} else {
+		ERR_PRINT(vformat(&quot;GDExtension configuration file must contain a \&quot;configuration/compatibility_minimum\&quot; key: &#x27;%s&#x27;.&quot;, p_path));
+		return ERR_INVALID_DATA;
+	}
+
+	if (compatibility_minimum[0] &lt; 4 || (compatibility_minimum[0] == 4 &amp;&amp; compatibility_minimum[1] == 0)) {
+		ERR_PRINT(vformat(&quot;GDExtension&#x27;s compatibility_minimum (%d.%d.%d) must be at least 4.1.0: %s&quot;, compatibility_minimum[0], compatibility_minimum[1], compatibility_minimum[2], p_path));
+		return ERR_INVALID_DATA;
+	}
+
+	bool compatible = true;
+	// Check version lexicographically.
+	if (GODOT_VERSION_MAJOR != compatibility_minimum[0]) {
+		compatible = GODOT_VERSION_MAJOR &gt; compatibility_minimum[0];
+	} else if (GODOT_VERSION_MINOR != compatibility_minimum[1]) {
+		compatible = GODOT_VERSION_MINOR &gt; compatibility_minimum[1];
+	} else {
+		compatible = GODOT_VERSION_PATCH &gt;= compatibility_minimum[2];
+	}
+	if (!compatible) {
+		ERR_PRINT(vformat(&quot;GDExtension only compatible with Godot version %d.%d.%d or later: %s, but your Godot version is %d.%d.%d&quot;,
+				compatibility_minimum[0], compatibility_minimum[1], compatibility_minimum[2], p_path,
+				GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR, GODOT_VERSION_PATCH));
+		return ERR_INVALID_DATA;
+	}
+
+	// Optionally check maximum compatibility.
+	if (config-&gt;has_section_key(&quot;configuration&quot;, &quot;compatibility_maximum&quot;)) {
+		uint32_t compatibility_maximum[3] = { 0, 0, 0 };
+		String compat_string = config-&gt;get_value(&quot;configuration&quot;, &quot;compatibility_maximum&quot;);
+		Vector&lt;int&gt; parts = compat_string.split_ints(&quot;.&quot;);
+		for (int i = 0; i &lt; 3; i++) {
+			if (i &lt; parts.size() &amp;&amp; parts[i] &gt;= 0) {
+				compatibility_maximum[i] = parts[i];
+			} else {
+				// If a version part is missing, set the maximum to an arbitrary high value.
+				compatibility_maximum[i] = 9999;
+			}
+		}
+
+		compatible = true;
+		if (GODOT_VERSION_MAJOR != compatibility_maximum[0]) {
+			compatible = GODOT_VERSION_MAJOR &lt; compatibility_maximum[0];
+		} else if (GODOT_VERSION_MINOR != compatibility_maximum[1]) {
+			compatible = GODOT_VERSION_MINOR &lt; compatibility_maximum[1];
+		}
+#if GODOT_VERSION_PATCH
+		// #if check to avoid -Wtype-limits warning when 0.
+		else {
+			compatible = GODOT_VERSION_PATCH &lt;= compatibility_maximum[2];
+		}
+#endif
+
+		if (!compatible) {
+			ERR_PRINT(vformat(&quot;GDExtension only compatible with Godot version %s or earlier: %s, but your Godot version is %d.%d.%d&quot;,
+					compat_string, p_path, GODOT_VERSION_MAJOR, GODOT_VERSION_MINOR, GODOT_VERSION_PATCH));
+			return ERR_INVALID_DATA;
+		}
+	}
+
+	library_path = find_extension_library(p_path, config, [](const String &amp;p_feature) { return OS::get_singleton()-&gt;has_feature(p_feature); });
+
+	if (library_path.is_empty()) {
+		const String os_arch = OS::get_singleton()-&gt;get_name().to_lower() + &quot;.&quot; + Engine::get_singleton()-&gt;get_architecture_name();
+		ERR_PRINT(vformat(&quot;No GDExtension library found for current OS and architecture (%s) in configuration file: %s&quot;, os_arch, p_path));
+		return ERR_FILE_NOT_FOUND;
+	}
+
+	if (!library_path.is_resource_file() &amp;&amp; !library_path.is_absolute_path()) {
+		library_path = p_path.get_base_dir().path_join(library_path);
+	}
+
+#ifdef TOOLS_ENABLED
+	is_reloadable = config-&gt;get_value(&quot;configuration&quot;, &quot;reloadable&quot;, false);
+
+	update_last_modified_time(
+			FileAccess::get_modified_time(resource_path),
+			FileAccess::get_modified_time(library_path));
+#endif
+
+	library_dependencies = find_extension_dependencies(p_path, config, [](const String &amp;p_feature) { return OS::get_singleton()-&gt;has_feature(p_feature); });
+
+	// Handle icons if any are specified.
+	if (config-&gt;has_section(&quot;icons&quot;)) {
+		Vector&lt;String&gt; keys = config-&gt;get_section_keys(&quot;icons&quot;);
+		for (const String &amp;key : keys) {
+			String icon_path = config-&gt;get_value(&quot;icons&quot;, key);
+			if (icon_path.is_relative_path()) {
+				icon_path = p_path.get_base_dir().path_join(icon_path);
+			}
+
+			class_icon_paths[key] = icon_path;
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f9"><code>GDExtensionLibraryLoader::parse_gdextension_file::__anon5877fa690102(const String &amp;p_feature) </code></h2><p>Возвращает <code>OS::get_singleton()-&gt;has_feature(p_feature)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_library_loader.cpp#L365">Строки 365–365</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>	library_path = find_extension_library(p_path, config, [](const String &amp;p_feature) { return OS::get_singleton()-&gt;has_feature(p_feature); });</pre></details></section><section><h2 id="f10"><code>GDExtensionLibraryLoader::parse_gdextension_file::__anon5877fa690202(const String &amp;p_feature) </code></h2><p>Возвращает <code>OS::get_singleton()-&gt;has_feature(p_feature)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_library_loader.cpp#L385">Строки 385–385</a> · Объявление или определение<p>Вызовы в исходнике · <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>	library_dependencies = find_extension_dependencies(p_path, config, [](const String &amp;p_feature) { return OS::get_singleton()-&gt;has_feature(p_feature); });</pre></details></section></main></html>

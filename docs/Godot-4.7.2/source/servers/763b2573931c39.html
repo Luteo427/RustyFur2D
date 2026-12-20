@@ -1,0 +1,335 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/rendering/renderer_rd/renderer_compositor_rd.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/rendering/renderer_rd/renderer_compositor_rd.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/renderer_compositor_rd.cpp">Файл в релизе</a><section><h2 id="f0"><code>void RendererCompositorRD::blit_render_targets_to_screen(DisplayServerEnums::WindowID p_screen,const RenderingServerTypes::BlitToScreen * p_render_targets,int p_amount)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/renderer_compositor_rd.cpp#L42-L121">Строки 42–121</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(draw_list == RD::INVALID_ID);</code></p><p>Вызовы в исходнике · <code>RendererCompositorRD::blit_render_targets_to_screen</code>, <code>RD::get_singleton</code>, <code>texture_storage-&gt;render_target_get_rd_texture</code>, <code>rd_texture.is_null</code>, <code>render_target_descriptors.find</code>, <code>render_target_descriptors.end</code>, <code>u.append_id</code>, <code>uniforms.push_back</code></p><details><summary>Текст исходника</summary><pre>void RendererCompositorRD::blit_render_targets_to_screen(DisplayServerEnums::WindowID p_screen, const RenderingServerTypes::BlitToScreen *p_render_targets, int p_amount) {
+	Error err = RD::get_singleton()-&gt;screen_prepare_for_drawing(p_screen);
+	if (err != OK) {
+		// Window is minimized and does not have valid swapchain, skip drawing without printing errors.
+		return;
+	}
+
+	BlitPipelines blit_pipelines = _get_blit_pipelines_for_format(RD::get_singleton()-&gt;screen_get_framebuffer_format(p_screen));
+
+	RD::DrawListID draw_list = RD::get_singleton()-&gt;draw_list_begin_for_screen(p_screen);
+	ERR_FAIL_COND(draw_list == RD::INVALID_ID);
+
+	const RD::ColorSpace color_space = RD::get_singleton()-&gt;screen_get_color_space(p_screen);
+	const float reference_luminance = RD::get_singleton()-&gt;get_context_driver()-&gt;window_get_hdr_output_reference_luminance(p_screen);
+	const float linear_luminance_scale = RD::get_singleton()-&gt;get_context_driver()-&gt;window_get_hdr_output_linear_luminance_scale(p_screen);
+	const float output_max_value = RD::get_singleton()-&gt;get_context_driver()-&gt;window_get_output_max_linear_value(p_screen);
+	const float reference_multiplier = _compute_reference_multiplier(color_space, reference_luminance, linear_luminance_scale);
+
+	for (int i = 0; i &lt; p_amount; i++) {
+		RID rd_texture = texture_storage-&gt;render_target_get_rd_texture(p_render_targets[i].render_target);
+		ERR_CONTINUE(rd_texture.is_null());
+
+		HashMap&lt;RID, RID&gt;::Iterator it = render_target_descriptors.find(rd_texture);
+		if (it == render_target_descriptors.end() || !RD::get_singleton()-&gt;uniform_set_is_valid(it-&gt;value)) {
+			Vector&lt;RD::Uniform&gt; uniforms;
+			RD::Uniform u;
+			u.uniform_type = RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE;
+			u.binding = 0;
+			u.append_id(blit.sampler);
+			u.append_id(rd_texture);
+			uniforms.push_back(u);
+			RID uniform_set = RD::get_singleton()-&gt;uniform_set_create(uniforms, blit.shader.version_get_shader(blit.shader_version, BLIT_MODE_NORMAL), 0);
+
+			it = render_target_descriptors.insert(rd_texture, uniform_set);
+		}
+
+		Size2 screen_size(RD::get_singleton()-&gt;screen_get_width(p_screen), RD::get_singleton()-&gt;screen_get_height(p_screen));
+		BlitMode mode = p_render_targets[i].lens_distortion.apply ? BLIT_MODE_LENS : (p_render_targets[i].multi_view.use_layer ? BLIT_MODE_USE_LAYER : BLIT_MODE_NORMAL);
+
+		RD::get_singleton()-&gt;draw_list_bind_render_pipeline(draw_list, blit_pipelines.pipelines[mode]);
+		RD::get_singleton()-&gt;draw_list_bind_index_array(draw_list, blit.array);
+		RD::get_singleton()-&gt;draw_list_bind_uniform_set(draw_list, it-&gt;value, 0);
+
+		// We need to invert the phone rotation.
+		const int screen_rotation_degrees = -RD::get_singleton()-&gt;screen_get_pre_rotation_degrees(p_screen);
+		float screen_rotation = Math::deg_to_rad((float)screen_rotation_degrees);
+
+		blit.push_constant.rotation_cos = Math::cos(screen_rotation);
+		blit.push_constant.rotation_sin = Math::sin(screen_rotation);
+		// Swap width and height when the orientation is not the native one.
+		if (screen_rotation_degrees % 180 != 0) {
+			SWAP(screen_size.width, screen_size.height);
+		}
+		blit.push_constant.src_rect[0] = p_render_targets[i].src_rect.position.x;
+		blit.push_constant.src_rect[1] = p_render_targets[i].src_rect.position.y;
+		blit.push_constant.src_rect[2] = p_render_targets[i].src_rect.size.width;
+		blit.push_constant.src_rect[3] = p_render_targets[i].src_rect.size.height;
+		blit.push_constant.dst_rect[0] = p_render_targets[i].dst_rect.position.x / screen_size.width;
+		blit.push_constant.dst_rect[1] = p_render_targets[i].dst_rect.position.y / screen_size.height;
+		blit.push_constant.dst_rect[2] = p_render_targets[i].dst_rect.size.width / screen_size.width;
+		blit.push_constant.dst_rect[3] = p_render_targets[i].dst_rect.size.height / screen_size.height;
+		blit.push_constant.layer = p_render_targets[i].multi_view.layer;
+		blit.push_constant.eye_center[0] = p_render_targets[i].lens_distortion.eye_center.x;
+		blit.push_constant.eye_center[1] = p_render_targets[i].lens_distortion.eye_center.y;
+		blit.push_constant.k1 = p_render_targets[i].lens_distortion.k1;
+		blit.push_constant.k2 = p_render_targets[i].lens_distortion.k2;
+		blit.push_constant.upscale = p_render_targets[i].lens_distortion.upscale;
+		blit.push_constant.aspect_ratio = p_render_targets[i].lens_distortion.aspect_ratio;
+		blit.push_constant.source_is_srgb = !texture_storage-&gt;render_target_is_using_hdr(p_render_targets[i].render_target);
+		blit.push_constant.use_debanding = texture_storage-&gt;render_target_is_using_debanding(p_render_targets[i].render_target);
+		blit.push_constant.target_color_space = color_space;
+		blit.push_constant.reference_multiplier = reference_multiplier;
+		blit.push_constant.output_max_value = output_max_value;
+
+		RD::get_singleton()-&gt;draw_list_set_push_constant(draw_list, &amp;blit.push_constant, sizeof(BlitPushConstant));
+		RD::get_singleton()-&gt;draw_list_draw(draw_list, true);
+	}
+
+	RD::get_singleton()-&gt;draw_list_end();
+}</pre></details></section><section><h2 id="f1"><code>void RendererCompositorRD::begin_frame(double frame_step)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/renderer_compositor_rd.cpp#L123-L133">Строки 123–133</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererCompositorRD::begin_frame</code>, <code>Math::fmod</code>, <code>canvas-&gt;set_time</code>, <code>scene-&gt;set_time</code></p><details><summary>Текст исходника</summary><pre>void RendererCompositorRD::begin_frame(double frame_step) {
+	frame++;
+	delta = frame_step;
+	time += frame_step;
+
+	double time_roll_over = GLOBAL_GET_CACHED(double, &quot;rendering/limits/time/time_rollover_secs&quot;);
+	time = Math::fmod(time, time_roll_over);
+
+	canvas-&gt;set_time(time);
+	scene-&gt;set_time(time, frame_step);
+}</pre></details></section><section><h2 id="f2"><code>void RendererCompositorRD::end_frame(bool p_present)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/renderer_compositor_rd.cpp#L135-L137">Строки 135–137</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererCompositorRD::end_frame</code>, <code>RD::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RendererCompositorRD::end_frame(bool p_present) {
+	RD::get_singleton()-&gt;swap_buffers(p_present);
+}</pre></details></section><section><h2 id="f3"><code>void RendererCompositorRD::initialize()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/renderer_compositor_rd.cpp#L139-L169">Строки 139–169</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererCompositorRD::initialize</code>, <code>blit_modes.push_back</code>, <code>shader.initialize</code>, <code>shader.version_create</code>, <code>pv.resize</code>, <code>pv.ptrw</code>, <code>RD::get_singleton</code>, <code>RD::SamplerState</code></p><details><summary>Текст исходника</summary><pre>void RendererCompositorRD::initialize() {
+	{
+		// Initialize blit
+		Vector&lt;String&gt; blit_modes;
+		blit_modes.push_back(&quot;\n&quot;);
+		blit_modes.push_back(&quot;\n#define USE_LAYER\n&quot;);
+		blit_modes.push_back(&quot;\n#define USE_LAYER\n#define APPLY_LENS_DISTORTION\n&quot;);
+		blit_modes.push_back(&quot;\n&quot;);
+
+		blit.shader.initialize(blit_modes);
+		blit.shader_version = blit.shader.version_create();
+
+		//create index array for copy shader
+		Vector&lt;uint8_t&gt; pv;
+		pv.resize(6 * 2);
+		{
+			uint8_t *w = pv.ptrw();
+			uint16_t *p16 = (uint16_t *)w;
+			p16[0] = 0;
+			p16[1] = 1;
+			p16[2] = 2;
+			p16[3] = 0;
+			p16[4] = 2;
+			p16[5] = 3;
+		}
+		blit.index_buffer = RD::get_singleton()-&gt;index_buffer_create(6, RenderingDevice::INDEX_BUFFER_FORMAT_UINT16, pv);
+		blit.array = RD::get_singleton()-&gt;index_array_create(blit.index_buffer, 0, 6);
+
+		blit.sampler = RD::get_singleton()-&gt;sampler_create(RD::SamplerState());
+	}
+}</pre></details></section><section><h2 id="f4"><code>void RendererCompositorRD::finalize()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/renderer_compositor_rd.cpp#L173-L189">Строки 173–189</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererCompositorRD::finalize</code>, <code>texture_storage-&gt;_tex_blit_shader_free</code>, <code>shader.version_free</code>, <code>RD::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RendererCompositorRD::finalize() {
+	texture_storage-&gt;_tex_blit_shader_free();
+	memdelete(scene);
+	memdelete(canvas);
+	memdelete(fog);
+	memdelete(particles_storage);
+	memdelete(light_storage);
+	memdelete(mesh_storage);
+	memdelete(material_storage);
+	memdelete(texture_storage);
+	memdelete(utilities);
+
+	//only need to erase these, the rest are erased by cascade
+	blit.shader.version_free(blit.shader_version);
+	RD::get_singleton()-&gt;free_rid(blit.index_buffer);
+	RD::get_singleton()-&gt;free_rid(blit.sampler);
+}</pre></details></section><section><h2 id="f5"><code>RendererCompositorRD::BlitPipelines RendererCompositorRD::_get_blit_pipelines_for_format(RenderingDevice::FramebufferFormatID format)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/renderer_compositor_rd.cpp#L191-L203">Строки 191–203</a> · Объявление или определение<p>Выражения возврата · <code>it-&gt;value</code>, <code>pipelines</code></p><p>Вызовы в исходнике · <code>RendererCompositorRD::_get_blit_pipelines_for_format</code>, <code>pipelines_by_format.find</code>, <code>pipelines_by_format.end</code>, <code>RD::get_singleton</code>, <code>shader.version_get_shader</code>, <code>RD::PipelineRasterizationState</code>, <code>RD::PipelineMultisampleState</code>, <code>RD::PipelineDepthStencilState</code></p><details><summary>Текст исходника</summary><pre>RendererCompositorRD::BlitPipelines RendererCompositorRD::_get_blit_pipelines_for_format(RenderingDevice::FramebufferFormatID format) {
+	HashMap&lt;RenderingDevice::FramebufferFormatID, BlitPipelines&gt;::Iterator it = blit.pipelines_by_format.find(format);
+	if (it != blit.pipelines_by_format.end()) {
+		return it-&gt;value;
+	}
+
+	BlitPipelines pipelines;
+	for (int i = 0; i &lt; BLIT_MODE_MAX; i++) {
+		pipelines.pipelines[i] = RD::get_singleton()-&gt;render_pipeline_create(blit.shader.version_get_shader(blit.shader_version, i), format, RD::INVALID_ID, RD::RENDER_PRIMITIVE_TRIANGLES, RD::PipelineRasterizationState(), RD::PipelineMultisampleState(), RD::PipelineDepthStencilState(), i == BLIT_MODE_NORMAL_ALPHA ? RenderingDevice::PipelineColorBlendState::create_blend() : RenderingDevice::PipelineColorBlendState::create_disabled(), 0);
+	}
+	blit.pipelines_by_format.insert(format, pipelines);
+	return pipelines;
+}</pre></details></section><section><h2 id="f6"><code>float RendererCompositorRD::_compute_reference_multiplier(RD::ColorSpace p_color_space,const float p_reference_luminance,const float p_linear_luminance_scale)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/renderer_compositor_rd.cpp#L205-L212">Строки 205–212</a> · Объявление или определение<p>Выражения возврата · <code>p_reference_luminance / p_linear_luminance_scale</code>, <code>1.0f</code></p><p>Вызовы в исходнике · <code>RendererCompositorRD::_compute_reference_multiplier</code></p><details><summary>Текст исходника</summary><pre>float RendererCompositorRD::_compute_reference_multiplier(RD::ColorSpace p_color_space, const float p_reference_luminance, const float p_linear_luminance_scale) {
+	switch (p_color_space) {
+		case RD::COLOR_SPACE_REC709_LINEAR:
+			return p_reference_luminance / p_linear_luminance_scale;
+		default:
+			return 1.0f;
+	}
+}</pre></details></section><section><h2 id="f7"><code>void RendererCompositorRD::set_boot_image_with_stretch(const Ref&lt;Image&gt; &amp; p_image,const Color &amp; p_color,RSE::SplashStretchMode p_stretch_mode,bool p_use_filter)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/renderer_compositor_rd.cpp#L214-L311">Строки 214–311</a> · Объявление или определение<p>Вызовы в исходнике · <code>RendererCompositorRD::set_boot_image_with_stretch</code>, <code>p_image.is_null</code>, <code>p_image-&gt;is_empty</code>, <code>RD::get_singleton</code>, <code>texture_storage-&gt;texture_allocate</code>, <code>texture_storage-&gt;texture_2d_initialize</code>, <code>texture_storage-&gt;texture_get_rd_texture</code>, <code>u.append_id</code></p><details><summary>Текст исходника</summary><pre>void RendererCompositorRD::set_boot_image_with_stretch(const Ref&lt;Image&gt; &amp;p_image, const Color &amp;p_color, RSE::SplashStretchMode p_stretch_mode, bool p_use_filter) {
+	if (p_image.is_null() || p_image-&gt;is_empty()) {
+		return;
+	}
+
+	Error err = RD::get_singleton()-&gt;screen_prepare_for_drawing(DisplayServerEnums::MAIN_WINDOW_ID);
+	if (err != OK) {
+		// Window is minimized and does not have valid swapchain, skip drawing without printing errors.
+		return;
+	}
+
+	BlitPipelines blit_pipelines = _get_blit_pipelines_for_format(RD::get_singleton()-&gt;screen_get_framebuffer_format(DisplayServerEnums::MAIN_WINDOW_ID));
+
+	RID texture = texture_storage-&gt;texture_allocate();
+	texture_storage-&gt;texture_2d_initialize(texture, p_image);
+	RID rd_texture = texture_storage-&gt;texture_get_rd_texture(texture, false);
+
+	RD::SamplerState sampler_state;
+	sampler_state.min_filter = p_use_filter ? RD::SAMPLER_FILTER_LINEAR : RD::SAMPLER_FILTER_NEAREST;
+	sampler_state.mag_filter = p_use_filter ? RD::SAMPLER_FILTER_LINEAR : RD::SAMPLER_FILTER_NEAREST;
+	sampler_state.max_lod = 0;
+	RID sampler = RD::get_singleton()-&gt;sampler_create(sampler_state);
+
+	RID uset;
+	{
+		Vector&lt;RD::Uniform&gt; uniforms;
+		RD::Uniform u;
+		u.uniform_type = RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE;
+		u.binding = 0;
+		u.append_id(sampler);
+		u.append_id(rd_texture);
+		uniforms.push_back(u);
+		uset = RD::get_singleton()-&gt;uniform_set_create(uniforms, blit.shader.version_get_shader(blit.shader_version, BLIT_MODE_NORMAL), 0);
+	}
+
+	Size2 window_size = DisplayServer::get_singleton()-&gt;window_get_size();
+
+	Rect2 screenrect = RenderingServerTypes::get_splash_stretched_screen_rect(p_image-&gt;get_size(), window_size, p_stretch_mode);
+	screenrect.position /= window_size;
+	screenrect.size /= window_size;
+
+	const RD::ColorSpace color_space = RD::get_singleton()-&gt;screen_get_color_space(DisplayServerEnums::MAIN_WINDOW_ID);
+	const float reference_luminance = RD::get_singleton()-&gt;get_context_driver()-&gt;window_get_hdr_output_reference_luminance(DisplayServerEnums::MAIN_WINDOW_ID);
+	const float linear_luminance_scale = RD::get_singleton()-&gt;get_context_driver()-&gt;window_get_hdr_output_linear_luminance_scale(DisplayServerEnums::MAIN_WINDOW_ID);
+	const float output_max_value = RD::get_singleton()-&gt;get_context_driver()-&gt;window_get_output_max_linear_value(DisplayServerEnums::MAIN_WINDOW_ID);
+	const float reference_multiplier = _compute_reference_multiplier(color_space, reference_luminance, linear_luminance_scale);
+
+	Color clear_color = p_color;
+	if (color_space != RD::COLOR_SPACE_REC709_NONLINEAR_SRGB) {
+		// draw_list_begin_for_screen requires linear-encoded Color when using an HDR buffer.
+		clear_color = p_color.srgb_to_linear();
+
+		clear_color.r *= reference_multiplier;
+		clear_color.g *= reference_multiplier;
+		clear_color.b *= reference_multiplier;
+	}
+
+	RD::DrawListID draw_list = RD::get_singleton()-&gt;draw_list_begin_for_screen(DisplayServerEnums::MAIN_WINDOW_ID, clear_color);
+
+	RD::get_singleton()-&gt;draw_list_bind_render_pipeline(draw_list, blit_pipelines.pipelines[BLIT_MODE_NORMAL_ALPHA]);
+	RD::get_singleton()-&gt;draw_list_bind_index_array(draw_list, blit.array);
+	RD::get_singleton()-&gt;draw_list_bind_uniform_set(draw_list, uset, 0);
+
+	const int screen_rotation_degrees = -RD::get_singleton()-&gt;screen_get_pre_rotation_degrees(DisplayServerEnums::MAIN_WINDOW_ID);
+	float screen_rotation = Math::deg_to_rad((float)screen_rotation_degrees);
+	blit.push_constant.rotation_cos = Math::cos(screen_rotation);
+	blit.push_constant.rotation_sin = Math::sin(screen_rotation);
+	blit.push_constant.src_rect[0] = 0.0;
+	blit.push_constant.src_rect[1] = 0.0;
+	blit.push_constant.src_rect[2] = 1.0;
+	blit.push_constant.src_rect[3] = 1.0;
+	blit.push_constant.dst_rect[0] = screenrect.position.x;
+	blit.push_constant.dst_rect[1] = screenrect.position.y;
+	blit.push_constant.dst_rect[2] = screenrect.size.width;
+	blit.push_constant.dst_rect[3] = screenrect.size.height;
+	blit.push_constant.layer = 0;
+	blit.push_constant.eye_center[0] = 0;
+	blit.push_constant.eye_center[1] = 0;
+	blit.push_constant.k1 = 0;
+	blit.push_constant.k2 = 0;
+	blit.push_constant.upscale = 1.0;
+	blit.push_constant.aspect_ratio = 1.0;
+	blit.push_constant.source_is_srgb = true;
+	blit.push_constant.use_debanding = false;
+	blit.push_constant.target_color_space = color_space;
+	blit.push_constant.reference_multiplier = reference_multiplier;
+	blit.push_constant.output_max_value = output_max_value;
+
+	RD::get_singleton()-&gt;draw_list_set_push_constant(draw_list, &amp;blit.push_constant, sizeof(BlitPushConstant));
+	RD::get_singleton()-&gt;draw_list_draw(draw_list, true);
+
+	RD::get_singleton()-&gt;draw_list_end();
+
+	RD::get_singleton()-&gt;swap_buffers(true);
+
+	texture_storage-&gt;texture_free(texture);
+	RD::get_singleton()-&gt;free_rid(sampler);
+}</pre></details></section><section><h2 id="f8"><code>RendererCompositorRD::RendererCompositorRD()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/renderer_compositor_rd.cpp#L315-L390">Строки 315–390</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(singleton != nullptr, &quot;A RendererCompositorRD singleton already exists.&quot;);</code></p><p>Вызовы в исходнике · <code>RendererCompositorRD::RendererCompositorRD</code>, <code>ShaderRD::set_shader_cache_save_compressed</code>, <code>ShaderRD::set_shader_cache_save_compressed_zstd</code>, <code>ShaderRD::set_shader_cache_save_debug</code>, <code>Engine::get_singleton</code>, <code>shader_cache_user_dir.is_empty</code>, <code>DirAccess::open</code>, <code>user_da.is_null</code></p><details><summary>Текст исходника</summary><pre>RendererCompositorRD::RendererCompositorRD() {
+	uniform_set_cache = memnew(UniformSetCacheRD);
+	framebuffer_cache = memnew(FramebufferCacheRD);
+
+	bool shader_cache_enabled = GLOBAL_GET(&quot;rendering/shader_compiler/shader_cache/enabled&quot;);
+	bool compress = GLOBAL_GET(&quot;rendering/shader_compiler/shader_cache/compress&quot;);
+	bool use_zstd = GLOBAL_GET(&quot;rendering/shader_compiler/shader_cache/use_zstd_compression&quot;);
+	bool strip_debug = GLOBAL_GET(&quot;rendering/shader_compiler/shader_cache/strip_debug&quot;);
+	ShaderRD::set_shader_cache_save_compressed(compress);
+	ShaderRD::set_shader_cache_save_compressed_zstd(use_zstd);
+	ShaderRD::set_shader_cache_save_debug(!strip_debug);
+
+	// Shader cache is forcefully enabled when running the editor.
+	if (shader_cache_enabled || Engine::get_singleton()-&gt;is_editor_hint()) {
+		// Attempt to create a folder for the shader cache that the user can write to. Shaders will only be attempted to be saved if this path exists.
+		String shader_cache_user_dir = Engine::get_singleton()-&gt;get_shader_cache_path();
+		if (shader_cache_user_dir.is_empty()) {
+			shader_cache_user_dir = &quot;user://&quot;;
+		}
+
+		Ref&lt;DirAccess&gt; user_da = DirAccess::open(shader_cache_user_dir);
+		if (user_da.is_null()) {
+			ERR_PRINT(&quot;Can&#x27;t create shader cache folder, no shader caching will happen: &quot; + shader_cache_user_dir);
+		} else {
+			Error err = user_da-&gt;change_dir(&quot;shader_cache&quot;);
+			if (err != OK) {
+				err = user_da-&gt;make_dir(&quot;shader_cache&quot;);
+			}
+
+			if (err != OK) {
+				ERR_PRINT(&quot;Can&#x27;t create shader cache folder, no shader caching will happen: &quot; + shader_cache_user_dir);
+			} else {
+				shader_cache_user_dir = shader_cache_user_dir.path_join(&quot;shader_cache&quot;);
+				ShaderRD::set_shader_cache_user_dir(shader_cache_user_dir);
+			}
+		}
+
+		// Check if a directory exists for the shader cache to pull shaders from as read-only. This is used on exported projects with baked shaders.
+		String shader_cache_res_dir = &quot;res://.godot/shader_cache&quot;;
+		Ref&lt;DirAccess&gt; res_da = DirAccess::open(shader_cache_res_dir);
+		if (res_da.is_valid()) {
+			ShaderRD::set_shader_cache_res_dir(shader_cache_res_dir);
+		}
+	}
+
+	ERR_FAIL_COND_MSG(singleton != nullptr, &quot;A RendererCompositorRD singleton already exists.&quot;);
+	singleton = this;
+
+	utilities = memnew(RendererRD::Utilities);
+	texture_storage = memnew(RendererRD::TextureStorage);
+	material_storage = memnew(RendererRD::MaterialStorage);
+	mesh_storage = memnew(RendererRD::MeshStorage);
+	light_storage = memnew(RendererRD::LightStorage);
+	particles_storage = memnew(RendererRD::ParticlesStorage);
+	fog = memnew(RendererRD::Fog);
+	canvas = memnew(RendererCanvasRenderRD());
+	texture_storage-&gt;_tex_blit_shader_initialize();
+
+	String rendering_method = OS::get_singleton()-&gt;get_current_rendering_method();
+	uint64_t textures_per_stage = RD::get_singleton()-&gt;limit_get(RD::LIMIT_MAX_TEXTURES_PER_SHADER_STAGE);
+
+	if (rendering_method == &quot;mobile&quot; || textures_per_stage &lt; 48) {
+		if (rendering_method == &quot;forward_plus&quot;) {
+			WARN_PRINT_ONCE(&quot;Platform supports less than 48 textures per stage which is less than required by the Clustered renderer. Defaulting to Mobile renderer.&quot;);
+		}
+		scene = memnew(RendererSceneRenderImplementation::RenderForwardMobile());
+	} else if (rendering_method == &quot;forward_plus&quot;) {
+		scene = memnew(RendererSceneRenderImplementation::RenderForwardClustered());
+	} else {
+		// Fall back to our high end renderer.
+		ERR_PRINT(vformat(&quot;Cannot instantiate RenderingDevice-based renderer with renderer type &#x27;%s&#x27;. Defaulting to Forward+ renderer.&quot;, rendering_method));
+		scene = memnew(RendererSceneRenderImplementation::RenderForwardClustered());
+	}
+
+	scene-&gt;init();
+}</pre></details></section><section><h2 id="f9"><code>RendererCompositorRD::~RendererCompositorRD()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/renderer_compositor_rd.cpp#L392-L398">Строки 392–398</a> · Объявление или определение<p>Вызовы в исходнике · <code>ShaderRD::set_shader_cache_user_dir</code>, <code>ShaderRD::set_shader_cache_res_dir</code></p><details><summary>Текст исходника</summary><pre>RendererCompositorRD::~RendererCompositorRD() {
+	singleton = nullptr;
+	memdelete(uniform_set_cache);
+	memdelete(framebuffer_cache);
+	ShaderRD::set_shader_cache_user_dir(String());
+	ShaderRD::set_shader_cache_res_dir(String());
+}</pre></details></section></main></html>

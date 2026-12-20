@@ -1,0 +1,230 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/extension/gdextension_interface_header_generator.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/extension/gdextension_interface_header_generator.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_interface_header_generator.cpp">Файл в релизе</a><section><h2 id="f0"><code>void GDExtensionInterfaceHeaderGenerator::generate_gdextension_interface_header(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_interface_header_generator.cpp#L69-L119">Строки 69–119</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(fa.is_null(), vformat(&quot;Cannot open file &#x27;%s&#x27; for writing.&quot;, p_path));</code>, <code>ERR_FAIL_COND(err);</code>, <code>ERR_FAIL_COND(data.is_empty());</code></p><p>Вызовы в исходнике · <code>GDExtensionInterfaceHeaderGenerator::generate_gdextension_interface_header</code>, <code>FileAccess::open</code>, <code>fa.is_null</code>, <code>GDExtensionInterfaceDump::load_gdextension_interface_file</code>, <code>String::utf8</code>, <code>bytes.ptr</code>, <code>bytes.size</code>, <code>json.instantiate</code></p><details><summary>Текст исходника</summary><pre>void GDExtensionInterfaceHeaderGenerator::generate_gdextension_interface_header(const String &amp;p_path) {
+	Ref&lt;FileAccess&gt; fa = FileAccess::open(p_path, FileAccess::WRITE);
+	ERR_FAIL_COND_MSG(fa.is_null(), vformat(&quot;Cannot open file &#x27;%s&#x27; for writing.&quot;, p_path));
+
+	Vector&lt;uint8_t&gt; bytes = GDExtensionInterfaceDump::load_gdextension_interface_file();
+	String json_string = String::utf8(Span&lt;char&gt;((char *)bytes.ptr(), bytes.size()));
+
+	Ref&lt;JSON&gt; json;
+	json.instantiate();
+	Error err = json-&gt;parse(json_string);
+	ERR_FAIL_COND(err);
+
+	Dictionary data = json-&gt;get_data();
+	ERR_FAIL_COND(data.is_empty());
+
+	fa-&gt;store_string(FILE_HEADER);
+
+	Array copyright = data[&quot;_copyright&quot;];
+	for (const Variant &amp;line : copyright) {
+		fa-&gt;store_line(line);
+	}
+
+	fa-&gt;store_string(INTRO);
+
+	Array types = data[&quot;types&quot;];
+	for (Dictionary type_dict : types) {
+		if (type_dict.has(&quot;description&quot;)) {
+			write_doc(fa, type_dict[&quot;description&quot;]);
+		}
+		String kind = type_dict[&quot;kind&quot;];
+		if (kind == &quot;handle&quot;) {
+			type_dict[&quot;type&quot;] = type_dict.get(&quot;is_const&quot;, false) ? &quot;const void*&quot; : &quot;void*&quot;;
+			write_simple_type(fa, type_dict);
+		} else if (kind == &quot;alias&quot;) {
+			write_simple_type(fa, type_dict);
+		} else if (kind == &quot;enum&quot;) {
+			write_enum_type(fa, type_dict);
+		} else if (kind == &quot;function&quot;) {
+			write_function_type(fa, type_dict);
+		} else if (kind == &quot;struct&quot;) {
+			write_struct_type(fa, type_dict);
+		}
+	}
+
+	Array interfaces = data[&quot;interface&quot;];
+	for (const Variant &amp;interface : interfaces) {
+		write_interface(fa, interface);
+	}
+
+	fa-&gt;store_string(OUTRO);
+}</pre></details></section><section><h2 id="f1"><code>void GDExtensionInterfaceHeaderGenerator::write_doc(const Ref&lt;FileAccess&gt; &amp; p_fa,const Array &amp; p_doc,const String &amp; p_indent)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_interface_header_generator.cpp#L121-L144">Строки 121–144</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDExtensionInterfaceHeaderGenerator::write_doc</code>, <code>p_doc.size</code>, <code>p_fa-&gt;store_string</code>, <code>p_fa-&gt;store_line</code></p><details><summary>Текст исходника</summary><pre>void GDExtensionInterfaceHeaderGenerator::write_doc(const Ref&lt;FileAccess&gt; &amp;p_fa, const Array &amp;p_doc, const String &amp;p_indent) {
+	if (p_doc.size() == 1) {
+		p_fa-&gt;store_string(vformat(&quot;%s/* %s */\n&quot;, p_indent, p_doc[0]));
+		return;
+	}
+
+	bool first = true;
+	for (const Variant &amp;line : p_doc) {
+		if (first) {
+			p_fa-&gt;store_string(p_indent + &quot;/*&quot;);
+			first = false;
+		} else {
+			p_fa-&gt;store_string(p_indent + &quot; *&quot;);
+		}
+
+		if (line == &quot;&quot;) {
+			p_fa-&gt;store_string(&quot;\n&quot;);
+		} else {
+			p_fa-&gt;store_line(String(&quot; &quot;) + (String)line);
+		}
+	}
+
+	p_fa-&gt;store_string(p_indent + &quot; */\n&quot;);
+}</pre></details></section><section><h2 id="f2"><code>void GDExtensionInterfaceHeaderGenerator::write_simple_type(const Ref&lt;FileAccess&gt; &amp; p_fa,const Dictionary &amp; p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_interface_header_generator.cpp#L146-L149">Строки 146–149</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDExtensionInterfaceHeaderGenerator::write_simple_type</code>, <code>p_fa-&gt;store_string</code></p><details><summary>Текст исходника</summary><pre>void GDExtensionInterfaceHeaderGenerator::write_simple_type(const Ref&lt;FileAccess&gt; &amp;p_fa, const Dictionary &amp;p_type) {
+	String type_and_name = format_type_and_name(p_type[&quot;type&quot;], p_type[&quot;name&quot;]);
+	p_fa-&gt;store_string(vformat(&quot;typedef %s;%s\n&quot;, type_and_name, make_deprecated_comment_for_type(p_type)));
+}</pre></details></section><section><h2 id="f3"><code>void GDExtensionInterfaceHeaderGenerator::write_enum_type(const Ref&lt;FileAccess&gt; &amp; p_fa,const Dictionary &amp; p_enum)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_interface_header_generator.cpp#L151-L161">Строки 151–161</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDExtensionInterfaceHeaderGenerator::write_enum_type</code>, <code>p_fa-&gt;store_string</code>, <code>value_dict.has</code></p><details><summary>Текст исходника</summary><pre>void GDExtensionInterfaceHeaderGenerator::write_enum_type(const Ref&lt;FileAccess&gt; &amp;p_fa, const Dictionary &amp;p_enum) {
+	p_fa-&gt;store_string(&quot;typedef enum {\n&quot;);
+	Array values = p_enum[&quot;values&quot;];
+	for (Dictionary value_dict : values) {
+		if (value_dict.has(&quot;description&quot;)) {
+			write_doc(p_fa, value_dict[&quot;description&quot;], &quot;\t&quot;);
+		}
+		p_fa-&gt;store_string(vformat(&quot;\t%s = %s,\n&quot;, value_dict[&quot;name&quot;], (int)value_dict[&quot;value&quot;]));
+	}
+	p_fa-&gt;store_string(vformat(&quot;} %s;%s\n\n&quot;, p_enum[&quot;name&quot;], make_deprecated_comment_for_type(p_enum)));
+}</pre></details></section><section><h2 id="f4"><code>void GDExtensionInterfaceHeaderGenerator::write_function_type(const Ref&lt;FileAccess&gt; &amp; p_fa,const Dictionary &amp; p_func)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_interface_header_generator.cpp#L163-L174">Строки 163–174</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDExtensionInterfaceHeaderGenerator::write_function_type</code>, <code>p_func.has</code>, <code>p_fa-&gt;store_string</code></p><details><summary>Текст исходника</summary><pre>void GDExtensionInterfaceHeaderGenerator::write_function_type(const Ref&lt;FileAccess&gt; &amp;p_fa, const Dictionary &amp;p_func) {
+	String args_text = p_func.has(&quot;arguments&quot;) ? make_args_text(p_func[&quot;arguments&quot;]) : &quot;&quot;;
+	String name_and_args = vformat(&quot;(*%s)(%s)&quot;, p_func[&quot;name&quot;], args_text);
+	String return_type;
+	if (p_func.has(&quot;return_value&quot;)) {
+		Dictionary ret = p_func[&quot;return_value&quot;];
+		return_type = ret[&quot;type&quot;];
+	} else {
+		return_type = &quot;void&quot;;
+	}
+	p_fa-&gt;store_string(vformat(&quot;typedef %s;%s\n&quot;, format_type_and_name(return_type, name_and_args), make_deprecated_comment_for_type(p_func)));
+}</pre></details></section><section><h2 id="f5"><code>void GDExtensionInterfaceHeaderGenerator::write_struct_type(const Ref&lt;FileAccess&gt; &amp; p_fa,const Dictionary &amp; p_struct)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_interface_header_generator.cpp#L176-L186">Строки 176–186</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDExtensionInterfaceHeaderGenerator::write_struct_type</code>, <code>p_fa-&gt;store_string</code>, <code>member_dict.has</code></p><details><summary>Текст исходника</summary><pre>void GDExtensionInterfaceHeaderGenerator::write_struct_type(const Ref&lt;FileAccess&gt; &amp;p_fa, const Dictionary &amp;p_struct) {
+	p_fa-&gt;store_string(&quot;typedef struct {\n&quot;);
+	Array members = p_struct[&quot;members&quot;];
+	for (Dictionary member_dict : members) {
+		if (member_dict.has(&quot;description&quot;)) {
+			write_doc(p_fa, member_dict[&quot;description&quot;], &quot;\t&quot;);
+		}
+		p_fa-&gt;store_string(vformat(&quot;\t%s;\n&quot;, format_type_and_name(member_dict[&quot;type&quot;], member_dict[&quot;name&quot;])));
+	}
+	p_fa-&gt;store_string(vformat(&quot;} %s;%s\n\n&quot;, p_struct[&quot;name&quot;], make_deprecated_comment_for_type(p_struct)));
+}</pre></details></section><section><h2 id="f6"><code>String GDExtensionInterfaceHeaderGenerator::format_type_and_name(const String &amp; p_type,const String &amp; p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_interface_header_generator.cpp#L188-L203">Строки 188–203</a> · Объявление или определение<p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>GDExtensionInterfaceHeaderGenerator::format_type_and_name</code>, <code>ret.ends_with</code>, <code>ret.substr</code>, <code>ret.size</code>, <code>p_name.is_empty</code></p><details><summary>Текст исходника</summary><pre>String GDExtensionInterfaceHeaderGenerator::format_type_and_name(const String &amp;p_type, const String &amp;p_name) {
+	String ret = p_type;
+	bool is_pointer = false;
+	if (ret.ends_with(&quot;*&quot;)) {
+		ret = ret.substr(0, ret.size() - 2) + &quot; *&quot;;
+		is_pointer = true;
+	}
+	if (!p_name.is_empty()) {
+		if (is_pointer) {
+			ret = ret + p_name;
+		} else {
+			ret = ret + &quot; &quot; + p_name;
+		}
+	}
+	return ret;
+}</pre></details></section><section><h2 id="f7"><code>String GDExtensionInterfaceHeaderGenerator::make_deprecated_message(const Dictionary &amp; p_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_interface_header_generator.cpp#L205-L215">Строки 205–215</a> · Объявление или определение<p>Выражения возврата · <code>String(&quot; &quot;).join(parts)</code></p><p>Вызовы в исходнике · <code>GDExtensionInterfaceHeaderGenerator::make_deprecated_message</code>, <code>parts.push_back</code>, <code>p_data.has</code></p><details><summary>Текст исходника</summary><pre>String GDExtensionInterfaceHeaderGenerator::make_deprecated_message(const Dictionary &amp;p_data) {
+	PackedStringArray parts;
+	parts.push_back(vformat(&quot;Deprecated in Godot %s.&quot;, p_data[&quot;since&quot;]));
+	if (p_data.has(&quot;message&quot;)) {
+		parts.push_back(p_data[&quot;message&quot;]);
+	}
+	if (p_data.has(&quot;replace_with&quot;)) {
+		parts.push_back(vformat(&quot;Use `%s` instead.&quot;, p_data[&quot;replace_with&quot;]));
+	}
+	return String(&quot; &quot;).join(parts);
+}</pre></details></section><section><h2 id="f8"><code>String GDExtensionInterfaceHeaderGenerator::make_deprecated_comment_for_type(const Dictionary &amp; p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_interface_header_generator.cpp#L217-L222">Строки 217–222</a> · Объявление или определение<p>Выражения возврата · <code>&quot;&quot;</code>, <code>vformat(&quot; /* %s */&quot;, make_deprecated_message(p_type[&quot;deprecated&quot;]))</code></p><p>Вызовы в исходнике · <code>GDExtensionInterfaceHeaderGenerator::make_deprecated_comment_for_type</code>, <code>p_type.has</code></p><details><summary>Текст исходника</summary><pre>String GDExtensionInterfaceHeaderGenerator::make_deprecated_comment_for_type(const Dictionary &amp;p_type) {
+	if (!p_type.has(&quot;deprecated&quot;)) {
+		return &quot;&quot;;
+	}
+	return vformat(&quot; /* %s */&quot;, make_deprecated_message(p_type[&quot;deprecated&quot;]));
+}</pre></details></section><section><h2 id="f9"><code>String GDExtensionInterfaceHeaderGenerator::make_args_text(const Array &amp; p_args)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_interface_header_generator.cpp#L224-L230">Строки 224–230</a> · Объявление или определение<p>Выражения возврата · <code>String(&quot;, &quot;).join(combined)</code></p><p>Вызовы в исходнике · <code>GDExtensionInterfaceHeaderGenerator::make_args_text</code>, <code>combined.push_back</code>, <code>arg_dict.get</code></p><details><summary>Текст исходника</summary><pre>String GDExtensionInterfaceHeaderGenerator::make_args_text(const Array &amp;p_args) {
+	Vector&lt;String&gt; combined;
+	for (Dictionary arg_dict : p_args) {
+		combined.push_back(format_type_and_name(arg_dict[&quot;type&quot;], arg_dict.get(&quot;name&quot;, String())));
+	}
+	return String(&quot;, &quot;).join(combined);
+}</pre></details></section><section><h2 id="f10"><code>void GDExtensionInterfaceHeaderGenerator::write_interface(const Ref&lt;FileAccess&gt; &amp; p_fa,const Dictionary &amp; p_interface)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/gdextension_interface_header_generator.cpp#L232-L318">Строки 232–318</a> · Объявление или определение<p>Вызовы в исходнике · <code>GDExtensionInterfaceHeaderGenerator::write_interface</code>, <code>doc.push_back</code>, <code>p_interface.has</code>, <code>orig_doc.size</code>, <code>args.size</code>, <code>arg_dict.has</code>, <code>ret.has</code>, <code>see_array.size</code></p><details><summary>Текст исходника</summary><pre>void GDExtensionInterfaceHeaderGenerator::write_interface(const Ref&lt;FileAccess&gt; &amp;p_fa, const Dictionary &amp;p_interface) {
+	Vector&lt;String&gt; doc;
+
+	doc.push_back(String(&quot;@name &quot;) + (String)p_interface[&quot;name&quot;]);
+	doc.push_back(String(&quot;@since &quot;) + (String)p_interface[&quot;since&quot;]);
+
+	if (p_interface.has(&quot;deprecated&quot;)) {
+		doc.push_back(String(&quot;@deprecated &quot;) + make_deprecated_message(p_interface[&quot;deprecated&quot;]));
+	}
+
+	Array orig_doc = p_interface[&quot;description&quot;];
+	for (int i = 0; i &lt; orig_doc.size(); i++) {
+		// Put an empty line before the 1st and 2nd lines.
+		if (i &lt;= 1) {
+			doc.push_back(&quot;&quot;);
+		}
+		doc.push_back(orig_doc[i]);
+	}
+
+	if (p_interface.has(&quot;arguments&quot;)) {
+		Array args = p_interface[&quot;arguments&quot;];
+		if (args.size() &gt; 0) {
+			doc.push_back(&quot;&quot;);
+			for (Dictionary arg_dict : args) {
+				String arg_string = String(&quot;@param &quot;) + (String)arg_dict[&quot;name&quot;];
+				if (arg_dict.has(&quot;description&quot;)) {
+					Array arg_doc = arg_dict[&quot;description&quot;];
+					for (const Variant &amp;d : arg_doc) {
+						arg_string += String(&quot; &quot;) + (String)d;
+					}
+				}
+				doc.push_back(arg_string);
+			}
+		}
+	}
+
+	if (p_interface.has(&quot;return_value&quot;)) {
+		Dictionary ret = p_interface[&quot;return_value&quot;];
+		String ret_string = String(&quot;@return&quot;);
+		if (ret.has(&quot;description&quot;)) {
+			Array arg_doc = ret[&quot;description&quot;];
+			for (const Variant &amp;d : arg_doc) {
+				ret_string += String(&quot; &quot;) + (String)d;
+			}
+		}
+		doc.push_back(&quot;&quot;);
+		doc.push_back(ret_string);
+	}
+
+	if (p_interface.has(&quot;see&quot;)) {
+		Array see_array = p_interface[&quot;see&quot;];
+		if (see_array.size() &gt; 0) {
+			doc.push_back(&quot;&quot;);
+			for (const Variant &amp;see : see_array) {
+				doc.push_back(String(&quot;@see &quot;) + (String)see);
+			}
+		}
+	}
+
+	p_fa-&gt;store_string(&quot;/**\n&quot;);
+	for (const String &amp;d : doc) {
+		if (d == &quot;&quot;) {
+			p_fa-&gt;store_string(&quot; *\n&quot;);
+		} else {
+			p_fa-&gt;store_string(vformat(&quot; * %s\n&quot;, d));
+		}
+	}
+	p_fa-&gt;store_string(&quot; */\n&quot;);
+
+	Dictionary func = p_interface.duplicate();
+	func.erase(&quot;deprecated&quot;);
+	if (p_interface.has(&quot;legacy_type_name&quot;)) {
+		// @todo When we can break compat, remove this! This maintains legacy type-o&#x27;s in some type names.
+		func[&quot;name&quot;] = p_interface[&quot;legacy_type_name&quot;];
+	} else {
+		// Cannot use `to_pascal_case()` because it&#x27;ll capitalize after numbers.
+		Vector&lt;String&gt; words = ((String)p_interface[&quot;name&quot;]).split(&quot;_&quot;);
+		for (String &amp;word : words) {
+			// Cannot use `capitalize()` on the whole string, because it&#x27;ll separate numbers with a space.
+			word[0] = String::char_uppercase(word[0]);
+		}
+		func[&quot;name&quot;] = String(&quot;GDExtensionInterface&quot;) + String().join(words);
+	}
+	write_function_type(p_fa, func);
+
+	p_fa-&gt;store_string(&quot;\n&quot;);
+}</pre></details></section></main></html>

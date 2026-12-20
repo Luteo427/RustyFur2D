@@ -1,0 +1,1864 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>doc/tools/make_rst.py</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>doc/tools/make_rst.py</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py">Файл в релизе</a><section><h2 id="f0"><code>None main()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L720-L897">Строки 720–897</a> · Объявление или определение<p>Вызовы в исходнике · <code>argparse.ArgumentParser</code>, <code>parser.add_argument</code>, <code>parser.add_mutually_exclusive_group</code>, <code>group.add_argument</code>, <code>parser.parse_args</code>, <code>path.join</code>, <code>path.dirname</code>, <code>path.realpath</code></p><details><summary>Текст исходника</summary><pre>def main() -&gt; None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(&quot;path&quot;, nargs=&quot;+&quot;, help=&quot;A path to an XML file or a directory containing XML files to parse.&quot;)
+    parser.add_argument(&quot;--filter&quot;, default=&quot;&quot;, help=&quot;The filepath pattern for XML files to filter.&quot;)
+    parser.add_argument(&quot;--lang&quot;, &quot;-l&quot;, default=&quot;en&quot;, help=&quot;Language to use for section headings.&quot;)
+    parser.add_argument(
+        &quot;--color&quot;,
+        action=&quot;store_true&quot;,
+        help=&quot;If passed, force colored output even if stdout is not a TTY (useful for continuous integration).&quot;,
+    )
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(&quot;--output&quot;, &quot;-o&quot;, default=&quot;.&quot;, help=&quot;The directory to save output .rst files in.&quot;)
+    group.add_argument(
+        &quot;--dry-run&quot;,
+        action=&quot;store_true&quot;,
+        help=&quot;If passed, no output will be generated and XML files are only checked for errors.&quot;,
+    )
+    parser.add_argument(
+        &quot;--verbose&quot;,
+        action=&quot;store_true&quot;,
+        help=&quot;If passed, enables verbose printing.&quot;,
+    )
+    args = parser.parse_args()
+
+    if args.color:
+        force_stdout_color(True)
+        force_stderr_color(True)
+
+    # Retrieve heading translations for the given language.
+    if not args.dry_run and args.lang != &quot;en&quot;:
+        global writing_translation
+        writing_translation = True
+        lang_file = os.path.join(
+            os.path.dirname(os.path.realpath(__file__)), &quot;..&quot;, &quot;translations&quot;, &quot;{}.po&quot;.format(args.lang)
+        )
+        if os.path.exists(lang_file):
+            try:
+                import polib  # type: ignore
+            except ImportError:
+                print(&quot;Base template strings localization requires `polib`.&quot;)
+                exit(1)
+
+            pofile = polib.pofile(lang_file)
+            for entry in pofile.translated_entries():
+                if entry.msgid in BASE_STRINGS:
+                    strings_l10n[entry.msgid] = entry.msgstr
+        else:
+            print(f&#x27;No PO file at &quot;{lang_file}&quot; for language &quot;{args.lang}&quot;.&#x27;)
+
+    print(&quot;Checking for errors in the XML class reference...&quot;)
+
+    file_list: list[str] = []
+
+    for path in args.path:
+        # Cut off trailing slashes so os.path.basename doesn&#x27;t choke.
+        if path.endswith(&quot;/&quot;) or path.endswith(&quot;\\&quot;):
+            path = path[:-1]
+
+        if os.path.basename(path) in [&quot;modules&quot;, &quot;platform&quot;]:
+            for subdir, dirs, _ in os.walk(path):
+                if &quot;doc_classes&quot; in dirs:
+                    doc_dir = os.path.join(subdir, &quot;doc_classes&quot;)
+                    class_file_names = (f for f in os.listdir(doc_dir) if f.endswith(&quot;.xml&quot;))
+                    file_list += (os.path.join(doc_dir, f) for f in class_file_names)
+
+        elif os.path.isdir(path):
+            file_list += (os.path.join(path, f) for f in os.listdir(path) if f.endswith(&quot;.xml&quot;))
+
+        elif os.path.isfile(path):
+            if not path.endswith(&quot;.xml&quot;):
+                print(f&#x27;Got non-.xml file &quot;{path}&quot; in input, skipping.&#x27;)
+                continue
+
+            file_list.append(path)
+
+    classes: dict[str, tuple[ET.Element, str]] = {}
+    state = State()
+
+    for cur_file in file_list:
+        try:
+            tree = ET.parse(cur_file)
+        except ET.ParseError as e:
+            print_error(f&quot;{cur_file}: Parse error while reading the file: {e}&quot;, state)
+            continue
+        doc = tree.getroot()
+
+        name = doc.attrib[&quot;name&quot;]
+        if name in classes:
+            print_error(f&#x27;{cur_file}: Duplicate class &quot;{name}&quot;.&#x27;, state)
+            continue
+
+        classes[name] = (doc, cur_file)
+
+    for name, data in classes.items():
+        try:
+            state.parse_class(data[0], data[1])
+        except Exception as e:
+            print_error(f&quot;{name}.xml: Exception while parsing class: {e}&quot;, state)
+
+    state.sort_classes()
+
+    pattern = re.compile(args.filter)
+
+    # Create the output folder recursively if it doesn&#x27;t already exist.
+    os.makedirs(args.output, exist_ok=True)
+
+    print(&quot;Generating the RST class reference...&quot;)
+
+    grouped_classes: dict[str, list[str]] = {}
+
+    for class_name, class_def in state.classes.items():
+        if args.filter and not pattern.search(class_def.filepath):
+            continue
+        state.current_class = class_name
+
+        class_def.update_class_group(state)
+        make_rst_class(class_def, state, args.dry_run, args.output)
+
+        if class_def.class_group not in grouped_classes:
+            grouped_classes[class_def.class_group] = []
+        grouped_classes[class_def.class_group].append(class_name)
+
+        if class_def.api_type == &quot;editor&quot;:
+            if &quot;editor&quot; not in grouped_classes:
+                grouped_classes[&quot;editor&quot;] = []
+            grouped_classes[&quot;editor&quot;].append(class_name)
+
+    print(&quot;&quot;)
+    print(&quot;Generating the index file...&quot;)
+
+    make_rst_index(grouped_classes, args.dry_run, args.output)
+
+    print(&quot;&quot;)
+
+    # Print out checks.
+
+    if state.script_language_parity_check.hit_count &gt; 0:
+        if not args.verbose:
+            print(
+                f&quot;{Ansi.YELLOW}{state.script_language_parity_check.hit_count} code samples failed parity check. Use --verbose to get more information.{Ansi.RESET}&quot;
+            )
+        else:
+            print(
+                f&quot;{Ansi.YELLOW}{state.script_language_parity_check.hit_count} code samples failed parity check:{Ansi.RESET}&quot;
+            )
+
+            for class_name in state.script_language_parity_check.hit_map.keys():
+                class_hits = state.script_language_parity_check.hit_map[class_name]
+                print(f&#x27;{Ansi.YELLOW}- {len(class_hits)} hits in class &quot;{class_name}&quot;{Ansi.RESET}&#x27;)
+
+                for context, error in class_hits:
+                    print(f&quot;  - {error} in {format_context_name(context)}&quot;)
+        print(&quot;&quot;)
+
+    # Print out warnings and errors, or lack thereof, and exit with an appropriate code.
+
+    if state.num_warnings &gt;= 2:
+        print(
+            f&quot;{Ansi.YELLOW}{state.num_warnings} warnings were found in the class reference XML. Please check the messages above.{Ansi.RESET}&quot;
+        )
+    elif state.num_warnings == 1:
+        print(
+            f&quot;{Ansi.YELLOW}1 warning was found in the class reference XML. Please check the messages above.{Ansi.RESET}&quot;
+        )
+
+    if state.num_errors &gt;= 2:
+        print(
+            f&quot;{Ansi.RED}{state.num_errors} errors were found in the class reference XML. Please check the messages above.{Ansi.RESET}&quot;
+        )
+    elif state.num_errors == 1:
+        print(f&quot;{Ansi.RED}1 error was found in the class reference XML. Please check the messages above.{Ansi.RESET}&quot;)
+
+    if state.num_warnings == 0 and state.num_errors == 0:
+        print(f&quot;{Ansi.GREEN}No warnings or errors found in the class reference XML.{Ansi.RESET}&quot;)
+        if not args.dry_run:
+            print(f&quot;Wrote reStructuredText files for each class to: {args.output}&quot;)
+    else:
+        exit(1)</pre></details></section><section><h2 id="f1"><code>None print_error(error: str, state: State)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L903-L905">Строки 903–905</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>def print_error(error: str, state: State) -&gt; None:
+    print(f&quot;{Ansi.RED}{Ansi.BOLD}ERROR:{Ansi.REGULAR} {error}{Ansi.RESET}&quot;)
+    state.num_errors += 1</pre></details></section><section><h2 id="f2"><code>None print_warning(warning: str, state: State)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L908-L910">Строки 908–910</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>def print_warning(warning: str, state: State) -&gt; None:
+    print(f&quot;{Ansi.YELLOW}{Ansi.BOLD}WARNING:{Ansi.REGULAR} {warning}{Ansi.RESET}&quot;)
+    state.num_warnings += 1</pre></details></section><section><h2 id="f3"><code>str translate(string: str)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L913-L918">Строки 913–918</a> · Объявление или определение<p>Вызовы в исходнике · <code>strings_l10n.get</code></p><details><summary>Текст исходника</summary><pre>def translate(string: str) -&gt; str:
+    &quot;&quot;&quot;Translate a string based on translations sourced from `doc/translations/*.po`
+    for a language if defined via the --lang command line argument.
+    Returns the original string if no translation exists.
+    &quot;&quot;&quot;
+    return strings_l10n.get(string, string)</pre></details></section><section><h2 id="f4"><code>str get_git_branch()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L921-L925">Строки 921–925</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>def get_git_branch() -&gt; str:
+    if hasattr(version, &quot;docs&quot;) and version.docs != &quot;latest&quot;:
+        return version.docs
+
+    return &quot;master&quot;</pre></details></section><section><h2 id="f5"><code>None make_rst_class(class_def: ClassDef, state: State, dry_run: bool, output_dir: str)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L931-L1533">Строки 931–1533</a> · Объявление или определение<p>Вызовы в исходнике · <code>path.join</code>, <code>f.write</code>, <code>path.relpath</code>, <code>inherits.strip</code>, <code>inode.strip</code>, <code>classes.values</code>, <code>inherited.append</code>, <code>brief_description.strip</code></p><details><summary>Текст исходника</summary><pre>def make_rst_class(class_def: ClassDef, state: State, dry_run: bool, output_dir: str) -&gt; None:
+    class_name = class_def.name
+    with open(
+        os.devnull if dry_run else os.path.join(output_dir, f&quot;class_{sanitize_class_name(class_name, True)}.rst&quot;),
+        &quot;w&quot;,
+        encoding=&quot;utf-8&quot;,
+        newline=&quot;\n&quot;,
+    ) as f:
+        # Remove the &quot;Edit on Github&quot; button from the online docs page.
+        f.write(&quot;:github_url: hide\n\n&quot;)
+
+        # Add keywords metadata.
+        if class_def.keywords is not None and class_def.keywords != &quot;&quot;:
+            f.write(f&quot;.. meta::\n\t:keywords: {class_def.keywords}\n\n&quot;)
+
+        if not writing_translation:  # Skip for translations to reduce diff.
+            # Warn contributors not to edit this file directly.
+            # Also provide links to the source files for reference.
+            git_branch = get_git_branch()
+            source_xml_path = os.path.relpath(class_def.filepath, root_directory).replace(&quot;\\&quot;, &quot;/&quot;)
+            source_github_url = f&quot;https://github.com/godotengine/godot/tree/{git_branch}/{source_xml_path}&quot;
+            generator_github_url = f&quot;https://github.com/godotengine/godot/tree/{git_branch}/doc/tools/make_rst.py&quot;
+
+            f.write(&quot;.. DO NOT EDIT THIS FILE!!!\n&quot;)
+            f.write(&quot;.. Generated automatically from Godot engine sources.\n&quot;)
+            f.write(f&quot;.. Generator: {generator_github_url}.\n&quot;)
+            f.write(f&quot;.. XML source: {source_github_url}.\n\n&quot;)
+
+        # Document reference id and header.
+        f.write(f&quot;.. _class_{sanitize_class_name(class_name)}:\n\n&quot;)
+        f.write(make_heading(class_name, &quot;=&quot;, False))
+
+        f.write(make_deprecated_experimental(class_def, state))
+
+        ### INHERITANCE TREE ###
+
+        # Ascendants
+        if class_def.inherits:
+            inherits = class_def.inherits.strip()
+            f.write(f&quot;**{translate(&#x27;Inherits:&#x27;)}** &quot;)
+            first = True
+            while inherits is not None:
+                if not first:
+                    f.write(&quot; **&lt;** &quot;)
+                else:
+                    first = False
+
+                f.write(make_type(inherits, state))
+
+                if inherits not in state.classes:
+                    break  # Parent unknown.
+
+                inode = state.classes[inherits].inherits
+                if inode:
+                    inherits = inode.strip()
+                else:
+                    break
+            f.write(&quot;\n\n&quot;)
+
+        # Descendants
+        inherited: list[str] = []
+        for c in state.classes.values():
+            if c.inherits and c.inherits.strip() == class_name:
+                inherited.append(c.name)
+
+        if len(inherited):
+            f.write(f&quot;**{translate(&#x27;Inherited By:&#x27;)}** &quot;)
+            for i, child in enumerate(inherited):
+                if i &gt; 0:
+                    f.write(&quot;, &quot;)
+                f.write(make_type(child, state))
+            f.write(&quot;\n\n&quot;)
+
+        ### INTRODUCTION ###
+
+        has_description = False
+
+        # Brief description
+        if class_def.brief_description is not None and class_def.brief_description.strip() != &quot;&quot;:
+            has_description = True
+
+            f.write(f&quot;{format_text_block(class_def.brief_description.strip(), class_def, state)}\n\n&quot;)
+
+        # Class description
+        if class_def.description is not None and class_def.description.strip() != &quot;&quot;:
+            has_description = True
+
+            f.write(&quot;.. rst-class:: classref-introduction-group\n\n&quot;)
+            f.write(make_heading(&quot;Description&quot;, &quot;-&quot;))
+
+            f.write(f&quot;{format_text_block(class_def.description.strip(), class_def, state)}\n\n&quot;)
+
+        if not has_description:
+            f.write(&quot;.. container:: contribute\n\n\t&quot;)
+            f.write(
+                translate(
+                    &quot;There is currently no description for this class. Please help us by `contributing one &lt;https://contributing.godotengine.org/en/latest/documentation/class_reference.html&gt;`__!&quot;
+                )
+                + &quot;\n\n&quot;
+            )
+
+        if class_def.name in CLASSES_WITH_CSHARP_DIFFERENCES:
+            f.write(&quot;.. note::\n\n\t&quot;)
+            f.write(
+                translate(
+                    &quot;There are notable differences when using this API with C#. See :ref:`doc_c_sharp_differences` for more information.&quot;
+                )
+                + &quot;\n\n&quot;
+            )
+
+        # Online tutorials
+        if len(class_def.tutorials) &gt; 0:
+            f.write(&quot;.. rst-class:: classref-introduction-group\n\n&quot;)
+            f.write(make_heading(&quot;Tutorials&quot;, &quot;-&quot;))
+
+            for url, title in class_def.tutorials:
+                f.write(f&quot;- {make_link(url, title)}\n\n&quot;)
+
+        ### REFERENCE TABLES ###
+
+        # Reused container for reference tables.
+        ml: list[tuple[str | None, ...]] = []
+
+        # Properties reference table
+        if len(class_def.properties) &gt; 0:
+            f.write(&quot;.. rst-class:: classref-reftable-group\n\n&quot;)
+            f.write(make_heading(&quot;Properties&quot;, &quot;-&quot;))
+
+            ml = []
+            for property_def in class_def.properties.values():
+                type_rst = property_def.type_name.to_rst(state)
+                default = property_def.default_value
+                if default is not None and property_def.overrides:
+                    ref = f&quot;:ref:`{property_def.overrides}&lt;class_{sanitize_class_name(property_def.overrides)}_property_{property_def.name}&gt;`&quot;
+                    # Not using translate() for now as it breaks table formatting.
+                    ml.append((type_rst, property_def.name, f&quot;{default} (overrides {ref})&quot;))
+                else:
+                    ref = f&quot;:ref:`{property_def.name}&lt;class_{sanitize_class_name(class_name)}_property_{property_def.name}&gt;`&quot;
+                    ml.append((type_rst, ref, default))
+
+            format_table(f, ml, True)
+
+        # Constructors, Methods, Operators reference tables
+        if len(class_def.constructors) &gt; 0:
+            f.write(&quot;.. rst-class:: classref-reftable-group\n\n&quot;)
+            f.write(make_heading(&quot;Constructors&quot;, &quot;-&quot;))
+
+            ml = []
+            for method_list in class_def.constructors.values():
+                for m in method_list:
+                    ml.append(make_method_signature(class_def, m, &quot;constructor&quot;, state))
+
+            format_table(f, ml)
+
+        if len(class_def.methods) &gt; 0:
+            f.write(&quot;.. rst-class:: classref-reftable-group\n\n&quot;)
+            f.write(make_heading(&quot;Methods&quot;, &quot;-&quot;))
+
+            ml = []
+            for method_list in class_def.methods.values():
+                for m in method_list:
+                    ml.append(make_method_signature(class_def, m, &quot;method&quot;, state))
+
+            format_table(f, ml)
+
+        if len(class_def.operators) &gt; 0:
+            f.write(&quot;.. rst-class:: classref-reftable-group\n\n&quot;)
+            f.write(make_heading(&quot;Operators&quot;, &quot;-&quot;))
+
+            ml = []
+            for method_list in class_def.operators.values():
+                for m in method_list:
+                    ml.append(make_method_signature(class_def, m, &quot;operator&quot;, state))
+
+            format_table(f, ml)
+
+        # Theme properties reference table
+        if len(class_def.theme_items) &gt; 0:
+            f.write(&quot;.. rst-class:: classref-reftable-group\n\n&quot;)
+            f.write(make_heading(&quot;Theme Properties&quot;, &quot;-&quot;))
+
+            ml = []
+            for theme_item_def in class_def.theme_items.values():
+                ref = f&quot;:ref:`{theme_item_def.name}&lt;class_{sanitize_class_name(class_name)}_theme_{theme_item_def.data_name}_{theme_item_def.name}&gt;`&quot;
+                ml.append((theme_item_def.type_name.to_rst(state), ref, theme_item_def.default_value))
+
+            format_table(f, ml, True)
+
+        ### DETAILED DESCRIPTIONS ###
+
+        # Signal descriptions
+        if len(class_def.signals) &gt; 0:
+            f.write(make_separator(True))
+            f.write(&quot;.. rst-class:: classref-descriptions-group\n\n&quot;)
+            f.write(make_heading(&quot;Signals&quot;, &quot;-&quot;))
+
+            index = 0
+
+            for signal in class_def.signals.values():
+                if index != 0:
+                    f.write(make_separator())
+
+                # Create signal signature and anchor point.
+
+                signal_anchor = f&quot;class_{sanitize_class_name(class_name)}_signal_{signal.name}&quot;
+                f.write(f&quot;.. _{signal_anchor}:\n\n&quot;)
+                self_link = f&quot;:ref:`🔗&lt;{signal_anchor}&gt;`&quot;
+                f.write(&quot;.. rst-class:: classref-signal\n\n&quot;)
+
+                _, signature = make_method_signature(class_def, signal, &quot;&quot;, state)
+                f.write(f&quot;{signature} {self_link}\n\n&quot;)
+
+                # Add signal description, or a call to action if it&#x27;s missing.
+
+                f.write(make_deprecated_experimental(signal, state))
+
+                if signal.description is not None and signal.description.strip() != &quot;&quot;:
+                    f.write(f&quot;{format_text_block(signal.description.strip(), signal, state)}\n\n&quot;)
+                elif signal.deprecated is None and signal.experimental is None:
+                    f.write(&quot;.. container:: contribute\n\n\t&quot;)
+                    f.write(
+                        translate(
+                            &quot;There is currently no description for this signal. Please help us by `contributing one &lt;https://contributing.godotengine.org/en/latest/documentation/class_reference.html&gt;`__!&quot;
+                        )
+                        + &quot;\n\n&quot;
+                    )
+
+                index += 1
+
+        # Enumeration descriptions
+        if len(class_def.enums) &gt; 0:
+            f.write(make_separator(True))
+            f.write(&quot;.. rst-class:: classref-descriptions-group\n\n&quot;)
+            f.write(make_heading(&quot;Enumerations&quot;, &quot;-&quot;))
+
+            index = 0
+
+            for e in class_def.enums.values():
+                if index != 0:
+                    f.write(make_separator())
+
+                # Create enumeration signature and anchor point.
+
+                enum_anchor = f&quot;enum_{sanitize_class_name(class_name)}_{e.name}&quot;
+                f.write(f&quot;.. _{enum_anchor}:\n\n&quot;)
+                self_link = f&quot;:ref:`🔗&lt;{enum_anchor}&gt;`&quot;
+                f.write(&quot;.. rst-class:: classref-enumeration\n\n&quot;)
+
+                if e.is_bitfield:
+                    f.write(f&quot;flags **{e.name}**: {self_link}\n\n&quot;)
+                else:
+                    f.write(f&quot;enum **{e.name}**: {self_link}\n\n&quot;)
+
+                for value in e.values.values():
+                    # Also create signature and anchor point for each enum constant.
+
+                    f.write(f&quot;.. _class_{sanitize_class_name(class_name)}_constant_{value.name}:\n\n&quot;)
+                    f.write(&quot;.. rst-class:: classref-enumeration-constant\n\n&quot;)
+
+                    f.write(f&quot;{e.type_name.to_rst(state)} **{value.name}** = ``{value.value}``\n\n&quot;)
+
+                    # Add enum constant description.
+
+                    f.write(make_deprecated_experimental(value, state))
+
+                    if value.text is not None and value.text.strip() != &quot;&quot;:
+                        f.write(f&quot;{format_text_block(value.text.strip(), value, state)}&quot;)
+                    elif value.deprecated is None and value.experimental is None:
+                        f.write(&quot;.. container:: contribute\n\n\t&quot;)
+                        f.write(
+                            translate(
+                                &quot;There is currently no description for this enum. Please help us by `contributing one &lt;https://contributing.godotengine.org/en/latest/documentation/class_reference.html&gt;`__!&quot;
+                            )
+                            + &quot;\n\n&quot;
+                        )
+
+                    f.write(&quot;\n\n&quot;)
+
+                index += 1
+
+        # Constant descriptions
+        if len(class_def.constants) &gt; 0:
+            f.write(make_separator(True))
+            f.write(&quot;.. rst-class:: classref-descriptions-group\n\n&quot;)
+            f.write(make_heading(&quot;Constants&quot;, &quot;-&quot;))
+
+            for constant in class_def.constants.values():
+                # Create constant signature and anchor point.
+
+                constant_anchor = f&quot;class_{sanitize_class_name(class_name)}_constant_{constant.name}&quot;
+                f.write(f&quot;.. _{constant_anchor}:\n\n&quot;)
+                self_link = f&quot;:ref:`🔗&lt;{constant_anchor}&gt;`&quot;
+                f.write(&quot;.. rst-class:: classref-constant\n\n&quot;)
+
+                f.write(f&quot;**{constant.name}** = ``{constant.value}`` {self_link}\n\n&quot;)
+
+                # Add constant description.
+
+                f.write(make_deprecated_experimental(constant, state))
+
+                if constant.text is not None and constant.text.strip() != &quot;&quot;:
+                    f.write(f&quot;{format_text_block(constant.text.strip(), constant, state)}&quot;)
+                elif constant.deprecated is None and constant.experimental is None:
+                    f.write(&quot;.. container:: contribute\n\n\t&quot;)
+                    f.write(
+                        translate(
+                            &quot;There is currently no description for this constant. Please help us by `contributing one &lt;https://contributing.godotengine.org/en/latest/documentation/class_reference.html&gt;`__!&quot;
+                        )
+                        + &quot;\n\n&quot;
+                    )
+
+                f.write(&quot;\n\n&quot;)
+
+        # Annotation descriptions
+        if len(class_def.annotations) &gt; 0:
+            f.write(make_separator(True))
+            f.write(&quot;.. rst-class:: classref-descriptions-group\n\n&quot;)
+            f.write(make_heading(&quot;Annotations&quot;, &quot;-&quot;))
+
+            index = 0
+
+            for method_list in class_def.annotations.values():  # type: ignore
+                for i, m in enumerate(method_list):
+                    if index != 0:
+                        f.write(make_separator())
+
+                    # Create annotation signature and anchor point.
+
+                    self_link = &quot;&quot;
+                    if i == 0:
+                        annotation_anchor = f&quot;class_{sanitize_class_name(class_name)}_annotation_{m.name}&quot;
+                        f.write(f&quot;.. _{annotation_anchor}:\n\n&quot;)
+                        self_link = f&quot; :ref:`🔗&lt;{annotation_anchor}&gt;`&quot;
+
+                    f.write(&quot;.. rst-class:: classref-annotation\n\n&quot;)
+
+                    _, signature = make_method_signature(class_def, m, &quot;&quot;, state)
+                    f.write(f&quot;{signature}{self_link}\n\n&quot;)
+
+                    # Add annotation description, or a call to action if it&#x27;s missing.
+
+                    if m.description is not None and m.description.strip() != &quot;&quot;:
+                        f.write(f&quot;{format_text_block(m.description.strip(), m, state)}\n\n&quot;)
+                    else:
+                        f.write(&quot;.. container:: contribute\n\n\t&quot;)
+                        f.write(
+                            translate(
+                                &quot;There is currently no description for this annotation. Please help us by `contributing one &lt;https://contributing.godotengine.org/en/latest/documentation/class_reference.html&gt;`__!&quot;
+                            )
+                            + &quot;\n\n&quot;
+                        )
+
+                    index += 1
+
+        # Property descriptions
+        if any(not p.overrides for p in class_def.properties.values()) &gt; 0:
+            f.write(make_separator(True))
+            f.write(&quot;.. rst-class:: classref-descriptions-group\n\n&quot;)
+            f.write(make_heading(&quot;Property Descriptions&quot;, &quot;-&quot;))
+
+            index = 0
+
+            for property_def in class_def.properties.values():
+                if property_def.overrides:
+                    continue
+
+                if index != 0:
+                    f.write(make_separator())
+
+                # Create property signature and anchor point.
+
+                property_anchor = f&quot;class_{sanitize_class_name(class_name)}_property_{property_def.name}&quot;
+                f.write(f&quot;.. _{property_anchor}:\n\n&quot;)
+                self_link = f&quot;:ref:`🔗&lt;{property_anchor}&gt;`&quot;
+                f.write(&quot;.. rst-class:: classref-property\n\n&quot;)
+
+                property_default = &quot;&quot;
+                if property_def.default_value is not None:
+                    property_default = f&quot; = {property_def.default_value}&quot;
+                f.write(
+                    f&quot;{property_def.type_name.to_rst(state)} **{property_def.name}**{property_default} {self_link}\n\n&quot;
+                )
+
+                # Create property setter and getter records.
+
+                property_setget = &quot;&quot;
+
+                if property_def.setter is not None and not property_def.setter.startswith(&quot;_&quot;):
+                    property_setter = make_setter_signature(class_def, property_def, state)
+                    property_setget += f&quot;- {property_setter}\n&quot;
+
+                if property_def.getter is not None and not property_def.getter.startswith(&quot;_&quot;):
+                    property_getter = make_getter_signature(class_def, property_def, state)
+                    property_setget += f&quot;- {property_getter}\n&quot;
+
+                if property_setget != &quot;&quot;:
+                    f.write(&quot;.. rst-class:: classref-property-setget\n\n&quot;)
+                    f.write(property_setget)
+                    f.write(&quot;\n&quot;)
+
+                # Add property description, or a call to action if it&#x27;s missing.
+
+                f.write(make_deprecated_experimental(property_def, state))
+
+                if property_def.text is not None and property_def.text.strip() != &quot;&quot;:
+                    f.write(f&quot;{format_text_block(property_def.text.strip(), property_def, state)}\n\n&quot;)
+                elif property_def.deprecated is None and property_def.experimental is None:
+                    f.write(&quot;.. container:: contribute\n\n\t&quot;)
+                    f.write(
+                        translate(
+                            &quot;There is currently no description for this property. Please help us by `contributing one &lt;https://contributing.godotengine.org/en/latest/documentation/class_reference.html&gt;`__!&quot;
+                        )
+                        + &quot;\n\n&quot;
+                    )
+
+                # Add copy note to built-in properties returning `Packed*Array`.
+                if property_def.type_name.type_name in PACKED_ARRAY_TYPES:
+                    # See also `BASE_STRINGS` and `editor/doc/editor_help.cpp`.
+                    copy_note = f&quot;[b]Note:[/b] The returned array is [i]copied[/i] and any changes to it will not update the original property value. See [{property_def.type_name.type_name}] for more details.&quot;
+                    f.write(f&quot;{format_text_block(copy_note, property_def, state)}\n\n&quot;)
+
+                index += 1
+
+        # Constructor, Method, Operator descriptions
+        if len(class_def.constructors) &gt; 0:
+            f.write(make_separator(True))
+            f.write(&quot;.. rst-class:: classref-descriptions-group\n\n&quot;)
+            f.write(make_heading(&quot;Constructor Descriptions&quot;, &quot;-&quot;))
+
+            index = 0
+
+            for method_list in class_def.constructors.values():
+                for i, m in enumerate(method_list):
+                    if index != 0:
+                        f.write(make_separator())
+
+                    # Create constructor signature and anchor point.
+
+                    self_link = &quot;&quot;
+                    if i == 0:
+                        constructor_anchor = f&quot;class_{sanitize_class_name(class_name)}_constructor_{m.name}&quot;
+                        f.write(f&quot;.. _{constructor_anchor}:\n\n&quot;)
+                        self_link = f&quot; :ref:`🔗&lt;{constructor_anchor}&gt;`&quot;
+
+                    f.write(&quot;.. rst-class:: classref-constructor\n\n&quot;)
+
+                    ret_type, signature = make_method_signature(class_def, m, &quot;&quot;, state)
+                    f.write(f&quot;{ret_type} {signature}{self_link}\n\n&quot;)
+
+                    # Add constructor description, or a call to action if it&#x27;s missing.
+
+                    f.write(make_deprecated_experimental(m, state))
+
+                    if m.description is not None and m.description.strip() != &quot;&quot;:
+                        f.write(f&quot;{format_text_block(m.description.strip(), m, state)}\n\n&quot;)
+                    elif m.deprecated is None and m.experimental is None:
+                        f.write(&quot;.. container:: contribute\n\n\t&quot;)
+                        f.write(
+                            translate(
+                                &quot;There is currently no description for this constructor. Please help us by `contributing one &lt;https://contributing.godotengine.org/en/latest/documentation/class_reference.html&gt;`__!&quot;
+                            )
+                            + &quot;\n\n&quot;
+                        )
+
+                    index += 1
+
+        if len(class_def.methods) &gt; 0:
+            f.write(make_separator(True))
+            f.write(&quot;.. rst-class:: classref-descriptions-group\n\n&quot;)
+            f.write(make_heading(&quot;Method Descriptions&quot;, &quot;-&quot;))
+
+            index = 0
+
+            for method_list in class_def.methods.values():
+                for i, m in enumerate(method_list):
+                    if index != 0:
+                        f.write(make_separator())
+
+                    # Create method signature and anchor point.
+
+                    self_link = &quot;&quot;
+
+                    if i == 0:
+                        method_qualifier = &quot;&quot;
+                        if m.name.startswith(&quot;_&quot;):
+                            method_qualifier = &quot;private_&quot;
+                        method_anchor = f&quot;class_{sanitize_class_name(class_name)}_{method_qualifier}method_{m.name}&quot;
+                        f.write(f&quot;.. _{method_anchor}:\n\n&quot;)
+                        self_link = f&quot; :ref:`🔗&lt;{method_anchor}&gt;`&quot;
+
+                    f.write(&quot;.. rst-class:: classref-method\n\n&quot;)
+
+                    ret_type, signature = make_method_signature(class_def, m, &quot;&quot;, state)
+
+                    f.write(f&quot;{ret_type} {signature}{self_link}\n\n&quot;)
+
+                    # Add method description, or a call to action if it&#x27;s missing.
+
+                    f.write(make_deprecated_experimental(m, state))
+
+                    if m.description is not None and m.description.strip() != &quot;&quot;:
+                        f.write(f&quot;{format_text_block(m.description.strip(), m, state)}\n\n&quot;)
+                    elif m.deprecated is None and m.experimental is None:
+                        f.write(&quot;.. container:: contribute\n\n\t&quot;)
+                        f.write(
+                            translate(
+                                &quot;There is currently no description for this method. Please help us by `contributing one &lt;https://contributing.godotengine.org/en/latest/documentation/class_reference.html&gt;`__!&quot;
+                            )
+                            + &quot;\n\n&quot;
+                        )
+
+                    index += 1
+
+        if len(class_def.operators) &gt; 0:
+            f.write(make_separator(True))
+            f.write(&quot;.. rst-class:: classref-descriptions-group\n\n&quot;)
+            f.write(make_heading(&quot;Operator Descriptions&quot;, &quot;-&quot;))
+
+            index = 0
+
+            for method_list in class_def.operators.values():
+                for i, m in enumerate(method_list):
+                    if index != 0:
+                        f.write(make_separator())
+
+                    # Create operator signature and anchor point.
+
+                    operator_anchor = (
+                        f&quot;class_{sanitize_class_name(class_name)}_operator_{sanitize_operator_name(m.name, state)}&quot;
+                    )
+                    for parameter in m.parameters:
+                        operator_anchor += f&quot;_{parameter.type_name.type_name}&quot;
+                    f.write(f&quot;.. _{operator_anchor}:\n\n&quot;)
+                    self_link = f&quot;:ref:`🔗&lt;{operator_anchor}&gt;`&quot;
+
+                    f.write(&quot;.. rst-class:: classref-operator\n\n&quot;)
+
+                    ret_type, signature = make_method_signature(class_def, m, &quot;&quot;, state)
+                    f.write(f&quot;{ret_type} {signature} {self_link}\n\n&quot;)
+
+                    # Add operator description, or a call to action if it&#x27;s missing.
+
+                    f.write(make_deprecated_experimental(m, state))
+
+                    if m.description is not None and m.description.strip() != &quot;&quot;:
+                        f.write(f&quot;{format_text_block(m.description.strip(), m, state)}\n\n&quot;)
+                    elif m.deprecated is None and m.experimental is None:
+                        f.write(&quot;.. container:: contribute\n\n\t&quot;)
+                        f.write(
+                            translate(
+                                &quot;There is currently no description for this operator. Please help us by `contributing one &lt;https://contributing.godotengine.org/en/latest/documentation/class_reference.html&gt;`__!&quot;
+                            )
+                            + &quot;\n\n&quot;
+                        )
+
+                    index += 1
+
+        # Theme property descriptions
+        if len(class_def.theme_items) &gt; 0:
+            f.write(make_separator(True))
+            f.write(&quot;.. rst-class:: classref-descriptions-group\n\n&quot;)
+            f.write(make_heading(&quot;Theme Property Descriptions&quot;, &quot;-&quot;))
+
+            index = 0
+
+            for theme_item_def in class_def.theme_items.values():
+                if index != 0:
+                    f.write(make_separator())
+
+                # Create theme property signature and anchor point.
+
+                theme_item_anchor = (
+                    f&quot;class_{sanitize_class_name(class_name)}_theme_{theme_item_def.data_name}_{theme_item_def.name}&quot;
+                )
+                f.write(f&quot;.. _{theme_item_anchor}:\n\n&quot;)
+                self_link = f&quot;:ref:`🔗&lt;{theme_item_anchor}&gt;`&quot;
+                f.write(&quot;.. rst-class:: classref-themeproperty\n\n&quot;)
+
+                theme_item_default = &quot;&quot;
+                if theme_item_def.default_value is not None:
+                    theme_item_default = f&quot; = {theme_item_def.default_value}&quot;
+                f.write(
+                    f&quot;{theme_item_def.type_name.to_rst(state)} **{theme_item_def.name}**{theme_item_default} {self_link}\n\n&quot;
+                )
+
+                # Add theme property description, or a call to action if it&#x27;s missing.
+
+                f.write(make_deprecated_experimental(theme_item_def, state))
+
+                if theme_item_def.text is not None and theme_item_def.text.strip() != &quot;&quot;:
+                    f.write(f&quot;{format_text_block(theme_item_def.text.strip(), theme_item_def, state)}\n\n&quot;)
+                elif theme_item_def.deprecated is None and theme_item_def.experimental is None:
+                    f.write(&quot;.. container:: contribute\n\n\t&quot;)
+                    f.write(
+                        translate(
+                            &quot;There is currently no description for this theme property. Please help us by `contributing one &lt;https://contributing.godotengine.org/en/latest/documentation/class_reference.html&gt;`__!&quot;
+                        )
+                        + &quot;\n\n&quot;
+                    )
+
+                index += 1
+
+        f.write(make_footer())</pre></details></section><section><h2 id="f6"><code>str make_type(klass: str, state: State)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1536-L1556">Строки 1536–1556</a> · Объявление или определение<p>Вызовы в исходнике · <code>klass.find</code>, <code>klass.endswith</code>, <code>klass.startswith</code></p><details><summary>Текст исходника</summary><pre>def make_type(klass: str, state: State) -&gt; str:
+    if klass.find(&quot;*&quot;) != -1:  # Pointer, ignore
+        return f&quot;``{klass}``&quot;
+
+    def resolve_type(link_type: str) -&gt; str:
+        if link_type in state.classes:
+            return f&quot;:ref:`{link_type}&lt;class_{sanitize_class_name(link_type)}&gt;`&quot;
+        else:
+            print_error(f&#x27;{state.current_class}.xml: Unresolved type &quot;{link_type}&quot;.&#x27;, state)
+            return f&quot;``{link_type}``&quot;
+
+    if klass.endswith(&quot;[]&quot;):  # Typed array, strip [] to link to contained type.
+        return f&quot;:ref:`Array&lt;class_Array&gt;`\\[{resolve_type(klass[: -len(&#x27;[]&#x27;)])}\\]&quot;
+
+    if klass.startswith(&quot;Dictionary[&quot;):  # Typed dictionary, split elements to link contained types.
+        parts = klass[len(&quot;Dictionary[&quot;) : -len(&quot;]&quot;)].partition(&quot;, &quot;)
+        key = parts[0]
+        value = parts[2]
+        return f&quot;:ref:`Dictionary&lt;class_Dictionary&gt;`\\[{resolve_type(key)}, {resolve_type(value)}\\]&quot;
+
+    return resolve_type(klass)</pre></details></section><section><h2 id="f7"><code>str make_type::resolve_type(link_type: str)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1540-L1545">Строки 1540–1545</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>    def resolve_type(link_type: str) -&gt; str:
+        if link_type in state.classes:
+            return f&quot;:ref:`{link_type}&lt;class_{sanitize_class_name(link_type)}&gt;`&quot;
+        else:
+            print_error(f&#x27;{state.current_class}.xml: Unresolved type &quot;{link_type}&quot;.&#x27;, state)
+            return f&quot;``{link_type}``&quot;</pre></details></section><section><h2 id="f8"><code>str make_enum(t: str, is_bitfield: bool, state: State)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1559-L1584">Строки 1559–1584</a> · Объявление или определение<p>Вызовы в исходнике · <code>t.rfind</code></p><details><summary>Текст исходника</summary><pre>def make_enum(t: str, is_bitfield: bool, state: State) -&gt; str:
+    p = t.rfind(&quot;.&quot;)
+    if p &gt;= 0:
+        c = t[0:p]
+        e = t[p + 1 :]
+        # Variant enums live in GlobalScope but still use periods.
+        if c == &quot;Variant&quot;:
+            c = &quot;@GlobalScope&quot;
+            e = &quot;Variant.&quot; + e
+    else:
+        c = state.current_class
+        e = t
+        if c in state.classes and e not in state.classes[c].enums:
+            c = &quot;@GlobalScope&quot;
+
+    if c in state.classes and e in state.classes[c].enums:
+        if is_bitfield:
+            if not state.classes[c].enums[e].is_bitfield:
+                print_error(f&#x27;{state.current_class}.xml: Enum &quot;{t}&quot; is not bitfield.&#x27;, state)
+            return f&quot;|bitfield|\\[:ref:`{e}&lt;enum_{sanitize_class_name(c)}_{e}&gt;`\\]&quot;
+        else:
+            return f&quot;:ref:`{e}&lt;enum_{sanitize_class_name(c)}_{e}&gt;`&quot;
+
+    print_error(f&#x27;{state.current_class}.xml: Unresolved enum &quot;{t}&quot;.&#x27;, state)
+
+    return t</pre></details></section><section><h2 id="f9"><code>tuple[str,str] make_method_signature( class_def: ClassDef, definition: AnnotationDef | MethodDef | SignalDef, ref_type: str, state: State )</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1587-L1643">Строки 1587–1643</a> · Объявление или определение<p>Вызовы в исходнике · <code>return_type.to_rst</code>, <code>name.replace</code>, <code>name.startswith</code>, <code>type_name.to_rst</code>, <code>qualifiers.split</code></p><details><summary>Текст исходника</summary><pre>def make_method_signature(
+    class_def: ClassDef, definition: AnnotationDef | MethodDef | SignalDef, ref_type: str, state: State
+) -&gt; tuple[str, str]:
+    ret_type = &quot;&quot;
+
+    if isinstance(definition, MethodDef):
+        ret_type = definition.return_type.to_rst(state)
+
+    qualifiers = None
+    if isinstance(definition, (MethodDef, AnnotationDef)):
+        qualifiers = definition.qualifiers
+
+    out = &quot;&quot;
+    if isinstance(definition, MethodDef) and ref_type != &quot;&quot;:
+        if ref_type == &quot;operator&quot;:
+            op_name = definition.name.replace(&quot;&lt;&quot;, &quot;\\&lt;&quot;)  # So operator &quot;&lt;&quot; gets correctly displayed.
+            out += f&quot;:ref:`{op_name}&lt;class_{sanitize_class_name(class_def.name)}_{ref_type}_{sanitize_operator_name(definition.name, state)}&quot;
+            for parameter in definition.parameters:
+                out += f&quot;_{parameter.type_name.type_name}&quot;
+            out += &quot;&gt;`&quot;
+        elif ref_type == &quot;method&quot;:
+            ref_type_qualifier = &quot;&quot;
+            if definition.name.startswith(&quot;_&quot;):
+                ref_type_qualifier = &quot;private_&quot;
+            out += f&quot;:ref:`{definition.name}&lt;class_{sanitize_class_name(class_def.name)}_{ref_type_qualifier}{ref_type}_{definition.name}&gt;`&quot;
+        else:
+            out += f&quot;:ref:`{definition.name}&lt;class_{sanitize_class_name(class_def.name)}_{ref_type}_{definition.name}&gt;`&quot;
+    else:
+        out += f&quot;**{definition.name}**&quot;
+
+    out += &quot;\\ (&quot;
+    for i, arg in enumerate(definition.parameters):
+        if i &gt; 0:
+            out += &quot;, &quot;
+        else:
+            out += &quot;\\ &quot;
+
+        out += f&quot;{arg.name}\\: {arg.type_name.to_rst(state)}&quot;
+
+        if arg.default_value is not None:
+            out += f&quot; = {arg.default_value}&quot;
+
+    if qualifiers is not None and &quot;vararg&quot; in qualifiers:
+        if len(definition.parameters) &gt; 0:
+            out += &quot;, ...&quot;
+        else:
+            out += &quot;\\ ...&quot;
+
+    out += &quot;\\ )&quot;
+
+    if qualifiers is not None:
+        # Use substitutions for abbreviations. This is used to display tooltips on hover.
+        # See `make_footer()` for descriptions.
+        for qualifier in qualifiers.split():
+            out += f&quot; |{qualifier}|&quot;
+
+    return ret_type, out</pre></details></section><section><h2 id="f10"><code>str make_setter_signature(class_def: ClassDef, property_def: PropertyDef, state: State)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1646-L1660">Строки 1646–1660</a> · Объявление или определение<p>Вызовы в исходнике · <code>setter_params.append</code></p><details><summary>Текст исходника</summary><pre>def make_setter_signature(class_def: ClassDef, property_def: PropertyDef, state: State) -&gt; str:
+    if property_def.setter is None:
+        return &quot;&quot;
+
+    # If setter is a method available as a method definition, we use that.
+    if property_def.setter in class_def.methods:
+        setter = class_def.methods[property_def.setter][0]
+    # Otherwise we fake it with the information we have available.
+    else:
+        setter_params: list[ParameterDef] = []
+        setter_params.append(ParameterDef(&quot;value&quot;, property_def.type_name, None))
+        setter = MethodDef(property_def.setter, TypeName(&quot;void&quot;), setter_params, None, None)
+
+    ret_type, signature = make_method_signature(class_def, setter, &quot;&quot;, state)
+    return f&quot;{ret_type} {signature}&quot;</pre></details></section><section><h2 id="f11"><code>str make_getter_signature(class_def: ClassDef, property_def: PropertyDef, state: State)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1663-L1676">Строки 1663–1676</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>def make_getter_signature(class_def: ClassDef, property_def: PropertyDef, state: State) -&gt; str:
+    if property_def.getter is None:
+        return &quot;&quot;
+
+    # If getter is a method available as a method definition, we use that.
+    if property_def.getter in class_def.methods:
+        getter = class_def.methods[property_def.getter][0]
+    # Otherwise we fake it with the information we have available.
+    else:
+        getter_params: list[ParameterDef] = []
+        getter = MethodDef(property_def.getter, property_def.type_name, getter_params, None, None)
+
+    ret_type, signature = make_method_signature(class_def, getter, &quot;&quot;, state)
+    return f&quot;{ret_type} {signature}&quot;</pre></details></section><section><h2 id="f12"><code>str make_deprecated_experimental(item: DefinitionBase, state: State)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1679-L1698">Строки 1679–1698</a> · Объявление или определение<p>Вызовы в исходнике · <code>deprecated.strip</code>, <code>experimental.strip</code></p><details><summary>Текст исходника</summary><pre>def make_deprecated_experimental(item: DefinitionBase, state: State) -&gt; str:
+    result = &quot;&quot;
+
+    if item.deprecated is not None:
+        deprecated_prefix = translate(&quot;Deprecated:&quot;)
+        if item.deprecated.strip() == &quot;&quot;:
+            default_message = translate(f&quot;This {item.definition_name} may be changed or removed in future versions.&quot;)
+            result += f&quot;**{deprecated_prefix}** {default_message}\n\n&quot;
+        else:
+            result += f&quot;**{deprecated_prefix}** {format_text_block(item.deprecated.strip(), item, state)}\n\n&quot;
+
+    if item.experimental is not None:
+        experimental_prefix = translate(&quot;Experimental:&quot;)
+        if item.experimental.strip() == &quot;&quot;:
+            default_message = translate(f&quot;This {item.definition_name} may be changed or removed in future versions.&quot;)
+            result += f&quot;**{experimental_prefix}** {default_message}\n\n&quot;
+        else:
+            result += f&quot;**{experimental_prefix}** {format_text_block(item.experimental.strip(), item, state)}\n\n&quot;
+
+    return result</pre></details></section><section><h2 id="f13"><code>str make_heading(title: str, underline: str, l10n: bool = True)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1701-L1707">Строки 1701–1707</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>def make_heading(title: str, underline: str, l10n: bool = True) -&gt; str:
+    if l10n:
+        new_title = translate(title)
+        if new_title != title:
+            title = new_title
+            underline *= 2  # Double length to handle wide chars.
+    return f&quot;{title}\n{(underline * len(title))}\n\n&quot;</pre></details></section><section><h2 id="f14"><code>str make_footer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1710-L1735">Строки 1710–1735</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>def make_footer() -&gt; str:
+    # Generate reusable abbreviation substitutions.
+    # This way, we avoid bloating the generated rST with duplicate abbreviations.
+    virtual_msg = translate(&quot;This method should typically be overridden by the user to have any effect.&quot;)
+    required_msg = translate(&quot;This method is required to be overridden when extending its base class.&quot;)
+    const_msg = translate(&quot;This method has no side effects. It doesn&#x27;t modify any of the instance&#x27;s member variables.&quot;)
+    vararg_msg = translate(&quot;This method accepts any number of arguments after the ones described here.&quot;)
+    constructor_msg = translate(&quot;This method is used to construct a type.&quot;)
+    static_msg = translate(
+        &quot;This method doesn&#x27;t need an instance to be called, so it can be called directly using the class name.&quot;
+    )
+    operator_msg = translate(&quot;This method describes a valid operator to use with this type as left-hand operand.&quot;)
+    bitfield_msg = translate(&quot;This value is an integer composed as a bitmask of the following flags.&quot;)
+    void_msg = translate(&quot;No return value.&quot;)
+
+    return (
+        f&quot;.. |virtual| replace:: :abbr:`virtual ({virtual_msg})`\n&quot;
+        f&quot;.. |required| replace:: :abbr:`required ({required_msg})`\n&quot;
+        f&quot;.. |const| replace:: :abbr:`const ({const_msg})`\n&quot;
+        f&quot;.. |vararg| replace:: :abbr:`vararg ({vararg_msg})`\n&quot;
+        f&quot;.. |constructor| replace:: :abbr:`constructor ({constructor_msg})`\n&quot;
+        f&quot;.. |static| replace:: :abbr:`static ({static_msg})`\n&quot;
+        f&quot;.. |operator| replace:: :abbr:`operator ({operator_msg})`\n&quot;
+        f&quot;.. |bitfield| replace:: :abbr:`BitField ({bitfield_msg})`\n&quot;
+        f&quot;.. |void| replace:: :abbr:`void ({void_msg})`\n&quot;
+    )</pre></details></section><section><h2 id="f15"><code>str make_separator(section_level: bool = False)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1738-L1743">Строки 1738–1743</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>def make_separator(section_level: bool = False) -&gt; str:
+    separator_class = &quot;item&quot;
+    if section_level:
+        separator_class = &quot;section&quot;
+
+    return f&quot;.. rst-class:: classref-{separator_class}-separator\n\n----\n\n&quot;</pre></details></section><section><h2 id="f16"><code>str make_link(url: str, title: str)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1746-L1768">Строки 1746–1768</a> · Объявление или определение<p>Вызовы в исходнике · <code>GODOT_DOCS_PATTERN.search</code>, <code>match.groups</code></p><details><summary>Текст исходника</summary><pre>def make_link(url: str, title: str) -&gt; str:
+    match = GODOT_DOCS_PATTERN.search(url)
+    if match:
+        groups = match.groups()
+        if match.lastindex == 2:
+            # Doc reference with fragment identifier: emit direct link to section with reference to page, for example:
+            # `#calling-javascript-from-script in Exporting For Web`
+            # Or use the title if provided.
+            if title != &quot;&quot;:
+                return f&quot;`{title} &lt;../{groups[0]}.html{groups[1]}&gt;`__&quot;
+            return f&quot;`{groups[1]} &lt;../{groups[0]}.html{groups[1]}&gt;`__ in :doc:`../{groups[0]}`&quot;
+        elif match.lastindex == 1:
+            # Doc reference, for example:
+            # `Math`
+            if title != &quot;&quot;:
+                return f&quot;:doc:`{title} &lt;../{groups[0]}&gt;`&quot;
+            return f&quot;:doc:`../{groups[0]}`&quot;
+
+    # External link, for example:
+    # `http://enet.bespin.org/usergroup0.html`
+    if title != &quot;&quot;:
+        return f&quot;`{title} &lt;{url}&gt;`__&quot;
+    return f&quot;`{url} &lt;{url}&gt;`__&quot;</pre></details></section><section><h2 id="f17"><code>None make_rst_index(grouped_classes: dict[str, list[str]], dry_run: bool, output_dir: str)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1771-L1813">Строки 1771–1813</a> · Объявление или определение<p>Вызовы в исходнике · <code>path.join</code>, <code>f.write</code></p><details><summary>Текст исходника</summary><pre>def make_rst_index(grouped_classes: dict[str, list[str]], dry_run: bool, output_dir: str) -&gt; None:
+    with open(
+        os.devnull if dry_run else os.path.join(output_dir, &quot;index.rst&quot;), &quot;w&quot;, encoding=&quot;utf-8&quot;, newline=&quot;\n&quot;
+    ) as f:
+        # Remove the &quot;Edit on Github&quot; button from the online docs page, and disallow user-contributed notes
+        # on the index page. User-contributed notes are allowed on individual class pages.
+        f.write(&quot;:github_url: hide\n:allow_comments: False\n\n&quot;)
+
+        # Warn contributors not to edit this file directly.
+        # Also provide links to the source files for reference.
+
+        git_branch = get_git_branch()
+        generator_github_url = f&quot;https://github.com/godotengine/godot/tree/{git_branch}/doc/tools/make_rst.py&quot;
+
+        f.write(&quot;.. DO NOT EDIT THIS FILE!!!\n&quot;)
+        f.write(&quot;.. Generated automatically from Godot engine sources.\n&quot;)
+        f.write(f&quot;.. Generator: {generator_github_url}.\n\n&quot;)
+
+        f.write(&quot;.. _doc_class_reference:\n\n&quot;)
+
+        f.write(make_heading(&quot;All classes&quot;, &quot;=&quot;))
+
+        for group_name in CLASS_GROUPS:
+            if group_name in grouped_classes:
+                f.write(make_heading(CLASS_GROUPS[group_name], &quot;=&quot;))
+
+                f.write(&quot;.. toctree::\n&quot;)
+                f.write(&quot;    :maxdepth: 1\n&quot;)
+                f.write(f&quot;    :name: toc-class-ref-{group_name}s\n&quot;)
+                f.write(&quot;\n&quot;)
+
+                if group_name in CLASS_GROUPS_BASE:
+                    f.write(f&quot;    class_{sanitize_class_name(CLASS_GROUPS_BASE[group_name], True)}\n&quot;)
+
+                for class_name in grouped_classes[group_name]:
+                    if group_name in CLASS_GROUPS_BASE and sanitize_class_name(
+                        CLASS_GROUPS_BASE[group_name], True
+                    ) == sanitize_class_name(class_name, True):
+                        continue
+
+                    f.write(f&quot;    class_{sanitize_class_name(class_name, True)}\n&quot;)
+
+                f.write(&quot;\n&quot;)</pre></details></section><section><h2 id="f18"><code>bool is_in_tagset(tag_text: str, tagset: list[str])</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1836-L1848">Строки 1836–1848</a> · Объявление или определение<p>Вызовы в исходнике · <code>tag_text.startswith</code></p><details><summary>Текст исходника</summary><pre>def is_in_tagset(tag_text: str, tagset: list[str]) -&gt; bool:
+    for tag in tagset:
+        # Complete match.
+        if tag_text == tag:
+            return True
+        # Tag with arguments.
+        if tag_text.startswith(tag + &quot; &quot;):
+            return True
+        # Tag with arguments, special case for [url], [color], and [font].
+        if tag_text.startswith(tag + &quot;=&quot;):
+            return True
+
+    return False</pre></details></section><section><h2 id="f19"><code>TagState get_tag_and_args(tag_text: str)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1851-L1875">Строки 1851–1875</a> · Объявление или определение<p>Вызовы в исходнике · <code>tag_text.find</code>, <code>tag_name.startswith</code></p><details><summary>Текст исходника</summary><pre>def get_tag_and_args(tag_text: str) -&gt; TagState:
+    tag_name = tag_text
+    arguments: str = &quot;&quot;
+
+    delim_pos = -1
+
+    space_pos = tag_text.find(&quot; &quot;)
+    if space_pos &gt;= 0:
+        delim_pos = space_pos
+
+    # Special case for [url], [color], and [font].
+    assign_pos = tag_text.find(&quot;=&quot;)
+    if assign_pos &gt;= 0 and (delim_pos &lt; 0 or assign_pos &lt; delim_pos):
+        delim_pos = assign_pos
+
+    if delim_pos &gt;= 0:
+        tag_name = tag_text[:delim_pos]
+        arguments = tag_text[delim_pos + 1 :].strip()
+
+    closing = False
+    if tag_name.startswith(&quot;/&quot;):
+        tag_name = tag_name[1:]
+        closing = True
+
+    return TagState(tag_text, tag_name, arguments, closing)</pre></details></section><section><h2 id="f20"><code>list[str] parse_link_target(link_target: str, state: State, context_name: str)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1878-L1882">Строки 1878–1882</a> · Объявление или определение<p>Вызовы в исходнике · <code>link_target.find</code>, <code>link_target.split</code></p><details><summary>Текст исходника</summary><pre>def parse_link_target(link_target: str, state: State, context_name: str) -&gt; list[str]:
+    if link_target.find(&quot;.&quot;) != -1:
+        return link_target.split(&quot;.&quot;)
+    else:
+        return [state.current_class, link_target]</pre></details></section><section><h2 id="f21"><code>str format_text_block( text: str, context: DefinitionBase, state: State, )</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L1885-L2480">Строки 1885–2480</a> · Объявление или определение<p>Вызовы в исходнике · <code>text.find</code>, <code>reserved_tag_check.reset</code>, <code>reserved_tag_check.add_closing_tag</code>, <code>script_language_parity_check.add_hit</code>, <code>reserved_tag_check.add_opening_tag</code>, <code>arguments.split</code>, <code>inside_code_text.endswith</code>, <code>enums.values</code></p><details><summary>Текст исходника</summary><pre>def format_text_block(
+    text: str,
+    context: DefinitionBase,
+    state: State,
+) -&gt; str:
+    result = preformat_text_block(text, state)
+    if result is None:
+        return &quot;&quot;
+    text = result
+
+    next_brac_pos = text.find(&quot;[&quot;)
+    text = escape_rst(text, next_brac_pos)
+
+    context_name = format_context_name(context)
+
+    # Handle [tags]
+    inside_code = False
+    inside_code_tag = &quot;&quot;
+    inside_code_tabs = False
+    ignore_code_warnings = False
+    code_warning_if_intended_string = &quot;If this is intended, use [code skip-lint]...[/code].&quot;
+
+    has_codeblocks_gdscript = False
+    has_codeblocks_csharp = False
+
+    pos = 0
+    state.reserved_tag_check.reset()
+    while True:
+        if state.reserved_tag_check.tag_depth &gt; 2 or (
+            state.reserved_tag_check.tag_depth == 2
+            and not (
+                len(state.reserved_tag_check.tag_stack) == 2
+                and state.reserved_tag_check.tag_stack[0] == &quot;codeblocks&quot;
+                and state.reserved_tag_check.tag_stack[1] in (&quot;gdscript&quot;, &quot;csharp&quot;)
+            )
+        ):
+            print_warning(
+                f&quot;{state.current_class}.xml: Found nested tags [{&#x27;][&#x27;.join(state.reserved_tag_check.tag_stack)}] in {context_name} (online doc will contain invalid RST markup).&quot;,
+                state,
+            )
+
+        pos = text.find(&quot;[&quot;, pos)
+        if pos == -1:
+            break
+
+        endq_pos = text.find(&quot;]&quot;, pos + 1)
+        if endq_pos == -1:
+            break
+
+        pre_text = text[:pos]
+        post_text = text[endq_pos + 1 :]
+        tag_text = text[pos + 1 : endq_pos]
+
+        escape_pre = False
+        escape_post = False
+
+        # Tag is a reference to a class.
+        if tag_text in state.classes and not inside_code:
+            if tag_text == state.current_class:
+                # Don&#x27;t create a link to the same class, format it as strong emphasis.
+                tag_text = f&quot;**{tag_text}**&quot;
+            else:
+                tag_text = make_type(tag_text, state)
+            escape_pre = True
+            escape_post = True
+
+        # Tag is a cross-reference or a formatting directive.
+        else:
+            tag_state = get_tag_and_args(tag_text)
+
+            # Anything identified as a tag inside of a code block is valid,
+            # unless it&#x27;s a matching closing tag.
+            if inside_code:
+                # Exiting codeblocks and inline code tags.
+
+                if tag_state.closing and tag_state.name == inside_code_tag:
+                    if is_in_tagset(tag_state.name, RESERVED_CODEBLOCK_TAGS):
+                        tag_text = &quot;&quot;
+                        state.reserved_tag_check.add_closing_tag(tag_state.name)
+                        inside_code = False
+                        ignore_code_warnings = False
+                        # Strip newline if the tag was alone on one
+                        if pre_text[-1] == &quot;\n&quot;:
+                            pre_text = pre_text[:-1]
+
+                    elif is_in_tagset(tag_state.name, [&quot;code&quot;]):
+                        tag_text = &quot;``&quot;
+                        state.reserved_tag_check.add_closing_tag(tag_state.name)
+                        inside_code = False
+                        ignore_code_warnings = False
+                        escape_post = True
+
+                else:
+                    if not ignore_code_warnings and tag_state.closing:
+                        print_warning(
+                            f&#x27;{state.current_class}.xml: Found a code string that looks like a closing tag &quot;[{tag_state.raw}]&quot; in {context_name}. {code_warning_if_intended_string}&#x27;,
+                            state,
+                        )
+
+                    tag_text = f&quot;[{tag_text}]&quot;
+
+            # Entering codeblocks and inline code tags.
+
+            elif tag_state.name == &quot;codeblocks&quot;:
+                if tag_state.closing:
+                    if not has_codeblocks_gdscript or not has_codeblocks_csharp:
+                        state.script_language_parity_check.add_hit(
+                            state.current_class,
+                            context,
+                            &quot;Only one script language sample found in [codeblocks]&quot;,
+                            state,
+                        )
+
+                    has_codeblocks_gdscript = False
+                    has_codeblocks_csharp = False
+
+                    state.reserved_tag_check.add_closing_tag(tag_state.name)
+                    tag_text = &quot;&quot;
+                    inside_code_tabs = False
+                else:
+                    state.reserved_tag_check.add_opening_tag(tag_state.name)
+                    tag_text = &quot;\n.. tabs::&quot;
+                    inside_code_tabs = True
+
+            elif is_in_tagset(tag_state.name, RESERVED_CODEBLOCK_TAGS):
+                state.reserved_tag_check.add_opening_tag(tag_state.name)
+
+                if tag_state.name == &quot;gdscript&quot;:
+                    if not inside_code_tabs:
+                        print_error(
+                            f&quot;{state.current_class}.xml: GDScript code block is used outside of [codeblocks] in {context_name}.&quot;,
+                            state,
+                        )
+                    else:
+                        has_codeblocks_gdscript = True
+                    tag_text = &quot;\n .. code-tab:: gdscript\n&quot;
+                elif tag_state.name == &quot;csharp&quot;:
+                    if not inside_code_tabs:
+                        print_error(
+                            f&quot;{state.current_class}.xml: C# code block is used outside of [codeblocks] in {context_name}.&quot;,
+                            state,
+                        )
+                    else:
+                        has_codeblocks_csharp = True
+                    tag_text = &quot;\n .. code-tab:: csharp\n&quot;
+                else:
+                    state.script_language_parity_check.add_hit(
+                        state.current_class,
+                        context,
+                        &quot;Code sample is formatted with [codeblock] where [codeblocks] should be used&quot;,
+                        state,
+                    )
+
+                    if &quot;lang=text&quot; in tag_state.arguments.split(&quot; &quot;):
+                        tag_text = &quot;\n.. code:: text\n&quot;
+                    else:
+                        tag_text = &quot;\n::\n&quot;
+
+                inside_code = True
+                inside_code_tag = tag_state.name
+                ignore_code_warnings = &quot;skip-lint&quot; in tag_state.arguments.split(&quot; &quot;)
+
+            elif is_in_tagset(tag_state.name, [&quot;code&quot;]):
+                tag_text = &quot;``&quot;
+                state.reserved_tag_check.add_opening_tag(tag_state.name)
+
+                inside_code = True
+                inside_code_tag = &quot;code&quot;
+                ignore_code_warnings = &quot;skip-lint&quot; in tag_state.arguments.split(&quot; &quot;)
+                escape_pre = True
+
+                if not ignore_code_warnings:
+                    endcode_pos = text.find(&quot;[/code]&quot;, endq_pos + 1)
+                    if endcode_pos == -1:
+                        print_error(
+                            f&quot;{state.current_class}.xml: Tag depth mismatch for [code]: no closing [/code] in {context_name}.&quot;,
+                            state,
+                        )
+                        break
+
+                    inside_code_text = text[endq_pos + 1 : endcode_pos]
+                    if inside_code_text.endswith(&quot;()&quot;):
+                        # It&#x27;s formatted like a call for some reason, may still be a mistake.
+                        inside_code_text = inside_code_text[:-2]
+
+                    if inside_code_text in state.classes:
+                        print_warning(
+                            f&#x27;{state.current_class}.xml: Found a code string &quot;{inside_code_text}&quot; that matches one of the known classes in {context_name}. {code_warning_if_intended_string}&#x27;,
+                            state,
+                        )
+
+                    target_class_name, target_name, *rest = parse_link_target(inside_code_text, state, context_name)
+                    if len(rest) == 0 and target_class_name in state.classes:
+                        class_def = state.classes[target_class_name]
+
+                        if target_name in class_def.methods:
+                            print_warning(
+                                f&#x27;{state.current_class}.xml: Found a code string &quot;{inside_code_text}&quot; that matches the {target_class_name}.{target_name} method in {context_name}. {code_warning_if_intended_string}&#x27;,
+                                state,
+                            )
+
+                        elif target_name in class_def.constructors:
+                            print_warning(
+                                f&#x27;{state.current_class}.xml: Found a code string &quot;{inside_code_text}&quot; that matches the {target_class_name}.{target_name} constructor in {context_name}. {code_warning_if_intended_string}&#x27;,
+                                state,
+                            )
+
+                        elif target_name in class_def.operators:
+                            print_warning(
+                                f&#x27;{state.current_class}.xml: Found a code string &quot;{inside_code_text}&quot; that matches the {target_class_name}.{target_name} operator in {context_name}. {code_warning_if_intended_string}&#x27;,
+                                state,
+                            )
+
+                        elif target_name in class_def.properties:
+                            print_warning(
+                                f&#x27;{state.current_class}.xml: Found a code string &quot;{inside_code_text}&quot; that matches the {target_class_name}.{target_name} member in {context_name}. {code_warning_if_intended_string}&#x27;,
+                                state,
+                            )
+
+                        elif target_name in class_def.signals:
+                            print_warning(
+                                f&#x27;{state.current_class}.xml: Found a code string &quot;{inside_code_text}&quot; that matches the {target_class_name}.{target_name} signal in {context_name}. {code_warning_if_intended_string}&#x27;,
+                                state,
+                            )
+
+                        elif target_name in class_def.annotations:
+                            print_warning(
+                                f&#x27;{state.current_class}.xml: Found a code string &quot;{inside_code_text}&quot; that matches the {target_class_name}.{target_name} annotation in {context_name}. {code_warning_if_intended_string}&#x27;,
+                                state,
+                            )
+
+                        elif target_name in class_def.theme_items:
+                            print_warning(
+                                f&#x27;{state.current_class}.xml: Found a code string &quot;{inside_code_text}&quot; that matches the {target_class_name}.{target_name} theme property in {context_name}. {code_warning_if_intended_string}&#x27;,
+                                state,
+                            )
+
+                        elif target_name in class_def.constants:
+                            print_warning(
+                                f&#x27;{state.current_class}.xml: Found a code string &quot;{inside_code_text}&quot; that matches the {target_class_name}.{target_name} constant in {context_name}. {code_warning_if_intended_string}&#x27;,
+                                state,
+                            )
+
+                        else:
+                            for enum in class_def.enums.values():
+                                if target_name in enum.values:
+                                    print_warning(
+                                        f&#x27;{state.current_class}.xml: Found a code string &quot;{inside_code_text}&quot; that matches the {target_class_name}.{target_name} enum value in {context_name}. {code_warning_if_intended_string}&#x27;,
+                                        state,
+                                    )
+                                    break
+
+                    valid_param_context = isinstance(context, (MethodDef, SignalDef, AnnotationDef))
+                    if valid_param_context:
+                        context_params: list[ParameterDef] = context.parameters  # type: ignore
+                        for param_def in context_params:
+                            if param_def.name == inside_code_text:
+                                print_warning(
+                                    f&#x27;{state.current_class}.xml: Found a code string &quot;{inside_code_text}&quot; that matches one of the parameters in {context_name}. {code_warning_if_intended_string}&#x27;,
+                                    state,
+                                )
+                                break
+
+            # Cross-references to items in this or other class documentation pages.
+            elif is_in_tagset(tag_state.name, RESERVED_CROSSLINK_TAGS):
+                link_target: str = tag_state.arguments
+
+                if link_target == &quot;&quot;:
+                    print_error(
+                        f&#x27;{state.current_class}.xml: Empty cross-reference link &quot;[{tag_state.raw}]&quot; in {context_name}.&#x27;,
+                        state,
+                    )
+                    tag_text = &quot;&quot;
+                else:
+                    if (
+                        tag_state.name == &quot;method&quot;
+                        or tag_state.name == &quot;constructor&quot;
+                        or tag_state.name == &quot;operator&quot;
+                        or tag_state.name == &quot;member&quot;
+                        or tag_state.name == &quot;signal&quot;
+                        or tag_state.name == &quot;annotation&quot;
+                        or tag_state.name == &quot;theme_item&quot;
+                        or tag_state.name == &quot;constant&quot;
+                    ):
+                        target_class_name, target_name, *rest = parse_link_target(link_target, state, context_name)
+                        if len(rest) &gt; 0:
+                            print_error(
+                                f&#x27;{state.current_class}.xml: Bad reference &quot;{link_target}&quot; in {context_name}.&#x27;,
+                                state,
+                            )
+
+                        # Default to the tag command name. This works by default for most tags,
+                        # but method, member, and theme_item have special cases.
+                        ref_type = &quot;_{}&quot;.format(tag_state.name)
+
+                        if target_class_name in state.classes:
+                            class_def = state.classes[target_class_name]
+
+                            if tag_state.name == &quot;method&quot;:
+                                if target_name.startswith(&quot;_&quot;):
+                                    ref_type = &quot;_private_method&quot;
+
+                                if target_name not in class_def.methods:
+                                    print_error(
+                                        f&#x27;{state.current_class}.xml: Unresolved method reference &quot;{link_target}&quot; in {context_name}.&#x27;,
+                                        state,
+                                    )
+
+                            elif tag_state.name == &quot;constructor&quot; and target_name not in class_def.constructors:
+                                print_error(
+                                    f&#x27;{state.current_class}.xml: Unresolved constructor reference &quot;{link_target}&quot; in {context_name}.&#x27;,
+                                    state,
+                                )
+
+                            elif tag_state.name == &quot;operator&quot; and target_name not in class_def.operators:
+                                print_error(
+                                    f&#x27;{state.current_class}.xml: Unresolved operator reference &quot;{link_target}&quot; in {context_name}.&#x27;,
+                                    state,
+                                )
+
+                            elif tag_state.name == &quot;member&quot;:
+                                ref_type = &quot;_property&quot;
+
+                                if target_name not in class_def.properties:
+                                    print_error(
+                                        f&#x27;{state.current_class}.xml: Unresolved member reference &quot;{link_target}&quot; in {context_name}.&#x27;,
+                                        state,
+                                    )
+
+                                elif class_def.properties[target_name].overrides is not None:
+                                    print_error(
+                                        f&#x27;{state.current_class}.xml: Invalid member reference &quot;{link_target}&quot; in {context_name}. The reference must point to the original definition, not to the override.&#x27;,
+                                        state,
+                                    )
+
+                            elif tag_state.name == &quot;signal&quot; and target_name not in class_def.signals:
+                                print_error(
+                                    f&#x27;{state.current_class}.xml: Unresolved signal reference &quot;{link_target}&quot; in {context_name}.&#x27;,
+                                    state,
+                                )
+
+                            elif tag_state.name == &quot;annotation&quot; and target_name not in class_def.annotations:
+                                print_error(
+                                    f&#x27;{state.current_class}.xml: Unresolved annotation reference &quot;{link_target}&quot; in {context_name}.&#x27;,
+                                    state,
+                                )
+
+                            elif tag_state.name == &quot;theme_item&quot;:
+                                if target_name not in class_def.theme_items:
+                                    print_error(
+                                        f&#x27;{state.current_class}.xml: Unresolved theme property reference &quot;{link_target}&quot; in {context_name}.&#x27;,
+                                        state,
+                                    )
+                                else:
+                                    # Needs theme data type to be properly linked, which we cannot get without a class.
+                                    name = class_def.theme_items[target_name].data_name
+                                    ref_type = f&quot;_theme_{name}&quot;
+
+                            elif tag_state.name == &quot;constant&quot;:
+                                found = False
+
+                                # Search in the current class
+                                search_class_defs = [class_def]
+
+                                if link_target.find(&quot;.&quot;) == -1:
+                                    # Also search in @GlobalScope as a last resort if no class was specified
+                                    search_class_defs.append(state.classes[&quot;@GlobalScope&quot;])
+
+                                for search_class_def in search_class_defs:
+                                    if target_name in search_class_def.constants:
+                                        target_class_name = search_class_def.name
+                                        found = True
+
+                                    else:
+                                        for enum in search_class_def.enums.values():
+                                            if target_name in enum.values:
+                                                target_class_name = search_class_def.name
+                                                found = True
+                                                break
+
+                                if not found:
+                                    print_error(
+                                        f&#x27;{state.current_class}.xml: Unresolved constant reference &quot;{link_target}&quot; in {context_name}.&#x27;,
+                                        state,
+                                    )
+
+                        else:
+                            print_error(
+                                f&#x27;{state.current_class}.xml: Unresolved type reference &quot;{target_class_name}&quot; in method reference &quot;{link_target}&quot; in {context_name}.&#x27;,
+                                state,
+                            )
+
+                        repl_text = target_name
+                        if target_class_name != state.current_class:
+                            repl_text = f&quot;{target_class_name}.{target_name}&quot;
+                        if tag_state.name == &quot;method&quot;:
+                            repl_text = f&quot;{repl_text}()&quot;
+                        tag_text = f&quot;:ref:`{repl_text}&lt;class_{sanitize_class_name(target_class_name)}{ref_type}_{target_name}&gt;`&quot;
+                        escape_pre = True
+                        escape_post = True
+
+                    elif tag_state.name == &quot;enum&quot;:
+                        tag_text = make_enum(link_target, False, state)
+                        escape_pre = True
+                        escape_post = True
+
+                    elif tag_state.name == &quot;param&quot;:
+                        valid_param_context = isinstance(context, (MethodDef, SignalDef, AnnotationDef))
+                        if not valid_param_context:
+                            print_error(
+                                f&#x27;{state.current_class}.xml: Argument reference &quot;{link_target}&quot; used outside of method, signal, or annotation context in {context_name}.&#x27;,
+                                state,
+                            )
+                        else:
+                            context_params: list[ParameterDef] = context.parameters  # type: ignore
+                            found = False
+                            for param_def in context_params:
+                                if param_def.name == link_target:
+                                    found = True
+                                    break
+                            if not found:
+                                print_error(
+                                    f&#x27;{state.current_class}.xml: Unresolved argument reference &quot;{link_target}&quot; in {context_name}.&#x27;,
+                                    state,
+                                )
+
+                        tag_text = f&quot;``{link_target}``&quot;
+                        escape_pre = True
+                        escape_post = True
+
+            # Formatting directives.
+
+            elif is_in_tagset(tag_state.name, [&quot;url&quot;]):
+                url_target = tag_state.arguments
+
+                if url_target == &quot;&quot;:
+                    print_error(
+                        f&#x27;{state.current_class}.xml: Misformatted [url] tag &quot;[{tag_state.raw}]&quot; in {context_name}.&#x27;,
+                        state,
+                    )
+                else:
+                    # Unlike other tags, URLs are handled in full here, as we need to extract
+                    # the optional link title to use `make_link`.
+                    endurl_pos = text.find(&quot;[/url]&quot;, endq_pos + 1)
+                    if endurl_pos == -1:
+                        print_error(
+                            f&quot;{state.current_class}.xml: Tag depth mismatch for [url]: no closing [/url] in {context_name}.&quot;,
+                            state,
+                        )
+                        break
+                    link_title = text[endq_pos + 1 : endurl_pos]
+                    for rft in RESERVED_FORMATTING_TAGS:
+                        if link_title.find(f&quot;[{rft}]&quot;) != -1:
+                            print_warning(
+                                f&quot;{state.current_class}.xml: Found nested tags [url][{rft}] in {context_name} (online doc will contain invalid RST markup).&quot;,
+                                state,
+                            )
+                        elif link_title.find(f&quot;[/{rft}]&quot;) != -1:
+                            print_warning(
+                                f&quot;{state.current_class}.xml: Found nested tags [url][/{rft}] in {context_name} (online doc will contain invalid RST markup).&quot;,
+                                state,
+                            )
+                    tag_text = make_link(url_target, link_title)
+
+                    pre_text = text[:pos]
+                    post_text = text[endurl_pos + 6 :]
+
+                    if pre_text and pre_text[-1] not in MARKUP_ALLOWED_PRECEDENT:
+                        pre_text += &quot;\\ &quot;
+                    if post_text and post_text[0] not in MARKUP_ALLOWED_SUBSEQUENT:
+                        post_text = &quot;\\ &quot; + post_text
+
+                    text = pre_text + tag_text + post_text
+                    pos = len(pre_text) + len(tag_text)
+                    continue
+
+            elif tag_state.name == &quot;br&quot;:
+                # Make a new paragraph instead of a linebreak, rst is not so linebreak friendly
+                tag_text = &quot;\n\n&quot;
+                # Strip potential leading spaces
+                while post_text[0] == &quot; &quot;:
+                    post_text = post_text[1:]
+
+            elif tag_state.name == &quot;center&quot;:
+                if tag_state.closing:
+                    state.reserved_tag_check.add_closing_tag(tag_state.name)
+                else:
+                    state.reserved_tag_check.add_opening_tag(tag_state.name)
+                tag_text = &quot;&quot;
+
+            elif tag_state.name == &quot;i&quot;:
+                if tag_state.closing:
+                    state.reserved_tag_check.add_closing_tag(tag_state.name)
+                    escape_post = True
+                else:
+                    state.reserved_tag_check.add_opening_tag(tag_state.name)
+                    escape_pre = True
+                tag_text = &quot;*&quot;
+
+            elif tag_state.name == &quot;b&quot;:
+                if tag_state.closing:
+                    state.reserved_tag_check.add_closing_tag(tag_state.name)
+                    escape_post = True
+                else:
+                    state.reserved_tag_check.add_opening_tag(tag_state.name)
+                    escape_pre = True
+                tag_text = &quot;**&quot;
+
+            elif tag_state.name == &quot;u&quot;:
+                if tag_state.closing:
+                    state.reserved_tag_check.add_closing_tag(tag_state.name)
+                    escape_post = True
+                else:
+                    state.reserved_tag_check.add_opening_tag(tag_state.name)
+                    escape_pre = True
+                tag_text = &quot;&quot;
+
+            elif tag_state.name == &quot;lb&quot;:
+                tag_text = &quot;\\[&quot;
+
+            elif tag_state.name == &quot;rb&quot;:
+                tag_text = &quot;\\]&quot;
+
+            elif tag_state.name == &quot;kbd&quot;:
+                tag_text = &quot;`&quot;
+                if tag_state.closing:
+                    state.reserved_tag_check.add_closing_tag(tag_state.name)
+                    escape_post = True
+                else:
+                    tag_text = &quot;:kbd:&quot; + tag_text
+                    state.reserved_tag_check.add_opening_tag(tag_state.name)
+                    escape_pre = True
+
+            # Invalid syntax.
+            else:
+                if tag_state.closing:
+                    print_error(
+                        f&#x27;{state.current_class}.xml: Unrecognized closing tag &quot;[{tag_state.raw}]&quot; in {context_name}.&#x27;,
+                        state,
+                    )
+
+                    tag_text = f&quot;[{tag_text}]&quot;
+                else:
+                    print_error(
+                        f&#x27;{state.current_class}.xml: Unrecognized opening tag &quot;[{tag_state.raw}]&quot; in {context_name}.&#x27;,
+                        state,
+                    )
+
+                    tag_text = f&quot;``{tag_text}``&quot;
+                    escape_pre = True
+                    escape_post = True
+
+        # Properly escape things like `[Node]s`
+        if escape_pre and pre_text and pre_text[-1] not in MARKUP_ALLOWED_PRECEDENT:
+            pre_text += &quot;\\ &quot;
+        if escape_post and post_text and post_text[0] not in MARKUP_ALLOWED_SUBSEQUENT:
+            post_text = &quot;\\ &quot; + post_text
+
+        next_brac_pos = post_text.find(&quot;[&quot;, 0)
+        iter_pos = 0
+        while not inside_code:
+            iter_pos = post_text.find(&quot;*&quot;, iter_pos, next_brac_pos)
+            if iter_pos == -1:
+                break
+            post_text = f&quot;{post_text[:iter_pos]}\\*{post_text[iter_pos + 1 :]}&quot;
+            iter_pos += 2
+
+        iter_pos = 0
+        while not inside_code:
+            iter_pos = post_text.find(&quot;_&quot;, iter_pos, next_brac_pos)
+            if iter_pos == -1:
+                break
+            if not post_text[iter_pos + 1].isalnum():  # don&#x27;t escape within a snake_case word
+                post_text = f&quot;{post_text[:iter_pos]}\\_{post_text[iter_pos + 1 :]}&quot;
+                iter_pos += 2
+            else:
+                iter_pos += 1
+
+        text = pre_text + tag_text + post_text
+        pos = len(pre_text) + len(tag_text)
+
+    if state.reserved_tag_check.tag_depth != 0:
+        print_error(
+            f&quot;{state.current_class}.xml: Tag depth mismatch: too many (or too few) open/close tags in {context_name}.&quot;,
+            state,
+        )
+
+    state.reserved_tag_check.run_final_check()
+
+    if state.reserved_tag_check.tag_stack_error != &quot;&quot;:
+        print_error(
+            f&quot;{state.current_class}.xml: Tag order mismatch: {state.reserved_tag_check.tag_stack_error} in {context_name}.&quot;,
+            state,
+        )
+
+    return text</pre></details></section><section><h2 id="f22"><code>str|None preformat_text_block(text: str, state: State)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L2483-L2530">Строки 2483–2530</a> · Объявление или определение<p>Вызовы в исходнике · <code>text.splitlines</code>, <code>line.lstrip</code>, <code>stripped_line.startswith</code></p><details><summary>Текст исходника</summary><pre>def preformat_text_block(text: str, state: State) -&gt; str | None:
+    result = &quot;&quot;
+    codeblock_tag = &quot;&quot;
+    indent_level = 0
+
+    for line in text.splitlines():
+        stripped_line = line.lstrip(&quot;\t&quot;)
+        tab_count = len(line) - len(stripped_line)
+
+        if codeblock_tag:
+            if line == &quot;&quot;:
+                result += &quot;\n&quot;
+                continue
+
+            if tab_count &lt; indent_level:
+                print_error(f&quot;{state.current_class}.xml: Invalid indentation.&quot;, state)
+                return None
+
+            if stripped_line.startswith(&quot;[/&quot; + codeblock_tag):
+                result += stripped_line
+                codeblock_tag = &quot;&quot;
+            else:
+                # Remove extraneous tabs and replace remaining tabs with spaces.
+                result += &quot;\n&quot; + &quot;    &quot; * (tab_count - indent_level + 1) + stripped_line
+        else:
+            if (
+                stripped_line.startswith(&quot;[codeblock]&quot;)
+                or stripped_line.startswith(&quot;[codeblock &quot;)
+                or stripped_line.startswith(&quot;[gdscript]&quot;)
+                or stripped_line.startswith(&quot;[gdscript &quot;)
+                or stripped_line.startswith(&quot;[csharp]&quot;)
+                or stripped_line.startswith(&quot;[csharp &quot;)
+            ):
+                if result:
+                    result += &quot;\n&quot;
+                result += stripped_line
+
+                tag_text = stripped_line[1:].split(&quot;]&quot;, 1)[0]
+                tag_state = get_tag_and_args(tag_text)
+                codeblock_tag = tag_state.name
+                indent_level = tab_count
+            else:
+                # A line break in XML should become two line breaks (unless in a code block).
+                if result:
+                    result += &quot;\n\n&quot;
+                result += stripped_line
+
+    return result</pre></details></section><section><h2 id="f23"><code>str format_context_name(context: DefinitionBase | None)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L2533-L2538">Строки 2533–2538</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>def format_context_name(context: DefinitionBase | None) -&gt; str:
+    context_name: str = &quot;unknown context&quot;
+    if context is not None:
+        context_name = f&#x27;{context.definition_name} &quot;{context.name}&quot; description&#x27;
+
+    return context_name</pre></details></section><section><h2 id="f24"><code>str escape_rst(text: str, until_pos: int = -1)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L2541-L2572">Строки 2541–2572</a> · Объявление или определение<p>Вызовы в исходнике · <code>text.find</code></p><details><summary>Текст исходника</summary><pre>def escape_rst(text: str, until_pos: int = -1) -&gt; str:
+    # Escape \ character, otherwise it ends up as an escape character in rst
+    pos = 0
+    while True:
+        pos = text.find(&quot;\\&quot;, pos, until_pos)
+        if pos == -1:
+            break
+        text = f&quot;{text[:pos]}\\\\{text[pos + 1 :]}&quot;
+        pos += 2
+
+    # Escape * character to avoid interpreting it as emphasis
+    pos = 0
+    while True:
+        pos = text.find(&quot;*&quot;, pos, until_pos)
+        if pos == -1:
+            break
+        text = f&quot;{text[:pos]}\\*{text[pos + 1 :]}&quot;
+        pos += 2
+
+    # Escape _ character at the end of a word to avoid interpreting it as an inline hyperlink
+    pos = 0
+    while True:
+        pos = text.find(&quot;_&quot;, pos, until_pos)
+        if pos == -1:
+            break
+        if not text[pos + 1].isalnum():  # don&#x27;t escape within a snake_case word
+            text = f&quot;{text[:pos]}\\_{text[pos + 1 :]}&quot;
+            pos += 2
+        else:
+            pos += 1
+
+    return text</pre></details></section><section><h2 id="f25"><code>None format_table(f: TextIO, data: list[tuple[str | None, ...]], remove_empty_columns: bool = False)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L2575-L2617">Строки 2575–2617</a> · Объявление или определение<p>Вызовы в исходнике · <code>f.write</code></p><details><summary>Текст исходника</summary><pre>def format_table(f: TextIO, data: list[tuple[str | None, ...]], remove_empty_columns: bool = False) -&gt; None:
+    if len(data) == 0:
+        return
+
+    f.write(&quot;.. table::\n&quot;)
+    f.write(&quot;   :widths: auto\n\n&quot;)
+
+    # Calculate the width of each column first, we will use this information
+    # to properly format RST-style tables.
+    column_sizes = [0] * len(data[0])
+    for row in data:
+        for i, text in enumerate(row):
+            text_length = len(text or &quot;&quot;)
+            if text_length &gt; column_sizes[i]:
+                column_sizes[i] = text_length
+
+    # Each table row is wrapped in two separators, consecutive rows share the same separator.
+    # All separators, or rather borders, have the same shape and content. We compose it once,
+    # then reuse it.
+
+    sep = &quot;&quot;
+    for size in column_sizes:
+        if size == 0 and remove_empty_columns:
+            continue
+        sep += &quot;+&quot; + &quot;-&quot; * (size + 2)  # Content of each cell is padded by 1 on each side.
+    sep += &quot;+\n&quot;
+
+    # Draw the first separator.
+    f.write(f&quot;   {sep}&quot;)
+
+    # Draw each row and close it with a separator.
+    for row in data:
+        row_text = &quot;|&quot;
+        for i, text in enumerate(row):
+            if column_sizes[i] == 0 and remove_empty_columns:
+                continue
+            row_text += f&quot; {(text or &#x27;&#x27;).ljust(column_sizes[i])} |&quot;
+        row_text += &quot;\n&quot;
+
+        f.write(f&quot;   {row_text}&quot;)
+        f.write(f&quot;   {sep}&quot;)
+
+    f.write(&quot;\n&quot;)</pre></details></section><section><h2 id="f26"><code>str sanitize_class_name(dirty_name: str, is_file_name: bool = False)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L2620-L2624">Строки 2620–2624</a> · Объявление или определение<p>Вызовы в исходнике · <code>dirty_name.lower</code>, <code>dirty_name.replace</code></p><details><summary>Текст исходника</summary><pre>def sanitize_class_name(dirty_name: str, is_file_name: bool = False) -&gt; str:
+    if is_file_name:
+        return dirty_name.lower().replace(&#x27;&quot;&#x27;, &quot;&quot;).replace(&quot;/&quot;, &quot;--&quot;)
+    else:
+        return dirty_name.replace(&#x27;&quot;&#x27;, &quot;&quot;).replace(&quot;/&quot;, &quot;_&quot;).replace(&quot;.&quot;, &quot;_&quot;)</pre></details></section><section><h2 id="f27"><code>str sanitize_operator_name(dirty_name: str, state: State)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/doc/tools/make_rst.py#L2627-L2682">Строки 2627–2682</a> · Объявление или определение<p>Вызовы в исходнике · <code>dirty_name.replace</code></p><details><summary>Текст исходника</summary><pre>def sanitize_operator_name(dirty_name: str, state: State) -&gt; str:
+    clear_name = dirty_name.replace(&quot;operator &quot;, &quot;&quot;)
+
+    if clear_name == &quot;!=&quot;:
+        clear_name = &quot;neq&quot;
+    elif clear_name == &quot;==&quot;:
+        clear_name = &quot;eq&quot;
+
+    elif clear_name == &quot;&lt;&quot;:
+        clear_name = &quot;lt&quot;
+    elif clear_name == &quot;&lt;=&quot;:
+        clear_name = &quot;lte&quot;
+    elif clear_name == &quot;&gt;&quot;:
+        clear_name = &quot;gt&quot;
+    elif clear_name == &quot;&gt;=&quot;:
+        clear_name = &quot;gte&quot;
+
+    elif clear_name == &quot;+&quot;:
+        clear_name = &quot;sum&quot;
+    elif clear_name == &quot;-&quot;:
+        clear_name = &quot;dif&quot;
+    elif clear_name == &quot;*&quot;:
+        clear_name = &quot;mul&quot;
+    elif clear_name == &quot;/&quot;:
+        clear_name = &quot;div&quot;
+    elif clear_name == &quot;%&quot;:
+        clear_name = &quot;mod&quot;
+    elif clear_name == &quot;**&quot;:
+        clear_name = &quot;pow&quot;
+
+    elif clear_name == &quot;unary+&quot;:
+        clear_name = &quot;unplus&quot;
+    elif clear_name == &quot;unary-&quot;:
+        clear_name = &quot;unminus&quot;
+
+    elif clear_name == &quot;&lt;&lt;&quot;:
+        clear_name = &quot;bwsl&quot;
+    elif clear_name == &quot;&gt;&gt;&quot;:
+        clear_name = &quot;bwsr&quot;
+    elif clear_name == &quot;&amp;&quot;:
+        clear_name = &quot;bwand&quot;
+    elif clear_name == &quot;|&quot;:
+        clear_name = &quot;bwor&quot;
+    elif clear_name == &quot;^&quot;:
+        clear_name = &quot;bwxor&quot;
+    elif clear_name == &quot;~&quot;:
+        clear_name = &quot;bwnot&quot;
+
+    elif clear_name == &quot;[]&quot;:
+        clear_name = &quot;idx&quot;
+
+    else:
+        clear_name = &quot;xxx&quot;
+        print_error(f&#x27;Unsupported operator type &quot;{dirty_name}&quot;, please add the missing rule.&#x27;, state)
+
+    return clear_name</pre></details></section></main></html>

@@ -1,0 +1,378 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp">Файл в релизе</a><section><h2 id="f0"><code>void ObjectDBProfilerPanel::_request_object_snapshot()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L61-L73">Строки 61–73</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_request_object_snapshot</code>, <code>take_snapshot-&gt;set_disabled</code>, <code>take_snapshot-&gt;set_text</code>, <code>EditorDebuggerNode::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::_request_object_snapshot() {
+	take_snapshot-&gt;set_disabled(true);
+	take_snapshot-&gt;set_text(TTRC(&quot;Generating Snapshot&quot;));
+	// Pause the game while the snapshot is taken so the state of the game isn&#x27;t modified as we capture the snapshot.
+	if (EditorDebuggerNode::get_singleton()-&gt;get_current_debugger()-&gt;is_breaked()) {
+		requested_break_for_snapshot = false;
+		_begin_object_snapshot();
+	} else {
+		awaiting_debug_break = true;
+		requested_break_for_snapshot = true; // We only need to resume the game if we are the ones who paused it.
+		EditorDebuggerNode::get_singleton()-&gt;debug_break();
+	}
+}</pre></details></section><section><h2 id="f1"><code>void ObjectDBProfilerPanel::_on_debug_breaked(bool p_reallydid,bool p_can_debug,const String &amp; p_reason,bool p_has_stackdump)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L75-L80">Строки 75–80</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_on_debug_breaked</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::_on_debug_breaked(bool p_reallydid, bool p_can_debug, const String &amp;p_reason, bool p_has_stackdump) {
+	if (p_reallydid &amp;&amp; awaiting_debug_break) {
+		awaiting_debug_break = false;
+		_begin_object_snapshot();
+	}
+}</pre></details></section><section><h2 id="f2"><code>void ObjectDBProfilerPanel::_begin_object_snapshot()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L82-L85">Строки 82–85</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_begin_object_snapshot</code>, <code>SnapshotCollector::get_godot_version_string</code>, <code>EditorDebuggerNode::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::_begin_object_snapshot() {
+	Array args = { next_request_id++, SnapshotCollector::get_godot_version_string() };
+	EditorDebuggerNode::get_singleton()-&gt;get_current_debugger()-&gt;send_message(&quot;snapshot:request_prepare_snapshot&quot;, args);
+}</pre></details></section><section><h2 id="f3"><code>bool ObjectDBProfilerPanel::handle_debug_message(const String &amp; p_message,const Array &amp; p_data,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L87-L115">Строки 87–115</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::handle_debug_message</code>, <code>take_snapshot-&gt;set_text</code>, <code>EditorDebuggerNode::get_singleton</code>, <code>data.append_array</code>, <code>data.size</code></p><details><summary>Текст исходника</summary><pre>bool ObjectDBProfilerPanel::handle_debug_message(const String &amp;p_message, const Array &amp;p_data, int p_index) {
+	if (p_message == &quot;snapshot:snapshot_prepared&quot;) {
+		int request_id = p_data[0];
+		int total_size = p_data[1];
+		partial_snapshots[request_id] = PartialSnapshot();
+		partial_snapshots[request_id].total_size = total_size;
+		Array args = { request_id, 0, SNAPSHOT_CHUNK_SIZE };
+		take_snapshot-&gt;set_text(vformat(TTR(&quot;Receiving Snapshot (0/%s MiB)&quot;), _to_mb(total_size)));
+		EditorDebuggerNode::get_singleton()-&gt;get_current_debugger()-&gt;send_message(&quot;snapshot:request_snapshot_chunk&quot;, args);
+		return true;
+	}
+	if (p_message == &quot;snapshot:snapshot_chunk&quot;) {
+		int request_id = p_data[0];
+		PartialSnapshot &amp;chunk = partial_snapshots[request_id];
+		chunk.data.append_array(p_data[1]);
+		take_snapshot-&gt;set_text(vformat(TTR(&quot;Receiving Snapshot (%s/%s MiB)&quot;), _to_mb(chunk.data.size()), _to_mb(chunk.total_size)));
+		if (chunk.data.size() != chunk.total_size) {
+			Array args = { request_id, chunk.data.size(), chunk.data.size() + SNAPSHOT_CHUNK_SIZE };
+			EditorDebuggerNode::get_singleton()-&gt;get_current_debugger()-&gt;send_message(&quot;snapshot:request_snapshot_chunk&quot;, args);
+			return true;
+		}
+
+		take_snapshot-&gt;set_text(TTRC(&quot;Visualizing Snapshot&quot;));
+		// Wait a frame just so the button has a chance to update its text so the user knows what&#x27;s going on.
+		get_tree()-&gt;connect(&quot;process_frame&quot;, callable_mp(this, &amp;ObjectDBProfilerPanel::receive_snapshot).bind(request_id), CONNECT_ONE_SHOT);
+		return true;
+	}
+	return false;
+}</pre></details></section><section><h2 id="f4"><code>void ObjectDBProfilerPanel::receive_snapshot(int request_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L117-L152">Строки 117–152</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::receive_snapshot</code>, <code>snapshot_dir.is_valid</code>, <code>Time::get_singleton</code>, <code>snapshot_dir-&gt;get_current_dir</code>, <code>current_dir.path_join</code>, <code>FileAccess::exists</code>, <code>String::chr</code>, <code>FileAccess::open</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::receive_snapshot(int request_id) {
+	const Vector&lt;uint8_t&gt; &amp;in_data = partial_snapshots[request_id].data;
+	Ref&lt;DirAccess&gt; snapshot_dir = _get_and_create_snapshot_storage_dir();
+	if (snapshot_dir.is_valid()) {
+		Error err;
+		String base_snapshot_file_name = Time::get_singleton()-&gt;get_datetime_string_from_system(false).replace_char(&#x27;T&#x27;, &#x27;_&#x27;).replace_char(&#x27;:&#x27;, &#x27;-&#x27;);
+		String snapshot_file_name = base_snapshot_file_name;
+		String current_dir = snapshot_dir-&gt;get_current_dir();
+		String joined_dir = current_dir.path_join(snapshot_file_name) + &quot;.odb_snapshot&quot;;
+
+		for (int i = 2; FileAccess::exists(joined_dir); i++) {
+			snapshot_file_name = base_snapshot_file_name + &#x27;_&#x27; + String::chr(&#x27;0&#x27; + i);
+			joined_dir = current_dir.path_join(snapshot_file_name) + &quot;.odb_snapshot&quot;;
+		}
+
+		Ref&lt;FileAccess&gt; file = FileAccess::open(joined_dir, FileAccess::WRITE, &amp;err);
+		if (err == OK) {
+			file-&gt;store_buffer(in_data);
+			file-&gt;close(); // RAII could do this typically, but we want to read the file in _show_selected_snapshot, so we have to finalize the write before that.
+
+			_add_snapshot_button(snapshot_file_name, joined_dir);
+			snapshot_list-&gt;deselect_all();
+			snapshot_list-&gt;set_selected(snapshot_list-&gt;get_root()-&gt;get_first_child());
+			snapshot_list-&gt;ensure_cursor_is_visible();
+			_show_selected_snapshot();
+		} else {
+			ERR_PRINT(&quot;Could not persist ObjectDB Snapshot: &quot; + String(error_names[err]));
+		}
+	}
+	partial_snapshots.erase(request_id);
+	if (requested_break_for_snapshot) {
+		EditorDebuggerNode::get_singleton()-&gt;debug_continue();
+	}
+	take_snapshot-&gt;set_disabled(false);
+	take_snapshot-&gt;set_text(&quot;Take ObjectDB Snapshot&quot;);
+}</pre></details></section><section><h2 id="f5"><code>Ref&lt;DirAccess&gt; ObjectDBProfilerPanel::_get_and_create_snapshot_storage_dir()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L154-L165">Строки 154–165</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(da.is_null(), nullptr, vformat(&quot;Could not open &#x27;user://&#x27; directory: &#x27;%s&#x27;.&quot;, profiles_dir));</code>, <code>ERR_FAIL_COND_V_MSG(err_mk != OK || err_ch != OK, nullptr, &quot;Could not create ObjectDB Snapshots directory: &quot; + da-&gt;get_current_dir());</code></p><p>Выражения возврата · <code>da</code></p><p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_get_and_create_snapshot_storage_dir</code>, <code>DirAccess::open</code>, <code>da.is_null</code>, <code>da-&gt;change_dir</code>, <code>da-&gt;make_dir</code>, <code>da-&gt;get_current_dir</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;DirAccess&gt; ObjectDBProfilerPanel::_get_and_create_snapshot_storage_dir() {
+	String profiles_dir = &quot;user://&quot;;
+	Ref&lt;DirAccess&gt; da = DirAccess::open(profiles_dir);
+	ERR_FAIL_COND_V_MSG(da.is_null(), nullptr, vformat(&quot;Could not open &#x27;user://&#x27; directory: &#x27;%s&#x27;.&quot;, profiles_dir));
+	Error err = da-&gt;change_dir(&quot;objectdb_snapshots&quot;);
+	if (err != OK) {
+		Error err_mk = da-&gt;make_dir(&quot;objectdb_snapshots&quot;);
+		Error err_ch = da-&gt;change_dir(&quot;objectdb_snapshots&quot;);
+		ERR_FAIL_COND_V_MSG(err_mk != OK || err_ch != OK, nullptr, &quot;Could not create ObjectDB Snapshots directory: &quot; + da-&gt;get_current_dir());
+	}
+	return da;
+}</pre></details></section><section><h2 id="f6"><code>TreeItem * ObjectDBProfilerPanel::_add_snapshot_button(const String &amp; p_snapshot_file_name,const String &amp; p_full_file_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L167-L176">Строки 167–176</a> · Объявление или определение<p>Выражения возврата · <code>item</code></p><p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_add_snapshot_button</code>, <code>snapshot_list-&gt;create_item</code>, <code>snapshot_list-&gt;get_root</code>, <code>item-&gt;set_text</code>, <code>item-&gt;set_metadata</code>, <code>item-&gt;set_auto_translate_mode</code>, <code>item-&gt;move_before</code></p><details><summary>Текст исходника</summary><pre>TreeItem *ObjectDBProfilerPanel::_add_snapshot_button(const String &amp;p_snapshot_file_name, const String &amp;p_full_file_path) {
+	TreeItem *item = snapshot_list-&gt;create_item(snapshot_list-&gt;get_root());
+	item-&gt;set_text(0, p_snapshot_file_name);
+	item-&gt;set_metadata(0, p_full_file_path);
+	item-&gt;set_auto_translate_mode(0, AUTO_TRANSLATE_MODE_DISABLED);
+	item-&gt;move_before(snapshot_list-&gt;get_root()-&gt;get_first_child());
+	_update_diff_items();
+	_update_enabled_diff_items();
+	return item;
+}</pre></details></section><section><h2 id="f7"><code>void ObjectDBProfilerPanel::_show_selected_snapshot()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L178-L189">Строки 178–189</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_show_selected_snapshot</code>, <code>snapshot_list-&gt;get_selected</code>, <code>diff_button-&gt;get_selected_metadata</code>, <code>diff_button-&gt;get_item_count</code>, <code>diff_button-&gt;get_item_text</code>, <code>diff_button-&gt;select</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::_show_selected_snapshot() {
+	if (snapshot_list-&gt;get_selected()-&gt;get_text(0) == (String)diff_button-&gt;get_selected_metadata()) {
+		for (int i = 0; i &lt; diff_button-&gt;get_item_count(); i++) {
+			if (diff_button-&gt;get_item_text(i) == current_snapshot-&gt;name) {
+				diff_button-&gt;select(i);
+				break;
+			}
+		}
+	}
+	show_snapshot(snapshot_list-&gt;get_selected()-&gt;get_text(0), diff_button-&gt;get_selected_metadata());
+	_update_enabled_diff_items();
+}</pre></details></section><section><h2 id="f8"><code>void ObjectDBProfilerPanel::_on_snapshot_deselected()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L191-L196">Строки 191–196</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_on_snapshot_deselected</code>, <code>snapshot_list-&gt;deselect_all</code>, <code>diff_button-&gt;select</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::_on_snapshot_deselected() {
+	snapshot_list-&gt;deselect_all();
+	diff_button-&gt;select(0);
+	clear_snapshot();
+	_update_enabled_diff_items();
+}</pre></details></section><section><h2 id="f9"><code>Ref&lt;GameStateSnapshot&gt; ObjectDBProfilerPanel::get_snapshot(const String &amp; p_snapshot_file_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L198-L221">Строки 198–221</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(snapshot_dir.is_null(), nullptr, &quot;Could not access ObjectDB Snapshot directory&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(err != OK, nullptr, &quot;Could not open ObjectDB Snapshot file: &quot; + full_file_path);</code>, <code>ERR_FAIL_COND_V_MSG(content.is_empty(), nullptr, &quot;ObjectDB Snapshot file is empty: &quot; + full_file_path);</code></p><p>Выражения возврата · <code>snapshot_cache.get(p_snapshot_file_name)</code>, <code>snapshot</code></p><p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::get_snapshot</code>, <code>snapshot_cache.has</code>, <code>snapshot_cache.get</code>, <code>snapshot_dir.is_null</code>, <code>snapshot_dir-&gt;get_current_dir</code>, <code>FileAccess::open</code>, <code>snapshot_file-&gt;get_buffer</code>, <code>snapshot_file-&gt;get_length</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;GameStateSnapshot&gt; ObjectDBProfilerPanel::get_snapshot(const String &amp;p_snapshot_file_name) {
+	if (snapshot_cache.has(p_snapshot_file_name)) {
+		return snapshot_cache.get(p_snapshot_file_name);
+	}
+
+	Ref&lt;DirAccess&gt; snapshot_dir = _get_and_create_snapshot_storage_dir();
+	ERR_FAIL_COND_V_MSG(snapshot_dir.is_null(), nullptr, &quot;Could not access ObjectDB Snapshot directory&quot;);
+
+	String full_file_path = snapshot_dir-&gt;get_current_dir().path_join(p_snapshot_file_name) + &quot;.odb_snapshot&quot;;
+
+	Error err;
+	Ref&lt;FileAccess&gt; snapshot_file = FileAccess::open(full_file_path, FileAccess::READ, &amp;err);
+	ERR_FAIL_COND_V_MSG(err != OK, nullptr, &quot;Could not open ObjectDB Snapshot file: &quot; + full_file_path);
+
+	Vector&lt;uint8_t&gt; content = snapshot_file-&gt;get_buffer(snapshot_file-&gt;get_length()); // We want to split on newlines, so normalize them.
+	ERR_FAIL_COND_V_MSG(content.is_empty(), nullptr, &quot;ObjectDB Snapshot file is empty: &quot; + full_file_path);
+
+	Ref&lt;GameStateSnapshot&gt; snapshot = GameStateSnapshot::create_ref(p_snapshot_file_name, content);
+	if (snapshot.is_valid()) {
+		snapshot_cache.insert(p_snapshot_file_name, snapshot);
+	}
+
+	return snapshot;
+}</pre></details></section><section><h2 id="f10"><code>void ObjectDBProfilerPanel::show_snapshot(const String &amp; p_snapshot_file_name,const String &amp; p_snapshot_diff_file_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L223-L233">Строки 223–233</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::show_snapshot</code>, <code>p_snapshot_diff_file_name.is_empty</code>, <code>view_tabs-&gt;get_current_tab</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::show_snapshot(const String &amp;p_snapshot_file_name, const String &amp;p_snapshot_diff_file_name) {
+	clear_snapshot(false);
+
+	current_snapshot = get_snapshot(p_snapshot_file_name);
+	if (!p_snapshot_diff_file_name.is_empty()) {
+		diff_snapshot = get_snapshot(p_snapshot_diff_file_name);
+	}
+
+	_update_view_tabs();
+	_view_tab_changed(view_tabs-&gt;get_current_tab());
+}</pre></details></section><section><h2 id="f11"><code>void ObjectDBProfilerPanel::_view_tab_changed(int p_tab_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L235-L244">Строки 235–244</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_view_tab_changed</code>, <code>view_tabs-&gt;get_current_tab_control</code>, <code>current_snapshot.ptr</code>, <code>diff_snapshot.ptr</code>, <code>view-&gt;is_showing_snapshot</code>, <code>view-&gt;show_snapshot</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::_view_tab_changed(int p_tab_idx) {
+	// Populating tabs only on tab changed because we&#x27;re handling a lot of data,
+	// and the editor freezes for a while if we try to populate every tab at once.
+	SnapshotView *view = cast_to&lt;SnapshotView&gt;(view_tabs-&gt;get_current_tab_control());
+	GameStateSnapshot *snapshot = current_snapshot.ptr();
+	GameStateSnapshot *diff = diff_snapshot.ptr();
+	if (snapshot != nullptr &amp;&amp; !view-&gt;is_showing_snapshot(snapshot, diff)) {
+		view-&gt;show_snapshot(snapshot, diff);
+	}
+}</pre></details></section><section><h2 id="f12"><code>void ObjectDBProfilerPanel::clear_snapshot(bool p_update_view_tabs)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L246-L262">Строки 246–262</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::clear_snapshot</code>, <code>view-&gt;clear_snapshot</code>, <code>InspectorDock::get_inspector_singleton</code>, <code>EditorNode::get_singleton</code>, <code>current_snapshot.unref</code>, <code>diff_snapshot.unref</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::clear_snapshot(bool p_update_view_tabs) {
+	for (SnapshotView *view : views) {
+		view-&gt;clear_snapshot();
+	}
+
+	const Object *edited_object = InspectorDock::get_inspector_singleton()-&gt;get_edited_object();
+	if (Object::cast_to&lt;SnapshotDataObject&gt;(edited_object)) {
+		EditorNode::get_singleton()-&gt;push_item(nullptr);
+	}
+
+	current_snapshot.unref();
+	diff_snapshot.unref();
+
+	if (p_update_view_tabs) {
+		_update_view_tabs();
+	}
+}</pre></details></section><section><h2 id="f13"><code>void ObjectDBProfilerPanel::set_enabled(bool p_enabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L264-L267">Строки 264–267</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::set_enabled</code>, <code>take_snapshot-&gt;set_text</code>, <code>take_snapshot-&gt;set_disabled</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::set_enabled(bool p_enabled) {
+	take_snapshot-&gt;set_text(TTRC(&quot;Take ObjectDB Snapshot&quot;));
+	take_snapshot-&gt;set_disabled(!p_enabled);
+}</pre></details></section><section><h2 id="f14"><code>void ObjectDBProfilerPanel::_snapshot_rmb(const Vector2 &amp; p_pos,MouseButton p_button)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L269-L282">Строки 269–282</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_snapshot_rmb</code>, <code>rmb_menu-&gt;clear</code>, <code>rmb_menu-&gt;add_icon_item</code>, <code>OS::get_singleton</code>, <code>rmb_menu-&gt;set_position</code>, <code>snapshot_list-&gt;get_screen_position</code>, <code>rmb_menu-&gt;reset_size</code>, <code>rmb_menu-&gt;popup</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::_snapshot_rmb(const Vector2 &amp;p_pos, MouseButton p_button) {
+	if (p_button != MouseButton::RIGHT) {
+		return;
+	}
+	rmb_menu-&gt;clear(false);
+
+	rmb_menu-&gt;add_icon_item(get_editor_theme_icon(SNAME(&quot;Rename&quot;)), TTRC(&quot;Rename&quot;), OdbProfilerMenuOptions::ODB_MENU_RENAME);
+	rmb_menu-&gt;add_icon_item(get_editor_theme_icon(SNAME(&quot;Folder&quot;)), OS::get_singleton()-&gt;get_platform_string(OS::PLATFORM_STRING_FILE_MANAGER_OPEN), OdbProfilerMenuOptions::ODB_MENU_SHOW_IN_FOLDER);
+	rmb_menu-&gt;add_icon_item(get_editor_theme_icon(SNAME(&quot;Remove&quot;)), TTRC(&quot;Delete&quot;), OdbProfilerMenuOptions::ODB_MENU_DELETE);
+
+	rmb_menu-&gt;set_position(snapshot_list-&gt;get_screen_position() + p_pos);
+	rmb_menu-&gt;reset_size();
+	rmb_menu-&gt;popup();
+}</pre></details></section><section><h2 id="f15"><code>void ObjectDBProfilerPanel::_rmb_menu_pressed(int p_tool,bool p_confirm_override)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L284-L309">Строки 284–309</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_rmb_menu_pressed</code>, <code>snapshot_list-&gt;get_selected</code>, <code>ProjectSettings::get_singleton</code>, <code>rmb_menu-&gt;get_item_id</code>, <code>OS::get_singleton</code>, <code>DirAccess::remove_file_or_error</code>, <code>snapshot_list-&gt;get_root</code>, <code>snapshot_list-&gt;set_selected</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::_rmb_menu_pressed(int p_tool, bool p_confirm_override) {
+	String file_path = snapshot_list-&gt;get_selected()-&gt;get_metadata(0);
+	String global_path = ProjectSettings::get_singleton()-&gt;globalize_path(file_path);
+	switch (rmb_menu-&gt;get_item_id(p_tool)) {
+		case OdbProfilerMenuOptions::ODB_MENU_SHOW_IN_FOLDER: {
+			OS::get_singleton()-&gt;shell_show_in_file_manager(global_path, true);
+			break;
+		}
+		case OdbProfilerMenuOptions::ODB_MENU_DELETE: {
+			DirAccess::remove_file_or_error(global_path);
+			snapshot_list-&gt;get_root()-&gt;remove_child(snapshot_list-&gt;get_selected());
+			if (snapshot_list-&gt;get_root()-&gt;get_child_count() &gt; 0) {
+				snapshot_list-&gt;set_selected(snapshot_list-&gt;get_root()-&gt;get_first_child());
+			} else {
+				// If we deleted the last snapshot, jump back to the summary tab and clear everything out.
+				clear_snapshot();
+			}
+			_update_diff_items();
+			break;
+		}
+		case OdbProfilerMenuOptions::ODB_MENU_RENAME: {
+			snapshot_list-&gt;edit_selected(true);
+			break;
+		}
+	}
+}</pre></details></section><section><h2 id="f16"><code>void ObjectDBProfilerPanel::_edit_snapshot_name()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L311-L347">Строки 311–347</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_edit_snapshot_name</code>, <code>snapshot_list-&gt;get_selected</code>, <code>full_file_with_path.rsplit</code>, <code>file_name.split</code>, <code>full_file_path.path_join</code>, <code>snapshot_list-&gt;get_root</code>, <code>item-&gt;get_text</code>, <code>new_snapshot_name.contains_char</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::_edit_snapshot_name() {
+	String new_snapshot_name = snapshot_list-&gt;get_selected()-&gt;get_text(0);
+	String full_file_with_path = snapshot_list-&gt;get_selected()-&gt;get_metadata(0);
+	Vector&lt;String&gt; full_path_parts = full_file_with_path.rsplit(&quot;/&quot;, false, 1);
+	String full_file_path = full_path_parts[0];
+	String file_name = full_path_parts[1];
+	String old_snapshot_name = file_name.split(&quot;.&quot;)[0];
+	String new_full_file_path = full_file_path.path_join(new_snapshot_name) + &quot;.odb_snapshot&quot;;
+
+	bool name_taken = false;
+	for (int i = 0; i &lt; snapshot_list-&gt;get_root()-&gt;get_child_count(); i++) {
+		TreeItem *item = snapshot_list-&gt;get_root()-&gt;get_child(i);
+		if (item != snapshot_list-&gt;get_selected()) {
+			if (item-&gt;get_text(0) == new_snapshot_name) {
+				name_taken = true;
+				break;
+			}
+		}
+	}
+
+	if (name_taken || new_snapshot_name.contains_char(&#x27;:&#x27;) || new_snapshot_name.contains_char(&#x27;\\&#x27;) || new_snapshot_name.contains_char(&#x27;/&#x27;) || new_snapshot_name.begins_with(&quot;.&quot;) || new_snapshot_name.is_empty()) {
+		EditorNode::get_singleton()-&gt;show_warning(TTRC(&quot;Invalid snapshot name.&quot;));
+		snapshot_list-&gt;get_selected()-&gt;set_text(0, old_snapshot_name);
+		return;
+	}
+
+	Error err = DirAccess::rename_absolute(full_file_with_path, new_full_file_path);
+	if (err != OK) {
+		EditorNode::get_singleton()-&gt;show_warning(TTRC(&quot;Snapshot rename failed&quot;));
+		snapshot_list-&gt;get_selected()-&gt;set_text(0, old_snapshot_name);
+	} else {
+		snapshot_list-&gt;get_selected()-&gt;set_metadata(0, new_full_file_path);
+	}
+
+	_update_diff_items();
+	_show_selected_snapshot();
+}</pre></details></section><section><h2 id="f17"><code>ObjectDBProfilerPanel::ObjectDBProfilerPanel()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L349-L433">Строки 349–433</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::ObjectDBProfilerPanel</code>, <code>EditorDebuggerNode::get_singleton</code>, <code>root_container-&gt;set_anchors_preset</code>, <code>root_container-&gt;set_v_size_flags</code>, <code>root_container-&gt;set_h_size_flags</code>, <code>root_container-&gt;set_split_offset</code>, <code>root_container-&gt;add_child</code>, <code>snapshot_column-&gt;add_child</code></p><details><summary>Текст исходника</summary><pre>ObjectDBProfilerPanel::ObjectDBProfilerPanel() {
+	set_name(TTRC(&quot;ObjectDB Profiler&quot;));
+
+	snapshot_cache = LRUCache&lt;String, Ref&lt;GameStateSnapshot&gt;&gt;(SNAPSHOT_CACHE_MAX_SIZE);
+
+	EditorDebuggerNode::get_singleton()-&gt;get_current_debugger()-&gt;connect(&quot;breaked&quot;, callable_mp(this, &amp;ObjectDBProfilerPanel::_on_debug_breaked));
+
+	HSplitContainer *root_container = memnew(HSplitContainer);
+	root_container-&gt;set_anchors_preset(Control::LayoutPreset::PRESET_FULL_RECT);
+	root_container-&gt;set_v_size_flags(Control::SizeFlags::SIZE_EXPAND_FILL);
+	root_container-&gt;set_h_size_flags(Control::SizeFlags::SIZE_EXPAND_FILL);
+	root_container-&gt;set_split_offset(300 * EDSCALE);
+	add_child(root_container);
+
+	VBoxContainer *snapshot_column = memnew(VBoxContainer);
+	root_container-&gt;add_child(snapshot_column);
+
+	take_snapshot = memnew(Button(TTRC(&quot;Take ObjectDB Snapshot&quot;)));
+	snapshot_column-&gt;add_child(take_snapshot);
+	take_snapshot-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;ObjectDBProfilerPanel::_request_object_snapshot));
+
+	snapshot_list = memnew(Tree);
+	snapshot_list-&gt;create_item();
+	snapshot_list-&gt;set_hide_folding(true);
+	snapshot_column-&gt;add_child(snapshot_list);
+	snapshot_list-&gt;set_select_mode(Tree::SelectMode::SELECT_ROW);
+	snapshot_list-&gt;set_hide_root(true);
+	snapshot_list-&gt;set_columns(1);
+	snapshot_list-&gt;set_column_titles_visible(true);
+	snapshot_list-&gt;set_column_title(0, &quot;Snapshots&quot;);
+	snapshot_list-&gt;set_column_expand(0, true);
+	snapshot_list-&gt;set_column_clip_content(0, true);
+	snapshot_list-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;ObjectDBProfilerPanel::_show_selected_snapshot));
+	snapshot_list-&gt;connect(&quot;nothing_selected&quot;, callable_mp(this, &amp;ObjectDBProfilerPanel::_on_snapshot_deselected));
+	snapshot_list-&gt;connect(&quot;item_edited&quot;, callable_mp(this, &amp;ObjectDBProfilerPanel::_edit_snapshot_name));
+	snapshot_list-&gt;set_h_size_flags(SizeFlags::SIZE_EXPAND_FILL);
+	snapshot_list-&gt;set_v_size_flags(SizeFlags::SIZE_EXPAND_FILL);
+	snapshot_list-&gt;set_anchors_preset(LayoutPreset::PRESET_FULL_RECT);
+	snapshot_list-&gt;set_theme_type_variation(&quot;TreeSecondary&quot;);
+
+	snapshot_list-&gt;set_allow_rmb_select(true);
+	snapshot_list-&gt;connect(&quot;item_mouse_selected&quot;, callable_mp(this, &amp;ObjectDBProfilerPanel::_snapshot_rmb));
+
+	rmb_menu = memnew(PopupMenu);
+	add_child(rmb_menu);
+	rmb_menu-&gt;connect(SceneStringName(id_pressed), callable_mp(this, &amp;ObjectDBProfilerPanel::_rmb_menu_pressed).bind(false));
+
+	HBoxContainer *diff_button_and_label = memnew(HBoxContainer);
+	diff_button_and_label-&gt;set_h_size_flags(SizeFlags::SIZE_EXPAND_FILL);
+	snapshot_column-&gt;add_child(diff_button_and_label);
+	Label *diff_against = memnew(Label(TTRC(&quot;Diff Against:&quot;)));
+	diff_button_and_label-&gt;add_child(diff_against);
+
+	diff_button = memnew(OptionButton);
+	diff_button-&gt;set_h_size_flags(SizeFlags::SIZE_EXPAND_FILL);
+	diff_button-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	diff_button-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;ObjectDBProfilerPanel::_show_selected_snapshot).unbind(1));
+	diff_button_and_label-&gt;add_child(diff_button);
+
+	// Tabs of various views right for each snapshot.
+	view_tabs = memnew(TabContainer);
+	view_tabs-&gt;set_theme_type_variation(&quot;TabContainerInner&quot;);
+	root_container-&gt;add_child(view_tabs);
+	view_tabs-&gt;set_custom_minimum_size(Size2(300 * EDSCALE, 0));
+	view_tabs-&gt;set_v_size_flags(SizeFlags::SIZE_EXPAND_FILL);
+	view_tabs-&gt;connect(&quot;tab_changed&quot;, callable_mp(this, &amp;ObjectDBProfilerPanel::_view_tab_changed));
+
+	add_view(memnew(SnapshotSummaryView));
+	add_view(memnew(SnapshotClassView));
+	add_view(memnew(SnapshotObjectView));
+	add_view(memnew(SnapshotNodeView));
+	add_view(memnew(SnapshotRefCountedView));
+
+	set_enabled(false);
+
+	// Load all the snapshot names from disk.
+	Ref&lt;DirAccess&gt; snapshot_dir = _get_and_create_snapshot_storage_dir();
+	if (snapshot_dir.is_valid()) {
+		for (const String &amp;file_name : snapshot_dir-&gt;get_files()) {
+			Vector&lt;String&gt; name_parts = file_name.split(&quot;.&quot;);
+			ERR_CONTINUE_MSG(name_parts.size() != 2 || name_parts[1] != &quot;odb_snapshot&quot;, &quot;ObjectDB snapshot file did not have .odb_snapshot extension. Skipping: &quot; + file_name);
+			_add_snapshot_button(name_parts[0], snapshot_dir-&gt;get_current_dir().path_join(file_name));
+		}
+	}
+}</pre></details></section><section><h2 id="f18"><code>void ObjectDBProfilerPanel::add_view(SnapshotView * p_to_add)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L435-L439">Строки 435–439</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::add_view</code>, <code>views.push_back</code>, <code>view_tabs-&gt;add_child</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::add_view(SnapshotView *p_to_add) {
+	views.push_back(p_to_add);
+	view_tabs-&gt;add_child(p_to_add);
+	_update_view_tabs();
+}</pre></details></section><section><h2 id="f19"><code>void ObjectDBProfilerPanel::_update_view_tabs()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L441-L450">Строки 441–450</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_update_view_tabs</code>, <code>current_snapshot.is_valid</code>, <code>view_tabs-&gt;get_tab_count</code>, <code>view_tabs-&gt;set_tab_disabled</code>, <code>view_tabs-&gt;set_current_tab</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::_update_view_tabs() {
+	bool has_snapshot = current_snapshot.is_valid();
+	for (int i = 1; i &lt; view_tabs-&gt;get_tab_count(); i++) {
+		view_tabs-&gt;set_tab_disabled(i, !has_snapshot);
+	}
+
+	if (!has_snapshot) {
+		view_tabs-&gt;set_current_tab(0);
+	}
+}</pre></details></section><section><h2 id="f20"><code>void ObjectDBProfilerPanel::_update_diff_items()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L452-L463">Строки 452–463</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_update_diff_items</code>, <code>diff_button-&gt;clear</code>, <code>diff_button-&gt;add_item</code>, <code>diff_button-&gt;set_item_metadata</code>, <code>diff_button-&gt;set_item_auto_translate_mode</code>, <code>snapshot_list-&gt;get_root</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::_update_diff_items() {
+	diff_button-&gt;clear();
+	diff_button-&gt;add_item(TTRC(&quot;None&quot;), 0);
+	diff_button-&gt;set_item_metadata(0, String());
+	diff_button-&gt;set_item_auto_translate_mode(0, Node::AUTO_TRANSLATE_MODE_ALWAYS);
+
+	for (int i = 0; i &lt; snapshot_list-&gt;get_root()-&gt;get_child_count(); i++) {
+		String name = snapshot_list-&gt;get_root()-&gt;get_child(i)-&gt;get_text(0);
+		diff_button-&gt;add_item(name);
+		diff_button-&gt;set_item_metadata(i + 1, name);
+	}
+}</pre></details></section><section><h2 id="f21"><code>void ObjectDBProfilerPanel::_update_enabled_diff_items()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L465-L478">Строки 465–478</a> · Объявление или определение<p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_update_enabled_diff_items</code>, <code>snapshot_list-&gt;get_selected</code>, <code>diff_button-&gt;set_disabled</code>, <code>selected_snapshot-&gt;get_text</code>, <code>diff_button-&gt;get_item_count</code>, <code>diff_button-&gt;set_item_disabled</code>, <code>diff_button-&gt;get_item_text</code></p><details><summary>Текст исходника</summary><pre>void ObjectDBProfilerPanel::_update_enabled_diff_items() {
+	TreeItem *selected_snapshot = snapshot_list-&gt;get_selected();
+	if (selected_snapshot == nullptr) {
+		diff_button-&gt;set_disabled(true);
+		return;
+	}
+
+	diff_button-&gt;set_disabled(false);
+
+	String snapshot_name = selected_snapshot-&gt;get_text(0);
+	for (int i = 0; i &lt; diff_button-&gt;get_item_count(); i++) {
+		diff_button-&gt;set_item_disabled(i, diff_button-&gt;get_item_text(i) == snapshot_name);
+	}
+}</pre></details></section><section><h2 id="f22"><code>String ObjectDBProfilerPanel::_to_mb(int p_x)</code></h2><p>Возвращает <code>String::num((double)p_x / (double)(1 &lt;&lt; 20), 2)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/objectdb_profiler/editor/objectdb_profiler_panel.cpp#L480-L482">Строки 480–482</a> · Объявление или определение<p>Выражения возврата · <code>String::num((double)p_x / (double)(1 &lt;&lt; 20), 2)</code></p><p>Вызовы в исходнике · <code>ObjectDBProfilerPanel::_to_mb</code>, <code>String::num</code></p><details><summary>Текст исходника</summary><pre>String ObjectDBProfilerPanel::_to_mb(int p_x) {
+	return String::num((double)p_x / (double)(1 &lt;&lt; 20), 2);
+}</pre></details></section></main></html>

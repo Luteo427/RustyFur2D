@@ -1,0 +1,174 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/Program.cs</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/Program.cs</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/Program.cs">Файл в релизе</a><section><h2 id="f0"><code>GodotTools.IdeMessaging.CLI.Program::Main(string[] args)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/Program.cs#L16-L29">Строки 16–29</a> · Объявление или определение<p>Выражения возврата · <code>mainTask.Result</code>, <code>1</code></p><p>Вызовы в исходнике · <code>Console.OpenStandardInput</code>, <code>Console.OpenStandardOutput</code>, <code>mainTask.Wait</code>, <code>Logger.LogError</code></p><details><summary>Текст исходника</summary><pre>        public static int Main(string[] args)
+        {
+            try
+            {
+                var mainTask = StartAsync(args, Console.OpenStandardInput(), Console.OpenStandardOutput());
+                mainTask.Wait();
+                return mainTask.Result;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(&quot;Unhandled exception: &quot;, ex);
+                return 1;
+            }
+        }</pre></details></section><section><h2 id="f1"><code>GodotTools.IdeMessaging.CLI.Program::StartAsync(string[] args, Stream inputStream, Stream outputStream)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/Program.cs#L31-L127">Строки 31–127</a> · Объявление или определение<p>Выражения возврата · <code>1</code>, <code>0</code></p><p>Вызовы в исходнике · <code>Logger.LogError</code>, <code>Directory.Exists</code>, <code>fwdClient.Start</code>, <code>forwarder.WriteLineToOutput</code>, <code>inputReader.ReadLineAsync</code>, <code>Logger.LogInfo</code>, <code>int.TryParse</code>, <code>body.AppendLine</code></p><details><summary>Текст исходника</summary><pre>        private static async Task&lt;int&gt; StartAsync(string[] args, Stream inputStream, Stream outputStream)
+        {
+            var inputReader = new StreamReader(inputStream, Encoding.UTF8);
+            var outputWriter = new StreamWriter(outputStream, Encoding.UTF8);
+
+            try
+            {
+                if (args.Length == 0)
+                {
+                    Logger.LogError(&quot;Expected at least 1 argument&quot;);
+                    return 1;
+                }
+
+                string godotProjectDir = args[0];
+
+                if (!Directory.Exists(godotProjectDir))
+                {
+                    Logger.LogError($&quot;The specified Godot project directory does not exist: {godotProjectDir}&quot;);
+                    return 1;
+                }
+
+                var forwarder = new ForwarderMessageHandler(outputWriter);
+
+                using (var fwdClient = new Client(&quot;VisualStudioCode&quot;, godotProjectDir, forwarder, Logger))
+                {
+                    fwdClient.Start();
+
+                    // ReSharper disable AccessToDisposedClosure
+                    fwdClient.Connected += async () =&gt; await forwarder.WriteLineToOutput(&quot;Event=Connected&quot;);
+                    fwdClient.Disconnected += async () =&gt; await forwarder.WriteLineToOutput(&quot;Event=Disconnected&quot;);
+                    // ReSharper restore AccessToDisposedClosure
+
+                    // TODO: Await connected with timeout
+
+                    while (!fwdClient.IsDisposed)
+                    {
+                        string? firstLine = await inputReader.ReadLineAsync();
+
+                        if (firstLine == null || firstLine == &quot;QUIT&quot;)
+                            goto ExitMainLoop;
+
+                        string messageId = firstLine;
+
+                        string? messageArgcLine = await inputReader.ReadLineAsync();
+
+                        if (messageArgcLine == null)
+                        {
+                            Logger.LogInfo(&quot;EOF when expecting argument count&quot;);
+                            goto ExitMainLoop;
+                        }
+
+                        if (!int.TryParse(messageArgcLine, out int messageArgc))
+                        {
+                            Logger.LogError(&quot;Received invalid line for argument count: &quot; + firstLine);
+                            continue;
+                        }
+
+                        var body = new StringBuilder();
+
+                        for (int i = 0; i &lt; messageArgc; i++)
+                        {
+                            string? bodyLine = await inputReader.ReadLineAsync();
+
+                            if (bodyLine == null)
+                            {
+                                Logger.LogInfo($&quot;EOF when expecting body line #{i + 1}&quot;);
+                                goto ExitMainLoop;
+                            }
+
+                            body.AppendLine(bodyLine);
+                        }
+
+                        var response = await SendRequest(fwdClient, messageId, new MessageContent(MessageStatus.Ok, body.ToString()));
+
+                        if (response == null)
+                        {
+                            Logger.LogError($&quot;Failed to write message to the server: {messageId}&quot;);
+                        }
+                        else
+                        {
+                            var content = new MessageContent(response.Status, JsonConvert.SerializeObject(response));
+                            await forwarder.WriteResponseToOutput(messageId, content);
+                        }
+                    }
+
+                ExitMainLoop:
+                    await forwarder.WriteLineToOutput(&quot;Event=Quit&quot;);
+                }
+
+                return 0;
+            }
+            catch (Exception e)
+            {
+                Logger.LogError(&quot;Unhandled exception&quot;, e);
+                return 1;
+            }
+        }</pre></details></section><section><h2 id="f2"><code>GodotTools.IdeMessaging.CLI.Program::SendRequest(Client client, string id, MessageContent content)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/Program.cs#L129-L160">Строки 129–160</a> · Объявление или определение<p>Выражения возврата · <code>await client.SendRequest&lt;PlayResponse&gt;(request!)</code>, <code>await client.SendRequest&lt;DebugPlayResponse&gt;(request!)</code>, <code>await client.SendRequest&lt;ReloadScriptsResponse&gt;(request!)</code>, <code>await client.SendRequest&lt;CodeCompletionResponse&gt;(request!)</code></p><p>Вызовы в исходнике · <code>handlers.TryGetValue</code>, <code>Console.WriteLine</code></p><details><summary>Текст исходника</summary><pre>        private static async Task&lt;Response?&gt; SendRequest(Client client, string id, MessageContent content)
+        {
+            var handlers = new Dictionary&lt;string, Func&lt;Task&lt;Response?&gt;&gt;&gt;
+            {
+                [PlayRequest.Id] = async () =&gt;
+                {
+                    var request = JsonConvert.DeserializeObject&lt;PlayRequest&gt;(content.Body);
+                    return await client.SendRequest&lt;PlayResponse&gt;(request!);
+                },
+                [DebugPlayRequest.Id] = async () =&gt;
+                {
+                    var request = JsonConvert.DeserializeObject&lt;DebugPlayRequest&gt;(content.Body);
+                    return await client.SendRequest&lt;DebugPlayResponse&gt;(request!);
+                },
+                [ReloadScriptsRequest.Id] = async () =&gt;
+                {
+                    var request = JsonConvert.DeserializeObject&lt;ReloadScriptsRequest&gt;(content.Body);
+                    return await client.SendRequest&lt;ReloadScriptsResponse&gt;(request!);
+                },
+                [CodeCompletionRequest.Id] = async () =&gt;
+                {
+                    var request = JsonConvert.DeserializeObject&lt;CodeCompletionRequest&gt;(content.Body);
+                    return await client.SendRequest&lt;CodeCompletionResponse&gt;(request!);
+                }
+            };
+
+            if (handlers.TryGetValue(id, out var handler))
+                return await handler();
+
+            Console.WriteLine(&quot;INVALID REQUEST&quot;);
+            return null;
+        }</pre></details></section><section><h2 id="f3"><code>GodotTools.IdeMessaging.CLI.Program.CustomLogger::NewWriter()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/Program.cs#L169">Строки 169–169</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>            private static StreamWriter NewWriter() =&gt; new StreamWriter(LogPath, append: true, encoding: Encoding.UTF8);</pre></details></section><section><h2 id="f4"><code>GodotTools.IdeMessaging.CLI.Program.CustomLogger::Log(StreamWriter writer, string message)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/Program.cs#L171-L174">Строки 171–174</a> · Объявление или определение<p>Вызовы в исходнике · <code>writer.WriteLine</code></p><details><summary>Текст исходника</summary><pre>            private static void Log(StreamWriter writer, string message)
+            {
+                writer.WriteLine($&quot;{DateTime.Now:HH:mm:ss.ffffff}: {message}&quot;);
+            }</pre></details></section><section><h2 id="f5"><code>GodotTools.IdeMessaging.CLI.Program.CustomLogger::LogDebug(string message)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/Program.cs#L176-L182">Строки 176–182</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>            public void LogDebug(string message)
+            {
+                using (var writer = NewWriter())
+                {
+                    Log(writer, &quot;DEBUG: &quot; + message);
+                }
+            }</pre></details></section><section><h2 id="f6"><code>GodotTools.IdeMessaging.CLI.Program.CustomLogger::LogInfo(string message)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/Program.cs#L184-L190">Строки 184–190</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>            public void LogInfo(string message)
+            {
+                using (var writer = NewWriter())
+                {
+                    Log(writer, &quot;INFO: &quot; + message);
+                }
+            }</pre></details></section><section><h2 id="f7"><code>GodotTools.IdeMessaging.CLI.Program.CustomLogger::LogWarning(string message)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/Program.cs#L192-L198">Строки 192–198</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>            public void LogWarning(string message)
+            {
+                using (var writer = NewWriter())
+                {
+                    Log(writer, &quot;WARN: &quot; + message);
+                }
+            }</pre></details></section><section><h2 id="f8"><code>GodotTools.IdeMessaging.CLI.Program.CustomLogger::LogError(string message)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/Program.cs#L200-L206">Строки 200–206</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>            public void LogError(string message)
+            {
+                using (var writer = NewWriter())
+                {
+                    Log(writer, &quot;ERROR: &quot; + message);
+                }
+            }</pre></details></section><section><h2 id="f9"><code>GodotTools.IdeMessaging.CLI.Program.CustomLogger::LogError(string message, Exception e)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/GodotTools/GodotTools.IdeMessaging.CLI/Program.cs#L208-L214">Строки 208–214</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>            public void LogError(string message, Exception e)
+            {
+                using (var writer = NewWriter())
+                {
+                    Log(writer, &quot;EXCEPTION: &quot; + message + &#x27;\n&#x27; + e);
+                }
+            }</pre></details></section></main></html>

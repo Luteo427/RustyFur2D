@@ -1,0 +1,205 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/gles3/storage/config.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/gles3/storage/config.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/config.cpp">Файл в релизе</a><section><h2 id="f0"><code>Config::Config()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/config.cpp#L54-L256">Строки 54–256</a> · Объявление или определение<p>Вызовы в исходнике · <code>Config::Config</code>, <code>extensions.reserve</code>, <code>extension_array.size</code>, <code>extensions.insert</code>, <code>extensions.has</code>, <code>RasterizerUtilGLES3::is_gles_over_gl</code>, <code>vendors.split</code>, <code>String::utf8</code></p><details><summary>Текст исходника</summary><pre>Config::Config() {
+	singleton = this;
+
+#ifdef WEB_ENABLED
+	// Starting with Emscripten 3.1.51, glGetStringi(GL_EXTENSIONS, i) will only ever return
+	// a fixed list of extensions, regardless of what additional extensions are enabled. This
+	// isn&#x27;t very useful for us in determining which extensions we can rely on here. So, instead
+	// we use emscripten_webgl_get_supported_extensions() to get all supported extensions, which
+	// is what Emscripten 3.1.50 and earlier do.
+	{
+		char *extension_array_string = emscripten_webgl_get_supported_extensions();
+		PackedStringArray extension_array = String((const char *)extension_array_string).split(&quot; &quot;);
+		extensions.reserve(extension_array.size() * 2);
+		for (const String &amp;s : extension_array) {
+			extensions.insert(s);
+			extensions.insert(&quot;GL_&quot; + s);
+		}
+		free(extension_array_string);
+	}
+#else
+	{
+		GLint max_extensions = 0;
+		glGetIntegerv(GL_NUM_EXTENSIONS, &amp;max_extensions);
+		for (int i = 0; i &lt; max_extensions; i++) {
+			const GLubyte *s = glGetStringi(GL_EXTENSIONS, i);
+			if (!s) {
+				break;
+			}
+			extensions.insert((const char *)s);
+		}
+	}
+#endif
+
+	bptc_supported = extensions.has(&quot;GL_ARB_texture_compression_bptc&quot;) || extensions.has(&quot;GL_EXT_texture_compression_bptc&quot;);
+	astc_3d_supported = extensions.has(&quot;GL_OES_texture_compression_astc&quot;);
+	astc_hdr_supported = astc_3d_supported || extensions.has(&quot;GL_KHR_texture_compression_astc_hdr&quot;);
+	astc_layered_supported = astc_hdr_supported || extensions.has(&quot;GL_KHR_texture_compression_astc_sliced_3d&quot;);
+	astc_supported = astc_layered_supported || extensions.has(&quot;GL_KHR_texture_compression_astc_ldr&quot;) || extensions.has(&quot;WEBGL_compressed_texture_astc&quot;);
+
+	if (RasterizerUtilGLES3::is_gles_over_gl()) {
+		float_texture_supported = true;
+		float_texture_linear_supported = true;
+		etc2_supported = false;
+		s3tc_supported = true;
+		rgtc_supported = true; //RGTC - core since OpenGL version 3.0
+		srgb_framebuffer_supported = true;
+		unorm16_texture_supported = true;
+	} else {
+		float_texture_supported = extensions.has(&quot;GL_EXT_color_buffer_float&quot;);
+		float_texture_linear_supported = extensions.has(&quot;GL_OES_texture_float_linear&quot;);
+		etc2_supported = true;
+#if defined(ANDROID_ENABLED) || defined(IOS_ENABLED)
+		// Some Android devices report support for S3TC but we don&#x27;t expect that and don&#x27;t export the textures.
+		// This could be fixed but so few devices support it that it doesn&#x27;t seem useful (and makes bigger APKs).
+		// For good measure we do the same hack for iOS, just in case.
+		s3tc_supported = false;
+#else
+		s3tc_supported = extensions.has(&quot;GL_EXT_texture_compression_dxt1&quot;) || extensions.has(&quot;GL_EXT_texture_compression_s3tc&quot;) || extensions.has(&quot;WEBGL_compressed_texture_s3tc&quot;);
+#endif
+		rgtc_supported = extensions.has(&quot;GL_EXT_texture_compression_rgtc&quot;) || extensions.has(&quot;GL_ARB_texture_compression_rgtc&quot;);
+		srgb_framebuffer_supported = extensions.has(&quot;GL_EXT_sRGB_write_control&quot;);
+		unorm16_texture_supported = extensions.has(&quot;GL_EXT_texture_norm16&quot;);
+	}
+
+	glGetIntegerv(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, &amp;max_vertex_texture_image_units);
+	glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &amp;max_texture_image_units);
+	glGetIntegerv(GL_MAX_TEXTURE_SIZE, &amp;max_texture_size);
+	glGetIntegerv(GL_MAX_VIEWPORT_DIMS, max_viewport_size);
+	glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &amp;max_vertex_attribs);
+	glGetInteger64v(GL_MAX_UNIFORM_BLOCK_SIZE, &amp;max_uniform_buffer_size);
+	GLint max_vertex_output;
+	glGetIntegerv(GL_MAX_VERTEX_OUTPUT_COMPONENTS, &amp;max_vertex_output);
+	GLint max_fragment_input;
+	glGetIntegerv(GL_MAX_FRAGMENT_INPUT_COMPONENTS, &amp;max_fragment_input);
+	max_shader_varyings = (uint32_t)MIN(max_vertex_output, max_fragment_input) / 4;
+
+	// sanity clamp buffer size to 16K..1MB
+	max_uniform_buffer_size = CLAMP(max_uniform_buffer_size, 16384, 1048576);
+
+	support_anisotropic_filter = extensions.has(&quot;GL_EXT_texture_filter_anisotropic&quot;);
+	if (support_anisotropic_filter) {
+		glGetFloatv(_GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &amp;anisotropic_level);
+		anisotropic_level = MIN(float(1 &lt;&lt; int(GLOBAL_GET(&quot;rendering/textures/default_filters/anisotropic_filtering_level&quot;))), anisotropic_level);
+	}
+
+	glGetIntegerv(GL_MAX_SAMPLES, &amp;msaa_max_samples);
+#ifdef WEB_ENABLED
+	msaa_supported = (msaa_max_samples &gt; 0);
+#else
+	msaa_supported = true;
+#endif
+#ifndef IOS_ENABLED
+#ifdef WEB_ENABLED
+	msaa_multiview_supported = extensions.has(&quot;OCULUS_multiview&quot;);
+	rt_msaa_multiview_supported = msaa_multiview_supported;
+#else
+	msaa_multiview_supported = extensions.has(&quot;GL_EXT_multiview_texture_multisample&quot;);
+#endif
+
+	multiview_supported = extensions.has(&quot;OCULUS_multiview&quot;) || extensions.has(&quot;GL_OVR_multiview2&quot;) || extensions.has(&quot;GL_OVR_multiview&quot;);
+#endif
+
+#ifdef ANDROID_ENABLED
+	// These are GLES only
+	rt_msaa_supported = extensions.has(&quot;GL_EXT_multisampled_render_to_texture&quot;);
+	rt_msaa_multiview_supported = extensions.has(&quot;GL_OVR_multiview_multisampled_render_to_texture&quot;);
+	external_texture_supported = extensions.has(&quot;GL_OES_EGL_image_external_essl3&quot;);
+
+	if (multiview_supported) {
+		eglFramebufferTextureMultiviewOVR = (PFNGLFRAMEBUFFERTEXTUREMULTIVIEWOVRPROC)eglGetProcAddress(&quot;glFramebufferTextureMultiviewOVR&quot;);
+		if (eglFramebufferTextureMultiviewOVR == nullptr) {
+			multiview_supported = false;
+		}
+	}
+
+	if (msaa_multiview_supported) {
+		eglTexStorage3DMultisample = (PFNGLTEXSTORAGE3DMULTISAMPLEPROC)eglGetProcAddress(&quot;glTexStorage3DMultisample&quot;);
+		if (eglTexStorage3DMultisample == nullptr) {
+			msaa_multiview_supported = false;
+		}
+	}
+
+	if (rt_msaa_supported) {
+		eglFramebufferTexture2DMultisampleEXT = (PFNGLFRAMEBUFFERTEXTURE2DMULTISAMPLEEXTPROC)eglGetProcAddress(&quot;glFramebufferTexture2DMultisampleEXT&quot;);
+		if (eglFramebufferTexture2DMultisampleEXT == nullptr) {
+			rt_msaa_supported = false;
+		}
+	}
+
+	if (rt_msaa_multiview_supported) {
+		eglFramebufferTextureMultisampleMultiviewOVR = (PFNGLFRAMEBUFFERTEXTUREMULTISAMPLEMULTIVIEWOVRPROC)eglGetProcAddress(&quot;glFramebufferTextureMultisampleMultiviewOVR&quot;);
+		if (eglFramebufferTextureMultisampleMultiviewOVR == nullptr) {
+			rt_msaa_multiview_supported = false;
+		}
+	}
+
+	if (external_texture_supported) {
+		eglEGLImageTargetTexture2DOES = (PFNEGLIMAGETARGETTEXTURE2DOESPROC)eglGetProcAddress(&quot;glEGLImageTargetTexture2DOES&quot;);
+		if (eglEGLImageTargetTexture2DOES == nullptr) {
+			external_texture_supported = false;
+		}
+	}
+#endif
+
+	force_vertex_shading = GLOBAL_GET(&quot;rendering/shading/overrides/force_vertex_shading&quot;);
+	specular_occlusion = GLOBAL_GET(&quot;rendering/reflections/specular_occlusion/enabled&quot;);
+	use_nearest_mip_filter = GLOBAL_GET(&quot;rendering/textures/default_filters/use_nearest_mipmap_filter&quot;);
+
+	use_depth_prepass = bool(GLOBAL_GET(&quot;rendering/driver/depth_prepass/enable&quot;));
+	if (use_depth_prepass) {
+		String vendors = GLOBAL_GET(&quot;rendering/driver/depth_prepass/disable_for_vendors&quot;);
+		Vector&lt;String&gt; vendor_match = vendors.split(&quot;,&quot;);
+		const String &amp;renderer = String::utf8((const char *)glGetString(GL_RENDERER));
+		for (int i = 0; i &lt; vendor_match.size(); i++) {
+			String v = vendor_match[i].strip_edges();
+			if (v == String()) {
+				continue;
+			}
+
+			if (renderer.containsn(v)) {
+				use_depth_prepass = false;
+			}
+		}
+	}
+
+	max_renderable_elements = GLOBAL_GET(&quot;rendering/limits/opengl/max_renderable_elements&quot;);
+	max_renderable_lights = GLOBAL_GET(&quot;rendering/limits/opengl/max_renderable_lights&quot;);
+	max_lights_per_object = GLOBAL_GET(&quot;rendering/limits/opengl/max_lights_per_object&quot;);
+
+	//Adreno 3xx Compatibility
+	const String rendering_device_name = String::utf8((const char *)glGetString(GL_RENDERER));
+	if (rendering_device_name.left(13) == &quot;Adreno (TM) 3&quot;) {
+		disable_particles_workaround = true;
+
+		// ignore driver version 331+
+		const String gl_version = String::utf8((const char *)glGetString(GL_VERSION));
+		// Adreno 3xx examples (https://opengles.gpuinfo.org/listreports.php):
+		// ===========================================================================
+		// OpenGL ES 3.0 V@84.0 AU@ (CL@)
+		// OpenGL ES 3.0 V@127.0 AU@ (GIT@I96aee987eb)
+		// OpenGL ES 3.0 V@140.0 AU@ (GIT@Ifd751822f5)
+		// OpenGL ES 3.0 V@251.0 AU@08.00.00.312.030 (GIT@Ie4790512f3)
+		// OpenGL ES 3.0 V@269.0 AU@ (GIT@I109c45a694)
+		// OpenGL ES 3.0 V@331.0 (GIT@35e467f, Ice9844a736) (Date:04/15/19)
+		// OpenGL ES 3.0 V@415.0 (GIT@d39f783, I79de86aa2c, 1591296226) (Date:06/04/20)
+		// OpenGL ES 3.0 V@0502.0 (GIT@09fef447e8, I1fe547a144, 1661493934) (Date:08/25/22)
+		String driver_version = gl_version.get_slice(&quot;V@&quot;, 1).get_slicec(&#x27; &#x27;, 0);
+		if (driver_version.is_valid_float() &amp;&amp; driver_version.to_float() &gt;= 331.0) {
+			//TODO: also &#x27;GPUParticles&#x27;?
+			//https://github.com/godotengine/godot/issues/92662#issuecomment-2161199477
+			//disable_particles_workaround = false;
+		}
+	} else if (rendering_device_name.contains(&quot;PowerVR&quot;)) {
+		disable_transform_feedback_shader_cache = true;
+	}
+
+	if (OS::get_singleton()-&gt;get_current_rendering_driver_name() == &quot;opengl3_angle&quot;) {
+		polyfill_half2float = false;
+	}
+#ifdef WEB_ENABLED
+	polyfill_half2float = false;
+#endif
+}</pre></details></section><section><h2 id="f1"><code>Config::~Config()</code></h2><p>Записывает <code>nullptr</code> в <code>singleton</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/config.cpp#L258-L260">Строки 258–260</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>Config::~Config() {
+	singleton = nullptr;
+}</pre></details></section></main></html>

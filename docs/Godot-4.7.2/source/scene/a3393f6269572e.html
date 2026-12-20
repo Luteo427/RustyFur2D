@@ -1,0 +1,1431 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/debugger/runtime_node_select.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/debugger/runtime_node_select.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp">Файл в релизе</a><section><h2 id="f0"><code>RuntimeNodeSelect * RuntimeNodeSelect::get_singleton()</code></h2><p>Возвращает <code>singleton</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L70-L72">Строки 70–72</a> · Объявление или определение<p>Выражения возврата · <code>singleton</code></p><p>Вызовы в исходнике · <code>RuntimeNodeSelect::get_singleton</code></p><details><summary>Текст исходника</summary><pre>RuntimeNodeSelect *RuntimeNodeSelect::get_singleton() {
+	return singleton;
+}</pre></details></section><section><h2 id="f1"><code>RuntimeNodeSelect::~RuntimeNodeSelect()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L74-L84">Строки 74–84</a> · Объявление или определение<p>Вызовы в исходнике · <code>selection_list-&gt;is_visible</code>, <code>draw_canvas.is_valid</code>, <code>RS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>RuntimeNodeSelect::~RuntimeNodeSelect() {
+	if (selection_list &amp;&amp; !selection_list-&gt;is_visible()) {
+		memdelete(selection_list);
+	}
+
+	if (draw_canvas.is_valid()) {
+		RS::get_singleton()-&gt;free_rid(sel_drag_ci);
+		RS::get_singleton()-&gt;free_rid(srect_ci);
+		RS::get_singleton()-&gt;free_rid(draw_canvas);
+	}
+}</pre></details></section><section><h2 id="f2"><code>void RuntimeNodeSelect::_setup(const Dictionary &amp; p_settings)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L86-L278">Строки 86–278</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(root-&gt;is_connected(SceneStringName(window_input), callable_mp(this, &amp;RuntimeNodeSelect::_root_window_input)));</code></p><p>Вызовы в исходнике · <code>RuntimeNodeSelect::_setup</code>, <code>SceneTree::get_singleton</code>, <code>root-&gt;is_connected</code>, <code>root-&gt;connect</code>, <code>p_settings.get</code>, <code>panner.instantiate</code>, <code>panner-&gt;set_callbacks</code>, <code>panner-&gt;setup</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_setup(const Dictionary &amp;p_settings) {
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+	ERR_FAIL_COND(root-&gt;is_connected(SceneStringName(window_input), callable_mp(this, &amp;RuntimeNodeSelect::_root_window_input)));
+
+	root-&gt;connect(SceneStringName(window_input), callable_mp(this, &amp;RuntimeNodeSelect::_root_window_input));
+	root-&gt;connect(&quot;size_changed&quot;, callable_mp(this, &amp;RuntimeNodeSelect::_queue_selection_update), CONNECT_DEFERRED);
+
+	max_selection = p_settings.get(&quot;debugger/max_node_selection&quot;, 1);
+
+	// Panner Setup
+
+	panner.instantiate();
+	panner-&gt;set_callbacks(callable_mp(this, &amp;RuntimeNodeSelect::_pan_callback), callable_mp(this, &amp;RuntimeNodeSelect::_zoom_callback));
+
+	ViewPanner::ControlScheme panning_scheme = (ViewPanner::ControlScheme)p_settings.get(&quot;editors/panning/2d_editor_panning_scheme&quot;, 0).operator int();
+	bool simple_panning = p_settings.get(&quot;editors/panning/simple_panning&quot;, false);
+	int pan_speed = p_settings.get(&quot;editors/panning/2d_editor_pan_speed&quot;, 20);
+	Array keys = p_settings.get(&quot;canvas_item_editor/pan_view&quot;, Array()).operator Array();
+	panner-&gt;setup(panning_scheme, DebuggerMarshalls::deserialize_key_shortcut(keys), simple_panning);
+	panner-&gt;setup_warped_panning(root, p_settings.get(&quot;editors/panning/warped_mouse_panning&quot;, true));
+	panner-&gt;set_scroll_speed(pan_speed);
+
+	sel_2d_grab_dist = p_settings.get(&quot;editors/polygon_editor/point_grab_radius&quot;, 0);
+	sel_2d_scale = MAX(1, Math::ceil(2.0 / (float)GLOBAL_GET(&quot;display/window/stretch/scale&quot;)));
+
+	selection_area_fill = p_settings.get(&quot;box_selection_fill_color&quot;, Color());
+	selection_area_outline = p_settings.get(&quot;box_selection_stroke_color&quot;, Color());
+
+	draw_canvas = RS::get_singleton()-&gt;canvas_create();
+	sel_drag_ci = RS::get_singleton()-&gt;canvas_item_create();
+
+	/// 2D Selection Rectangle Generation
+
+	srect_color = p_settings.get(&quot;editors/2d/selection_rectangle_color&quot;, Color());
+
+	srect_ci = RS::get_singleton()-&gt;canvas_item_create();
+	RS::get_singleton()-&gt;viewport_attach_canvas(root-&gt;get_viewport_rid(), draw_canvas);
+	RS::get_singleton()-&gt;canvas_item_set_parent(sel_drag_ci, draw_canvas);
+	RS::get_singleton()-&gt;canvas_item_set_parent(srect_ci, draw_canvas);
+
+#ifndef _3D_DISABLED
+	camera_fov = p_settings.get(&quot;editors/3d/default_fov&quot;, 70);
+	camera_znear = p_settings.get(&quot;editors/3d/default_z_near&quot;, 0.05);
+	camera_zfar = p_settings.get(&quot;editors/3d/default_z_far&quot;, 4&#x27;000);
+
+	int freelook_mod_idx = p_settings.get(&quot;editors/3d/freelook/freelook_activation_modifier&quot;, 0);
+	switch (freelook_mod_idx) {
+		case 1: {
+			freelook_modifier = Key::SHIFT;
+		} break;
+		case 2: {
+			freelook_modifier = Key::ALT;
+		} break;
+		case 3: {
+			freelook_modifier = Key::META;
+		} break;
+		case 4: {
+			freelook_modifier = Key::CTRL;
+		} break;
+	}
+
+	// View3DController Setup
+
+	view_3d_controller.instantiate();
+
+	view_3d_controller-&gt;set_freelook_scheme((View3DController::FreelookScheme)p_settings.get(&quot;editors/3d/freelook/freelook_navigation_scheme&quot;, View3DController::FREELOOK_DEFAULT).operator int());
+	view_3d_controller-&gt;set_freelook_base_speed(p_settings.get(&quot;editors/3d/freelook/freelook_base_speed&quot;, 5));
+	view_3d_controller-&gt;set_freelook_sensitivity(p_settings.get(&quot;editors/3d/freelook/freelook_sensitivity&quot;, 0.25));
+	view_3d_controller-&gt;set_freelook_inertia(p_settings.get(&quot;editors/3d/freelook/freelook_inertia&quot;, 0));
+	view_3d_controller-&gt;set_freelook_speed_zoom_link(p_settings.get(&quot;editors/3d/freelook/freelook_speed_zoom_link&quot;, false));
+	view_3d_controller-&gt;set_freelook_invert_y_axis(p_settings.get(&quot;editors/3d/freelook/freelook_invert_y_axis&quot;, false));
+
+	view_3d_controller-&gt;set_translation_sensitivity(p_settings.get(&quot;editors/3d/navigation_feel/translation_sensitivity&quot;, 1));
+	view_3d_controller-&gt;set_translation_inertia(p_settings.get(&quot;editors/3d/navigation_feel/translation_inertia&quot;, 0));
+
+	view_3d_controller-&gt;set_pan_mouse_button(p_settings.get(&quot;editors/3d/navigation/pan_mouse_button&quot;, View3DController::NAV_MOUSE_BUTTON_MIDDLE));
+
+	view_3d_controller-&gt;set_orbit_mouse_button(p_settings.get(&quot;editors/3d/navigation/orbit_mouse_button&quot;, View3DController::NAV_MOUSE_BUTTON_MIDDLE));
+	view_3d_controller-&gt;set_orbit_sensitivity(p_settings.get(&quot;editors/3d/navigation_feel/orbit_sensitivity&quot;, 0.004));
+	view_3d_controller-&gt;set_orbit_inertia(p_settings.get(&quot;editors/3d/navigation_feel/orbit_inertia&quot;, 0));
+
+	view_3d_controller-&gt;set_zoom_style(p_settings.get(&quot;editors/3d/navigation/zoom_style&quot;, View3DController::ZOOM_VERTICAL));
+	view_3d_controller-&gt;set_zoom_inertia(p_settings.get(&quot;editors/3d/navigation_feel/zoom_inertia&quot;, 0));
+	view_3d_controller-&gt;set_zoom_mouse_button(p_settings.get(&quot;editors/3d/navigation/zoom_mouse_button&quot;, View3DController::NAV_MOUSE_BUTTON_MIDDLE));
+
+	view_3d_controller-&gt;set_angle_snap_threshold(p_settings.get(&quot;editors/3d/navigation_feel/angle_snap_threshold&quot;, 10));
+
+	view_3d_controller-&gt;set_emulate_3_button_mouse(p_settings.get(&quot;editors/3d/navigation/emulate_3_button_mouse&quot;, false));
+	view_3d_controller-&gt;set_emulate_numpad(p_settings.get(&quot;editors/3d/navigation/emulate_numpad&quot;, true));
+
+	view_3d_controller-&gt;set_z_near(camera_znear);
+	view_3d_controller-&gt;set_z_far(camera_zfar);
+
+	view_3d_controller-&gt;set_invert_x_axis(p_settings.get(&quot;editors/3d/navigation/invert_x_axis&quot;, false));
+	view_3d_controller-&gt;set_invert_y_axis(p_settings.get(&quot;editors/3d/navigation/invert_y_axis&quot;, false));
+
+	view_3d_controller-&gt;set_warped_mouse_panning(p_settings.get(&quot;editors/3d/navigation/warped_mouse_panning&quot;, true));
+
+	view_3d_controller-&gt;connect(&quot;fov_scaled&quot;, callable_mp(this, &amp;RuntimeNodeSelect::_fov_scaled));
+	view_3d_controller-&gt;connect(&quot;cursor_interpolated&quot;, callable_mp(this, &amp;RuntimeNodeSelect::_cursor_interpolated));
+
+	freelook_toggle = DebuggerMarshalls::deserialize_key_shortcut(p_settings.get(&quot;spatial_editor/freelook_toggle&quot;, Array()).operator Array());
+	if (freelook_toggle.is_valid()) {
+		for (Ref&lt;InputEventKey&gt; k : freelook_toggle-&gt;get_events()) {
+			if (k-&gt;get_physical_keycode() == Key::NONE) {
+				k-&gt;set_keycode(view_3d_controller-&gt;emulate_numpad_key(k-&gt;get_keycode()));
+			} else {
+				k-&gt;set_physical_keycode(view_3d_controller-&gt;emulate_numpad_key(k-&gt;get_physical_keycode()));
+			}
+		}
+	}
+
+#define SET_SHORTCUT(p_name, p_setting) \
+	{ \
+		Ref&lt;Shortcut&gt; shortcut = DebuggerMarshalls::deserialize_key_shortcut(p_settings.get(p_setting, Array()).operator Array()); \
+		if (shortcut.is_valid()) { \
+			view_3d_controller-&gt;set_shortcut(p_name, shortcut); \
+		} \
+	}
+
+	SET_SHORTCUT(View3DController::SHORTCUT_FOV_DECREASE, &quot;spatial_editor/decrease_fov&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_FOV_INCREASE, &quot;spatial_editor/increase_fov&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_FOV_RESET, &quot;spatial_editor/reset_fov&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_PAN_MOD_1, &quot;spatial_editor/viewport_pan_modifier_1&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_PAN_MOD_2, &quot;spatial_editor/viewport_pan_modifier_2&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_ORBIT_MOD_1, &quot;spatial_editor/viewport_orbit_modifier_1&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_ORBIT_MOD_2, &quot;spatial_editor/viewport_orbit_modifier_2&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_ORBIT_SNAP_MOD_1, &quot;spatial_editor/viewport_orbit_snap_modifier_1&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_ORBIT_SNAP_MOD_2, &quot;spatial_editor/viewport_orbit_snap_modifier_2&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_ZOOM_MOD_1, &quot;spatial_editor/viewport_zoom_modifier_1&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_ZOOM_MOD_2, &quot;spatial_editor/viewport_zoom_modifier_2&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_FREELOOK_FORWARD, &quot;spatial_editor/freelook_forward&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_FREELOOK_BACKWARDS, &quot;spatial_editor/freelook_backwards&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_FREELOOK_LEFT, &quot;spatial_editor/freelook_left&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_FREELOOK_RIGHT, &quot;spatial_editor/freelook_right&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_FREELOOK_UP, &quot;spatial_editor/freelook_up&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_FREELOOK_DOWN, &quot;spatial_editor/freelook_down&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_FREELOOK_SPEED_MOD, &quot;spatial_editor/freelook_speed_modifier&quot;);
+	SET_SHORTCUT(View3DController::SHORTCUT_FREELOOK_SLOW_MOD, &quot;spatial_editor/freelook_slow_modifier&quot;);
+
+#undef SET_SHORTCUT
+
+	/// 3D Selection Box Generation
+	// Copied from the Node3DEditor implementation.
+
+	sbox_color = p_settings.get(&quot;editors/3d/selection_box_color&quot;, Color());
+
+	// Use two AABBs to create the illusion of a slightly thicker line.
+	AABB aabb(Vector3(), Vector3(1, 1, 1));
+
+	// Create a x-ray (visible through solid surfaces) and standard version of the selection box.
+	// Both will be drawn at the same position, but with different opacity.
+	// This lets the user see where the selection is while still having a sense of depth.
+	Ref&lt;SurfaceTool&gt; st = memnew(SurfaceTool);
+	Ref&lt;SurfaceTool&gt; st_xray = memnew(SurfaceTool);
+
+	st-&gt;begin(Mesh::PRIMITIVE_LINES);
+	st_xray-&gt;begin(Mesh::PRIMITIVE_LINES);
+	for (int i = 0; i &lt; 12; i++) {
+		Vector3 a, b;
+		aabb.get_edge(i, a, b);
+
+		st-&gt;add_vertex(a);
+		st-&gt;add_vertex(b);
+		st_xray-&gt;add_vertex(a);
+		st_xray-&gt;add_vertex(b);
+	}
+
+	Ref&lt;StandardMaterial3D&gt; mat = memnew(StandardMaterial3D);
+	mat-&gt;set_shading_mode(StandardMaterial3D::SHADING_MODE_UNSHADED);
+	mat-&gt;set_flag(StandardMaterial3D::FLAG_DISABLE_FOG, true);
+	mat-&gt;set_albedo(sbox_color);
+	mat-&gt;set_transparency(StandardMaterial3D::TRANSPARENCY_ALPHA);
+	st-&gt;set_material(mat);
+	sbox_mesh = st-&gt;commit();
+
+	Ref&lt;StandardMaterial3D&gt; mat_xray = memnew(StandardMaterial3D);
+	mat_xray-&gt;set_shading_mode(StandardMaterial3D::SHADING_MODE_UNSHADED);
+	mat_xray-&gt;set_flag(StandardMaterial3D::FLAG_DISABLE_FOG, true);
+	mat_xray-&gt;set_flag(StandardMaterial3D::FLAG_DISABLE_DEPTH_TEST, true);
+	mat_xray-&gt;set_albedo(sbox_color * Color(1, 1, 1, 0.15));
+	mat_xray-&gt;set_transparency(StandardMaterial3D::TRANSPARENCY_ALPHA);
+	st_xray-&gt;set_material(mat_xray);
+	sbox_mesh_xray = st_xray-&gt;commit();
+#endif // _3D_DISABLED
+
+	SceneTree::get_singleton()-&gt;connect(&quot;process_frame&quot;, callable_mp(this, &amp;RuntimeNodeSelect::_process_frame));
+	SceneTree::get_singleton()-&gt;connect(&quot;physics_frame&quot;, callable_mp(this, &amp;RuntimeNodeSelect::_physics_frame));
+
+	// This function will be called before the root enters the tree at first when the Game view is passing its settings to
+	// the debugger, so queue the update for after it enters.
+	root-&gt;connect(SceneStringName(tree_entered), callable_mp(this, &amp;RuntimeNodeSelect::_update_input_state), Object::CONNECT_ONE_SHOT);
+}</pre></details></section><section><h2 id="f3"><code>SET_SHORTCUT(p_name,p_setting)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L198-L204">Строки 198–204</a> · Функциональный макрос<p>Вызовы в исходнике · <code>DebuggerMarshalls::deserialize_key_shortcut</code>, <code>p_settings.get</code>, <code>shortcut.is_valid</code>, <code>view_3d_controller-&gt;set_shortcut</code></p><details><summary>Текст исходника</summary><pre>#define SET_SHORTCUT(p_name, p_setting) \
+	{ \
+		Ref&lt;Shortcut&gt; shortcut = DebuggerMarshalls::deserialize_key_shortcut(p_settings.get(p_setting, Array()).operator Array()); \
+		if (shortcut.is_valid()) { \
+			view_3d_controller-&gt;set_shortcut(p_name, shortcut); \
+		} \
+	}</pre></details></section><section><h2 id="f4"><code>void RuntimeNodeSelect::_node_set_type(NodeType p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L280-L283">Строки 280–283</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_node_set_type</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_node_set_type(NodeType p_type) {
+	node_select_type = p_type;
+	_update_input_state();
+}</pre></details></section><section><h2 id="f5"><code>void RuntimeNodeSelect::_select_set_mode(SelectMode p_mode)</code></h2><p>Записывает <code>p_mode</code> в <code>node_select_mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L285-L287">Строки 285–287</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_select_set_mode</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_select_set_mode(SelectMode p_mode) {
+	node_select_mode = p_mode;
+}</pre></details></section><section><h2 id="f6"><code>void RuntimeNodeSelect::_set_camera_override_enabled(bool p_enabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L289-L310">Строки 289–310</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!root-&gt;is_camera_3d_override_enabled());</code></p><p>Вызовы в исходнике · <code>RuntimeNodeSelect::_set_camera_override_enabled</code>, <code>SceneTree::get_singleton</code>, <code>root-&gt;is_camera_3d_override_enabled</code>, <code>root-&gt;get_override_camera_3d</code>, <code>override_camera-&gt;set_transform</code>, <code>view_3d_controller-&gt;to_camera_transform</code>, <code>override_camera-&gt;set_perspective</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_set_camera_override_enabled(bool p_enabled) {
+	camera_override = p_enabled;
+
+	if (camera_first_override) {
+		_reset_camera_2d();
+#ifndef _3D_DISABLED
+		_reset_camera_3d();
+#endif // _3D_DISABLED
+
+		camera_first_override = false;
+	} else if (p_enabled) {
+		_update_view_2d();
+
+#ifndef _3D_DISABLED
+		Window *root = SceneTree::get_singleton()-&gt;get_root();
+		ERR_FAIL_COND(!root-&gt;is_camera_3d_override_enabled());
+		Camera3D *override_camera = root-&gt;get_override_camera_3d();
+		override_camera-&gt;set_transform(view_3d_controller-&gt;to_camera_transform());
+		override_camera-&gt;set_perspective(camera_fov * view_3d_controller-&gt;cursor.fov_scale, camera_znear, camera_zfar);
+#endif // _3D_DISABLED
+	}
+}</pre></details></section><section><h2 id="f7"><code>void RuntimeNodeSelect::_root_window_input(const Ref&lt;InputEvent&gt; &amp; p_event)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L312-L381">Строки 312–381</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_root_window_input</code>, <code>SceneTree::get_singleton</code>, <code>selection_list-&gt;is_visible</code>, <code>selection_list-&gt;is_embedded</code>, <code>root-&gt;set_disable_input_override</code>, <code>selection_list-&gt;push_input</code>, <code>root-&gt;get_viewport</code>, <code>b.is_valid</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_root_window_input(const Ref&lt;InputEvent&gt; &amp;p_event) {
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+	if (node_select_type == NODE_TYPE_NONE || (selection_list &amp;&amp; selection_list-&gt;is_visible())) {
+		// Workaround for platforms that don&#x27;t allow subwindows.
+		if (selection_list &amp;&amp; selection_list-&gt;is_visible() &amp;&amp; selection_list-&gt;is_embedded()) {
+			root-&gt;set_disable_input_override(false);
+			selection_list-&gt;push_input(p_event);
+			callable_mp(root-&gt;get_viewport(), &amp;Viewport::set_disable_input_override).call_deferred(true);
+		}
+
+		return;
+	}
+
+	Ref&lt;InputEventMouseButton&gt; b = p_event;
+
+	if (b.is_valid() &amp;&amp; b-&gt;is_pressed()) {
+		list_shortcut_pressed = node_select_mode == SELECT_MODE_SINGLE &amp;&amp; b-&gt;get_button_index() == MouseButton::RIGHT &amp;&amp; b-&gt;is_alt_pressed();
+	}
+
+	bool is_dragging_camera = false;
+	if (camera_override &amp;&amp; !list_shortcut_pressed) {
+		if (node_select_type == NODE_TYPE_2D) {
+			is_dragging_camera = panner-&gt;gui_input(p_event, Rect2(Vector2(), root-&gt;get_visible_rect().get_size()));
+#ifndef _3D_DISABLED
+		} else if (node_select_type == NODE_TYPE_3D &amp;&amp; selection_drag_state == SELECTION_DRAG_NONE) {
+			if (_handle_3d_input(p_event)) {
+				return;
+			}
+#endif // _3D_DISABLED
+		}
+	}
+
+	if (selection_drag_state == SELECTION_DRAG_MOVE) {
+		Ref&lt;InputEventMouseMotion&gt; m = p_event;
+		if (m.is_valid()) {
+			_update_selection_drag(root-&gt;get_screen_transform().affine_inverse().xform(m-&gt;get_position()));
+			return;
+		} else if (b.is_valid()) {
+			// Account for actions like zooming.
+			_update_selection_drag(root-&gt;get_screen_transform().affine_inverse().xform(b-&gt;get_position()));
+		}
+	}
+
+	if (b.is_null()) {
+		return;
+	}
+
+	// Ignore mouse wheel inputs.
+	if (b-&gt;get_button_index() != MouseButton::LEFT &amp;&amp; b-&gt;get_button_index() != MouseButton::RIGHT) {
+		return;
+	}
+
+	if (selection_drag_state == SELECTION_DRAG_MOVE &amp;&amp; !b-&gt;is_pressed() &amp;&amp; b-&gt;get_button_index() == MouseButton::LEFT) {
+		selection_drag_state = SELECTION_DRAG_END;
+		selection_drag_area = selection_drag_area.abs();
+		_update_selection_drag();
+
+		// Trigger a selection in the position on release.
+		if (multi_shortcut_pressed) {
+			selection_position = root-&gt;get_screen_transform().affine_inverse().xform(b-&gt;get_position());
+		}
+	}
+
+	if (!is_dragging_camera &amp;&amp; b-&gt;is_pressed()) {
+		multi_shortcut_pressed = b-&gt;is_shift_pressed();
+		if (list_shortcut_pressed || b-&gt;get_button_index() == MouseButton::LEFT) {
+			selection_position = root-&gt;get_screen_transform().affine_inverse().xform(b-&gt;get_position());
+		}
+	}
+}</pre></details></section><section><h2 id="f8"><code>void RuntimeNodeSelect::_items_popup_index_pressed(int p_index,PopupMenu * p_popup)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L383-L390">Строки 383–390</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_items_popup_index_pressed</code>, <code>p_popup-&gt;get_item_metadata</code>, <code>node.append</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_items_popup_index_pressed(int p_index, PopupMenu *p_popup) {
+	Object *obj = p_popup-&gt;get_item_metadata(p_index).get_validated_object();
+	if (obj) {
+		Vector&lt;Node *&gt; node;
+		node.append(Object::cast_to&lt;Node&gt;(obj));
+		_send_ids(node);
+	}
+}</pre></details></section><section><h2 id="f9"><code>void RuntimeNodeSelect::_update_input_state()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L392-L404">Строки 392–404</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_update_input_state</code>, <code>SceneTree::get_singleton</code>, <code>scene_tree-&gt;get_root</code>, <code>scene_tree-&gt;is_suspended</code>, <code>Input::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_update_input_state() {
+	SceneTree *scene_tree = SceneTree::get_singleton();
+	// This function can be called at the very beginning, when the root hasn&#x27;t entered the tree yet.
+	// So check first to avoid a crash.
+	if (!scene_tree-&gt;get_root()-&gt;is_inside_tree()) {
+		return;
+	}
+
+	bool disable_input = scene_tree-&gt;is_suspended() || node_select_type != RuntimeNodeSelect::NODE_TYPE_NONE;
+	Input::get_singleton()-&gt;set_disable_input(disable_input);
+	Input::get_singleton()-&gt;set_mouse_mode_override_enabled(disable_input);
+	scene_tree-&gt;get_root()-&gt;set_disable_input_override(disable_input);
+}</pre></details></section><section><h2 id="f10"><code>void RuntimeNodeSelect::_process_frame()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L406-L434">Строки 406–434</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_process_frame</code>, <code>Engine::get_singleton</code>, <code>view_3d_controller-&gt;is_freelook_enabled</code>, <code>Input::get_singleton</code>, <code>input-&gt;is_input_disabled</code>, <code>input-&gt;set_disable_input</code>, <code>view_3d_controller-&gt;update_freelook</code>, <code>view_3d_controller-&gt;update_camera</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_process_frame() {
+#ifndef _3D_DISABLED
+	// Calculate the process time manually, as the time scale can be frozen.
+	const double process_time = (1.0 / Engine::get_singleton()-&gt;get_frames_per_second());
+
+	if (view_3d_controller-&gt;is_freelook_enabled()) {
+		Input *input = Input::get_singleton();
+		bool was_input_disabled = input-&gt;is_input_disabled();
+		if (was_input_disabled) {
+			input-&gt;set_disable_input(false);
+		}
+
+		view_3d_controller-&gt;update_freelook(process_time);
+
+		if (was_input_disabled) {
+			input-&gt;set_disable_input(true);
+		}
+	}
+
+	view_3d_controller-&gt;update_camera(process_time);
+#endif // _3D_DISABLED
+
+	if (selection_update_queued || !SceneTree::get_singleton()-&gt;is_suspended()) {
+		selection_update_queued = false;
+		if (has_selection) {
+			_update_selection();
+		}
+	}
+}</pre></details></section><section><h2 id="f11"><code>void RuntimeNodeSelect::_physics_frame()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L436-L597">Строки 436–597</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_physics_frame</code>, <code>selection_position.is_finite</code>, <code>SceneTree::get_singleton</code>, <code>selection_drag_area.get_area</code>, <code>root-&gt;get_child_count</code>, <code>root-&gt;get_child</code>, <code>items.size</code>, <code>node-&gt;has_meta</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_physics_frame() {
+	if (selection_drag_state != SELECTION_DRAG_END &amp;&amp; (selection_drag_state == SELECTION_DRAG_MOVE || !selection_position.is_finite())) {
+		return;
+	}
+
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+	bool selection_drag_valid = selection_drag_state == SELECTION_DRAG_END &amp;&amp; selection_drag_area.get_area() &gt; SELECTION_MIN_AREA;
+	Vector&lt;SelectResult&gt; items;
+
+	if (node_select_type == NODE_TYPE_2D) {
+		if (selection_drag_valid) {
+			for (int i = 0; i &lt; root-&gt;get_child_count(); i++) {
+				_find_canvas_items_at_rect(selection_drag_area, root-&gt;get_child(i), items);
+			}
+		} else if (selection_position.is_finite()) {
+			for (int i = 0; i &lt; root-&gt;get_child_count(); i++) {
+				_find_canvas_items_at_pos(selection_position, root-&gt;get_child(i), items);
+			}
+		}
+
+#ifndef _3D_DISABLED
+	} else if (node_select_type == NODE_TYPE_3D) {
+		if (selection_drag_valid) {
+			_find_3d_items_at_rect(selection_drag_area, items);
+		} else if (selection_position.is_finite()) {
+			_find_3d_items_at_pos(selection_position, items);
+		}
+#endif // _3D_DISABLED
+	}
+
+	if ((prefer_group_selection || avoid_locked_nodes) &amp;&amp; !list_shortcut_pressed &amp;&amp; node_select_mode == SELECT_MODE_SINGLE) {
+		for (int i = 0; i &lt; items.size(); i++) {
+			Node *node = items[i].item;
+			Node *final_node = node;
+			real_t order = items[i].order;
+
+			// Replace the node by the group if grouped.
+			if (prefer_group_selection) {
+				while (node &amp;&amp; node != root) {
+					if (node-&gt;has_meta(&quot;_edit_group_&quot;)) {
+						final_node = node;
+
+						if (Object::cast_to&lt;CanvasItem&gt;(final_node)) {
+							CanvasItem *ci_tmp = Object::cast_to&lt;CanvasItem&gt;(final_node);
+							order = ci_tmp-&gt;get_effective_z_index() + ci_tmp-&gt;get_canvas_layer();
+#ifndef _3D_DISABLED
+						} else if (Object::cast_to&lt;Node3D&gt;(final_node)) {
+							Node3D *node3d_tmp = Object::cast_to&lt;Node3D&gt;(final_node);
+							Camera3D *camera = root-&gt;get_camera_3d();
+							Vector3 pos = camera-&gt;project_ray_origin(selection_position);
+							order = -pos.distance_to(node3d_tmp-&gt;get_global_transform().origin);
+#endif // _3D_DISABLED
+						}
+					}
+					node = node-&gt;get_parent();
+				}
+			}
+
+			// Filter out locked nodes.
+			if (avoid_locked_nodes &amp;&amp; final_node-&gt;get_meta(&quot;_edit_lock_&quot;, false)) {
+				items.remove_at(i);
+				i--;
+				continue;
+			}
+
+			items.write[i].item = final_node;
+			items.write[i].order = order;
+		}
+	}
+
+	// Remove possible duplicates.
+	for (int i = 0; i &lt; items.size(); i++) {
+		Node *item = items[i].item;
+		for (int j = 0; j &lt; i; j++) {
+			if (items[j].item == item) {
+				items.remove_at(i);
+				i--;
+
+				break;
+			}
+		}
+	}
+
+	items.sort();
+
+	switch (selection_drag_state) {
+		case SELECTION_DRAG_END: {
+			selection_position = Point2(Math::INF, Math::INF);
+			selection_drag_state = SELECTION_DRAG_NONE;
+
+			if (selection_drag_area.get_area() &gt; SELECTION_MIN_AREA) {
+				if (!items.is_empty()) {
+					Vector&lt;Node *&gt; nodes;
+					for (const SelectResult item : items) {
+						nodes.append(item.item);
+					}
+					_send_ids(nodes, false);
+				}
+
+				_update_selection_drag();
+				return;
+			}
+
+			_update_selection_drag();
+		} break;
+
+		case SELECTION_DRAG_NONE: {
+			if (list_shortcut_pressed || node_select_mode == SELECT_MODE_LIST) {
+				break;
+			}
+
+			if (multi_shortcut_pressed) {
+				// Allow forcing box selection when an item was clicked.
+				selection_drag_state = SELECTION_DRAG_MOVE;
+			} else if (items.is_empty()) {
+#ifdef _3D_DISABLED
+				if (!selected_ci_nodes.is_empty()) {
+#else
+				if (!selected_ci_nodes.is_empty() || !selected_3d_nodes.is_empty()) {
+#endif // _3D_DISABLED
+					EngineDebugger::get_singleton()-&gt;send_message(&quot;remote_nothing_selected&quot;, Array());
+					_clear_selection();
+				}
+
+				selection_drag_state = SELECTION_DRAG_MOVE;
+			} else {
+				break;
+			}
+
+			[[fallthrough]];
+		}
+
+		case SELECTION_DRAG_MOVE: {
+			selection_drag_area.position = selection_position;
+
+			// Stop selection on click, so it can happen on release if the selection area doesn&#x27;t pass the threshold.
+			if (multi_shortcut_pressed) {
+				return;
+			}
+		}
+	}
+
+	if (items.is_empty()) {
+		selection_position = Point2(Math::INF, Math::INF);
+		return;
+	}
+	if ((!list_shortcut_pressed &amp;&amp; node_select_mode == SELECT_MODE_SINGLE) || items.size() == 1) {
+		selection_position = Point2(Math::INF, Math::INF);
+
+		Vector&lt;Node *&gt; node;
+		node.append(items[0].item);
+		_send_ids(node);
+
+		return;
+	}
+
+	if (!selection_list &amp;&amp; (list_shortcut_pressed || node_select_mode == SELECT_MODE_LIST)) {
+		_open_selection_list(items, selection_position);
+	}
+
+	selection_position = Point2(Math::INF, Math::INF);
+}</pre></details></section><section><h2 id="f12"><code>void RuntimeNodeSelect::_send_ids(const Vector&lt;Node * &gt; &amp; p_picked_nodes,bool p_invert_new_selections)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L599-L688">Строки 599–688</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_picked_nodes.is_empty());</code></p><p>Вызовы в исходнике · <code>RuntimeNodeSelect::_send_ids</code>, <code>p_picked_nodes.is_empty</code>, <code>picked_nodes.size</code>, <code>picked_nodes.resize</code>, <code>EngineDebugger::get_singleton</code>, <code>node-&gt;get_instance_id</code>, <code>obj.serialize</code>, <code>message.append</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_send_ids(const Vector&lt;Node *&gt; &amp;p_picked_nodes, bool p_invert_new_selections) {
+	ERR_FAIL_COND(p_picked_nodes.is_empty());
+
+	Vector&lt;Node *&gt; picked_nodes = p_picked_nodes;
+	Array message;
+
+	if (!multi_shortcut_pressed) {
+		if (picked_nodes.size() &gt; max_selection) {
+			picked_nodes.resize(max_selection);
+			EngineDebugger::get_singleton()-&gt;send_message(&quot;show_selection_limit_warning&quot;, Array());
+		}
+
+		for (const Node *node : picked_nodes) {
+			SceneDebuggerObject obj(node-&gt;get_instance_id());
+			Array arr;
+			obj.serialize(arr);
+			message.append(arr);
+		}
+
+		EngineDebugger::get_singleton()-&gt;send_message(&quot;remote_objects_selected&quot;, message);
+		_set_selected_nodes(picked_nodes);
+
+		return;
+	}
+
+	LocalVector&lt;Node *&gt; nodes;
+	LocalVector&lt;ObjectID&gt; ids;
+	for (Node *node : picked_nodes) {
+		ObjectID id = node-&gt;get_instance_id();
+		if (CanvasItem *ci = Object::cast_to&lt;CanvasItem&gt;(node)) {
+			if (selected_ci_nodes.has(id)) {
+				if (p_invert_new_selections) {
+					selected_ci_nodes.erase(id);
+				}
+			} else {
+				ids.push_back(id);
+				nodes.push_back(ci);
+			}
+		} else {
+#ifndef _3D_DISABLED
+			if (Node3D *node3d = Object::cast_to&lt;Node3D&gt;(node)) {
+				if (selected_3d_nodes.has(id)) {
+					if (p_invert_new_selections) {
+						selected_3d_nodes.erase(id);
+					}
+				} else {
+					ids.push_back(id);
+					nodes.push_back(node3d);
+				}
+			}
+#endif // _3D_DISABLED
+		}
+	}
+
+	uint32_t limit = max_selection - selected_ci_nodes.size();
+#ifndef _3D_DISABLED
+	limit -= selected_3d_nodes.size();
+#endif // _3D_DISABLED
+	if (ids.size() &gt; limit) {
+		ids.resize(limit);
+		nodes.resize(limit);
+		EngineDebugger::get_singleton()-&gt;send_message(&quot;show_selection_limit_warning&quot;, Array());
+	}
+
+	for (ObjectID id : selected_ci_nodes) {
+		ids.push_back(id);
+		nodes.push_back(ObjectDB::get_instance&lt;Node&gt;(id));
+	}
+#ifndef _3D_DISABLED
+	for (const KeyValue&lt;ObjectID, Ref&lt;SelectionBox&gt;&gt; &amp;KV : selected_3d_nodes) {
+		ids.push_back(KV.key);
+		nodes.push_back(ObjectDB::get_instance&lt;Node&gt;(KV.key));
+	}
+#endif // _3D_DISABLED
+
+	if (ids.is_empty()) {
+		EngineDebugger::get_singleton()-&gt;send_message(&quot;remote_nothing_selected&quot;, message);
+	} else {
+		for (const ObjectID &amp;id : ids) {
+			SceneDebuggerObject obj(id);
+			Array arr;
+			obj.serialize(arr);
+			message.append(arr);
+		}
+
+		EngineDebugger::get_singleton()-&gt;send_message(&quot;remote_objects_selected&quot;, message);
+	}
+
+	_set_selected_nodes(Vector&lt;Node *&gt;(nodes));
+}</pre></details></section><section><h2 id="f13"><code>void RuntimeNodeSelect::_set_selected_nodes(const Vector&lt;Node * &gt; &amp; p_nodes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L690-L780">Строки 690–780</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_set_selected_nodes</code>, <code>p_nodes.is_empty</code>, <code>node-&gt;get_instance_id</code>, <code>selected_ci_nodes.has</code>, <code>nodes_ci.push_back</code>, <code>node_3d-&gt;is_inside_world</code>, <code>selected_3d_nodes.has</code>, <code>selected_3d_nodes.get</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_set_selected_nodes(const Vector&lt;Node *&gt; &amp;p_nodes) {
+	if (p_nodes.is_empty()) {
+		_clear_selection();
+		return;
+	}
+
+	bool changed = false;
+	LocalVector&lt;ObjectID&gt; nodes_ci;
+#ifndef _3D_DISABLED
+	HashMap&lt;ObjectID, Ref&lt;SelectionBox&gt;&gt; nodes_3d;
+#endif // _3D_DISABLED
+
+	for (Node *node : p_nodes) {
+		ObjectID id = node-&gt;get_instance_id();
+		if (Object::cast_to&lt;CanvasItem&gt;(node)) {
+			if (!changed || !selected_ci_nodes.has(id)) {
+				changed = true;
+			}
+
+			nodes_ci.push_back(id);
+		} else {
+#ifndef _3D_DISABLED
+			Node3D *node_3d = Object::cast_to&lt;Node3D&gt;(node);
+			if (!node_3d || !node_3d-&gt;is_inside_world()) {
+				continue;
+			}
+
+			if (!changed || !selected_3d_nodes.has(id)) {
+				changed = true;
+			}
+
+			if (selected_3d_nodes.has(id)) {
+				// Assign an already available visual instance.
+				nodes_3d[id] = selected_3d_nodes.get(id);
+				continue;
+			}
+
+			if (sbox_mesh.is_null() || sbox_mesh_xray.is_null()) {
+				continue;
+			}
+
+			Ref&lt;SelectionBox&gt; sb;
+			sb.instantiate();
+			nodes_3d[id] = sb;
+
+			RID scenario = node_3d-&gt;get_world_3d()-&gt;get_scenario();
+
+			sb-&gt;instance = RS::get_singleton()-&gt;instance_create2(sbox_mesh-&gt;get_rid(), scenario);
+			sb-&gt;instance_ofs = RS::get_singleton()-&gt;instance_create2(sbox_mesh-&gt;get_rid(), scenario);
+			RS::get_singleton()-&gt;instance_geometry_set_cast_shadows_setting(sb-&gt;instance, RSE::SHADOW_CASTING_SETTING_OFF);
+			RS::get_singleton()-&gt;instance_geometry_set_cast_shadows_setting(sb-&gt;instance_ofs, RSE::SHADOW_CASTING_SETTING_OFF);
+			RS::get_singleton()-&gt;instance_geometry_set_flag(sb-&gt;instance, RSE::INSTANCE_FLAG_IGNORE_OCCLUSION_CULLING, true);
+			RS::get_singleton()-&gt;instance_geometry_set_flag(sb-&gt;instance, RSE::INSTANCE_FLAG_USE_BAKED_LIGHT, false);
+			RS::get_singleton()-&gt;instance_geometry_set_flag(sb-&gt;instance_ofs, RSE::INSTANCE_FLAG_IGNORE_OCCLUSION_CULLING, true);
+			RS::get_singleton()-&gt;instance_geometry_set_flag(sb-&gt;instance_ofs, RSE::INSTANCE_FLAG_USE_BAKED_LIGHT, false);
+
+			sb-&gt;instance_xray = RS::get_singleton()-&gt;instance_create2(sbox_mesh_xray-&gt;get_rid(), scenario);
+			sb-&gt;instance_xray_ofs = RS::get_singleton()-&gt;instance_create2(sbox_mesh_xray-&gt;get_rid(), scenario);
+			RS::get_singleton()-&gt;instance_geometry_set_cast_shadows_setting(sb-&gt;instance_xray, RSE::SHADOW_CASTING_SETTING_OFF);
+			RS::get_singleton()-&gt;instance_geometry_set_cast_shadows_setting(sb-&gt;instance_xray_ofs, RSE::SHADOW_CASTING_SETTING_OFF);
+			RS::get_singleton()-&gt;instance_geometry_set_flag(sb-&gt;instance_xray, RSE::INSTANCE_FLAG_IGNORE_OCCLUSION_CULLING, true);
+			RS::get_singleton()-&gt;instance_geometry_set_flag(sb-&gt;instance_xray, RSE::INSTANCE_FLAG_USE_BAKED_LIGHT, false);
+			RS::get_singleton()-&gt;instance_geometry_set_flag(sb-&gt;instance_xray_ofs, RSE::INSTANCE_FLAG_IGNORE_OCCLUSION_CULLING, true);
+			RS::get_singleton()-&gt;instance_geometry_set_flag(sb-&gt;instance_xray_ofs, RSE::INSTANCE_FLAG_USE_BAKED_LIGHT, false);
+#endif // _3D_DISABLED
+		}
+	}
+
+#ifdef _3D_DISABLED
+	if (!changed &amp;&amp; nodes_ci.size() == selected_ci_nodes.size()) {
+		return;
+	}
+#else
+	if (!changed &amp;&amp; nodes_ci.size() == selected_ci_nodes.size() &amp;&amp; nodes_3d.size() == selected_3d_nodes.size()) {
+		return;
+	}
+#endif // _3D_DISABLED
+
+	_clear_selection();
+	selected_ci_nodes = nodes_ci;
+	has_selection = !nodes_ci.is_empty();
+
+#ifndef _3D_DISABLED
+	if (!nodes_3d.is_empty()) {
+		selected_3d_nodes = nodes_3d;
+		has_selection = true;
+	}
+#endif // _3D_DISABLED
+
+	_queue_selection_update();
+}</pre></details></section><section><h2 id="f14"><code>void RuntimeNodeSelect::_queue_selection_update()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L782-L790">Строки 782–790</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_queue_selection_update</code>, <code>SceneTree::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_queue_selection_update() {
+	if (has_selection &amp;&amp; selection_visible) {
+		if (SceneTree::get_singleton()-&gt;is_suspended()) {
+			_update_selection();
+		} else {
+			selection_update_queued = true;
+		}
+	}
+}</pre></details></section><section><h2 id="f15"><code>void RuntimeNodeSelect::_update_selection()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L792-L912">Строки 792–912</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_update_selection</code>, <code>RS::get_singleton</code>, <code>selected_ci_nodes.begin</code>, <code>selected_ci_nodes.end</code>, <code>selected_ci_nodes.erase</code>, <code>ci-&gt;is_inside_tree</code>, <code>ci-&gt;get_global_transform_with_canvas</code>, <code>ci-&gt;_edit_use_rect</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_update_selection() {
+	RS::get_singleton()-&gt;canvas_item_clear(srect_ci);
+	RS::get_singleton()-&gt;canvas_item_set_visible(srect_ci, selection_visible);
+
+	for (LocalVector&lt;ObjectID&gt;::Iterator E = selected_ci_nodes.begin(); E != selected_ci_nodes.end(); ++E) {
+		ObjectID id = *E;
+		CanvasItem *ci = ObjectDB::get_instance&lt;CanvasItem&gt;(id);
+		if (!ci) {
+			selected_ci_nodes.erase(id);
+			--E;
+			continue;
+		}
+
+		if (!ci-&gt;is_inside_tree()) {
+			continue;
+		}
+
+		Transform2D xform = ci-&gt;get_global_transform_with_canvas();
+
+		// Fallback.
+		Rect2 rect = Rect2(Vector2(), Vector2(10, 10));
+
+		if (ci-&gt;_edit_use_rect()) {
+			rect = ci-&gt;_edit_get_rect();
+		} else {
+#ifndef PHYSICS_2D_DISABLED
+			CollisionShape2D *collision_shape = Object::cast_to&lt;CollisionShape2D&gt;(ci);
+			if (collision_shape) {
+				Ref&lt;Shape2D&gt; shape = collision_shape-&gt;get_shape();
+				if (shape.is_valid()) {
+					rect = shape-&gt;get_rect();
+				}
+			}
+#endif // PHYSICS_2D_DISABLED
+		}
+
+		const Vector2 endpoints[4] = {
+			xform.xform(rect.position),
+			xform.xform(rect.position + Point2(rect.size.x, 0)),
+			xform.xform(rect.position + rect.size),
+			xform.xform(rect.position + Point2(0, rect.size.y))
+		};
+
+		for (int i = 0; i &lt; 4; i++) {
+			RS::get_singleton()-&gt;canvas_item_add_line(srect_ci, endpoints[i], endpoints[(i + 1) % 4], srect_color, sel_2d_scale);
+		}
+	}
+
+#ifndef _3D_DISABLED
+	for (HashMap&lt;ObjectID, Ref&lt;SelectionBox&gt;&gt;::ConstIterator KV = selected_3d_nodes.begin(); KV != selected_3d_nodes.end(); ++KV) {
+		ObjectID id = KV-&gt;key;
+		Node3D *node_3d = ObjectDB::get_instance&lt;Node3D&gt;(id);
+		if (!node_3d) {
+			selected_3d_nodes.erase(id);
+			--KV;
+			continue;
+		}
+
+		if (!node_3d-&gt;is_inside_tree()) {
+			continue;
+		}
+
+		// Fallback.
+		AABB bounds(Vector3(-0.5, -0.5, -0.5), Vector3(1, 1, 1));
+
+		VisualInstance3D *visual_instance = Object::cast_to&lt;VisualInstance3D&gt;(node_3d);
+		if (visual_instance) {
+			bounds = visual_instance-&gt;get_aabb();
+		} else {
+#ifndef PHYSICS_3D_DISABLED
+			CollisionShape3D *collision_shape = Object::cast_to&lt;CollisionShape3D&gt;(node_3d);
+			if (collision_shape) {
+				Ref&lt;Shape3D&gt; shape = collision_shape-&gt;get_shape();
+				if (shape.is_valid()) {
+					bounds = shape-&gt;get_debug_mesh()-&gt;get_aabb();
+				}
+			}
+#endif // PHYSICS_3D_DISABLED
+		}
+
+		Transform3D xform_to_top_level_parent_space = node_3d-&gt;get_global_transform().affine_inverse() * node_3d-&gt;get_global_transform();
+		bounds = xform_to_top_level_parent_space.xform(bounds);
+		Transform3D t = node_3d-&gt;get_global_transform();
+
+		Ref&lt;SelectionBox&gt; sb = KV-&gt;value;
+		if (t == sb-&gt;transform &amp;&amp; bounds == sb-&gt;bounds) {
+			continue; // Nothing changed.
+		}
+		sb-&gt;transform = t;
+		sb-&gt;bounds = bounds;
+
+		Transform3D t_offset = t;
+
+		// Apply AABB scaling before item&#x27;s global transform.
+		{
+			const Vector3 offset(0.005, 0.005, 0.005);
+			Basis aabb_s;
+			aabb_s.scale(bounds.size + offset);
+			t.translate_local(bounds.position - offset / 2);
+			t.basis = t.basis * aabb_s;
+		}
+		{
+			const Vector3 offset(0.01, 0.01, 0.01);
+			Basis aabb_s;
+			aabb_s.scale(bounds.size + offset);
+			t_offset.translate_local(bounds.position - offset / 2);
+			t_offset.basis = t_offset.basis * aabb_s;
+		}
+
+		RS::get_singleton()-&gt;instance_set_visible(sb-&gt;instance, selection_visible);
+		RS::get_singleton()-&gt;instance_set_visible(sb-&gt;instance_ofs, selection_visible);
+		RS::get_singleton()-&gt;instance_set_visible(sb-&gt;instance_xray, selection_visible);
+		RS::get_singleton()-&gt;instance_set_visible(sb-&gt;instance_xray_ofs, selection_visible);
+
+		RS::get_singleton()-&gt;instance_set_transform(sb-&gt;instance, t);
+		RS::get_singleton()-&gt;instance_set_transform(sb-&gt;instance_ofs, t_offset);
+		RS::get_singleton()-&gt;instance_set_transform(sb-&gt;instance_xray, t);
+		RS::get_singleton()-&gt;instance_set_transform(sb-&gt;instance_xray_ofs, t_offset);
+	}
+#endif // _3D_DISABLED
+}</pre></details></section><section><h2 id="f16"><code>void RuntimeNodeSelect::_clear_selection()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L914-L925">Строки 914–925</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_clear_selection</code>, <code>selected_ci_nodes.clear</code>, <code>draw_canvas.is_valid</code>, <code>RS::get_singleton</code>, <code>selected_3d_nodes.clear</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_clear_selection() {
+	selected_ci_nodes.clear();
+	if (draw_canvas.is_valid()) {
+		RS::get_singleton()-&gt;canvas_item_clear(srect_ci);
+	}
+
+#ifndef _3D_DISABLED
+	selected_3d_nodes.clear();
+#endif // _3D_DISABLED
+
+	has_selection = false;
+}</pre></details></section><section><h2 id="f17"><code>void RuntimeNodeSelect::_update_selection_drag(const Point2 &amp; p_end_pos)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L927-L956">Строки 927–956</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_update_selection_drag</code>, <code>RS::get_singleton</code>, <code>selection_drag_area.abs</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_update_selection_drag(const Point2 &amp;p_end_pos) {
+	RS::get_singleton()-&gt;canvas_item_clear(sel_drag_ci);
+
+	if (selection_drag_state != SELECTION_DRAG_MOVE) {
+		return;
+	}
+
+	selection_drag_area.size = p_end_pos - selection_drag_area.position;
+
+	if (selection_drag_state == SELECTION_DRAG_END) {
+		return;
+	}
+
+	Rect2 selection_drawing = selection_drag_area.abs();
+	int thickness = 1;
+
+	const Vector2 endpoints[4] = {
+		selection_drawing.position,
+		selection_drawing.position + Point2(selection_drawing.size.x, 0),
+		selection_drawing.position + selection_drawing.size,
+		selection_drawing.position + Point2(0, selection_drawing.size.y)
+	};
+
+	// Draw fill.
+	RS::get_singleton()-&gt;canvas_item_add_rect(sel_drag_ci, selection_drawing, selection_area_fill);
+	// Draw outline.
+	for (int i = 0; i &lt; 4; i++) {
+		RS::get_singleton()-&gt;canvas_item_add_line(sel_drag_ci, endpoints[i], endpoints[(i + 1) % 4], selection_area_outline, thickness);
+	}
+}</pre></details></section><section><h2 id="f18"><code>void RuntimeNodeSelect::_open_selection_list(const Vector&lt;SelectResult&gt; &amp; p_items,const Point2 &amp; p_pos)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L958-L1007">Строки 958–1007</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_open_selection_list</code>, <code>SceneTree::get_singleton</code>, <code>selection_list-&gt;set_theme</code>, <code>ThemeDB::get_singleton</code>, <code>selection_list-&gt;set_auto_translate_mode</code>, <code>selection_list-&gt;set_force_native</code>, <code>selection_list-&gt;connect</code>, <code>root-&gt;add_child</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_open_selection_list(const Vector&lt;SelectResult&gt; &amp;p_items, const Point2 &amp;p_pos) {
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+
+	selection_list = memnew(PopupMenu);
+	selection_list-&gt;set_theme(ThemeDB::get_singleton()-&gt;get_default_theme());
+	selection_list-&gt;set_auto_translate_mode(Node::AUTO_TRANSLATE_MODE_DISABLED);
+	selection_list-&gt;set_force_native(true);
+	selection_list-&gt;connect(&quot;index_pressed&quot;, callable_mp(this, &amp;RuntimeNodeSelect::_items_popup_index_pressed).bind(selection_list));
+	selection_list-&gt;connect(&quot;popup_hide&quot;, callable_mp(this, &amp;RuntimeNodeSelect::_close_selection_list));
+
+	root-&gt;add_child(selection_list);
+
+	for (const SelectResult &amp;I : p_items) {
+		int locked = 0;
+		if (I.item-&gt;get_meta(&quot;_edit_lock_&quot;, false)) {
+			locked = 1;
+		} else {
+			Node *scene = SceneTree::get_singleton()-&gt;get_root();
+			Node *node = I.item;
+
+			while (node &amp;&amp; node != scene-&gt;get_parent()) {
+				if (node-&gt;has_meta(&quot;_edit_group_&quot;)) {
+					locked = 2;
+				}
+				node = node-&gt;get_parent();
+			}
+		}
+
+		String suffix;
+		if (locked == 1) {
+			suffix = &quot; (&quot; + RTR(&quot;Locked&quot;) + &quot;)&quot;;
+		} else if (locked == 2) {
+			suffix = &quot; (&quot; + RTR(&quot;Grouped&quot;) + &quot;)&quot;;
+		}
+
+		selection_list-&gt;add_item((String)I.item-&gt;get_name() + suffix);
+		selection_list-&gt;set_item_metadata(-1, I.item);
+	}
+
+	selection_list-&gt;set_position(selection_list-&gt;is_embedded() ? p_pos : (Input::get_singleton()-&gt;get_mouse_position() + root-&gt;get_position()));
+	selection_list-&gt;reset_size();
+	selection_list-&gt;popup();
+
+	selection_list-&gt;set_content_scale_factor(1);
+	selection_list-&gt;set_min_size(selection_list-&gt;get_contents_minimum_size());
+	selection_list-&gt;reset_size();
+
+	// FIXME: Ugly hack that stops the popup from hiding when the button is released.
+	selection_list-&gt;call_deferred(SNAME(&quot;set_position&quot;), selection_list-&gt;get_position() + Point2(1, 0));
+}</pre></details></section><section><h2 id="f19"><code>void RuntimeNodeSelect::_close_selection_list()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1009-L1012">Строки 1009–1012</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_close_selection_list</code>, <code>selection_list-&gt;queue_free</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_close_selection_list() {
+	selection_list-&gt;queue_free();
+	selection_list = nullptr;
+}</pre></details></section><section><h2 id="f20"><code>void RuntimeNodeSelect::_set_selection_visible(bool p_visible)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1014-L1020">Строки 1014–1020</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_set_selection_visible</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_set_selection_visible(bool p_visible) {
+	selection_visible = p_visible;
+
+	if (has_selection) {
+		_update_selection();
+	}
+}</pre></details></section><section><h2 id="f21"><code>void RuntimeNodeSelect::_set_avoid_locked(bool p_enabled)</code></h2><p>Записывает <code>p_enabled</code> в <code>avoid_locked_nodes</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1022-L1024">Строки 1022–1024</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_set_avoid_locked</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_set_avoid_locked(bool p_enabled) {
+	avoid_locked_nodes = p_enabled;
+}</pre></details></section><section><h2 id="f22"><code>void RuntimeNodeSelect::_set_prefer_group(bool p_enabled)</code></h2><p>Записывает <code>p_enabled</code> в <code>prefer_group_selection</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1026-L1028">Строки 1026–1028</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_set_prefer_group</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_set_prefer_group(bool p_enabled) {
+	prefer_group_selection = p_enabled;
+}</pre></details></section><section><h2 id="f23"><code>void RuntimeNodeSelect::_find_canvas_items_at_pos(const Point2 &amp; p_pos,Node * p_node,Vector&lt;SelectResult&gt; &amp; r_items,const Transform2D &amp; p_parent_xform,const Transform2D &amp; p_canvas_xform)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1031-L1091">Строки 1031–1091</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_find_canvas_items_at_pos</code>, <code>p_node-&gt;get_child_count</code>, <code>ci-&gt;is_set_as_top_level</code>, <code>p_node-&gt;get_child</code>, <code>ci-&gt;get_transform</code>, <code>cl-&gt;get_transform</code>, <code>ci-&gt;is_visible_in_tree</code>, <code>SceneTree::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_find_canvas_items_at_pos(const Point2 &amp;p_pos, Node *p_node, Vector&lt;SelectResult&gt; &amp;r_items, const Transform2D &amp;p_parent_xform, const Transform2D &amp;p_canvas_xform) {
+	if (!p_node || Object::cast_to&lt;Viewport&gt;(p_node)) {
+		return;
+	}
+
+	CanvasItem *ci = Object::cast_to&lt;CanvasItem&gt;(p_node);
+	for (int i = p_node-&gt;get_child_count() - 1; i &gt;= 0; i--) {
+		if (ci) {
+			if (!ci-&gt;is_set_as_top_level()) {
+				_find_canvas_items_at_pos(p_pos, p_node-&gt;get_child(i), r_items, p_parent_xform * ci-&gt;get_transform(), p_canvas_xform);
+			} else {
+				_find_canvas_items_at_pos(p_pos, p_node-&gt;get_child(i), r_items, ci-&gt;get_transform(), p_canvas_xform);
+			}
+		} else {
+			CanvasLayer *cl = Object::cast_to&lt;CanvasLayer&gt;(p_node);
+			_find_canvas_items_at_pos(p_pos, p_node-&gt;get_child(i), r_items, Transform2D(), cl ? cl-&gt;get_transform() : p_canvas_xform);
+		}
+	}
+
+	if (!ci || !ci-&gt;is_visible_in_tree()) {
+		return;
+	}
+
+	Transform2D xform = p_canvas_xform;
+	if (!ci-&gt;is_set_as_top_level()) {
+		xform *= p_parent_xform;
+	}
+
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+	Point2 pos;
+
+	// Cameras don&#x27;t affect `CanvasLayer`s.
+	if (!ci-&gt;get_canvas_layer_node() || ci-&gt;get_canvas_layer_node()-&gt;is_following_viewport()) {
+		pos = root-&gt;get_canvas_transform().affine_inverse().xform(p_pos);
+	} else {
+		pos = p_pos;
+	}
+
+	xform = (xform * ci-&gt;get_transform()).affine_inverse();
+	const real_t local_grab_distance = xform.basis_xform(Vector2(sel_2d_grab_dist, 0)).length() / view_2d_zoom;
+	if (ci-&gt;_edit_is_selected_on_click(xform.xform(pos), local_grab_distance)) {
+		SelectResult res;
+		res.item = ci;
+		res.order = ci-&gt;get_effective_z_index() + ci-&gt;get_canvas_layer();
+		r_items.push_back(res);
+
+#ifndef PHYSICS_2D_DISABLED
+		// If it&#x27;s a shape, get the collision object it&#x27;s from.
+		// FIXME: If the collision object has multiple shapes, only the topmost will be above it in the list.
+		if (Object::cast_to&lt;CollisionShape2D&gt;(ci) || Object::cast_to&lt;CollisionPolygon2D&gt;(ci)) {
+			CollisionObject2D *collision_object = Object::cast_to&lt;CollisionObject2D&gt;(ci-&gt;get_parent());
+			if (collision_object) {
+				SelectResult res_col;
+				res_col.item = ci-&gt;get_parent();
+				res_col.order = collision_object-&gt;get_z_index() + ci-&gt;get_canvas_layer();
+				r_items.push_back(res_col);
+			}
+		}
+#endif // PHYSICS_2D_DISABLED
+	}
+}</pre></details></section><section><h2 id="f24"><code>void RuntimeNodeSelect::_find_canvas_items_at_rect(const Rect2 &amp; p_rect,Node * p_node,Vector&lt;SelectResult&gt; &amp; r_items,const Transform2D &amp; p_parent_xform,const Transform2D &amp; p_canvas_xform)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1094-L1151">Строки 1094–1151</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_find_canvas_items_at_rect</code>, <code>p_node-&gt;get_child_count</code>, <code>ci-&gt;is_set_as_top_level</code>, <code>p_node-&gt;get_child</code>, <code>ci-&gt;get_transform</code>, <code>cl-&gt;get_transform</code>, <code>ci-&gt;is_visible_in_tree</code>, <code>SceneTree::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_find_canvas_items_at_rect(const Rect2 &amp;p_rect, Node *p_node, Vector&lt;SelectResult&gt; &amp;r_items, const Transform2D &amp;p_parent_xform, const Transform2D &amp;p_canvas_xform) {
+	if (!p_node || Object::cast_to&lt;Viewport&gt;(p_node)) {
+		return;
+	}
+
+	CanvasItem *ci = Object::cast_to&lt;CanvasItem&gt;(p_node);
+	for (int i = p_node-&gt;get_child_count() - 1; i &gt;= 0; i--) {
+		if (ci) {
+			if (!ci-&gt;is_set_as_top_level()) {
+				_find_canvas_items_at_rect(p_rect, p_node-&gt;get_child(i), r_items, p_parent_xform * ci-&gt;get_transform(), p_canvas_xform);
+			} else {
+				_find_canvas_items_at_rect(p_rect, p_node-&gt;get_child(i), r_items, ci-&gt;get_transform(), p_canvas_xform);
+			}
+		} else {
+			CanvasLayer *cl = Object::cast_to&lt;CanvasLayer&gt;(p_node);
+			_find_canvas_items_at_rect(p_rect, p_node-&gt;get_child(i), r_items, Transform2D(), cl ? cl-&gt;get_transform() : p_canvas_xform);
+		}
+	}
+
+	if (!ci || !ci-&gt;is_visible_in_tree()) {
+		return;
+	}
+
+	Transform2D xform = p_canvas_xform;
+	if (!ci-&gt;is_set_as_top_level()) {
+		xform *= p_parent_xform;
+	}
+
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+	Rect2 rect;
+	// Cameras don&#x27;t affect `CanvasLayer`s.
+	if (!ci-&gt;get_canvas_layer_node() || ci-&gt;get_canvas_layer_node()-&gt;is_following_viewport()) {
+		rect = root-&gt;get_canvas_transform().affine_inverse().xform(p_rect);
+	} else {
+		rect = p_rect;
+	}
+	rect = (xform * ci-&gt;get_transform()).affine_inverse().xform(rect);
+
+	bool selected = false;
+	if (ci-&gt;_edit_use_rect()) {
+		Rect2 ci_rect = ci-&gt;_edit_get_rect();
+		if (rect.has_point(ci_rect.position) &amp;&amp;
+				rect.has_point(ci_rect.position + Vector2(ci_rect.size.x, 0)) &amp;&amp;
+				rect.has_point(ci_rect.position + Vector2(ci_rect.size.x, ci_rect.size.y)) &amp;&amp;
+				rect.has_point(ci_rect.position + Vector2(0, ci_rect.size.y))) {
+			selected = true;
+		}
+	} else if (rect.has_point(Point2())) {
+		selected = true;
+	}
+
+	if (selected) {
+		SelectResult res;
+		res.item = ci;
+		res.order = ci-&gt;get_effective_z_index() + ci-&gt;get_canvas_layer();
+		r_items.push_back(res);
+	}
+}</pre></details></section><section><h2 id="f25"><code>void RuntimeNodeSelect::_pan_callback(Vector2 p_scroll_vec,Ref&lt;InputEvent&gt; p_event)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1153-L1159">Строки 1153–1159</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_pan_callback</code>, <code>SceneTree::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_pan_callback(Vector2 p_scroll_vec, Ref&lt;InputEvent&gt; p_event) {
+	Vector2 scroll = SceneTree::get_singleton()-&gt;get_root()-&gt;get_screen_transform().affine_inverse().xform(p_scroll_vec);
+	view_2d_offset.x -= scroll.x / view_2d_zoom;
+	view_2d_offset.y -= scroll.y / view_2d_zoom;
+
+	_update_view_2d();
+}</pre></details></section><section><h2 id="f26"><code>void RuntimeNodeSelect::_zoom_callback(float p_zoom_factor,Vector2 p_origin,Ref&lt;InputEvent&gt; p_event)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1162-L1182">Строки 1162–1182</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_zoom_callback</code>, <code>SceneTree::get_singleton</code>, <code>Math::round</code>, <code>Math::is_zero_approx</code>, <code>view_2d_offset.floor</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_zoom_callback(float p_zoom_factor, Vector2 p_origin, Ref&lt;InputEvent&gt; p_event) {
+	real_t prev_zoom = view_2d_zoom;
+	view_2d_zoom = CLAMP(view_2d_zoom * p_zoom_factor, VIEW_2D_MIN_ZOOM, VIEW_2D_MAX_ZOOM);
+
+	Vector2 pos = SceneTree::get_singleton()-&gt;get_root()-&gt;get_screen_transform().affine_inverse().xform(p_origin);
+	view_2d_offset += pos / prev_zoom - pos / view_2d_zoom;
+
+	// We want to align in-scene pixels to screen pixels, this prevents blurry rendering
+	// of small details (texts, lines).
+	// This correction adds a jitter movement when zooming, so we correct only when the
+	// zoom factor is an integer. (in the other cases, all pixels won&#x27;t be aligned anyway)
+	const real_t closest_zoom_factor = Math::round(view_2d_zoom);
+	if (Math::is_zero_approx(view_2d_zoom - closest_zoom_factor)) {
+		// Make sure scene pixel at view_offset is aligned on a screen pixel.
+		Vector2 view_offset_int = view_2d_offset.floor();
+		Vector2 view_offset_frac = view_2d_offset - view_offset_int;
+		view_2d_offset = view_offset_int + (view_offset_frac * closest_zoom_factor).round() / closest_zoom_factor;
+	}
+
+	_update_view_2d();
+}</pre></details></section><section><h2 id="f27"><code>void RuntimeNodeSelect::_reset_camera_2d()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1184-L1200">Строки 1184–1200</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_reset_camera_2d</code>, <code>SceneTree::get_singleton</code>, <code>root-&gt;is_camera_2d_override_enabled</code>, <code>root-&gt;get_overridden_camera_2d</code>, <code>root-&gt;get_camera_2d</code>, <code>Camera2D::get_camera_transform</code>, <code>game_camera-&gt;get_camera_screen_center</code>, <code>root-&gt;get_visible_rect</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_reset_camera_2d() {
+	camera_first_override = true;
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+	Camera2D *game_camera = root-&gt;is_camera_2d_override_enabled() ? root-&gt;get_overridden_camera_2d() : root-&gt;get_camera_2d();
+	if (game_camera) {
+		// Ideally we should be using Camera2D::get_camera_transform() but it&#x27;s not so this hack will have to do for now.
+		view_2d_offset = game_camera-&gt;get_camera_screen_center() - (0.5 * root-&gt;get_visible_rect().size);
+	} else {
+		view_2d_offset = Vector2();
+	}
+
+	view_2d_zoom = 1;
+
+	if (root-&gt;is_camera_2d_override_enabled()) {
+		_update_view_2d();
+	}
+}</pre></details></section><section><h2 id="f28"><code>void RuntimeNodeSelect::_update_view_2d()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1202-L1213">Строки 1202–1213</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!root-&gt;is_camera_2d_override_enabled());</code>, <code>ERR_FAIL_NULL(override_camera);</code></p><p>Вызовы в исходнике · <code>RuntimeNodeSelect::_update_view_2d</code>, <code>SceneTree::get_singleton</code>, <code>root-&gt;is_camera_2d_override_enabled</code>, <code>root-&gt;get_override_camera_2d</code>, <code>override_camera-&gt;set_anchor_mode</code>, <code>override_camera-&gt;set_zoom</code>, <code>override_camera-&gt;set_offset</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_update_view_2d() {
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+	ERR_FAIL_COND(!root-&gt;is_camera_2d_override_enabled());
+
+	Camera2D *override_camera = root-&gt;get_override_camera_2d();
+	ERR_FAIL_NULL(override_camera);
+	override_camera-&gt;set_anchor_mode(Camera2D::ANCHOR_MODE_FIXED_TOP_LEFT);
+	override_camera-&gt;set_zoom(Vector2(view_2d_zoom, view_2d_zoom));
+	override_camera-&gt;set_offset(view_2d_offset);
+
+	_queue_selection_update();
+}</pre></details></section><section><h2 id="f29"><code>void RuntimeNodeSelect::_find_3d_items_at_pos(const Point2 &amp; p_pos,Vector&lt;SelectResult&gt; &amp; r_items)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1217-L1295">Строки 1217–1295</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_find_3d_items_at_pos</code>, <code>SceneTree::get_singleton</code>, <code>root-&gt;get_camera_3d</code>, <code>camera-&gt;project_ray_normal</code>, <code>camera-&gt;project_ray_origin</code>, <code>camera-&gt;get_far</code>, <code>root-&gt;get_world_3d</code>, <code>ss-&gt;intersect_ray</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_find_3d_items_at_pos(const Point2 &amp;p_pos, Vector&lt;SelectResult&gt; &amp;r_items) {
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+
+	Vector3 ray, pos, to;
+	Camera3D *camera = root-&gt;get_camera_3d();
+	if (!camera) {
+		return;
+	}
+
+	ray = camera-&gt;project_ray_normal(p_pos);
+	pos = camera-&gt;project_ray_origin(p_pos);
+	to = pos + ray * camera-&gt;get_far();
+
+#ifndef PHYSICS_3D_DISABLED
+	// Start with physical objects.
+	PhysicsDirectSpaceState3D *ss = root-&gt;get_world_3d()-&gt;get_direct_space_state();
+	PhysicsDirectSpaceState3D::RayResult result;
+	HashSet&lt;RID&gt; excluded;
+	PhysicsDirectSpaceState3D::RayParameters ray_params;
+	ray_params.from = pos;
+	ray_params.to = to;
+	ray_params.collide_with_areas = true;
+	while (true) {
+		ray_params.exclude = excluded;
+		if (ss-&gt;intersect_ray(ray_params, result)) {
+			SelectResult res;
+			res.item = Object::cast_to&lt;Node&gt;(result.collider);
+			res.order = -pos.distance_to(result.position);
+
+			// Fetch collision shapes.
+			CollisionObject3D *collision = Object::cast_to&lt;CollisionObject3D&gt;(result.collider);
+			if (collision) {
+				List&lt;uint32_t&gt; owners;
+				collision-&gt;get_shape_owners(&amp;owners);
+				for (uint32_t &amp;I : owners) {
+					SelectResult res_shape;
+					res_shape.item = Object::cast_to&lt;Node&gt;(collision-&gt;shape_owner_get_owner(I));
+					res_shape.order = res.order;
+					r_items.push_back(res_shape);
+				}
+			}
+
+			r_items.push_back(res);
+
+			excluded.insert(result.rid);
+		} else {
+			break;
+		}
+	}
+#endif // PHYSICS_3D_DISABLED
+
+	// Then go for the meshes.
+	Vector&lt;ObjectID&gt; items = RS::get_singleton()-&gt;instances_cull_ray(pos, to, root-&gt;get_world_3d()-&gt;get_scenario());
+	for (int i = 0; i &lt; items.size(); i++) {
+		Object *obj = ObjectDB::get_instance(items[i]);
+
+		GeometryInstance3D *geo_instance = Object::cast_to&lt;GeometryInstance3D&gt;(obj);
+		if (geo_instance) {
+			Ref&lt;TriangleMesh&gt; mesh_collision = geo_instance-&gt;generate_triangle_mesh();
+
+			if (mesh_collision.is_valid()) {
+				Transform3D gt = geo_instance-&gt;get_global_transform();
+				Transform3D ai = gt.affine_inverse();
+				Vector3 point, normal;
+				if (mesh_collision-&gt;intersect_ray(ai.xform(pos), ai.basis.xform(ray).normalized(), point, normal)) {
+					SelectResult res;
+					res.item = Object::cast_to&lt;Node&gt;(obj);
+					res.order = -pos.distance_to(gt.xform(point));
+					r_items.push_back(res);
+
+					continue;
+				}
+			}
+		}
+
+		items.remove_at(i);
+		i--;
+	}
+}</pre></details></section><section><h2 id="f30"><code>void RuntimeNodeSelect::_find_3d_items_at_rect(const Rect2 &amp; p_rect,Vector&lt;SelectResult&gt; &amp; r_items)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1297-L1437">Строки 1297–1437</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_find_3d_items_at_rect</code>, <code>SceneTree::get_singleton</code>, <code>root-&gt;get_camera_3d</code>, <code>camera-&gt;get_global_position</code>, <code>camera-&gt;project_ray_origin</code>, <code>camera-&gt;get_near</code>, <code>camera-&gt;get_far</code>, <code>frustum.push_back</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_find_3d_items_at_rect(const Rect2 &amp;p_rect, Vector&lt;SelectResult&gt; &amp;r_items) {
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+	Camera3D *camera = root-&gt;get_camera_3d();
+	if (!camera) {
+		return;
+	}
+
+	Vector3 cam_pos = camera-&gt;get_global_position();
+	Vector3 dist_pos = camera-&gt;project_ray_origin(p_rect.position + p_rect.size / 2);
+
+	real_t znear = camera-&gt;get_near();
+	real_t zfar = camera-&gt;get_far();
+	real_t zofs = MAX(0.0, 5.0 - znear);
+
+	const Point2 pos_end = p_rect.position + p_rect.size;
+	Vector3 box[4] = {
+		Vector3(
+				MIN(p_rect.position.x, pos_end.x),
+				MIN(p_rect.position.y, pos_end.y),
+				zofs),
+		Vector3(
+				MAX(p_rect.position.x, pos_end.x),
+				MIN(p_rect.position.y, pos_end.y),
+				zofs),
+		Vector3(
+				MAX(p_rect.position.x, pos_end.x),
+				MAX(p_rect.position.y, pos_end.y),
+				zofs),
+		Vector3(
+				MIN(p_rect.position.x, pos_end.x),
+				MAX(p_rect.position.y, pos_end.y),
+				zofs)
+	};
+
+	Vector&lt;Plane&gt; frustum;
+	for (int i = 0; i &lt; 4; i++) {
+		Vector3 a = _get_screen_to_space(box[i]);
+		Vector3 b = _get_screen_to_space(box[(i + 1) % 4]);
+		frustum.push_back(Plane(a, b, cam_pos));
+	}
+
+	// Get the camera normal.
+	Plane near_plane = Plane(camera-&gt;get_global_transform().basis.get_column(2), cam_pos);
+
+	near_plane.d -= znear;
+	frustum.push_back(near_plane);
+
+	Plane far_plane = -near_plane;
+	far_plane.d += zfar;
+	frustum.push_back(far_plane);
+
+	// Keep track of the currently listed nodes, so repeats can be ignored.
+	HashSet&lt;Node *&gt; node_list;
+
+#ifndef PHYSICS_3D_DISABLED
+	Vector&lt;Vector3&gt; points = Geometry3D::compute_convex_mesh_points(&amp;frustum[0], frustum.size());
+	Ref&lt;ConvexPolygonShape3D&gt; shape;
+	shape.instantiate();
+	shape-&gt;set_points(points);
+
+	// Start with physical objects.
+	PhysicsDirectSpaceState3D *ss = root-&gt;get_world_3d()-&gt;get_direct_space_state();
+	PhysicsDirectSpaceState3D::ShapeResult results[32];
+	PhysicsDirectSpaceState3D::ShapeParameters shape_params;
+	shape_params.shape_rid = shape-&gt;get_rid();
+	shape_params.collide_with_areas = true;
+	const int num_hits = ss-&gt;intersect_shape(shape_params, results, 32);
+	for (int i = 0; i &lt; num_hits; i++) {
+		const PhysicsDirectSpaceState3D::ShapeResult &amp;result = results[i];
+		if (!result.collider) {
+			continue;
+		}
+
+		SelectResult res;
+		res.item = Object::cast_to&lt;Node&gt;(result.collider);
+		res.order = -dist_pos.distance_to(Object::cast_to&lt;Node3D&gt;(res.item)-&gt;get_global_transform().origin);
+
+		// Fetch collision shapes.
+		CollisionObject3D *collision = Object::cast_to&lt;CollisionObject3D&gt;(result.collider);
+		if (collision) {
+			List&lt;uint32_t&gt; owners;
+			collision-&gt;get_shape_owners(&amp;owners);
+			for (uint32_t &amp;I : owners) {
+				SelectResult res_shape;
+				res_shape.item = Object::cast_to&lt;Node&gt;(collision-&gt;shape_owner_get_owner(I));
+				if (!node_list.has(res_shape.item)) {
+					node_list.insert(res_shape.item);
+					res_shape.order = res.order;
+					r_items.push_back(res_shape);
+				}
+			}
+		}
+
+		if (!node_list.has(res.item)) {
+			node_list.insert(res.item);
+			r_items.push_back(res);
+		}
+	}
+#endif // PHYSICS_3D_DISABLED
+
+	// Then go for the meshes.
+	Vector&lt;ObjectID&gt; items = RS::get_singleton()-&gt;instances_cull_convex(frustum, root-&gt;get_world_3d()-&gt;get_scenario());
+	for (int i = 0; i &lt; items.size(); i++) {
+		Object *obj = ObjectDB::get_instance(items[i]);
+		GeometryInstance3D *geo_instance = Object::cast_to&lt;GeometryInstance3D&gt;(obj);
+		if (geo_instance) {
+			Ref&lt;TriangleMesh&gt; mesh_collision = geo_instance-&gt;generate_triangle_mesh();
+
+			if (mesh_collision.is_valid()) {
+				Transform3D gt = geo_instance-&gt;get_global_transform();
+				Vector3 mesh_scale = gt.get_basis().get_scale();
+				gt.orthonormalize();
+
+				Transform3D it = gt.affine_inverse();
+
+				Vector&lt;Plane&gt; transformed_frustum;
+				int plane_count = frustum.size();
+				transformed_frustum.resize(plane_count);
+
+				for (int j = 0; j &lt; plane_count; j++) {
+					transformed_frustum.write[j] = it.xform(frustum[j]);
+				}
+				Vector&lt;Vector3&gt; convex_points = Geometry3D::compute_convex_mesh_points(transformed_frustum.ptr(), plane_count);
+				if (mesh_collision-&gt;inside_convex_shape(transformed_frustum.ptr(), transformed_frustum.size(), convex_points.ptr(), convex_points.size(), mesh_scale)) {
+					SelectResult res;
+					res.item = Object::cast_to&lt;Node&gt;(obj);
+					if (!node_list.has(res.item)) {
+						node_list.insert(res.item);
+						res.order = -dist_pos.distance_to(gt.origin);
+						r_items.push_back(res);
+					}
+
+					continue;
+				}
+			}
+		}
+
+		items.remove_at(i);
+		i--;
+	}
+}</pre></details></section><section><h2 id="f31"><code>Vector3 RuntimeNodeSelect::_get_screen_to_space(const Vector3 &amp; p_vector3)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1439-L1449">Строки 1439–1449</a> · Объявление или определение<p>Выражения возврата · <code>camera_transform.xform(Vector3(((p_vector3.x / size.width) * 2.0 - 1.0) * screen_he.x, ((1.0 - (p_vector3.y / size.height)) * 2.0 - 1.0) * screen_he.y, -(znear + p_vector3.z)))</code></p><p>Вызовы в исходнике · <code>RuntimeNodeSelect::_get_screen_to_space</code>, <code>SceneTree::get_singleton</code>, <code>root-&gt;get_camera_3d</code>, <code>camera-&gt;get_camera_transform</code>, <code>root-&gt;get_size</code>, <code>camera-&gt;get_near</code>, <code>Projection::create_perspective</code>, <code>camera-&gt;get_fov</code></p><details><summary>Текст исходника</summary><pre>Vector3 RuntimeNodeSelect::_get_screen_to_space(const Vector3 &amp;p_vector3) {
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+	Camera3D *camera = root-&gt;get_camera_3d();
+
+	Transform3D camera_transform = camera-&gt;get_camera_transform();
+	Size2 size = root-&gt;get_size();
+	real_t znear = camera-&gt;get_near();
+	Projection cm = Projection::create_perspective(camera-&gt;get_fov(), size.aspect(), znear + p_vector3.z, camera-&gt;get_far());
+	Vector2 screen_he = cm.get_viewport_half_extents();
+	return camera_transform.xform(Vector3(((p_vector3.x / size.width) * 2.0 - 1.0) * screen_he.x, ((1.0 - (p_vector3.y / size.height)) * 2.0 - 1.0) * screen_he.y, -(znear + p_vector3.z)));
+}</pre></details></section><section><h2 id="f32"><code>void RuntimeNodeSelect::_fov_scaled()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1451-L1453">Строки 1451–1453</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_fov_scaled</code>, <code>SceneTree::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_fov_scaled() {
+	SceneTree::get_singleton()-&gt;get_root()-&gt;get_override_camera_3d()-&gt;set_perspective(camera_fov * view_3d_controller-&gt;cursor.fov_scale, camera_znear, camera_zfar);
+}</pre></details></section><section><h2 id="f33"><code>void RuntimeNodeSelect::_cursor_interpolated()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1455-L1459">Строки 1455–1459</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!root-&gt;is_camera_3d_override_enabled());</code></p><p>Вызовы в исходнике · <code>RuntimeNodeSelect::_cursor_interpolated</code>, <code>SceneTree::get_singleton</code>, <code>root-&gt;is_camera_3d_override_enabled</code>, <code>root-&gt;get_override_camera_3d</code>, <code>view_3d_controller-&gt;interp_to_camera_transform</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_cursor_interpolated() {
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+	ERR_FAIL_COND(!root-&gt;is_camera_3d_override_enabled());
+	root-&gt;get_override_camera_3d()-&gt;set_transform(view_3d_controller-&gt;interp_to_camera_transform());
+}</pre></details></section><section><h2 id="f34"><code>bool RuntimeNodeSelect::_handle_3d_input(const Ref&lt;InputEvent&gt; &amp; p_event)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1461-L1530">Строки 1461–1530</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!root-&gt;is_camera_3d_override_enabled(), true);</code></p><p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>RuntimeNodeSelect::_handle_3d_input</code>, <code>SceneTree::get_singleton</code>, <code>root-&gt;is_camera_3d_override_enabled</code>, <code>Input::get_singleton</code>, <code>input-&gt;is_input_disabled</code>, <code>input-&gt;set_disable_input</code>, <code>view_3d_controller-&gt;gui_input</code>, <code>root-&gt;get_size</code></p><details><summary>Текст исходника</summary><pre>bool RuntimeNodeSelect::_handle_3d_input(const Ref&lt;InputEvent&gt; &amp;p_event) {
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+	ERR_FAIL_COND_V(!root-&gt;is_camera_3d_override_enabled(), true);
+
+	Input *input = Input::get_singleton();
+	bool was_input_disabled = input-&gt;is_input_disabled();
+	if (was_input_disabled) {
+		input-&gt;set_disable_input(false);
+	}
+
+	// Reduce all sides of the area by 1, so warping works when windows are maximized/fullscreen.
+	bool view_3d_input_received = view_3d_controller-&gt;gui_input(p_event, Rect2(Vector2(1, 1), root-&gt;get_size() - Vector2(2, 2)));
+
+	if (was_input_disabled) {
+		input-&gt;set_disable_input(true);
+	}
+
+	if (view_3d_input_received) {
+		root-&gt;get_override_camera_3d()-&gt;set_transform(view_3d_controller-&gt;interp_to_camera_transform());
+		return true;
+	}
+
+	Ref&lt;InputEventMouseButton&gt; b = p_event;
+	if (b.is_valid() &amp;&amp; b-&gt;get_button_index() == MouseButton::RIGHT) {
+		bool enable_freelook = b-&gt;is_pressed();
+		if (enable_freelook &amp;&amp; freelook_modifier != Key::NONE) {
+			switch (freelook_modifier) {
+				case Key::SHIFT: {
+					enable_freelook = b-&gt;is_shift_pressed();
+				} break;
+				case Key::ALT: {
+					enable_freelook = b-&gt;is_alt_pressed();
+				} break;
+				case Key::META: {
+					enable_freelook = b-&gt;is_meta_pressed();
+				} break;
+				case Key::CTRL: {
+					enable_freelook = b-&gt;is_ctrl_pressed();
+				} break;
+				default:
+					break;
+			}
+
+			if (!enable_freelook) {
+				return false;
+			}
+		}
+
+		view_3d_controller-&gt;set_freelook_enabled(enable_freelook);
+		return true;
+	}
+
+	if (freelook_toggle.is_valid()) {
+		const Array shortcuts = freelook_toggle-&gt;get_events();
+		for (Ref&lt;InputEventKey&gt; k : shortcuts) {
+			if (k.is_valid() &amp;&amp; p_event-&gt;is_match(k) &amp;&amp; p_event-&gt;is_pressed()) {
+				view_3d_controller-&gt;set_freelook_enabled(!view_3d_controller-&gt;is_freelook_enabled());
+				return true;
+			}
+		}
+	}
+
+	Ref&lt;InputEventKey&gt; k = p_event;
+	if (k.is_valid() &amp;&amp; k-&gt;get_physical_keycode() == Key::ESCAPE) {
+		view_3d_controller-&gt;set_freelook_enabled(false);
+		return true;
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f35"><code>void RuntimeNodeSelect::_reset_camera_3d()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1532-L1560">Строки 1532–1560</a> · Объявление или определение<p>Вызовы в исходнике · <code>RuntimeNodeSelect::_reset_camera_3d</code>, <code>SceneTree::get_singleton</code>, <code>root-&gt;is_camera_3d_override_enabled</code>, <code>root-&gt;get_overridden_camera_3d</code>, <code>root-&gt;get_camera_3d</code>, <code>game_camera-&gt;get_camera_transform</code>, <code>transform.translate_local</code>, <code>game_camera-&gt;get_global_rotation</code></p><details><summary>Текст исходника</summary><pre>void RuntimeNodeSelect::_reset_camera_3d() {
+	camera_first_override = true;
+
+	View3DController::Cursor cursor;
+
+	Window *root = SceneTree::get_singleton()-&gt;get_root();
+	Camera3D *game_camera = root-&gt;is_camera_3d_override_enabled() ? root-&gt;get_overridden_camera_3d() : root-&gt;get_camera_3d();
+	if (game_camera) {
+		Transform3D transform = game_camera-&gt;get_camera_transform();
+		transform.translate_local(0, 0, -cursor.distance);
+		cursor.pos = transform.origin;
+
+		cursor.x_rot = -game_camera-&gt;get_global_rotation().x;
+		cursor.y_rot = -game_camera-&gt;get_global_rotation().y;
+		cursor.unsnapped_x_rot = cursor.x_rot;
+		cursor.unsnapped_y_rot = cursor.y_rot;
+
+		cursor.fov_scale = CLAMP(game_camera-&gt;get_fov() / camera_fov, View3DControllerConsts::CAMERA_MIN_FOV_SCALE, View3DControllerConsts::CAMERA_MAX_FOV_SCALE);
+	}
+
+	view_3d_controller-&gt;cursor = cursor;
+
+	if (root-&gt;is_camera_3d_override_enabled()) {
+		view_3d_controller-&gt;update_camera();
+		Camera3D *override_camera = root-&gt;get_override_camera_3d();
+		override_camera-&gt;set_transform(view_3d_controller-&gt;to_camera_transform());
+		override_camera-&gt;set_perspective(camera_fov * cursor.fov_scale, camera_znear, camera_zfar);
+	}
+}</pre></details></section><section><h2 id="f36"><code>RuntimeNodeSelect::SelectionBox::~SelectionBox()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/debugger/runtime_node_select.cpp#L1562-L1569">Строки 1562–1569</a> · Объявление или определение<p>Вызовы в исходнике · <code>instance.is_valid</code>, <code>RS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>RuntimeNodeSelect::SelectionBox::~SelectionBox() {
+	if (instance.is_valid()) {
+		RS::get_singleton()-&gt;free_rid(instance);
+		RS::get_singleton()-&gt;free_rid(instance_ofs);
+		RS::get_singleton()-&gt;free_rid(instance_xray);
+		RS::get_singleton()-&gt;free_rid(instance_xray_ofs);
+	}
+}</pre></details></section></main></html>

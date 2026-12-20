@@ -1,0 +1,332 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/io/translation_loader_po.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/io/translation_loader_po.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/translation_loader_po.cpp">Файл в релизе</a><section><h2 id="f0"><code>Ref&lt;Resource&gt; TranslationLoaderPO::load_translation(Ref&lt;FileAccess&gt; f,Error * r_error)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/translation_loader_po.cpp#L36-L348">Строки 36–348</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(version_maj &gt; 1, Ref&lt;Resource&gt;(), vformat(&quot;Unsupported MO file %s, version %d.%d.&quot;, path, version_maj, version_min));</code>, <code>ERR_FAIL_V_MSG(Ref&lt;Resource&gt;(), vformat(&quot;Unexpected EOF while reading PO file at: %s:%d.&quot;, path, line));</code>, <code>ERR_FAIL_COND_V_MSG(status != STATUS_READING_STRING &amp;&amp; status != STATUS_READING_PLURAL, Ref&lt;Resource&gt;(), vformat(&quot;Unexpected &#x27;msgctxt&#x27;, was expecting &#x27;msgid_plural&#x27; or &#x27;msgstr&#x27; before &#x27;msgctxt&#x27; while parsing: %s:%d.&quot;, path, line));</code>, <code>ERR_FAIL_COND_V_MSG(plural_index != plural_forms - 1, Ref&lt;Resource&gt;(), vformat(&quot;Number of &#x27;msgstr[]&#x27; doesn&#x27;t match with number of plural forms: %s:%d.&quot;, path, line));</code></p><p>Выражения возврата · <code>translation</code></p><p>Вызовы в исходнике · <code>TranslationLoaderPO::load_translation</code>, <code>f-&gt;get_path</code>, <code>translation.instantiate</code>, <code>f-&gt;get_32</code>, <code>f-&gt;get_16</code>, <code>f-&gt;seek</code>, <code>data.resize</code>, <code>f-&gt;get_buffer</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Resource&gt; TranslationLoaderPO::load_translation(Ref&lt;FileAccess&gt; f, Error *r_error) {
+	if (r_error) {
+		*r_error = ERR_FILE_CORRUPT;
+	}
+
+	const String path = f-&gt;get_path();
+	Ref&lt;Translation&gt; translation;
+	translation.instantiate();
+	String config;
+
+	uint32_t magic = f-&gt;get_32();
+	if (magic == 0x950412de) {
+		// Load binary MO file.
+
+		uint16_t version_maj = f-&gt;get_16();
+		uint16_t version_min = f-&gt;get_16();
+		ERR_FAIL_COND_V_MSG(version_maj &gt; 1, Ref&lt;Resource&gt;(), vformat(&quot;Unsupported MO file %s, version %d.%d.&quot;, path, version_maj, version_min));
+
+		uint32_t num_strings = f-&gt;get_32();
+		uint32_t id_table_offset = f-&gt;get_32();
+		uint32_t trans_table_offset = f-&gt;get_32();
+
+		// Read string tables.
+		for (uint32_t i = 0; i &lt; num_strings; i++) {
+			String msg_id;
+			String msg_id_plural;
+			String msg_context;
+
+			// Read id strings and context.
+			{
+				Vector&lt;uint8_t&gt; data;
+				f-&gt;seek(id_table_offset + i * 8);
+				uint32_t str_start = 0;
+				uint32_t str_len = f-&gt;get_32();
+				uint32_t str_offset = f-&gt;get_32();
+
+				data.resize(str_len + 1);
+				f-&gt;seek(str_offset);
+				f-&gt;get_buffer(data.ptrw(), str_len);
+				data.write[str_len] = 0;
+
+				bool is_plural = false;
+				for (uint32_t j = 0; j &lt; str_len + 1; j++) {
+					if (data[j] == 0x04) {
+						msg_context.clear();
+						msg_context.append_utf8((const char *)data.ptr(), j);
+						str_start = j + 1;
+					}
+					if (data[j] == 0x00) {
+						if (is_plural) {
+							msg_id_plural.clear();
+							msg_id_plural.append_utf8((const char *)(data.ptr() + str_start), j - str_start);
+						} else {
+							msg_id.clear();
+							msg_id.append_utf8((const char *)(data.ptr() + str_start), j - str_start);
+							is_plural = true;
+						}
+						str_start = j + 1;
+					}
+				}
+			}
+
+			// Read translated strings.
+			{
+				Vector&lt;uint8_t&gt; data;
+				f-&gt;seek(trans_table_offset + i * 8);
+				uint32_t str_len = f-&gt;get_32();
+				uint32_t str_offset = f-&gt;get_32();
+
+				data.resize(str_len + 1);
+				f-&gt;seek(str_offset);
+				f-&gt;get_buffer(data.ptrw(), str_len);
+				data.write[str_len] = 0;
+
+				if (msg_id.is_empty()) {
+					config = String::utf8((const char *)data.ptr(), str_len);
+					// Record plural rule.
+					int p_start = config.find(&quot;Plural-Forms&quot;);
+					if (p_start != -1) {
+						int p_end = config.find_char(&#x27;\n&#x27;, p_start);
+						translation-&gt;set_plural_rules_override(config.substr(p_start, p_end - p_start));
+					}
+				} else {
+					uint32_t str_start = 0;
+					Vector&lt;String&gt; plural_msg;
+					for (uint32_t j = 0; j &lt; str_len + 1; j++) {
+						if (data[j] == 0x00) {
+							if (msg_id_plural.is_empty()) {
+								translation-&gt;add_message(msg_id, String::utf8((const char *)(data.ptr() + str_start), j - str_start), msg_context);
+							} else {
+								plural_msg.push_back(String::utf8((const char *)(data.ptr() + str_start), j - str_start));
+							}
+							str_start = j + 1;
+						}
+					}
+					if (!plural_msg.is_empty()) {
+						translation-&gt;add_plural_message(msg_id, plural_msg, msg_context);
+					}
+				}
+			}
+		}
+
+	} else {
+		// Try to load as text PO file.
+		f-&gt;seek(0);
+
+		enum Status {
+			STATUS_NONE,
+			STATUS_READING_ID,
+			STATUS_READING_STRING,
+			STATUS_READING_CONTEXT,
+			STATUS_READING_PLURAL,
+		};
+
+		Status status = STATUS_NONE;
+
+		String msg_id;
+		String msg_str;
+		String msg_context;
+		Vector&lt;String&gt; msgs_plural;
+
+		if (r_error) {
+			*r_error = ERR_FILE_CORRUPT;
+		}
+
+		int line = 1;
+		int plural_forms = 0;
+		int plural_index = -1;
+		bool entered_context = false;
+		bool skip_this = false;
+		bool skip_next = false;
+		bool is_eof = false;
+
+		while (!is_eof) {
+			String l = f-&gt;get_line().strip_edges();
+			is_eof = f-&gt;eof_reached();
+
+			// If we reached last line and it&#x27;s not a content line, break, otherwise let processing that last loop
+			if (is_eof &amp;&amp; l.is_empty()) {
+				if (status == STATUS_READING_ID || status == STATUS_READING_CONTEXT || (status == STATUS_READING_PLURAL &amp;&amp; plural_index != plural_forms - 1)) {
+					ERR_FAIL_V_MSG(Ref&lt;Resource&gt;(), vformat(&quot;Unexpected EOF while reading PO file at: %s:%d.&quot;, path, line));
+				} else {
+					break;
+				}
+			}
+
+			if (l.begins_with(&quot;msgctxt&quot;)) {
+				ERR_FAIL_COND_V_MSG(status != STATUS_READING_STRING &amp;&amp; status != STATUS_READING_PLURAL, Ref&lt;Resource&gt;(), vformat(&quot;Unexpected &#x27;msgctxt&#x27;, was expecting &#x27;msgid_plural&#x27; or &#x27;msgstr&#x27; before &#x27;msgctxt&#x27; while parsing: %s:%d.&quot;, path, line));
+
+				// In PO file, &quot;msgctxt&quot; appears before &quot;msgid&quot;. If we encounter a &quot;msgctxt&quot;, we add what we have read
+				// and set &quot;entered_context&quot; to true to prevent adding twice.
+				if (!skip_this &amp;&amp; !msg_id.is_empty()) {
+					if (status == STATUS_READING_STRING) {
+						translation-&gt;add_message(msg_id, msg_str, msg_context);
+					} else if (status == STATUS_READING_PLURAL) {
+						ERR_FAIL_COND_V_MSG(plural_index != plural_forms - 1, Ref&lt;Resource&gt;(), vformat(&quot;Number of &#x27;msgstr[]&#x27; doesn&#x27;t match with number of plural forms: %s:%d.&quot;, path, line));
+						translation-&gt;add_plural_message(msg_id, msgs_plural, msg_context);
+					}
+				}
+				msg_context = &quot;&quot;;
+				l = l.substr(7).strip_edges();
+				status = STATUS_READING_CONTEXT;
+				entered_context = true;
+			}
+
+			if (l.begins_with(&quot;msgid_plural&quot;)) {
+				if (plural_forms == 0) {
+					ERR_FAIL_V_MSG(Ref&lt;Resource&gt;(), vformat(&quot;PO file uses &#x27;msgid_plural&#x27; but &#x27;Plural-Forms&#x27; is invalid or missing in header: %s:%d.&quot;, path, line));
+				} else if (status != STATUS_READING_ID) {
+					ERR_FAIL_V_MSG(Ref&lt;Resource&gt;(), vformat(&quot;Unexpected &#x27;msgid_plural&#x27;, was expecting &#x27;msgid&#x27; before &#x27;msgid_plural&#x27; while parsing: %s:%d.&quot;, path, line));
+				}
+				// We don&#x27;t record the message in &quot;msgid_plural&quot; itself as tr_n(), TTRN(), RTRN() interfaces provide the plural string already.
+				// We just have to reset variables related to plurals for &quot;msgstr[]&quot; later on.
+				l = l.substr(12).strip_edges();
+				plural_index = -1;
+				msgs_plural.clear();
+				msgs_plural.resize(plural_forms);
+				status = STATUS_READING_PLURAL;
+			} else if (l.begins_with(&quot;msgid&quot;)) {
+				ERR_FAIL_COND_V_MSG(status == STATUS_READING_ID, Ref&lt;Resource&gt;(), vformat(&quot;Unexpected &#x27;msgid&#x27;, was expecting &#x27;msgstr&#x27; while parsing: %s:%d.&quot;, path, line));
+
+				if (!msg_id.is_empty()) {
+					if (!skip_this &amp;&amp; !entered_context) {
+						if (status == STATUS_READING_STRING) {
+							translation-&gt;add_message(msg_id, msg_str, msg_context);
+						} else if (status == STATUS_READING_PLURAL) {
+							ERR_FAIL_COND_V_MSG(plural_index != plural_forms - 1, Ref&lt;Resource&gt;(), vformat(&quot;Number of &#x27;msgstr[]&#x27; doesn&#x27;t match with number of plural forms: %s:%d.&quot;, path, line));
+							translation-&gt;add_plural_message(msg_id, msgs_plural, msg_context);
+						}
+					}
+				} else if (config.is_empty()) {
+					config = msg_str;
+					// Record plural rule.
+					int p_start = config.find(&quot;Plural-Forms&quot;);
+					if (p_start != -1) {
+						int p_end = config.find_char(&#x27;\n&#x27;, p_start);
+						translation-&gt;set_plural_rules_override(config.substr(p_start, p_end - p_start));
+						plural_forms = translation-&gt;get_nplurals();
+					}
+				}
+
+				l = l.substr(5).strip_edges();
+				status = STATUS_READING_ID;
+				// If we did not encounter msgctxt, we reset context to empty to reset it.
+				if (!entered_context) {
+					msg_context = &quot;&quot;;
+				}
+				msg_id = &quot;&quot;;
+				msg_str = &quot;&quot;;
+				skip_this = skip_next;
+				skip_next = false;
+				entered_context = false;
+			}
+
+			if (l.begins_with(&quot;msgstr[&quot;)) {
+				ERR_FAIL_COND_V_MSG(status != STATUS_READING_PLURAL, Ref&lt;Resource&gt;(), vformat(&quot;Unexpected &#x27;msgstr[]&#x27;, was expecting &#x27;msgid_plural&#x27; before &#x27;msgstr[]&#x27; while parsing: %s:%d.&quot;, path, line));
+				plural_index++; // Increment to add to the next slot in vector msgs_plural.
+				l = l.substr(9).strip_edges();
+			} else if (l.begins_with(&quot;msgstr&quot;)) {
+				ERR_FAIL_COND_V_MSG(status != STATUS_READING_ID, Ref&lt;Resource&gt;(), vformat(&quot;Unexpected &#x27;msgstr&#x27;, was expecting &#x27;msgid&#x27; before &#x27;msgstr&#x27; while parsing: %s:%d.&quot;, path, line));
+				l = l.substr(6).strip_edges();
+				status = STATUS_READING_STRING;
+			}
+
+			if (l.is_empty() || l.begins_with(&quot;#&quot;)) {
+				if (l.contains(&quot;fuzzy&quot;)) {
+					skip_next = true;
+				}
+				line++;
+				continue; // Nothing to read or comment.
+			}
+
+			ERR_FAIL_COND_V_MSG(!l.begins_with(&quot;\&quot;&quot;) || status == STATUS_NONE, Ref&lt;Resource&gt;(), vformat(&quot;Invalid line &#x27;%s&#x27; while parsing: %s:%d.&quot;, l, path, line));
+
+			l = l.substr(1);
+			// Find final quote, ignoring escaped ones (\&quot;).
+			// The escape_next logic is necessary to properly parse things like \\&quot;
+			// where the backslash is the one being escaped, not the quote.
+			int end_pos = -1;
+			bool escape_next = false;
+			for (int i = 0; i &lt; l.length(); i++) {
+				if (l[i] == &#x27;\\&#x27; &amp;&amp; !escape_next) {
+					escape_next = true;
+					continue;
+				}
+
+				if (l[i] == &#x27;&quot;&#x27; &amp;&amp; !escape_next) {
+					end_pos = i;
+					break;
+				}
+
+				escape_next = false;
+			}
+
+			ERR_FAIL_COND_V_MSG(end_pos == -1, Ref&lt;Resource&gt;(), vformat(&quot;Expected &#x27;\&quot;&#x27; at end of message while parsing: %s:%d.&quot;, path, line));
+
+			l = l.substr(0, end_pos);
+			l = l.c_unescape();
+
+			if (status == STATUS_READING_ID) {
+				msg_id += l;
+			} else if (status == STATUS_READING_STRING) {
+				msg_str += l;
+			} else if (status == STATUS_READING_CONTEXT) {
+				msg_context += l;
+			} else if (status == STATUS_READING_PLURAL &amp;&amp; plural_index &gt;= 0) {
+				ERR_FAIL_COND_V_MSG(plural_index &gt;= plural_forms, Ref&lt;Resource&gt;(), vformat(&quot;Unexpected plural form while parsing: %s:%d.&quot;, path, line));
+				msgs_plural.write[plural_index] = msgs_plural[plural_index] + l;
+			}
+
+			line++;
+		}
+
+		// Add the last set of data from last iteration.
+		if (status == STATUS_READING_STRING) {
+			if (!msg_id.is_empty()) {
+				if (!skip_this) {
+					translation-&gt;add_message(msg_id, msg_str, msg_context);
+				}
+			} else if (config.is_empty()) {
+				config = msg_str;
+			}
+		} else if (status == STATUS_READING_PLURAL) {
+			if (!skip_this &amp;&amp; !msg_id.is_empty()) {
+				ERR_FAIL_COND_V_MSG(plural_index != plural_forms - 1, Ref&lt;Resource&gt;(), vformat(&quot;Number of &#x27;msgstr[]&#x27; doesn&#x27;t match with number of plural forms: %s:%d.&quot;, path, line));
+				translation-&gt;add_plural_message(msg_id, msgs_plural, msg_context);
+			}
+		}
+	}
+
+	ERR_FAIL_COND_V_MSG(config.is_empty(), Ref&lt;Resource&gt;(), vformat(&quot;No config found in file: &#x27;%s&#x27;.&quot;, path));
+
+	Vector&lt;String&gt; configs = config.split(&quot;\n&quot;);
+	for (int i = 0; i &lt; configs.size(); i++) {
+		String c = configs[i].strip_edges();
+		int p = c.find_char(&#x27;:&#x27;);
+		if (p == -1) {
+			continue;
+		}
+		String prop = c.substr(0, p).strip_edges();
+		String value = c.substr(p + 1).strip_edges();
+
+		if (prop == &quot;X-Language&quot; || prop == &quot;Language&quot;) {
+			translation-&gt;set_locale(value);
+		}
+	}
+
+	if (r_error) {
+		*r_error = OK;
+	}
+
+	return translation;
+}</pre></details></section><section><h2 id="f1"><code>Ref&lt;Resource&gt; TranslationLoaderPO::load(const String &amp; p_path,const String &amp; p_original_path,Error * r_error,bool p_use_sub_threads,float * r_progress,CacheMode p_cache_mode)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/translation_loader_po.cpp#L350-L359">Строки 350–359</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(f.is_null(), Ref&lt;Resource&gt;(), vformat(&quot;Cannot open file &#x27;%s&#x27;.&quot;, p_path));</code></p><p>Выражения возврата · <code>load_translation(f, r_error)</code></p><p>Вызовы в исходнике · <code>TranslationLoaderPO::load</code>, <code>FileAccess::open</code>, <code>f.is_null</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Resource&gt; TranslationLoaderPO::load(const String &amp;p_path, const String &amp;p_original_path, Error *r_error, bool p_use_sub_threads, float *r_progress, CacheMode p_cache_mode) {
+	if (r_error) {
+		*r_error = ERR_CANT_OPEN;
+	}
+
+	Ref&lt;FileAccess&gt; f = FileAccess::open(p_path, FileAccess::READ);
+	ERR_FAIL_COND_V_MSG(f.is_null(), Ref&lt;Resource&gt;(), vformat(&quot;Cannot open file &#x27;%s&#x27;.&quot;, p_path));
+
+	return load_translation(f, r_error);
+}</pre></details></section><section><h2 id="f2"><code>void TranslationLoaderPO::get_recognized_extensions(List&lt;String&gt; * p_extensions) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/translation_loader_po.cpp#L361-L364">Строки 361–364</a> · Объявление или определение<p>Вызовы в исходнике · <code>TranslationLoaderPO::get_recognized_extensions</code>, <code>p_extensions-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void TranslationLoaderPO::get_recognized_extensions(List&lt;String&gt; *p_extensions) const {
+	p_extensions-&gt;push_back(&quot;po&quot;);
+	p_extensions-&gt;push_back(&quot;mo&quot;);
+}</pre></details></section><section><h2 id="f3"><code>bool TranslationLoaderPO::handles_type(const String &amp; p_type) const</code></h2><p>Возвращает <code>p_type == &quot;Translation&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/translation_loader_po.cpp#L366-L368">Строки 366–368</a> · Объявление или определение<p>Выражения возврата · <code>p_type == &quot;Translation&quot;</code></p><p>Вызовы в исходнике · <code>TranslationLoaderPO::handles_type</code></p><details><summary>Текст исходника</summary><pre>bool TranslationLoaderPO::handles_type(const String &amp;p_type) const {
+	return p_type == &quot;Translation&quot;;
+}</pre></details></section><section><h2 id="f4"><code>String TranslationLoaderPO::get_resource_type(const String &amp; p_path) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/translation_loader_po.cpp#L370-L375">Строки 370–375</a> · Объявление или определение<p>Выражения возврата · <code>&quot;Translation&quot;</code>, <code>&quot;&quot;</code></p><p>Вызовы в исходнике · <code>TranslationLoaderPO::get_resource_type</code>, <code>p_path.has_extension</code></p><details><summary>Текст исходника</summary><pre>String TranslationLoaderPO::get_resource_type(const String &amp;p_path) const {
+	if (p_path.has_extension(&quot;po&quot;) || p_path.has_extension(&quot;mo&quot;)) {
+		return &quot;Translation&quot;;
+	}
+	return &quot;&quot;;
+}</pre></details></section></main></html>

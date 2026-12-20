@@ -1,0 +1,171 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/audio/effects/audio_effect_compressor.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/audio/effects/audio_effect_compressor.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp">Файл в релизе</a><section><h2 id="f0"><code>void AudioEffectCompressorInstance::process(const AudioFrame * p_src_frames,AudioFrame * p_dst_frames,int p_frame_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L37-L116">Строки 37–116</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectCompressorInstance::process</code>, <code>Math::db_to_linear</code>, <code>AudioServer::get_singleton</code>, <code>std::exp</code>, <code>Math::abs</code>, <code>Math::linear_to_db</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectCompressorInstance::process(const AudioFrame *p_src_frames, AudioFrame *p_dst_frames, int p_frame_count) {
+	float threshold = Math::db_to_linear(base-&gt;threshold);
+	float sample_rate = AudioServer::get_singleton()-&gt;get_mix_rate();
+
+	float ratatcoef = std::exp(-1 / (0.00001f * sample_rate));
+	float ratrelcoef = std::exp(-1 / (0.5f * sample_rate));
+	float attime = base-&gt;attack_us / 1000000.0;
+	float reltime = base-&gt;release_ms / 1000.0;
+	float atcoef = std::exp(-1 / (attime * sample_rate));
+	float relcoef = std::exp(-1 / (reltime * sample_rate));
+
+	float makeup = Math::db_to_linear(base-&gt;gain);
+
+	float mix = base-&gt;mix;
+	float gr_meter_decay = std::exp(1 / (1 * sample_rate));
+
+	const AudioFrame *src = p_src_frames;
+
+	if (base-&gt;sidechain != StringName() &amp;&amp; current_channel != -1) {
+		int bus = AudioServer::get_singleton()-&gt;thread_find_bus_index(base-&gt;sidechain);
+		if (bus &gt;= 0) {
+			src = AudioServer::get_singleton()-&gt;thread_get_channel_mix_buffer(bus, current_channel);
+		}
+	}
+
+	for (int i = 0; i &lt; p_frame_count; i++) {
+		AudioFrame s = src[i];
+		//convert to positive
+		s.left = Math::abs(s.left);
+		s.right = Math::abs(s.right);
+
+		float peak = MAX(s.left, s.right);
+
+		float overdb = 2.08136898f * Math::linear_to_db(peak / threshold);
+
+		if (overdb &lt; 0.0) { //we only care about what goes over to compress
+			overdb = 0.0;
+		}
+
+		if (overdb - rundb &gt; 5) { // diffeence is too large
+			averatio = 4;
+		}
+
+		if (overdb &gt; rundb) {
+			rundb = overdb + atcoef * (rundb - overdb);
+			runratio = averatio + ratatcoef * (runratio - averatio);
+		} else {
+			rundb = overdb + relcoef * (rundb - overdb);
+			runratio = averatio + ratrelcoef * (runratio - averatio);
+		}
+
+		overdb = rundb;
+		averatio = runratio;
+
+		float cratio;
+
+		if (false) { //rato all-in
+			cratio = 12 + averatio;
+		} else {
+			cratio = base-&gt;ratio;
+		}
+
+		float gr = -overdb * (cratio - 1) / cratio;
+		float grv = Math::db_to_linear(gr);
+
+		runmax = maxover + relcoef * (runmax - maxover); // highest peak for setting att/rel decays in reltime
+		maxover = runmax;
+
+		if (grv &lt; gr_meter) {
+			gr_meter = grv;
+		} else {
+			gr_meter *= gr_meter_decay;
+			if (gr_meter &gt; 1) {
+				gr_meter = 1;
+			}
+		}
+
+		p_dst_frames[i] = p_src_frames[i] * grv * makeup * mix + p_src_frames[i] * (1.0 - mix);
+	}
+}</pre></details></section><section><h2 id="f1"><code>Ref&lt;AudioEffectInstance&gt; AudioEffectCompressor::instantiate()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L118-L130">Строки 118–130</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Выражения возврата · <code>ins</code></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::instantiate</code>, <code>ins.instantiate</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioEffectInstance&gt; AudioEffectCompressor::instantiate() {
+	Ref&lt;AudioEffectCompressorInstance&gt; ins;
+	ins.instantiate();
+	ins-&gt;base = Ref&lt;AudioEffectCompressor&gt;(this);
+	ins-&gt;rundb = 0;
+	ins-&gt;runratio = 0;
+	ins-&gt;averatio = 0;
+	ins-&gt;runmax = 0;
+	ins-&gt;maxover = 0;
+	ins-&gt;gr_meter = 1.0;
+	ins-&gt;current_channel = -1;
+	return ins;
+}</pre></details></section><section><h2 id="f2"><code>void AudioEffectCompressor::set_threshold(float p_threshold)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-a5c6c57f8384d8">AudioEffectCompressor.set_threshold</a></p><p>Записывает <code>p_threshold</code> в <code>threshold</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L132-L134">Строки 132–134</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::set_threshold</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectCompressor::set_threshold(float p_threshold) {
+	threshold = p_threshold;
+}</pre></details></section><section><h2 id="f3"><code>float AudioEffectCompressor::get_threshold() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-18620d6716c1e2">AudioEffectCompressor.get_threshold</a></p><p>Возвращает <code>threshold</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L136-L138">Строки 136–138</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Выражения возврата · <code>threshold</code></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::get_threshold</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectCompressor::get_threshold() const {
+	return threshold;
+}</pre></details></section><section><h2 id="f4"><code>void AudioEffectCompressor::set_ratio(float p_ratio)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-7c19f61b2cefc6">AudioEffectCompressor.set_ratio</a></p><p>Записывает <code>p_ratio</code> в <code>ratio</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L140-L142">Строки 140–142</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::set_ratio</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectCompressor::set_ratio(float p_ratio) {
+	ratio = p_ratio;
+}</pre></details></section><section><h2 id="f5"><code>float AudioEffectCompressor::get_ratio() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-4182bac18ddcc9">AudioEffectCompressor.get_ratio</a></p><p>Возвращает <code>ratio</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L144-L146">Строки 144–146</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Выражения возврата · <code>ratio</code></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::get_ratio</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectCompressor::get_ratio() const {
+	return ratio;
+}</pre></details></section><section><h2 id="f6"><code>void AudioEffectCompressor::set_gain(float p_gain)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-81f8e7ac48b627">AudioEffectCompressor.set_gain</a></p><p>Записывает <code>p_gain</code> в <code>gain</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L148-L150">Строки 148–150</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::set_gain</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectCompressor::set_gain(float p_gain) {
+	gain = p_gain;
+}</pre></details></section><section><h2 id="f7"><code>float AudioEffectCompressor::get_gain() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-b1ab647745ab26">AudioEffectCompressor.get_gain</a></p><p>Возвращает <code>gain</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L152-L154">Строки 152–154</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Выражения возврата · <code>gain</code></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::get_gain</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectCompressor::get_gain() const {
+	return gain;
+}</pre></details></section><section><h2 id="f8"><code>void AudioEffectCompressor::set_attack_us(float p_attack_us)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-23885ebcafd169">AudioEffectCompressor.set_attack_us</a></p><p>Записывает <code>p_attack_us</code> в <code>attack_us</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L156-L158">Строки 156–158</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::set_attack_us</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectCompressor::set_attack_us(float p_attack_us) {
+	attack_us = p_attack_us;
+}</pre></details></section><section><h2 id="f9"><code>float AudioEffectCompressor::get_attack_us() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-df353416bcad2c">AudioEffectCompressor.get_attack_us</a></p><p>Возвращает <code>attack_us</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L160-L162">Строки 160–162</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Выражения возврата · <code>attack_us</code></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::get_attack_us</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectCompressor::get_attack_us() const {
+	return attack_us;
+}</pre></details></section><section><h2 id="f10"><code>void AudioEffectCompressor::set_release_ms(float p_release_ms)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-b910f56977a589">AudioEffectCompressor.set_release_ms</a></p><p>Записывает <code>p_release_ms</code> в <code>release_ms</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L164-L166">Строки 164–166</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::set_release_ms</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectCompressor::set_release_ms(float p_release_ms) {
+	release_ms = p_release_ms;
+}</pre></details></section><section><h2 id="f11"><code>float AudioEffectCompressor::get_release_ms() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-ab05cf9c91162f">AudioEffectCompressor.get_release_ms</a></p><p>Возвращает <code>release_ms</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L168-L170">Строки 168–170</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Выражения возврата · <code>release_ms</code></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::get_release_ms</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectCompressor::get_release_ms() const {
+	return release_ms;
+}</pre></details></section><section><h2 id="f12"><code>void AudioEffectCompressor::set_mix(float p_mix)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-4ee20586e439e6">AudioEffectCompressor.set_mix</a></p><p>Записывает <code>p_mix</code> в <code>mix</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L172-L174">Строки 172–174</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::set_mix</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectCompressor::set_mix(float p_mix) {
+	mix = p_mix;
+}</pre></details></section><section><h2 id="f13"><code>float AudioEffectCompressor::get_mix() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-c5aef99b707b78">AudioEffectCompressor.get_mix</a></p><p>Возвращает <code>mix</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L176-L178">Строки 176–178</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Выражения возврата · <code>mix</code></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::get_mix</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectCompressor::get_mix() const {
+	return mix;
+}</pre></details></section><section><h2 id="f14"><code>void AudioEffectCompressor::set_sidechain(const StringName &amp; p_sidechain)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-7c985dd30b4c35">AudioEffectCompressor.set_sidechain</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L180-L184">Строки 180–184</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::set_sidechain</code>, <code>AudioServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectCompressor::set_sidechain(const StringName &amp;p_sidechain) {
+	AudioServer::get_singleton()-&gt;lock();
+	sidechain = p_sidechain;
+	AudioServer::get_singleton()-&gt;unlock();
+}</pre></details></section><section><h2 id="f15"><code>StringName AudioEffectCompressor::get_sidechain() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectCompressor.html#entry-0ffc3c104c7072">AudioEffectCompressor.get_sidechain</a></p><p>Возвращает <code>sidechain</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L186-L188">Строки 186–188</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Выражения возврата · <code>sidechain</code></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::get_sidechain</code></p><details><summary>Текст исходника</summary><pre>StringName AudioEffectCompressor::get_sidechain() const {
+	return sidechain;
+}</pre></details></section><section><h2 id="f16"><code>void AudioEffectCompressor::_validate_property(PropertyInfo &amp; p_property) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L190-L203">Строки 190–203</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::_validate_property</code>, <code>Engine::get_singleton</code>, <code>AudioServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectCompressor::_validate_property(PropertyInfo &amp;p_property) const {
+	if (!Engine::get_singleton()-&gt;is_editor_hint()) {
+		return;
+	}
+	if (p_property.name == &quot;sidechain&quot;) {
+		String buses = &quot;&quot;;
+		for (int i = 0; i &lt; AudioServer::get_singleton()-&gt;get_bus_count(); i++) {
+			buses += &quot;,&quot;;
+			buses += AudioServer::get_singleton()-&gt;get_bus_name(i);
+		}
+
+		p_property.hint_string = buses;
+	}
+}</pre></details></section><section><h2 id="f17"><code>void AudioEffectCompressor::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L205-L234">Строки 205–234</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectCompressor::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_threshold&quot;, &quot;threshold&quot;), &amp;AudioEffectCompressor::set_threshold);
+	ClassDB::bind_method(D_METHOD(&quot;get_threshold&quot;), &amp;AudioEffectCompressor::get_threshold);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_ratio&quot;, &quot;ratio&quot;), &amp;AudioEffectCompressor::set_ratio);
+	ClassDB::bind_method(D_METHOD(&quot;get_ratio&quot;), &amp;AudioEffectCompressor::get_ratio);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_gain&quot;, &quot;gain&quot;), &amp;AudioEffectCompressor::set_gain);
+	ClassDB::bind_method(D_METHOD(&quot;get_gain&quot;), &amp;AudioEffectCompressor::get_gain);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_attack_us&quot;, &quot;attack_us&quot;), &amp;AudioEffectCompressor::set_attack_us);
+	ClassDB::bind_method(D_METHOD(&quot;get_attack_us&quot;), &amp;AudioEffectCompressor::get_attack_us);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_release_ms&quot;, &quot;release_ms&quot;), &amp;AudioEffectCompressor::set_release_ms);
+	ClassDB::bind_method(D_METHOD(&quot;get_release_ms&quot;), &amp;AudioEffectCompressor::get_release_ms);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_mix&quot;, &quot;mix&quot;), &amp;AudioEffectCompressor::set_mix);
+	ClassDB::bind_method(D_METHOD(&quot;get_mix&quot;), &amp;AudioEffectCompressor::get_mix);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_sidechain&quot;, &quot;sidechain&quot;), &amp;AudioEffectCompressor::set_sidechain);
+	ClassDB::bind_method(D_METHOD(&quot;get_sidechain&quot;), &amp;AudioEffectCompressor::get_sidechain);
+
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;threshold&quot;, PROPERTY_HINT_RANGE, &quot;-60,0,0.1&quot;), &quot;set_threshold&quot;, &quot;get_threshold&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;ratio&quot;, PROPERTY_HINT_RANGE, &quot;1,48,0.1&quot;), &quot;set_ratio&quot;, &quot;get_ratio&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;gain&quot;, PROPERTY_HINT_RANGE, &quot;-20,20,0.1&quot;), &quot;set_gain&quot;, &quot;get_gain&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;attack_us&quot;, PROPERTY_HINT_RANGE, U&quot;20,2000,1,suffix:\u00B5s&quot;), &quot;set_attack_us&quot;, &quot;get_attack_us&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;release_ms&quot;, PROPERTY_HINT_RANGE, &quot;20,2000,1,suffix:ms&quot;), &quot;set_release_ms&quot;, &quot;get_release_ms&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;mix&quot;, PROPERTY_HINT_RANGE, &quot;0,1,0.01&quot;), &quot;set_mix&quot;, &quot;get_mix&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, &quot;sidechain&quot;, PROPERTY_HINT_ENUM), &quot;set_sidechain&quot;, &quot;get_sidechain&quot;);
+}</pre></details></section><section><h2 id="f18"><code>AudioEffectCompressor::AudioEffectCompressor()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_compressor.cpp#L236-L243">Строки 236–243</a> · Объявление или определение<p><a href="../../api/type-AudioEffectCompressor.html">Справка AudioEffectCompressor</a></p><p>Вызовы в исходнике · <code>AudioEffectCompressor::AudioEffectCompressor</code></p><details><summary>Текст исходника</summary><pre>AudioEffectCompressor::AudioEffectCompressor() {
+	threshold = 0;
+	ratio = 4;
+	gain = 0;
+	attack_us = 20;
+	release_ms = 250;
+	mix = 1;
+}</pre></details></section></main></html>

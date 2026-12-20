@@ -1,0 +1,286 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/alsa/audio_driver_alsa.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/alsa/audio_driver_alsa.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error AudioDriverALSA::init_output_device()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L53-L161">Строки 53–161</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(m_cond, ERR_CANT_OPEN);</code>, <code>ERR_FAIL_COND_V(status &lt; 0, ERR_CANT_OPEN);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>AudioDriverALSA::init_output_device</code>, <code>list.has</code>, <code>device.find_char</code>, <code>device.substr</code>, <code>device.utf8</code>, <code>Engine::get_singleton</code>, <code>Math::closest_power_of_2</code>, <code>samples_in.resize</code></p><details><summary>Текст исходника</summary><pre>Error AudioDriverALSA::init_output_device() {
+	mix_rate = _get_configured_mix_rate();
+
+	speaker_mode = SPEAKER_MODE_STEREO;
+	channels = 2;
+
+	// If there is a specified output device check that it is really present
+	if (output_device_name != &quot;Default&quot;) {
+		PackedStringArray list = get_output_device_list();
+		if (!list.has(output_device_name)) {
+			output_device_name = &quot;Default&quot;;
+			new_output_device = &quot;Default&quot;;
+		}
+	}
+
+	int status;
+	snd_pcm_hw_params_t *hwparams;
+	snd_pcm_sw_params_t *swparams;
+
+#define CHECK_FAIL(m_cond) \
+	if (m_cond) { \
+		fprintf(stderr, &quot;ALSA ERR: %s\n&quot;, snd_strerror(status)); \
+		if (pcm_handle) { \
+			snd_pcm_close(pcm_handle); \
+			pcm_handle = nullptr; \
+		} \
+		ERR_FAIL_COND_V(m_cond, ERR_CANT_OPEN); \
+	}
+
+	//todo, add
+	//6 chans - &quot;plug:surround51&quot;
+	//4 chans - &quot;plug:surround40&quot;;
+
+	if (output_device_name == &quot;Default&quot;) {
+		status = snd_pcm_open(&amp;pcm_handle, &quot;default&quot;, SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK);
+	} else {
+		String device = output_device_name;
+		int pos = device.find_char(&#x27;;&#x27;);
+		if (pos != -1) {
+			device = device.substr(0, pos);
+		}
+		status = snd_pcm_open(&amp;pcm_handle, device.utf8().get_data(), SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK);
+	}
+
+	ERR_FAIL_COND_V(status &lt; 0, ERR_CANT_OPEN);
+
+	snd_pcm_hw_params_alloca(&amp;hwparams); // NOLINT(modernize-use-bool-literals)
+
+	status = snd_pcm_hw_params_any(pcm_handle, hwparams);
+	CHECK_FAIL(status &lt; 0);
+
+	status = snd_pcm_hw_params_set_access(pcm_handle, hwparams, SND_PCM_ACCESS_RW_INTERLEAVED);
+	CHECK_FAIL(status &lt; 0);
+
+	//not interested in anything else
+	status = snd_pcm_hw_params_set_format(pcm_handle, hwparams, SND_PCM_FORMAT_S16_LE);
+	CHECK_FAIL(status &lt; 0);
+
+	//todo: support 4 and 6
+	status = snd_pcm_hw_params_set_channels(pcm_handle, hwparams, 2);
+	CHECK_FAIL(status &lt; 0);
+
+	status = snd_pcm_hw_params_set_rate_near(pcm_handle, hwparams, &amp;mix_rate, nullptr);
+	CHECK_FAIL(status &lt; 0);
+
+	// In ALSA the period size seems to be the one that will determine the actual latency
+	// Ref: https://www.alsa-project.org/main/index.php/FramesPeriods
+	unsigned int periods = 2;
+	int latency = Engine::get_singleton()-&gt;get_audio_output_latency();
+	buffer_frames = Math::closest_power_of_2(latency * mix_rate / 1000);
+	buffer_size = buffer_frames * periods;
+	period_size = buffer_frames;
+
+	// set buffer size from project settings
+	status = snd_pcm_hw_params_set_buffer_size_near(pcm_handle, hwparams, &amp;buffer_size);
+	CHECK_FAIL(status &lt; 0);
+
+	status = snd_pcm_hw_params_set_period_size_near(pcm_handle, hwparams, &amp;period_size, nullptr);
+	CHECK_FAIL(status &lt; 0);
+
+	print_verbose(&quot;Audio buffer frames: &quot; + itos(period_size) + &quot; calculated latency: &quot; + itos(period_size * 1000 / mix_rate) + &quot;ms&quot;);
+
+	status = snd_pcm_hw_params_set_periods_near(pcm_handle, hwparams, &amp;periods, nullptr);
+	CHECK_FAIL(status &lt; 0);
+
+	status = snd_pcm_hw_params(pcm_handle, hwparams);
+	CHECK_FAIL(status &lt; 0);
+
+	//snd_pcm_hw_params_free(&amp;hwparams);
+
+	snd_pcm_sw_params_alloca(&amp;swparams); // NOLINT(modernize-use-bool-literals)
+
+	status = snd_pcm_sw_params_current(pcm_handle, swparams);
+	CHECK_FAIL(status &lt; 0);
+
+	status = snd_pcm_sw_params_set_avail_min(pcm_handle, swparams, period_size);
+	CHECK_FAIL(status &lt; 0);
+
+	status = snd_pcm_sw_params_set_start_threshold(pcm_handle, swparams, 1);
+	CHECK_FAIL(status &lt; 0);
+
+	status = snd_pcm_sw_params(pcm_handle, swparams);
+	CHECK_FAIL(status &lt; 0);
+
+	samples_in.resize(period_size * channels);
+	samples_out.resize(period_size * channels);
+
+	return OK;
+}</pre></details></section><section><h2 id="f1"><code>CHECK_FAIL(m_cond)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L72-L80">Строки 72–80</a> · Функциональный макрос<p>Проверки в теле · <code>ERR_FAIL_COND_V(m_cond, ERR_CANT_OPEN);</code></p><details><summary>Текст исходника</summary><pre>#define CHECK_FAIL(m_cond) \
+	if (m_cond) { \
+		fprintf(stderr, &quot;ALSA ERR: %s\n&quot;, snd_strerror(status)); \
+		if (pcm_handle) { \
+			snd_pcm_close(pcm_handle); \
+			pcm_handle = nullptr; \
+		} \
+		ERR_FAIL_COND_V(m_cond, ERR_CANT_OPEN); \
+	}</pre></details></section><section><h2 id="f2"><code>Error AudioDriverALSA::init()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L163-L201">Строки 163–201</a> · Объявление или определение<p>Выражения возврата · <code>ERR_CANT_OPEN</code>, <code>err</code></p><p>Вызовы в исходнике · <code>AudioDriverALSA::init</code>, <code>String::utf8</code>, <code>version.split</code>, <code>ver_parts.size</code>, <code>active.clear</code>, <code>exit_thread.clear</code>, <code>thread.start</code></p><details><summary>Текст исходника</summary><pre>Error AudioDriverALSA::init() {
+#ifdef SOWRAP_ENABLED
+#ifdef DEBUG_ENABLED
+	int dylibloader_verbose = 1;
+#else
+	int dylibloader_verbose = 0;
+#endif
+#ifdef PULSEAUDIO_ENABLED
+	// On pulse enabled systems Alsa will silently use pulse.
+	// It doesn&#x27;t matter if this fails as that likely means there is no pulse
+	initialize_pulse(dylibloader_verbose);
+#endif
+
+	if (initialize_asound(dylibloader_verbose)) {
+		return ERR_CANT_OPEN;
+	}
+#endif
+	bool ver_ok = false;
+	String version = String::utf8(snd_asoundlib_version());
+	Vector&lt;String&gt; ver_parts = version.split(&quot;.&quot;);
+	if (ver_parts.size() &gt;= 2) {
+		ver_ok = ((ver_parts[0].to_int() == 1 &amp;&amp; ver_parts[1].to_int() &gt;= 1)) || (ver_parts[0].to_int() &gt; 1); // 1.1.0
+	}
+	print_verbose(vformat(&quot;ALSA %s detected.&quot;, version));
+	if (!ver_ok) {
+		print_verbose(&quot;Unsupported ALSA library version!&quot;);
+		return ERR_CANT_OPEN;
+	}
+
+	active.clear();
+	exit_thread.clear();
+
+	Error err = init_output_device();
+	if (err == OK) {
+		thread.start(AudioDriverALSA::thread_func, this);
+	}
+
+	return err;
+}</pre></details></section><section><h2 id="f3"><code>void AudioDriverALSA::thread_func(void * p_udata)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L203-L273">Строки 203–273</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverALSA::thread_func</code>, <code>exit_thread.is_set</code>, <code>ad-&gt;lock</code>, <code>ad-&gt;start_counting_ticks</code>, <code>active.is_set</code>, <code>ad-&gt;audio_server_process</code>, <code>samples_in.ptrw</code>, <code>samples_out.ptr</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverALSA::thread_func(void *p_udata) {
+	AudioDriverALSA *ad = static_cast&lt;AudioDriverALSA *&gt;(p_udata);
+
+	while (!ad-&gt;exit_thread.is_set()) {
+		ad-&gt;lock();
+		ad-&gt;start_counting_ticks();
+
+		if (!ad-&gt;active.is_set()) {
+			for (uint64_t i = 0; i &lt; ad-&gt;period_size * ad-&gt;channels; i++) {
+				ad-&gt;samples_out.write[i] = 0;
+			}
+
+		} else {
+			ad-&gt;audio_server_process(ad-&gt;period_size, ad-&gt;samples_in.ptrw());
+
+			for (uint64_t i = 0; i &lt; ad-&gt;period_size * ad-&gt;channels; i++) {
+				ad-&gt;samples_out.write[i] = ad-&gt;samples_in[i] &gt;&gt; 16;
+			}
+		}
+
+		int todo = ad-&gt;period_size;
+		int total = 0;
+
+		while (todo &amp;&amp; !ad-&gt;exit_thread.is_set()) {
+			int16_t *src = (int16_t *)ad-&gt;samples_out.ptr();
+			int wrote = snd_pcm_writei(ad-&gt;pcm_handle, (void *)(src + (total * ad-&gt;channels)), todo);
+
+			if (wrote &gt; 0) {
+				total += wrote;
+				todo -= wrote;
+			} else if (wrote == -EAGAIN) {
+				ad-&gt;stop_counting_ticks();
+				ad-&gt;unlock();
+
+				OS::get_singleton()-&gt;delay_usec(1000);
+
+				ad-&gt;lock();
+				ad-&gt;start_counting_ticks();
+			} else {
+				wrote = snd_pcm_recover(ad-&gt;pcm_handle, wrote, 0);
+				if (wrote &lt; 0) {
+					ERR_PRINT(&quot;ALSA: Failed and can&#x27;t recover: &quot; + String(snd_strerror(wrote)));
+					ad-&gt;active.clear();
+					ad-&gt;exit_thread.set();
+				}
+			}
+		}
+
+		// User selected a new output device, finish the current one so we&#x27;ll init the new device.
+		if (ad-&gt;output_device_name != ad-&gt;new_output_device) {
+			ad-&gt;output_device_name = ad-&gt;new_output_device;
+			ad-&gt;finish_output_device();
+
+			Error err = ad-&gt;init_output_device();
+			if (err != OK) {
+				ERR_PRINT(&quot;ALSA: init_output_device error&quot;);
+				ad-&gt;output_device_name = &quot;Default&quot;;
+				ad-&gt;new_output_device = &quot;Default&quot;;
+
+				err = ad-&gt;init_output_device();
+				if (err != OK) {
+					ad-&gt;active.clear();
+					ad-&gt;exit_thread.set();
+				}
+			}
+		}
+
+		ad-&gt;stop_counting_ticks();
+		ad-&gt;unlock();
+	}
+}</pre></details></section><section><h2 id="f4"><code>void AudioDriverALSA::start()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L275-L277">Строки 275–277</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverALSA::start</code>, <code>active.set</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverALSA::start() {
+	active.set();
+}</pre></details></section><section><h2 id="f5"><code>int AudioDriverALSA::get_mix_rate() const</code></h2><p>Возвращает <code>mix_rate</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L279-L281">Строки 279–281</a> · Объявление или определение<p>Выражения возврата · <code>mix_rate</code></p><p>Вызовы в исходнике · <code>AudioDriverALSA::get_mix_rate</code></p><details><summary>Текст исходника</summary><pre>int AudioDriverALSA::get_mix_rate() const {
+	return mix_rate;
+}</pre></details></section><section><h2 id="f6"><code>AudioDriver::SpeakerMode AudioDriverALSA::get_speaker_mode() const</code></h2><p>Возвращает <code>speaker_mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L283-L285">Строки 283–285</a> · Объявление или определение<p>Выражения возврата · <code>speaker_mode</code></p><p>Вызовы в исходнике · <code>AudioDriverALSA::get_speaker_mode</code></p><details><summary>Текст исходника</summary><pre>AudioDriver::SpeakerMode AudioDriverALSA::get_speaker_mode() const {
+	return speaker_mode;
+}</pre></details></section><section><h2 id="f7"><code>PackedStringArray AudioDriverALSA::get_output_device_list()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L287-L320">Строки 287–320</a> · Объявление или определение<p>Выражения возврата · <code>list</code></p><p>Вызовы в исходнике · <code>AudioDriverALSA::get_output_device_list</code>, <code>list.push_back</code>, <code>String::utf8</code></p><details><summary>Текст исходника</summary><pre>PackedStringArray AudioDriverALSA::get_output_device_list() {
+	PackedStringArray list;
+
+	list.push_back(&quot;Default&quot;);
+
+	void **hints;
+
+	if (snd_device_name_hint(-1, &quot;pcm&quot;, &amp;hints) &lt; 0) {
+		return list;
+	}
+
+	for (void **n = hints; *n != nullptr; n++) {
+		char *name = snd_device_name_get_hint(*n, &quot;NAME&quot;);
+		char *desc = snd_device_name_get_hint(*n, &quot;DESC&quot;);
+
+		if (name != nullptr &amp;&amp; !strncmp(name, &quot;plughw&quot;, 6)) {
+			if (desc) {
+				list.push_back(String::utf8(name) + &quot;;&quot; + String::utf8(desc));
+			} else {
+				list.push_back(String::utf8(name));
+			}
+		}
+
+		if (desc != nullptr) {
+			free(desc);
+		}
+		if (name != nullptr) {
+			free(name);
+		}
+	}
+	snd_device_name_free_hint(hints);
+
+	return list;
+}</pre></details></section><section><h2 id="f8"><code>String AudioDriverALSA::get_output_device()</code></h2><p>Возвращает <code>output_device_name</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L322-L324">Строки 322–324</a> · Объявление или определение<p>Выражения возврата · <code>output_device_name</code></p><p>Вызовы в исходнике · <code>AudioDriverALSA::get_output_device</code></p><details><summary>Текст исходника</summary><pre>String AudioDriverALSA::get_output_device() {
+	return output_device_name;
+}</pre></details></section><section><h2 id="f9"><code>void AudioDriverALSA::set_output_device(const String &amp; p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L326-L330">Строки 326–330</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverALSA::set_output_device</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverALSA::set_output_device(const String &amp;p_name) {
+	lock();
+	new_output_device = p_name;
+	unlock();
+}</pre></details></section><section><h2 id="f10"><code>void AudioDriverALSA::lock()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L332-L334">Строки 332–334</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverALSA::lock</code>, <code>mutex.lock</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverALSA::lock() {
+	mutex.lock();
+}</pre></details></section><section><h2 id="f11"><code>void AudioDriverALSA::unlock()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L336-L338">Строки 336–338</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverALSA::unlock</code>, <code>mutex.unlock</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverALSA::unlock() {
+	mutex.unlock();
+}</pre></details></section><section><h2 id="f12"><code>void AudioDriverALSA::finish_output_device()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L340-L345">Строки 340–345</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverALSA::finish_output_device</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverALSA::finish_output_device() {
+	if (pcm_handle) {
+		snd_pcm_close(pcm_handle);
+		pcm_handle = nullptr;
+	}
+}</pre></details></section><section><h2 id="f13"><code>void AudioDriverALSA::finish()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsa/audio_driver_alsa.cpp#L347-L354">Строки 347–354</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverALSA::finish</code>, <code>exit_thread.set</code>, <code>thread.is_started</code>, <code>thread.wait_to_finish</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverALSA::finish() {
+	exit_thread.set();
+	if (thread.is_started()) {
+		thread.wait_to_finish();
+	}
+
+	finish_output_device();
+}</pre></details></section></main></html>

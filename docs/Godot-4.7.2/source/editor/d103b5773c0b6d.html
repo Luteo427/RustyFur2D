@@ -1,0 +1,561 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/gui/editor_toaster.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/gui/editor_toaster.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp">Файл в релизе</a><section><h2 id="f0"><code>void EditorToaster::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L47-L152">Строки 47–152</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::_notification</code>, <code>key-&gt;get_size</code>, <code>key-&gt;get_local_mouse_position</code>, <code>key-&gt;queue_redraw</code>, <code>key-&gt;get_modulate</code>, <code>key-&gt;set_modulate</code>, <code>key-&gt;is_visible</code>, <code>key-&gt;hide</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_INTERNAL_PROCESS: {
+			double delta = get_process_delta_time();
+
+			// Check if one element is hovered, if so, don&#x27;t elapse time.
+			bool hovered = false;
+			for (const KeyValue&lt;Control *, Toast&gt; &amp;element : toasts) {
+				if (Rect2(Vector2(), element.key-&gt;get_size()).has_point(element.key-&gt;get_local_mouse_position())) {
+					hovered = true;
+					break;
+				}
+			}
+
+			// Elapses the time and remove toasts if needed.
+			if (!hovered) {
+				for (const KeyValue&lt;Control *, Toast&gt; &amp;element : toasts) {
+					if (!element.value.popped || element.value.duration &lt;= 0) {
+						continue;
+					}
+					toasts[element.key].remaining_time -= delta;
+					if (toasts[element.key].remaining_time &lt; 0) {
+						close(element.key);
+					}
+					element.key-&gt;queue_redraw();
+				}
+			} else {
+				// Reset the timers when hovered.
+				for (const KeyValue&lt;Control *, Toast&gt; &amp;element : toasts) {
+					if (!element.value.popped || element.value.duration &lt;= 0) {
+						continue;
+					}
+					toasts[element.key].remaining_time = element.value.duration;
+					element.key-&gt;queue_redraw();
+				}
+			}
+
+			// Change alpha over time.
+			bool needs_update = false;
+			for (const KeyValue&lt;Control *, Toast&gt; &amp;element : toasts) {
+				Color modulate_fade = element.key-&gt;get_modulate();
+
+				// Change alpha over time.
+				if (element.value.popped &amp;&amp; modulate_fade.a &lt; 1.0) {
+					modulate_fade.a += delta * 3;
+					element.key-&gt;set_modulate(modulate_fade);
+				} else if (!element.value.popped &amp;&amp; modulate_fade.a &gt; 0.0) {
+					modulate_fade.a -= delta * 2;
+					element.key-&gt;set_modulate(modulate_fade);
+				}
+
+				// Hide element if it is not visible anymore.
+				if (modulate_fade.a &lt;= 0.0 &amp;&amp; element.key-&gt;is_visible()) {
+					element.key-&gt;hide();
+					needs_update = true;
+				} else if (modulate_fade.a &gt; 0.0 &amp;&amp; !element.key-&gt;is_visible()) {
+					element.key-&gt;show();
+					needs_update = true;
+				}
+			}
+
+			if (needs_update) {
+				_update_vbox_position();
+				_update_disable_notifications_button();
+				main_button-&gt;queue_redraw();
+			}
+		} break;
+
+		case NOTIFICATION_THEME_CHANGED: {
+			if (vbox_container-&gt;is_visible()) {
+				main_button-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;Notification&quot;)));
+			} else {
+				main_button-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;NotificationDisabled&quot;)));
+			}
+			disable_notifications_button-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;NotificationDisabled&quot;)));
+
+			// Styleboxes background.
+			const Color base_color = get_theme_color(SNAME(&quot;base_color&quot;), EditorStringName(Editor));
+			const Color bg_color = base_color.lerp(get_theme_color(SNAME(&quot;mono_color&quot;), EditorStringName(Editor)), 0.08);
+
+			info_panel_style_background-&gt;set_bg_color(bg_color);
+
+			warning_panel_style_background-&gt;set_bg_color(bg_color);
+			warning_panel_style_background-&gt;set_border_color(get_theme_color(SNAME(&quot;warning_color&quot;), EditorStringName(Editor)));
+
+			error_panel_style_background-&gt;set_bg_color(bg_color);
+			error_panel_style_background-&gt;set_border_color(get_theme_color(SNAME(&quot;error_color&quot;), EditorStringName(Editor)));
+
+			// Styleboxes progress.
+			const Color bg_progress_color = base_color.lerp(get_theme_color(SNAME(&quot;mono_color&quot;), EditorStringName(Editor)), 0.135);
+
+			info_panel_style_progress-&gt;set_bg_color(bg_progress_color);
+
+			warning_panel_style_progress-&gt;set_bg_color(bg_progress_color);
+			warning_panel_style_progress-&gt;set_border_color(get_theme_color(SNAME(&quot;warning_color&quot;), EditorStringName(Editor)));
+
+			error_panel_style_progress-&gt;set_bg_color(bg_progress_color);
+			error_panel_style_progress-&gt;set_border_color(get_theme_color(SNAME(&quot;error_color&quot;), EditorStringName(Editor)));
+		} break;
+
+		case NOTIFICATION_TRANSFORM_CHANGED: {
+			_update_vbox_position();
+			_update_disable_notifications_button();
+		} break;
+	}
+}</pre></details></section><section><h2 id="f1"><code>void EditorToaster::_error_handler(void * p_self,const char * p_func,const char * p_file,int p_line,const char * p_error,const char * p_errorexp,bool p_editor_notify,ErrorHandlerType p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L154-L158">Строки 154–158</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::_error_handler</code>, <code>String::utf8</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::_error_handler(void *p_self, const char *p_func, const char *p_file, int p_line, const char *p_error, const char *p_errorexp, bool p_editor_notify, ErrorHandlerType p_type) {
+	// This may be called from a thread. Since we will deal with non-thread-safe elements,
+	// we have to put it in the queue for safety.
+	callable_mp_static(&amp;EditorToaster::_error_handler_impl).call_deferred(String::utf8(p_file), p_line, String::utf8(p_error), String::utf8(p_errorexp), p_editor_notify, p_type);
+}</pre></details></section><section><h2 id="f2"><code>void EditorToaster::_error_handler_impl(const String &amp; p_file,int p_line,const String &amp; p_error,const String &amp; p_errorexp,bool p_editor_notify,int p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L160-L188">Строки 160–188</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::_error_handler_impl</code>, <code>EditorToaster::get_singleton</code>, <code>p_errorexp.is_empty</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::_error_handler_impl(const String &amp;p_file, int p_line, const String &amp;p_error, const String &amp;p_errorexp, bool p_editor_notify, int p_type) {
+	if (!EditorToaster::get_singleton() || !EditorToaster::get_singleton()-&gt;is_inside_tree()) {
+		return;
+	}
+
+#ifdef DEV_ENABLED
+	bool in_dev = true;
+#else
+	bool in_dev = false;
+#endif
+
+	int show_all_setting = EDITOR_GET(&quot;interface/editor/behavior/show_internal_errors_in_toast_notifications&quot;);
+
+	if (p_editor_notify || (show_all_setting == 0 &amp;&amp; in_dev) || show_all_setting == 1) {
+		String err_str = !p_errorexp.is_empty() ? p_errorexp : p_error;
+		String tooltip_str = p_file + &quot;:&quot; + itos(p_line);
+
+		if (!p_editor_notify) {
+			if (p_type == ERR_HANDLER_WARNING) {
+				err_str = &quot;INTERNAL WARNING: &quot; + err_str;
+			} else {
+				err_str = &quot;INTERNAL ERROR: &quot; + err_str;
+			}
+		}
+
+		Severity severity = ((ErrorHandlerType)p_type == ERR_HANDLER_WARNING) ? SEVERITY_WARNING : SEVERITY_ERROR;
+		EditorToaster::get_singleton()-&gt;popup_str(err_str, severity, tooltip_str);
+	}
+}</pre></details></section><section><h2 id="f3"><code>void EditorToaster::_update_vbox_position()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L191-L202">Строки 191–202</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::_update_vbox_position</code>, <code>vbox_container-&gt;set_size</code>, <code>vbox_container-&gt;get_size</code>, <code>vbox_container-&gt;set_position</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::_update_vbox_position() {
+	vbox_container-&gt;set_size(Vector2());
+
+	Point2 pos = get_global_position();
+	Size2 vbox_size = vbox_container-&gt;get_size();
+	pos.y -= vbox_size.y + 5 * EDSCALE;
+	if (!is_layout_rtl()) {
+		pos.x = pos.x - vbox_size.x + get_size().x;
+	}
+
+	vbox_container-&gt;set_position(pos);
+}</pre></details></section><section><h2 id="f4"><code>void EditorToaster::_update_disable_notifications_button()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L204-L230">Строки 204–230</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::_update_disable_notifications_button</code>, <code>key-&gt;is_visible</code>, <code>vbox_container-&gt;is_visible</code>, <code>disable_notifications_panel-&gt;hide</code>, <code>disable_notifications_panel-&gt;show</code>, <code>disable_notifications_panel-&gt;get_minimum_size</code>, <code>disable_notifications_panel-&gt;set_position</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::_update_disable_notifications_button() {
+	bool any_visible = false;
+	for (KeyValue&lt;Control *, Toast&gt; element : toasts) {
+		if (element.key-&gt;is_visible()) {
+			any_visible = true;
+			break;
+		}
+	}
+
+	if (!any_visible || !vbox_container-&gt;is_visible()) {
+		disable_notifications_panel-&gt;hide();
+	} else {
+		disable_notifications_panel-&gt;show();
+
+		Point2 pos = get_global_position();
+		int sep = 5 * EDSCALE;
+		Size2 disable_panel_size = disable_notifications_panel-&gt;get_minimum_size();
+		pos.y -= disable_panel_size.y + sep;
+		if (is_layout_rtl()) {
+			pos.x = pos.x - disable_panel_size.x - sep;
+		} else {
+			pos.x += get_size().x + sep;
+		}
+
+		disable_notifications_panel-&gt;set_position(pos);
+	}
+}</pre></details></section><section><h2 id="f5"><code>void EditorToaster::_auto_hide_or_free_toasts()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L232-L276">Строки 232–276</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::_auto_hide_or_free_toasts</code>, <code>vbox_container-&gt;get_child_count</code>, <code>vbox_container-&gt;get_child</code>, <code>control-&gt;is_visible</code>, <code>to_delete.push_back</code>, <code>vbox_container-&gt;remove_child</code>, <code>c-&gt;queue_free</code>, <code>toasts.erase</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::_auto_hide_or_free_toasts() {
+	// Hide or free old temporary items.
+	int visible_temporary = 0;
+	int temporary = 0;
+	LocalVector&lt;Control *&gt; to_delete;
+	for (int i = vbox_container-&gt;get_child_count() - 1; i &gt;= 0; i--) {
+		Control *control = Object::cast_to&lt;Control&gt;(vbox_container-&gt;get_child(i));
+		if (toasts[control].duration &lt;= 0) {
+			continue; // Ignore non-temporary toasts.
+		}
+
+		temporary++;
+		if (control-&gt;is_visible()) {
+			visible_temporary++;
+		}
+
+		// Hide
+		if (visible_temporary &gt; max_temporary_count) {
+			close(control);
+		}
+
+		// Free
+		if (temporary &gt; max_temporary_count * 2) {
+			to_delete.push_back(control);
+		}
+	}
+
+	// Delete the control right away (removed as child) as it might cause issues otherwise when iterative over the vbox_container children.
+	for (Control *c : to_delete) {
+		vbox_container-&gt;remove_child(c);
+		c-&gt;queue_free();
+		toasts.erase(c);
+	}
+
+	if (toasts.is_empty()) {
+		main_button-&gt;set_tooltip_text(TTRC(&quot;No notifications.&quot;));
+		main_button-&gt;set_modulate(Color(0.5, 0.5, 0.5));
+		main_button-&gt;set_disabled(true);
+		set_process_internal(false);
+	} else {
+		main_button-&gt;set_tooltip_text(TTRC(&quot;Show notifications.&quot;));
+		main_button-&gt;set_modulate(Color(1, 1, 1));
+		main_button-&gt;set_disabled(false);
+	}
+}</pre></details></section><section><h2 id="f6"><code>void EditorToaster::_draw_button()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L278-L311">Строки 278–311</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::_draw_button</code>, <code>key-&gt;is_visible</code>, <code>main_button-&gt;get_size</code>, <code>main_button-&gt;draw_circle</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::_draw_button() {
+	bool has_one = false;
+	Severity highest_severity = SEVERITY_INFO;
+	for (const KeyValue&lt;Control *, Toast&gt; &amp;element : toasts) {
+		if (!element.key-&gt;is_visible()) {
+			continue;
+		}
+		has_one = true;
+		if (element.value.severity &gt; highest_severity) {
+			highest_severity = element.value.severity;
+		}
+	}
+
+	if (!has_one) {
+		return;
+	}
+
+	Color color;
+	real_t button_radius = main_button-&gt;get_size().x / 8;
+	switch (highest_severity) {
+		case SEVERITY_INFO:
+			color = get_theme_color(SNAME(&quot;accent_color&quot;), EditorStringName(Editor));
+			break;
+		case SEVERITY_WARNING:
+			color = get_theme_color(SNAME(&quot;warning_color&quot;), EditorStringName(Editor));
+			break;
+		case SEVERITY_ERROR:
+			color = get_theme_color(SNAME(&quot;error_color&quot;), EditorStringName(Editor));
+			break;
+		default:
+			break;
+	}
+	main_button-&gt;draw_circle(Vector2(button_radius * 2, button_radius * 2), button_radius, color);
+}</pre></details></section><section><h2 id="f7"><code>void EditorToaster::_draw_progress(Control * panel)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L313-L339">Строки 313–339</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::_draw_progress</code>, <code>toasts.has</code>, <code>panel-&gt;get_size</code>, <code>Math::remap</code>, <code>panel-&gt;draw_style_box</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::_draw_progress(Control *panel) {
+	if (toasts.has(panel) &amp;&amp; toasts[panel].remaining_time &gt; 0 &amp;&amp; toasts[panel].duration &gt; 0) {
+		Ref&lt;StyleBoxFlat&gt; stylebox;
+		switch (toasts[panel].severity) {
+			case SEVERITY_INFO:
+				stylebox = info_panel_style_progress;
+				break;
+			case SEVERITY_WARNING:
+				stylebox = warning_panel_style_progress;
+				break;
+			case SEVERITY_ERROR:
+				stylebox = error_panel_style_progress;
+				break;
+			default:
+				break;
+		}
+
+		Size2 size = panel-&gt;get_size();
+		Size2 progress = size;
+		progress.width *= MIN(1, Math::remap(toasts[panel].remaining_time, 0, toasts[panel].duration, 0, 2));
+		if (is_layout_rtl()) {
+			panel-&gt;draw_style_box(stylebox, Rect2(size - progress, progress));
+		} else {
+			panel-&gt;draw_style_box(stylebox, Rect2(Vector2(), progress));
+		}
+	}
+}</pre></details></section><section><h2 id="f8"><code>void EditorToaster::_set_notifications_enabled(bool p_enabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L341-L349">Строки 341–349</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::_set_notifications_enabled</code>, <code>vbox_container-&gt;set_visible</code>, <code>main_button-&gt;set_button_icon</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::_set_notifications_enabled(bool p_enabled) {
+	vbox_container-&gt;set_visible(p_enabled);
+	if (p_enabled) {
+		main_button-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;Notification&quot;)));
+	} else {
+		main_button-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;NotificationDisabled&quot;)));
+	}
+	_update_disable_notifications_button();
+}</pre></details></section><section><h2 id="f9"><code>void EditorToaster::_repop_old()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L351-L373">Строки 351–373</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::_repop_old</code>, <code>vbox_container-&gt;get_child_count</code>, <code>vbox_container-&gt;get_child</code>, <code>control-&gt;is_visible</code>, <code>control-&gt;show</code>, <code>main_button-&gt;queue_redraw</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::_repop_old() {
+	// Repop olds, up to max_temporary_count
+	bool needs_update = false;
+	int visible_count = 0;
+	for (int i = vbox_container-&gt;get_child_count() - 1; i &gt;= 0; i--) {
+		Control *control = Object::cast_to&lt;Control&gt;(vbox_container-&gt;get_child(i));
+		if (!control-&gt;is_visible()) {
+			control-&gt;show();
+			toasts[control].remaining_time = toasts[control].duration;
+			toasts[control].popped = true;
+			needs_update = true;
+		}
+		visible_count++;
+		if (visible_count &gt;= max_temporary_count) {
+			break;
+		}
+	}
+	if (needs_update) {
+		_update_vbox_position();
+		_update_disable_notifications_button();
+		main_button-&gt;queue_redraw();
+	}
+}</pre></details></section><section><h2 id="f10"><code>Control * EditorToaster::popup(Control * p_control,Severity p_severity,double p_time,const String &amp; p_tooltip)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L375-L441">Строки 375–441</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Выражения возврата · <code>panel</code></p><p>Вызовы в исходнике · <code>EditorToaster::popup</code>, <code>panel-&gt;set_tooltip_auto_translate_mode</code>, <code>panel-&gt;set_tooltip_text</code>, <code>panel-&gt;add_theme_style_override</code>, <code>panel-&gt;set_modulate</code>, <code>panel-&gt;connect</code>, <code>hbox_container-&gt;set_h_size_flags</code>, <code>panel-&gt;add_child</code></p><details><summary>Текст исходника</summary><pre>Control *EditorToaster::popup(Control *p_control, Severity p_severity, double p_time, const String &amp;p_tooltip) {
+	// Create the panel according to the severity.
+	PanelContainer *panel = memnew(PanelContainer);
+	panel-&gt;set_tooltip_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	panel-&gt;set_tooltip_text(p_tooltip);
+	switch (p_severity) {
+		case SEVERITY_INFO:
+			panel-&gt;add_theme_style_override(SceneStringName(panel), info_panel_style_background);
+			break;
+		case SEVERITY_WARNING:
+			panel-&gt;add_theme_style_override(SceneStringName(panel), warning_panel_style_background);
+			break;
+		case SEVERITY_ERROR:
+			panel-&gt;add_theme_style_override(SceneStringName(panel), error_panel_style_background);
+			break;
+		default:
+			break;
+	}
+	panel-&gt;set_modulate(Color(1, 1, 1, 0));
+	panel-&gt;connect(SceneStringName(draw), callable_mp(this, &amp;EditorToaster::_draw_progress).bind(panel));
+	panel-&gt;connect(SceneStringName(theme_changed), callable_mp(this, &amp;EditorToaster::_toast_theme_changed).bind(panel));
+
+	Toast &amp;toast = toasts[panel];
+
+	// Horizontal container.
+	HBoxContainer *hbox_container = memnew(HBoxContainer);
+	hbox_container-&gt;set_h_size_flags(SIZE_EXPAND_FILL);
+	panel-&gt;add_child(hbox_container);
+
+	// Content control.
+	p_control-&gt;set_h_size_flags(SIZE_EXPAND_FILL);
+	hbox_container-&gt;add_child(p_control);
+
+	// Add buttons.
+	if (p_time &gt; 0.0) {
+		Button *copy_button = memnew(Button);
+		copy_button-&gt;set_accessibility_name(TTRC(&quot;Copy&quot;));
+		copy_button-&gt;set_flat(true);
+		copy_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;EditorToaster::copy).bind(panel));
+		hbox_container-&gt;add_child(copy_button);
+
+		Button *close_button = memnew(Button);
+		close_button-&gt;set_accessibility_name(TTRC(&quot;Close&quot;));
+		close_button-&gt;set_flat(true);
+		close_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;EditorToaster::instant_close).bind(panel));
+		hbox_container-&gt;add_child(close_button);
+
+		toast.copy_button = copy_button;
+		toast.close_button = close_button;
+	}
+
+	toast.severity = p_severity;
+	if (p_time &gt; 0.0) {
+		toast.duration = p_time;
+		toast.remaining_time = p_time;
+	} else {
+		toast.duration = -1.0;
+	}
+	toast.popped = true;
+	vbox_container-&gt;add_child(panel);
+	_auto_hide_or_free_toasts();
+	_update_vbox_position();
+	_update_disable_notifications_button();
+	main_button-&gt;queue_redraw();
+
+	return panel;
+}</pre></details></section><section><h2 id="f11"><code>void EditorToaster::popup_str(const String &amp; p_message,Severity p_severity,const String &amp; p_tooltip)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L443-L453">Строки 443–453</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::popup_str</code>, <code>MessageQueue::get_main_singleton</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::popup_str(const String &amp;p_message, Severity p_severity, const String &amp;p_tooltip) {
+	if (is_processing_error) {
+		return;
+	}
+
+	// Since &quot;_popup_str&quot; adds nodes to the tree, and since the &quot;add_child&quot; method is not
+	// thread-safe, it&#x27;s better to defer the call to the next cycle to be thread-safe.
+	is_processing_error = true;
+	MessageQueue::get_main_singleton()-&gt;push_callable(callable_mp(this, &amp;EditorToaster::_popup_str), p_message, p_severity, p_tooltip);
+	is_processing_error = false;
+}</pre></details></section><section><h2 id="f12"><code>void EditorToaster::_popup_str(const String &amp; p_message,Severity p_severity,const String &amp; p_tooltip)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L455-L532">Строки 455–532</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(message_label);</code></p><p>Вызовы в исходнике · <code>EditorToaster::_popup_str</code>, <code>hb-&gt;add_theme_constant_override</code>, <code>label-&gt;set_auto_translate_mode</code>, <code>label-&gt;set_focus_mode</code>, <code>hb-&gt;add_child</code>, <code>count_label-&gt;set_auto_translate_mode</code>, <code>control-&gt;show</code>, <code>vbox_container-&gt;move_child</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::_popup_str(const String &amp;p_message, Severity p_severity, const String &amp;p_tooltip) {
+	is_processing_error = true;
+	// Check if we already have a popup with the given message.
+	Control *control = nullptr;
+	for (KeyValue&lt;Control *, Toast&gt; element : toasts) {
+		if (element.value.message == p_message &amp;&amp; element.value.severity == p_severity &amp;&amp; element.value.tooltip == p_tooltip) {
+			control = element.key;
+			break;
+		}
+	}
+
+	// Create a new message if needed.
+	if (control == nullptr) {
+		HBoxContainer *hb = memnew(HBoxContainer);
+		hb-&gt;add_theme_constant_override(&quot;separation&quot;, 0);
+
+		Label *label = memnew(Label);
+		label-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+		label-&gt;set_focus_mode(FOCUS_ACCESSIBILITY);
+		hb-&gt;add_child(label);
+
+		Label *count_label = memnew(Label);
+		count_label-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+		hb-&gt;add_child(count_label);
+
+		control = popup(hb, p_severity, default_message_duration, p_tooltip);
+
+		Toast &amp;toast = toasts[control];
+		toast.message = p_message;
+		toast.tooltip = p_tooltip;
+		toast.count = 1;
+		toast.message_label = label;
+		toast.message_count_label = count_label;
+	} else {
+		Toast &amp;toast = toasts[control];
+		if (toast.popped) {
+			toast.count += 1;
+		} else {
+			toast.count = 1;
+		}
+		toast.remaining_time = toast.duration;
+		toast.popped = true;
+		control-&gt;show();
+		vbox_container-&gt;move_child(control, vbox_container-&gt;get_child_count());
+		_auto_hide_or_free_toasts();
+		_update_vbox_position();
+		_update_disable_notifications_button();
+		main_button-&gt;queue_redraw();
+	}
+
+	// Retrieve the label back, then update the text.
+	Label *message_label = toasts[control].message_label;
+	ERR_FAIL_NULL(message_label);
+	message_label-&gt;set_text(p_message);
+	message_label-&gt;set_text_overrun_behavior(TextServer::OVERRUN_NO_TRIMMING);
+	message_label-&gt;set_custom_minimum_size(Size2());
+
+	Size2i size = message_label-&gt;get_combined_minimum_size();
+	int limit_width = get_viewport_rect().size.x / 2; // Limit label size to half the viewport size.
+	if (size.x &gt; limit_width) {
+		message_label-&gt;set_text_overrun_behavior(TextServer::OVERRUN_TRIM_ELLIPSIS);
+		message_label-&gt;set_custom_minimum_size(Size2(limit_width, 0));
+	}
+
+	// Retrieve the count label back, then update the text.
+	Label *message_count_label = toasts[control].message_count_label;
+	if (toasts[control].count == 1) {
+		message_count_label-&gt;hide();
+	} else {
+		message_count_label-&gt;set_text(vformat(&quot;(%d)&quot;, toasts[control].count));
+		message_count_label-&gt;show();
+	}
+
+	vbox_container-&gt;reset_size();
+
+	is_processing_error = false;
+	set_process_internal(true);
+}</pre></details></section><section><h2 id="f13"><code>void EditorToaster::_toast_theme_changed(Control * p_control)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L534-L544">Строки 534–544</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!toasts.has(p_control));</code></p><p>Вызовы в исходнике · <code>EditorToaster::_toast_theme_changed</code>, <code>toasts.has</code>, <code>close_button-&gt;set_button_icon</code>, <code>copy_button-&gt;set_button_icon</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::_toast_theme_changed(Control *p_control) {
+	ERR_FAIL_COND(!toasts.has(p_control));
+
+	Toast &amp;toast = toasts[p_control];
+	if (toast.close_button) {
+		toast.close_button-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;Close&quot;)));
+	}
+	if (toast.copy_button) {
+		toast.copy_button-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;ActionCopy&quot;)));
+	}
+}</pre></details></section><section><h2 id="f14"><code>void EditorToaster::close(Control * p_control)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L546-L550">Строки 546–550</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!toasts.has(p_control));</code></p><p>Вызовы в исходнике · <code>EditorToaster::close</code>, <code>toasts.has</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::close(Control *p_control) {
+	ERR_FAIL_COND(!toasts.has(p_control));
+	toasts[p_control].remaining_time = -1.0;
+	toasts[p_control].popped = false;
+}</pre></details></section><section><h2 id="f15"><code>void EditorToaster::instant_close(Control * p_control)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L552-L555">Строки 552–555</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::instant_close</code>, <code>p_control-&gt;set_modulate</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::instant_close(Control *p_control) {
+	close(p_control);
+	p_control-&gt;set_modulate(Color(1, 1, 1, 0));
+}</pre></details></section><section><h2 id="f16"><code>void EditorToaster::copy(Control * p_control)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L557-L560">Строки 557–560</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!toasts.has(p_control));</code></p><p>Вызовы в исходнике · <code>EditorToaster::copy</code>, <code>toasts.has</code>, <code>DisplayServer::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::copy(Control *p_control) {
+	ERR_FAIL_COND(!toasts.has(p_control));
+	DisplayServer::get_singleton()-&gt;clipboard_set(toasts[p_control].message);
+}</pre></details></section><section><h2 id="f17"><code>void EditorToaster::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L562-L568">Строки 562–568</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void EditorToaster::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;push_toast&quot;, &quot;message&quot;, &quot;severity&quot;, &quot;tooltip&quot;), &amp;EditorToaster::_popup_str, DEFVAL(EditorToaster::SEVERITY_INFO), DEFVAL(String()));
+
+	BIND_ENUM_CONSTANT(SEVERITY_INFO);
+	BIND_ENUM_CONSTANT(SEVERITY_WARNING);
+	BIND_ENUM_CONSTANT(SEVERITY_ERROR);
+}</pre></details></section><section><h2 id="f18"><code>EditorToaster * EditorToaster::get_singleton()</code></h2><p>Возвращает <code>singleton</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L570-L572">Строки 570–572</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Выражения возврата · <code>singleton</code></p><p>Вызовы в исходнике · <code>EditorToaster::get_singleton</code></p><details><summary>Текст исходника</summary><pre>EditorToaster *EditorToaster::get_singleton() {
+	return singleton;
+}</pre></details></section><section><h2 id="f19"><code>EditorToaster::EditorToaster()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L574-L643">Строки 574–643</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><p>Вызовы в исходнике · <code>EditorToaster::EditorToaster</code>, <code>vbox_container-&gt;set_as_top_level</code>, <code>vbox_container-&gt;connect</code>, <code>info_panel_style_background.instantiate</code>, <code>info_panel_style_background-&gt;set_corner_radius_all</code>, <code>warning_panel_style_background.instantiate</code>, <code>warning_panel_style_background-&gt;set_border_width</code>, <code>warning_panel_style_background-&gt;set_corner_radius_all</code></p><details><summary>Текст исходника</summary><pre>EditorToaster::EditorToaster() {
+	set_notify_transform(true);
+
+	// VBox.
+	vbox_container = memnew(VBoxContainer);
+	vbox_container-&gt;set_as_top_level(true);
+	vbox_container-&gt;connect(SceneStringName(resized), callable_mp(this, &amp;EditorToaster::_update_vbox_position));
+	add_child(vbox_container);
+
+	Side border_side = is_layout_rtl() ? SIDE_RIGHT : SIDE_LEFT;
+
+	// Theming (background).
+	info_panel_style_background.instantiate();
+	info_panel_style_background-&gt;set_corner_radius_all(stylebox_radius * EDSCALE);
+
+	warning_panel_style_background.instantiate();
+	warning_panel_style_background-&gt;set_border_width(border_side, stylebox_radius * EDSCALE);
+	warning_panel_style_background-&gt;set_corner_radius_all(stylebox_radius * EDSCALE);
+
+	error_panel_style_background.instantiate();
+	error_panel_style_background-&gt;set_border_width(border_side, stylebox_radius * EDSCALE);
+	error_panel_style_background-&gt;set_corner_radius_all(stylebox_radius * EDSCALE);
+
+	Ref&lt;StyleBoxFlat&gt; boxes[] = { info_panel_style_background, warning_panel_style_background, error_panel_style_background };
+	for (int i = 0; i &lt; 3; i++) {
+		boxes[i]-&gt;set_content_margin_individual(int(stylebox_radius * 2.5), 3, int(stylebox_radius * 2.5), 3);
+	}
+
+	// Theming (progress).
+	info_panel_style_progress.instantiate();
+	info_panel_style_progress-&gt;set_corner_radius_all(stylebox_radius * EDSCALE);
+
+	warning_panel_style_progress.instantiate();
+	warning_panel_style_progress-&gt;set_border_width(border_side, stylebox_radius * EDSCALE);
+	warning_panel_style_progress-&gt;set_corner_radius_all(stylebox_radius * EDSCALE);
+
+	error_panel_style_progress.instantiate();
+	error_panel_style_progress-&gt;set_border_width(border_side, stylebox_radius * EDSCALE);
+	error_panel_style_progress-&gt;set_corner_radius_all(stylebox_radius * EDSCALE);
+
+	// Main button.
+	main_button = memnew(Button);
+	main_button-&gt;set_accessibility_name(TTRC(&quot;Notifications:&quot;));
+	main_button-&gt;set_tooltip_text(TTRC(&quot;No notifications.&quot;));
+	main_button-&gt;set_modulate(Color(0.5, 0.5, 0.5));
+	main_button-&gt;set_disabled(true);
+	main_button-&gt;set_theme_type_variation(&quot;FlatMenuButton&quot;);
+	main_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;EditorToaster::_set_notifications_enabled).bind(true));
+	main_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;EditorToaster::_repop_old));
+	main_button-&gt;connect(SceneStringName(draw), callable_mp(this, &amp;EditorToaster::_draw_button));
+	add_child(main_button);
+
+	// Disable notification button.
+	disable_notifications_panel = memnew(PanelContainer);
+	disable_notifications_panel-&gt;set_as_top_level(true);
+	disable_notifications_panel-&gt;add_theme_style_override(SceneStringName(panel), info_panel_style_background);
+	add_child(disable_notifications_panel);
+
+	disable_notifications_button = memnew(Button);
+	disable_notifications_button-&gt;set_tooltip_text(TTRC(&quot;Silence the notifications.&quot;));
+	disable_notifications_button-&gt;set_flat(true);
+	disable_notifications_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;EditorToaster::_set_notifications_enabled).bind(false));
+	disable_notifications_panel-&gt;add_child(disable_notifications_button);
+
+	// Other
+	singleton = this;
+
+	eh.errfunc = _error_handler;
+	add_error_handler(&amp;eh);
+}</pre></details></section><section><h2 id="f20"><code>EditorToaster::~EditorToaster()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/gui/editor_toaster.cpp#L645-L648">Строки 645–648</a> · Объявление или определение<p><a href="../../api/type-EditorToaster.html">Справка EditorToaster</a></p><details><summary>Текст исходника</summary><pre>EditorToaster::~EditorToaster() {
+	singleton = nullptr;
+	remove_error_handler(&amp;eh);
+}</pre></details></section></main></html>

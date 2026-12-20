@@ -1,0 +1,192 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/mono/class_db_api_json.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/mono/class_db_api_json.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/class_db_api_json.cpp">Файл в релизе</a><section><h2 id="f0"><code>void class_db_api_to_json(const String &amp; p_output_file,ClassDB::APIType p_api)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/class_db_api_json.cpp#L39-L230">Строки 39–230</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(t);</code>, <code>ERR_FAIL_COND_MSG(f.is_null(), &quot;Cannot open file &#x27;&quot; + p_output_file + &quot;&#x27;.&quot;);</code></p><p>Вызовы в исходнике · <code>ClassDB::get_class_list</code>, <code>ClassDB::classes.getptr</code>, <code>gdtype-&gt;get_name</code>, <code>gdtype-&gt;get_super_type_name</code>, <code>name.is_empty</code>, <code>snames.push_back</code>, <code>methods.push_back</code>, <code>mb-&gt;get_name</code></p><details><summary>Текст исходника</summary><pre>void class_db_api_to_json(const String &amp;p_output_file, ClassDB::APIType p_api) {
+	Dictionary classes_dict;
+
+	LocalVector&lt;StringName&gt; class_list;
+	ClassDB::get_class_list(class_list);
+
+	for (const StringName &amp;class_name : class_list) {
+		ClassDB::ClassInfo *t = ClassDB::classes.getptr(class_name);
+		ERR_FAIL_NULL(t);
+		if (t-&gt;api != p_api || !t-&gt;exposed) {
+			continue;
+		}
+
+		Dictionary class_dict;
+		classes_dict[t-&gt;gdtype-&gt;get_name()] = class_dict;
+
+		class_dict[&quot;inherits&quot;] = t-&gt;gdtype-&gt;get_super_type_name();
+
+		{ //methods
+
+			List&lt;StringName&gt; snames;
+
+			for (const KeyValue&lt;StringName, MethodBind *&gt; &amp;F : t-&gt;method_map) {
+				String name = F.key.operator String();
+
+				ERR_CONTINUE(name.is_empty());
+
+				if (name[0] == &#x27;_&#x27;) {
+					continue; // Ignore non-virtual methods that start with an underscore
+				}
+
+				snames.push_back(F.key);
+			}
+
+			snames.sort_custom&lt;StringName::AlphCompare&gt;();
+
+			Array methods;
+
+			for (const StringName &amp;F : snames) {
+				Dictionary method_dict;
+				methods.push_back(method_dict);
+
+				MethodBind *mb = t-&gt;method_map[F];
+				method_dict[&quot;name&quot;] = mb-&gt;get_name();
+				method_dict[&quot;argument_count&quot;] = mb-&gt;get_argument_count();
+				method_dict[&quot;return_type&quot;] = mb-&gt;get_argument_type(-1);
+
+				Array arguments;
+				method_dict[&quot;arguments&quot;] = arguments;
+
+				for (int i = 0; i &lt; mb-&gt;get_argument_count(); i++) {
+					Dictionary argument_dict;
+					arguments.push_back(argument_dict);
+					const PropertyInfo info = mb-&gt;get_argument_info(i);
+					argument_dict[&quot;type&quot;] = info.type;
+					argument_dict[&quot;name&quot;] = info.name;
+					argument_dict[&quot;hint&quot;] = info.hint;
+					argument_dict[&quot;hint_string&quot;] = info.hint_string;
+				}
+
+				method_dict[&quot;default_argument_count&quot;] = mb-&gt;get_default_argument_count();
+
+				Array default_arguments;
+				method_dict[&quot;default_arguments&quot;] = default_arguments;
+
+				for (int i = 0; i &lt; mb-&gt;get_default_argument_count(); i++) {
+					Dictionary default_argument_dict;
+					default_arguments.push_back(default_argument_dict);
+					//hash should not change, i hope for tis
+					Variant da = mb-&gt;get_default_argument(i);
+					default_argument_dict[&quot;value&quot;] = da;
+				}
+
+				method_dict[&quot;hint_flags&quot;] = mb-&gt;get_hint_flags();
+			}
+
+			if (!methods.is_empty()) {
+				class_dict[&quot;methods&quot;] = methods;
+			}
+		}
+
+		{ //constants
+
+			List&lt;StringName&gt; snames;
+
+			for (const KeyValue&lt;StringName, int64_t&gt; &amp;F : t-&gt;gdtype-&gt;get_integer_constant_map(true)) {
+				snames.push_back(F.key);
+			}
+
+			snames.sort_custom&lt;StringName::AlphCompare&gt;();
+
+			Array constants;
+
+			for (const StringName &amp;F : snames) {
+				Dictionary constant_dict;
+				constants.push_back(constant_dict);
+
+				constant_dict[&quot;name&quot;] = F;
+				constant_dict[&quot;value&quot;] = t-&gt;gdtype-&gt;get_integer_constant_map(true)[F];
+			}
+
+			if (!constants.is_empty()) {
+				class_dict[&quot;constants&quot;] = constants;
+			}
+		}
+
+		{ //signals
+
+			List&lt;StringName&gt; snames;
+
+			for (const KeyValue&lt;StringName, const MethodInfo *&gt; &amp;F : t-&gt;gdtype-&gt;get_signal_map(true)) {
+				snames.push_back(F.key);
+			}
+
+			snames.sort_custom&lt;StringName::AlphCompare&gt;();
+
+			Array signals;
+
+			for (const StringName &amp;F : snames) {
+				Dictionary signal_dict;
+				signals.push_back(signal_dict);
+
+				const MethodInfo &amp;mi = *t-&gt;gdtype-&gt;get_signal_map(true)[F];
+				signal_dict[&quot;name&quot;] = F;
+
+				Array arguments;
+				signal_dict[&quot;arguments&quot;] = arguments;
+				for (const PropertyInfo &amp;pi : mi.arguments) {
+					Dictionary argument_dict;
+					arguments.push_back(argument_dict);
+					argument_dict[&quot;type&quot;] = pi.type;
+				}
+			}
+
+			if (!signals.is_empty()) {
+				class_dict[&quot;signals&quot;] = signals;
+			}
+		}
+
+		{ //properties
+
+			List&lt;StringName&gt; snames;
+
+			for (const KeyValue&lt;StringName, ClassDB::PropertySetGet&gt; &amp;F : t-&gt;property_setget) {
+				snames.push_back(F.key);
+			}
+
+			snames.sort_custom&lt;StringName::AlphCompare&gt;();
+
+			Array properties;
+
+			for (const StringName &amp;F : snames) {
+				Dictionary property_dict;
+				properties.push_back(property_dict);
+
+				ClassDB::PropertySetGet *psg = t-&gt;property_setget.getptr(F);
+
+				property_dict[&quot;name&quot;] = F;
+				property_dict[&quot;setter&quot;] = psg-&gt;setter;
+				property_dict[&quot;getter&quot;] = psg-&gt;getter;
+			}
+
+			if (!properties.is_empty()) {
+				class_dict[&quot;property_setget&quot;] = properties;
+			}
+		}
+
+		Array property_list;
+
+		//property list
+		for (const PropertyInfo &amp;F : t-&gt;property_list) {
+			Dictionary property_dict;
+			property_list.push_back(property_dict);
+
+			property_dict[&quot;name&quot;] = F.name;
+			property_dict[&quot;type&quot;] = F.type;
+			property_dict[&quot;hint&quot;] = F.hint;
+			property_dict[&quot;hint_string&quot;] = F.hint_string;
+			property_dict[&quot;usage&quot;] = F.usage;
+		}
+
+		if (!property_list.is_empty()) {
+			class_dict[&quot;property_list&quot;] = property_list;
+		}
+	}
+
+	Ref&lt;FileAccess&gt; f = FileAccess::open(p_output_file, FileAccess::WRITE);
+	ERR_FAIL_COND_MSG(f.is_null(), &quot;Cannot open file &#x27;&quot; + p_output_file + &quot;&#x27;.&quot;);
+	f-&gt;store_string(JSON::stringify(classes_dict, &quot;\t&quot;));
+
+	print_line(String() + &quot;ClassDB API JSON written to: &quot; + ProjectSettings::get_singleton()-&gt;globalize_path(p_output_file));
+}</pre></details></section></main></html>

@@ -1,0 +1,6333 @@
+# G
+
+[Все буквы](README.md)
+
+- [EditorResourcePreviewGenerator · `_generate(resource: Resource, size: Vector2i, metadata: Dictionary) → Texture2D`](../api/type-EditorResourcePreviewGenerator.md#entry-47036048e088b1) — Методы
+- [EditorResourcePreviewGenerator · `_generate_from_path(path: String, size: Vector2i, metadata: Dictionary) → Texture2D`](../api/type-EditorResourcePreviewGenerator.md#entry-42fddbf5af2e16) — Методы
+- [GLTFDocumentExtension · `_generate_scene_node(state: GLTFState, gltf_node: GLTFNode, scene_parent: Node) → Node3D`](../api/type-GLTFDocumentExtension.md#entry-5db9198fbe04b2) — Методы
+- [EditorResourcePreviewGenerator · `_generate_small_preview_automatically() → bool`](../api/type-EditorResourcePreviewGenerator.md#entry-f6786c7870ccf1) — Методы
+- [PhysicsServer3DExtension · `_generic_6dof_joint_get_flag(joint: RID, axis: int, flag: int) → bool`](../api/type-PhysicsServer3DExtension.md#entry-093fc6f53dbbd3) — Методы
+- [PhysicsServer3DExtension · `_generic_6dof_joint_get_param(joint: RID, axis: int, param: int) → float`](../api/type-PhysicsServer3DExtension.md#entry-30e8b386220284) — Методы
+- [PhysicsServer3DExtension · `_generic_6dof_joint_set_flag(joint: RID, axis: int, flag: int, enable: bool) → void`](../api/type-PhysicsServer3DExtension.md#entry-80fd2ec97cb9c4) — Методы
+- [PhysicsServer3DExtension · `_generic_6dof_joint_set_param(joint: RID, axis: int, param: int, value: float) → void`](../api/type-PhysicsServer3DExtension.md#entry-9c6f89bfa7fd72) — Методы
+- [Object · `_get(property: StringName) → Variant`](../api/type-Object.md#entry-28ef106cefcc17) — Методы
+- [Mesh · `_get_aabb() → AABB`](../api/type-Mesh.md#entry-35b0956abcb0c9) — Методы
+- [VisualInstance3D · `_get_aabb() → AABB`](../api/type-VisualInstance3D.md#entry-35b0956abcb0c9) — Методы
+- [Node · `_get_accessibility_configuration_warnings() → PackedStringArray`](../api/type-Node.md#entry-6992e61d1ca509) — Методы
+- [Control · `_get_accessibility_container_name(node: Node) → String`](../api/type-Control.md#entry-88bff3ddf8c478) — Методы
+- [Container · `_get_allowed_size_flags_horizontal() → PackedInt32Array`](../api/type-Container.md#entry-b8797a3f4aae9a) — Методы
+- [Container · `_get_allowed_size_flags_vertical() → PackedInt32Array`](../api/type-Container.md#entry-ccf93a4842a7c6) — Методы
+- [XRInterfaceExtension · `_get_anchor_detection_is_enabled() → bool`](../api/type-XRInterfaceExtension.md#entry-6f85d49d99717e) — Методы
+- [EditorExportPlugin · `_get_android_dependencies(platform: EditorExportPlatform, debug: bool) → PackedStringArray`](../api/type-EditorExportPlugin.md#entry-59105b24f16782) — Методы
+- [EditorExportPlugin · `_get_android_dependencies_maven_repos(platform: EditorExportPlatform, debug: bool) → PackedStringArray`](../api/type-EditorExportPlugin.md#entry-b115fac1eba9c0) — Методы
+- [EditorExportPlugin · `_get_android_libraries(platform: EditorExportPlatform, debug: bool) → PackedStringArray`](../api/type-EditorExportPlugin.md#entry-8025fe15da630e) — Методы
+- [EditorExportPlugin · `_get_android_manifest_activity_element_contents(platform: EditorExportPlatform, debug: bool) → String`](../api/type-EditorExportPlugin.md#entry-424a8a61a44cbe) — Методы
+- [EditorExportPlugin · `_get_android_manifest_application_element_contents(platform: EditorExportPlatform, debug: bool) → String`](../api/type-EditorExportPlugin.md#entry-32bc2356b82544) — Методы
+- [EditorExportPlugin · `_get_android_manifest_element_contents(platform: EditorExportPlatform, debug: bool) → String`](../api/type-EditorExportPlugin.md#entry-8e38d564cc2a8b) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_angular_velocity() → float`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-1599302142506b) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_angular_velocity() → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-8ee6ca55d75da7) — Методы
+- [MovieWriter · `_get_audio_mix_rate() → int`](../api/type-MovieWriter.md#entry-a0e3bd1b9d5728) — Методы
+- [MovieWriter · `_get_audio_speaker_mode() → int`](../api/type-MovieWriter.md#entry-d3eb6e0abc2820) — Методы
+- [StreamPeerExtension · `_get_available_bytes() → int`](../api/type-StreamPeerExtension.md#entry-ae106bc51481d1) — Методы
+- [MultiplayerPeerExtension · `_get_available_packet_count() → int`](../api/type-MultiplayerPeerExtension.md#entry-7357e7302062a9) — Методы
+- [PacketPeerExtension · `_get_available_packet_count() → int`](../api/type-PacketPeerExtension.md#entry-7357e7302062a9) — Методы
+- [WebRTCDataChannelExtension · `_get_available_packet_count() → int`](../api/type-WebRTCDataChannelExtension.md#entry-7357e7302062a9) — Методы
+- [AudioStream · `_get_bar_beats() → int`](../api/type-AudioStream.md#entry-e2c68330b86941) — Методы
+- [ScriptExtension · `_get_base_script() → Script`](../api/type-ScriptExtension.md#entry-0a8d5e35d8d93f) — Методы
+- [AudioStream · `_get_beat_count() → int`](../api/type-AudioStream.md#entry-b92cca5734726b) — Методы
+- [EditorExportPlatformExtension · `_get_binary_extensions(preset: EditorExportPreset) → PackedStringArray`](../api/type-EditorExportPlatformExtension.md#entry-3cc84df5000228) — Методы
+- [Mesh · `_get_blend_shape_count() → int`](../api/type-Mesh.md#entry-afa127c2893154) — Методы
+- [Mesh · `_get_blend_shape_name(index: int) → StringName`](../api/type-Mesh.md#entry-2634a072fca7c3) — Методы
+- [AudioStream · `_get_bpm() → float`](../api/type-AudioStream.md#entry-765b0a11d82005) — Методы
+- [EditorVCSInterface · `_get_branch_list() → String[]`](../api/type-EditorVCSInterface.md#entry-e80ebdf3e6e0fe) — Методы
+- [EditorPlugin · `_get_breakpoints() → PackedStringArray`](../api/type-EditorPlugin.md#entry-d37c91c2789dbf) — Методы
+- [WebRTCDataChannelExtension · `_get_buffered_amount() → int`](../api/type-WebRTCDataChannelExtension.md#entry-767d04291d9b03) — Методы
+- [ResourceImporter · `_get_build_dependencies(path: String) → PackedStringArray`](../api/type-ResourceImporter.md#entry-55de30ac3eb94a) — Методы
+- [ScriptLanguageExtension · `_get_built_in_templates(object: StringName) → Dictionary[]`](../api/type-ScriptLanguageExtension.md#entry-0639d6fe92725b) — Методы
+- [RenderSceneDataExtension · `_get_cam_projection() → Projection`](../api/type-RenderSceneDataExtension.md#entry-aba95f34d488f8) — Методы
+- [RenderSceneDataExtension · `_get_cam_transform() → Transform3D`](../api/type-RenderSceneDataExtension.md#entry-65af8622275df5) — Методы
+- [RenderDataExtension · `_get_camera_attributes() → RID`](../api/type-RenderDataExtension.md#entry-7cfe496cfca53d) — Методы
+- [XRInterfaceExtension · `_get_camera_feed_id() → int`](../api/type-XRInterfaceExtension.md#entry-8b161231f04fe0) — Методы
+- [XRInterfaceExtension · `_get_camera_transform() → Transform3D`](../api/type-XRInterfaceExtension.md#entry-62b75ca9a866da) — Методы
+- [XRInterfaceExtension · `_get_capabilities() → int`](../api/type-XRInterfaceExtension.md#entry-43549fef0fa20f) — Методы
+- [AnimationNode · `_get_caption() → String`](../api/type-AnimationNode.md#entry-83c30f4a6adb07) — Методы
+- [VisualShaderNodeCustom · `_get_category() → String`](../api/type-VisualShaderNodeCustom.md#entry-036a0b840f9b31) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_center_of_mass() → Vector2`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-2dea3bf185f0e8) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_center_of_mass() → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-a15f1e80a9e17f) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_center_of_mass_local() → Vector2`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-892af7c84480df) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_center_of_mass_local() → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-86d419f373091b) — Методы
+- [VideoStreamPlayback · `_get_channels() → int`](../api/type-VideoStreamPlayback.md#entry-0d809869cf5ce4) — Методы
+- [AnimationNode · `_get_child_by_name(name: StringName) → AnimationNode`](../api/type-AnimationNode.md#entry-9872e971be0cef) — Методы
+- [AnimationNode · `_get_child_nodes() → Dictionary`](../api/type-AnimationNode.md#entry-99dfe378fe3277) — Методы
+- [ScriptExtension · `_get_class_icon_path() → String`](../api/type-ScriptExtension.md#entry-09b6a1deb60f1f) — Методы
+- [ResourceFormatLoader · `_get_classes_used(path: String) → PackedStringArray`](../api/type-ResourceFormatLoader.md#entry-1313bc244f4bc6) — Методы
+- [PhysicsDirectSpaceState3DExtension · `_get_closest_point_to_object_volume(object: RID, point: Vector3) → Vector3`](../api/type-PhysicsDirectSpaceState3DExtension.md#entry-292b4a22fad84d) — Методы
+- [VisualShaderNodeCustom · `_get_code(input_vars: String[], output_vars: String[], mode: int, type: int) → String`](../api/type-VisualShaderNodeCustom.md#entry-8f3d38939f68be) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_collision_layer() → int`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-5f4e080bacdd38) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_collision_layer() → int`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-5f4e080bacdd38) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_collision_mask() → int`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-4c7ad7762277d6) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_collision_mask() → int`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-4c7ad7762277d6) — Методы
+- [XRInterfaceExtension · `_get_color_texture() → RID`](../api/type-XRInterfaceExtension.md#entry-0b008208f61dd0) — Методы
+- [ScriptLanguageExtension · `_get_comment_delimiters() → PackedStringArray`](../api/type-ScriptLanguageExtension.md#entry-9d5a420c0a7340) — Методы
+- [OpenXRSpatialComponentData · `_get_component_type() → int`](../api/type-OpenXRSpatialComponentData.md#entry-4065e840a3d543) — Методы
+- [OpenXRExtensionWrapper · `_get_composition_layer(index: int) → int`](../api/type-OpenXRExtensionWrapper.md#entry-6a83226364ac56) — Методы
+- [OpenXRExtensionWrapper · `_get_composition_layer_count() → int`](../api/type-OpenXRExtensionWrapper.md#entry-fd5f0c8d383594) — Методы
+- [OpenXRExtensionWrapper · `_get_composition_layer_order(index: int) → int`](../api/type-OpenXRExtensionWrapper.md#entry-0c2d7d5a1934a3) — Методы
+- [OpenXRSpatialCapabilityConfigurationBaseHeader · `_get_configuration() → int`](../api/type-OpenXRSpatialCapabilityConfigurationBaseHeader.md#entry-d33bb2904896ac) — Методы
+- [Node · `_get_configuration_warnings() → PackedStringArray`](../api/type-Node.md#entry-c41d77495dd9c7) — Методы
+- [GraphEdit · `_get_connection_line(from_position: Vector2, to_position: Vector2) → PackedVector2Array`](../api/type-GraphEdit.md#entry-0b99a9c165e0c2) — Методы
+- [WebRTCPeerConnectionExtension · `_get_connection_state() → int`](../api/type-WebRTCPeerConnectionExtension.md#entry-0865d7fca33272) — Методы
+- [MultiplayerPeerExtension · `_get_connection_status() → int`](../api/type-MultiplayerPeerExtension.md#entry-a7d8f91b23b6d2) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_constant_force() → Vector2`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-713fcf1a142059) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_constant_force() → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-bd98fd14ce6436) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_constant_torque() → float`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-1bdbc3352b1e99) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_constant_torque() → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-575a280f496b0b) — Методы
+- [ScriptExtension · `_get_constants() → Dictionary`](../api/type-ScriptExtension.md#entry-4606674677ba34) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_contact_collider(contact_idx: int) → RID`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-9687c3d4faf725) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_contact_collider(contact_idx: int) → RID`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-9687c3d4faf725) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_contact_collider_id(contact_idx: int) → int`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-0a503546cb7e7a) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_contact_collider_id(contact_idx: int) → int`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-0a503546cb7e7a) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_contact_collider_object(contact_idx: int) → Object`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-9745070260c6f1) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_contact_collider_object(contact_idx: int) → Object`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-9745070260c6f1) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_contact_collider_position(contact_idx: int) → Vector2`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-e6d36e38c95585) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_contact_collider_position(contact_idx: int) → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-ca13acac91bb70) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_contact_collider_shape(contact_idx: int) → int`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-2c2ac0a9807db8) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_contact_collider_shape(contact_idx: int) → int`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-2c2ac0a9807db8) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_contact_collider_velocity_at_position(contact_idx: int) → Vector2`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-3531f0d9bc802a) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_contact_collider_velocity_at_position(contact_idx: int) → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-48eb49291a1221) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_contact_count() → int`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-b34190eaca7c02) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_contact_count() → int`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-b34190eaca7c02) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_contact_impulse(contact_idx: int) → Vector2`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-a8e42245b00ef4) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_contact_impulse(contact_idx: int) → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-c35865619c3df0) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_contact_local_normal(contact_idx: int) → Vector2`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-e06541fe219e44) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_contact_local_normal(contact_idx: int) → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-aa689b439df6dc) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_contact_local_position(contact_idx: int) → Vector2`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-1129828b757670) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_contact_local_position(contact_idx: int) → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-753238616593b4) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_contact_local_shape(contact_idx: int) → int`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-6ae2c56d726993) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_contact_local_shape(contact_idx: int) → int`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-6ae2c56d726993) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_contact_local_velocity_at_position(contact_idx: int) → Vector2`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-9ca52f682ad696) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_contact_local_velocity_at_position(contact_idx: int) → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-dbaed3a595129c) — Методы
+- [Window · `_get_contents_minimum_size() → Vector2`](../api/type-Window.md#entry-bfe1568d990535) — Методы
+- [EditorVCSInterface · `_get_current_branch_name() → String`](../api/type-EditorVCSInterface.md#entry-833296c8a50568) — Методы
+- [Control · `_get_cursor_shape(at_position: Vector2) → int`](../api/type-Control.md#entry-93f421845b020e) — Методы
+- [EditorExportPlugin · `_get_customization_configuration_hash() → int`](../api/type-EditorExportPlugin.md#entry-f8795115a2abab) — Методы
+- [StreamPeerExtension · `_get_data(r_buffer: uint8_t*, r_bytes: int, r_received: int32_t*) → int`](../api/type-StreamPeerExtension.md#entry-eecacad2423608) — Методы
+- [Texture3D · `_get_data() → Image[]`](../api/type-Texture3D.md#entry-6c726fcc4f2735) — Методы
+- [EditorExportPlatformExtension · `_get_debug_protocol() → String`](../api/type-EditorExportPlatformExtension.md#entry-38aeaa369a6cae) — Методы
+- [VisualShaderNodeCustom · `_get_default_input_port(type: int) → int`](../api/type-VisualShaderNodeCustom.md#entry-66ae7cba68d89d) — Методы
+- [ResourceFormatLoader · `_get_dependencies(path: String, add_types: bool) → PackedStringArray`](../api/type-ResourceFormatLoader.md#entry-2d68e0ade59adb) — Методы
+- [Texture3D · `_get_depth() → int`](../api/type-Texture3D.md#entry-e84c617f06efbc) — Методы
+- [XRInterfaceExtension · `_get_depth_texture() → RID`](../api/type-XRInterfaceExtension.md#entry-fb25ebfb927c6b) — Методы
+- [OpenXRBindingModifier · `_get_description() → String`](../api/type-OpenXRBindingModifier.md#entry-4bb3aa3d068627) — Методы
+- [VisualShaderNodeCustom · `_get_description() → String`](../api/type-VisualShaderNodeCustom.md#entry-4bb3aa3d068627) — Методы
+- [EditorExportPlatformExtension · `_get_device_architecture(device: int) → String`](../api/type-EditorExportPlatformExtension.md#entry-36038a4b5ba497) — Методы
+- [EditorVCSInterface · `_get_diff(identifier: String, area: int) → Dictionary[]`](../api/type-EditorVCSInterface.md#entry-6d5a6c96638908) — Методы
+- [ScriptExtension · `_get_doc_class_name() → StringName`](../api/type-ScriptExtension.md#entry-2f11d9485a0f1e) — Методы
+- [ScriptLanguageExtension · `_get_doc_comment_delimiters() → PackedStringArray`](../api/type-ScriptLanguageExtension.md#entry-42a28fbf5c2695) — Методы
+- [ScriptExtension · `_get_documentation() → Dictionary[]`](../api/type-ScriptExtension.md#entry-98df8f378abb76) — Методы
+- [Control · `_get_drag_data(at_position: Vector2) → Variant`](../api/type-Control.md#entry-20430637c6a8ab) — Методы
+- [StyleBox · `_get_draw_rect(rect: Rect2) → Rect2`](../api/type-StyleBox.md#entry-722cd22a6a55ad) — Методы
+- [RenderDataExtension · `_get_environment() → RID`](../api/type-RenderDataExtension.md#entry-e7ad602da02a6c) — Методы
+- [EditorExportPlugin · `_get_export_features(platform: EditorExportPlatform, debug: bool) → PackedStringArray`](../api/type-EditorExportPlugin.md#entry-7b90ed0dc07abe) — Методы
+- [EditorExportPlatformExtension · `_get_export_option_visibility(preset: EditorExportPreset, option: String) → bool`](../api/type-EditorExportPlatformExtension.md#entry-4df2432dea1603) — Методы
+- [EditorExportPlugin · `_get_export_option_visibility(platform: EditorExportPlatform, option: String) → bool`](../api/type-EditorExportPlugin.md#entry-de7915c5994312) — Методы
+- [EditorExportPlatformExtension · `_get_export_option_warning(preset: EditorExportPreset, option: StringName) → String`](../api/type-EditorExportPlatformExtension.md#entry-6df7477c5eafd0) — Методы
+- [EditorExportPlugin · `_get_export_option_warning(platform: EditorExportPlatform, option: String) → String`](../api/type-EditorExportPlugin.md#entry-8a71dee4a56cf4) — Методы
+- [EditorExportPlatformExtension · `_get_export_options() → Dictionary[]`](../api/type-EditorExportPlatformExtension.md#entry-803f0627976be6) — Методы
+- [EditorExportPlugin · `_get_export_options(platform: EditorExportPlatform) → Dictionary[]`](../api/type-EditorExportPlugin.md#entry-669f68cd144491) — Методы
+- [EditorExportPlugin · `_get_export_options_overrides(platform: EditorExportPlatform) → Dictionary`](../api/type-EditorExportPlugin.md#entry-c10bc4eeff501a) — Методы
+- [ScriptLanguageExtension · `_get_extension() → String`](../api/type-ScriptLanguageExtension.md#entry-d1e0131b212e4a) — Методы
+- [EditorSceneFormatImporter · `_get_extensions() → PackedStringArray`](../api/type-EditorSceneFormatImporter.md#entry-39652483675e3e) — Методы
+- [TextServerExtension · `_get_features() → int`](../api/type-TextServerExtension.md#entry-bf70dfdc6df668) — Методы
+- [EditorFileSystemImportFormatSupportQuery · `_get_file_extensions() → PackedStringArray`](../api/type-EditorFileSystemImportFormatSupportQuery.md#entry-3d88bc7c63c7fa) — Методы
+- [Node · `_get_focused_accessibility_element() → RID`](../api/type-Node.md#entry-4575df18418cb4) — Методы
+- [Texture2D · `_get_format() → int`](../api/type-Texture2D.md#entry-f0340179214d78) — Методы
+- [Texture3D · `_get_format() → int`](../api/type-Texture3D.md#entry-f0340179214d78) — Методы
+- [TextureLayered · `_get_format() → int`](../api/type-TextureLayered.md#entry-f0340179214d78) — Методы
+- [EditorImportPlugin · `_get_format_version() → int`](../api/type-EditorImportPlugin.md#entry-f539c179f7fc71) — Методы
+- [CameraFeed · `_get_formats() → Array`](../api/type-CameraFeed.md#entry-e1b70a2d26b16d) — Методы
+- [VisualShaderNodeCustom · `_get_func_code(mode: int, type: int) → String`](../api/type-VisualShaderNodeCustom.md#entry-ae9cb098d6359d) — Методы
+- [WebRTCPeerConnectionExtension · `_get_gathering_state() → int`](../api/type-WebRTCPeerConnectionExtension.md#entry-a1c2a3a1ce347e) — Методы
+- [EditorNode3DGizmoPlugin · `_get_gizmo_name() → String`](../api/type-EditorNode3DGizmoPlugin.md#entry-724eb079e11411) — Методы
+- [ScriptLanguageExtension · `_get_global_class_name(path: String) → Dictionary`](../api/type-ScriptLanguageExtension.md#entry-dd13232625e1fe) — Методы
+- [VisualShaderNodeCustom · `_get_global_code(mode: int) → String`](../api/type-VisualShaderNodeCustom.md#entry-0957a4db56cd67) — Методы
+- [ScriptExtension · `_get_global_name() → StringName`](../api/type-ScriptExtension.md#entry-3e69de22a80857) — Методы
+- [EditorNode3DGizmo · `_get_handle_name(id: int, secondary: bool) → String`](../api/type-EditorNode3DGizmo.md#entry-381dda5a536b8c) — Методы
+- [EditorNode3DGizmoPlugin · `_get_handle_name(gizmo: EditorNode3DGizmo, handle_id: int, secondary: bool) → String`](../api/type-EditorNode3DGizmoPlugin.md#entry-66f114ffb1ff24) — Методы
+- [EditorNode3DGizmo · `_get_handle_value(id: int, secondary: bool) → Variant`](../api/type-EditorNode3DGizmo.md#entry-d21eb4133f5bd8) — Методы
+- [EditorNode3DGizmoPlugin · `_get_handle_value(gizmo: EditorNode3DGizmo, handle_id: int, secondary: bool) → Variant`](../api/type-EditorNode3DGizmoPlugin.md#entry-aa8ab3ca0efc0e) — Методы
+- [OpenXRStructureBase · `_get_header(next: int) → int`](../api/type-OpenXRStructureBase.md#entry-9100dd86c6bd05) — Методы
+- [Texture2D · `_get_height() → int`](../api/type-Texture2D.md#entry-b40c9f9c54f199) — Методы
+- [Texture3D · `_get_height() → int`](../api/type-Texture3D.md#entry-b40c9f9c54f199) — Методы
+- [TextureLayered · `_get_height() → int`](../api/type-TextureLayered.md#entry-b40c9f9c54f199) — Методы
+- [TextServerExtension · `_get_hex_code_box_size(size: int, index: int) → Vector2`](../api/type-TextServerExtension.md#entry-9156b6800b1b48) — Методы
+- [WebRTCDataChannelExtension · `_get_id() → int`](../api/type-WebRTCDataChannelExtension.md#entry-047e477d768a56) — Методы
+- [Texture2D · `_get_image() → Image`](../api/type-Texture2D.md#entry-d83686d90ddeae) — Методы
+- [GLTFDocumentExtension · `_get_image_file_extension() → String`](../api/type-GLTFDocumentExtension.md#entry-a1090132691600) — Методы
+- [EditorImportPlugin · `_get_import_options(path: String, preset_index: int) → Dictionary[]`](../api/type-EditorImportPlugin.md#entry-fcb9b91fb14d29) — Методы
+- [EditorSceneFormatImporter · `_get_import_options(path: String) → void`](../api/type-EditorSceneFormatImporter.md#entry-cadab44ddd17b8) — Методы
+- [EditorScenePostImportPlugin · `_get_import_options(path: String) → void`](../api/type-EditorScenePostImportPlugin.md#entry-cadab44ddd17b8) — Методы
+- [EditorImportPlugin · `_get_import_order() → int`](../api/type-EditorImportPlugin.md#entry-3aa340ae5f0c28) — Методы
+- [EditorImportPlugin · `_get_importer_name() → String`](../api/type-EditorImportPlugin.md#entry-279e73c1a1f79d) — Методы
+- [VisualShaderNodeCustom · `_get_input_port_count() → int`](../api/type-VisualShaderNodeCustom.md#entry-d2d40f240aff16) — Методы
+- [VisualShaderNodeCustom · `_get_input_port_default_value(port: int) → Variant`](../api/type-VisualShaderNodeCustom.md#entry-48d6bbc249820d) — Методы
+- [VisualShaderNodeCustom · `_get_input_port_name(port: int) → String`](../api/type-VisualShaderNodeCustom.md#entry-fe8caa33feb59c) — Методы
+- [VisualShaderNodeCustom · `_get_input_port_type(port: int) → int`](../api/type-VisualShaderNodeCustom.md#entry-35843ca3112ad3) — Методы
+- [ScriptExtension · `_get_instance_base_type() → StringName`](../api/type-ScriptExtension.md#entry-43d177b518e94b) — Методы
+- [EditorScenePostImportPlugin · `_get_internal_import_options(category: int) → void`](../api/type-EditorScenePostImportPlugin.md#entry-506f6d4b8fa010) — Методы
+- [EditorScenePostImportPlugin · `_get_internal_option_update_view_required(category: int, option: String) → Variant`](../api/type-EditorScenePostImportPlugin.md#entry-06d074a51dcc39) — Методы
+- [EditorScenePostImportPlugin · `_get_internal_option_visibility(category: int, for_animation: bool, option: String) → Variant`](../api/type-EditorScenePostImportPlugin.md#entry-f974d1eaeda819) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_inverse_inertia() → float`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-dd6f0cef70b75f) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_inverse_inertia() → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-dcd0d8b89e3434) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_inverse_inertia_tensor() → Basis`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-75b6a6fe63c6ce) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_inverse_mass() → float`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-b40e10cc23e929) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_inverse_mass() → float`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-b40e10cc23e929) — Методы
+- [OpenXRBindingModifier · `_get_ip_modification() → PackedByteArray`](../api/type-OpenXRBindingModifier.md#entry-8102a726ac76de) — Методы
+- [WebRTCDataChannelExtension · `_get_label() → String`](../api/type-WebRTCDataChannelExtension.md#entry-ad815163bbd3c3) — Методы
+- [ScriptExtension · `_get_language() → ScriptLanguage`](../api/type-ScriptExtension.md#entry-446ed6d83fac0b) — Методы
+- [TextureLayered · `_get_layer_data(layer_index: int) → Image`](../api/type-TextureLayered.md#entry-aa2abc3082fbb0) — Методы
+- [TextureLayered · `_get_layered_type() → int`](../api/type-TextureLayered.md#entry-a019697026c4f3) — Методы
+- [TextureLayered · `_get_layers() → int`](../api/type-TextureLayered.md#entry-0018caa970c090) — Методы
+- [AudioStream · `_get_length() → float`](../api/type-AudioStream.md#entry-00ac0e56f0d12a) — Методы
+- [VideoStreamPlayback · `_get_length() → float`](../api/type-VideoStreamPlayback.md#entry-00ac0e56f0d12a) — Методы
+- [EditorVCSInterface · `_get_line_diff(file_path: String, text: String) → Dictionary[]`](../api/type-EditorVCSInterface.md#entry-8817f61e640e3e) — Методы
+- [SyntaxHighlighter · `_get_line_syntax_highlighting(line: int) → Dictionary`](../api/type-SyntaxHighlighter.md#entry-4b3c78a792ea84) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_linear_velocity() → Vector2`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-e47de7d62cd96f) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_linear_velocity() → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-f029f14c092fcc) — Методы
+- [EditorExportPlatformExtension · `_get_logo() → Texture2D`](../api/type-EditorExportPlatformExtension.md#entry-7876b9c95008e5) — Методы
+- [AudioStreamPlayback · `_get_loop_count() → int`](../api/type-AudioStreamPlayback.md#entry-bd9d94145cd701) — Методы
+- [WebRTCDataChannelExtension · `_get_max_packet_life_time() → int`](../api/type-WebRTCDataChannelExtension.md#entry-bdcd064e57e71c) — Методы
+- [MultiplayerPeerExtension · `_get_max_packet_size() → int`](../api/type-MultiplayerPeerExtension.md#entry-603e9666fcd26c) — Методы
+- [PacketPeerExtension · `_get_max_packet_size() → int`](../api/type-PacketPeerExtension.md#entry-603e9666fcd26c) — Методы
+- [WebRTCDataChannelExtension · `_get_max_packet_size() → int`](../api/type-WebRTCDataChannelExtension.md#entry-603e9666fcd26c) — Методы
+- [WebRTCDataChannelExtension · `_get_max_retransmits() → int`](../api/type-WebRTCDataChannelExtension.md#entry-bed8fc0b940dd5) — Методы
+- [Control · `_get_maximum_size() → Vector2`](../api/type-Control.md#entry-fcb7f071e4e15c) — Методы
+- [ScriptExtension · `_get_member_line(member: StringName) → int`](../api/type-ScriptExtension.md#entry-4c7c0a9b5508bf) — Методы
+- [ScriptExtension · `_get_members() → StringName[]`](../api/type-ScriptExtension.md#entry-b7e43bfd8d34a0) — Методы
+- [Translation · `_get_message(src_message: StringName, context: StringName) → StringName`](../api/type-Translation.md#entry-59bfd15efb4c65) — Методы
+- [ScriptExtension · `_get_method_info(method: StringName) → Dictionary`](../api/type-ScriptExtension.md#entry-6c2f26e2c7b419) — Методы
+- [Control · `_get_minimum_size() → Vector2`](../api/type-Control.md#entry-4803d31976ee09) — Методы
+- [StyleBox · `_get_minimum_size() → Vector2`](../api/type-StyleBox.md#entry-4803d31976ee09) — Методы
+- [Texture2D · `_get_mipmap_count() → int`](../api/type-Texture2D.md#entry-c5675a1c656f5a) — Методы
+- [VideoStreamPlayback · `_get_mix_rate() → int`](../api/type-VideoStreamPlayback.md#entry-162a2de6b1f6f0) — Методы
+- [EditorVCSInterface · `_get_modified_files_data() → Dictionary[]`](../api/type-EditorVCSInterface.md#entry-3f0bd0a10ee665) — Методы
+- [MultiplayerAPIExtension · `_get_multiplayer_peer() → MultiplayerPeer`](../api/type-MultiplayerAPIExtension.md#entry-fa50585a065457) — Методы
+- [EditorExportPlatformExtension · `_get_name() → String`](../api/type-EditorExportPlatformExtension.md#entry-29fa2402099301) — Методы
+- [EditorExportPlugin · `_get_name() → String`](../api/type-EditorExportPlugin.md#entry-29fa2402099301) — Методы
+- [EditorSyntaxHighlighter · `_get_name() → String`](../api/type-EditorSyntaxHighlighter.md#entry-29fa2402099301) — Методы
+- [ScriptLanguageExtension · `_get_name() → String`](../api/type-ScriptLanguageExtension.md#entry-29fa2402099301) — Методы
+- [TextServerExtension · `_get_name() → String`](../api/type-TextServerExtension.md#entry-29fa2402099301) — Методы
+- [VisualShaderNodeCustom · `_get_name() → String`](../api/type-VisualShaderNodeCustom.md#entry-29fa2402099301) — Методы
+- [XRInterfaceExtension · `_get_name() → StringName`](../api/type-XRInterfaceExtension.md#entry-4e89a55b7afaa8) — Методы
+- [EditorExportPlatformExtension · `_get_option_icon(device: int) → Texture2D`](../api/type-EditorExportPlatformExtension.md#entry-470624f4f869a7) — Методы
+- [EditorExportPlatformExtension · `_get_option_label(device: int) → String`](../api/type-EditorExportPlatformExtension.md#entry-1f9fb410693446) — Методы
+- [EditorExportPlatformExtension · `_get_option_tooltip(device: int) → String`](../api/type-EditorExportPlatformExtension.md#entry-e2d0095d5b23d3) — Методы
+- [EditorImportPlugin · `_get_option_visibility(path: String, option_name: StringName, options: Dictionary) → bool`](../api/type-EditorImportPlugin.md#entry-95160966ba597f) — Методы
+- [EditorSceneFormatImporter · `_get_option_visibility(path: String, for_animation: bool, option: String) → Variant`](../api/type-EditorSceneFormatImporter.md#entry-b492c2484e99e4) — Методы
+- [EditorScenePostImportPlugin · `_get_option_visibility(path: String, for_animation: bool, option: String) → Variant`](../api/type-EditorScenePostImportPlugin.md#entry-b492c2484e99e4) — Методы
+- [EditorExportPlatformExtension · `_get_options_count() → int`](../api/type-EditorExportPlatformExtension.md#entry-c6550fd04c3ff0) — Методы
+- [EditorExportPlatformExtension · `_get_options_tooltip() → String`](../api/type-EditorExportPlatformExtension.md#entry-30f6b87bcc09bf) — Методы
+- [EditorExportPlatformExtension · `_get_os_name() → String`](../api/type-EditorExportPlatformExtension.md#entry-8183e0c51e286f) — Методы
+- [VisualShaderNodeCustom · `_get_output_port_count() → int`](../api/type-VisualShaderNodeCustom.md#entry-65d17000e55c92) — Методы
+- [VisualShaderNodeCustom · `_get_output_port_name(port: int) → String`](../api/type-VisualShaderNodeCustom.md#entry-1493502562ec75) — Методы
+- [VisualShaderNodeCustom · `_get_output_port_type(port: int) → int`](../api/type-VisualShaderNodeCustom.md#entry-3b97aeed8faa9b) — Методы
+- [MultiplayerPeerExtension · `_get_packet(r_buffer: const uint8_t **, r_buffer_size: int32_t*) → int`](../api/type-MultiplayerPeerExtension.md#entry-682b1b8d675198) — Методы
+- [PacketPeerExtension · `_get_packet(r_buffer: const uint8_t **, r_buffer_size: int32_t*) → int`](../api/type-PacketPeerExtension.md#entry-682b1b8d675198) — Методы
+- [WebRTCDataChannelExtension · `_get_packet(r_buffer: const uint8_t **, r_buffer_size: int32_t*) → int`](../api/type-WebRTCDataChannelExtension.md#entry-682b1b8d675198) — Методы
+- [MultiplayerPeerExtension · `_get_packet_channel() → int`](../api/type-MultiplayerPeerExtension.md#entry-2e5c93324bf242) — Методы
+- [MultiplayerPeerExtension · `_get_packet_mode() → int`](../api/type-MultiplayerPeerExtension.md#entry-2267d62e0efc0a) — Методы
+- [MultiplayerPeerExtension · `_get_packet_peer() → int`](../api/type-MultiplayerPeerExtension.md#entry-8a06542b1fdb49) — Методы
+- [MultiplayerPeerExtension · `_get_packet_script() → PackedByteArray`](../api/type-MultiplayerPeerExtension.md#entry-ffa5f840c8b344) — Методы
+- [AudioStreamPlayback · `_get_parameter(name: StringName) → Variant`](../api/type-AudioStreamPlayback.md#entry-1edff12ec23423) — Методы
+- [AnimationNode · `_get_parameter_default_value(parameter: StringName) → Variant`](../api/type-AnimationNode.md#entry-d445a9d02e9c23) — Методы
+- [AnimationNode · `_get_parameter_list() → Array`](../api/type-AnimationNode.md#entry-8b11d18624de5e) — Методы
+- [AudioStream · `_get_parameter_list() → Dictionary[]`](../api/type-AudioStream.md#entry-101f36c2678d64) — Методы
+- [StreamPeerExtension · `_get_partial_data(r_buffer: uint8_t*, r_bytes: int, r_received: int32_t*) → int`](../api/type-StreamPeerExtension.md#entry-2fa0522a4eb34b) — Методы
+- [MultiplayerAPIExtension · `_get_peer_ids() → PackedInt32Array`](../api/type-MultiplayerAPIExtension.md#entry-96cf8152e26a1f) — Методы
+- [EditorExportPlatformExtension · `_get_platform_features() → PackedStringArray`](../api/type-EditorExportPlatformExtension.md#entry-749edd8ea85f4b) — Методы
+- [XRInterfaceExtension · `_get_play_area() → PackedVector3Array`](../api/type-XRInterfaceExtension.md#entry-0be3fee7a4285c) — Методы
+- [XRInterfaceExtension · `_get_play_area_mode() → int`](../api/type-XRInterfaceExtension.md#entry-71c98d926c0180) — Методы
+- [AudioStreamPlayback · `_get_playback_position() → float`](../api/type-AudioStreamPlayback.md#entry-44a3f00bb4ad19) — Методы
+- [VideoStreamPlayback · `_get_playback_position() → float`](../api/type-VideoStreamPlayback.md#entry-44a3f00bb4ad19) — Методы
+- [EditorPlugin · `_get_plugin_icon() → Texture2D`](../api/type-EditorPlugin.md#entry-8d905dbf19edf3) — Методы
+- [EditorPlugin · `_get_plugin_name() → String`](../api/type-EditorPlugin.md#entry-0261e42fa1375a) — Методы
+- [Translation · `_get_plural_message(src_message: StringName, src_plural_message: StringName, n: int, context: StringName) → StringName`](../api/type-Translation.md#entry-e460f4b47a5989) — Методы
+- [EditorImportPlugin · `_get_preset_count() → int`](../api/type-EditorImportPlugin.md#entry-fef6bb37e500e3) — Методы
+- [EditorExportPlatformExtension · `_get_preset_features(preset: EditorExportPreset) → PackedStringArray`](../api/type-EditorExportPlatformExtension.md#entry-4c5aafbe9ea9f0) — Методы
+- [EditorImportPlugin · `_get_preset_name(preset_index: int) → String`](../api/type-EditorImportPlugin.md#entry-eabbbd6ef9cd51) — Методы
+- [EditorVCSInterface · `_get_previous_commits(max_commits: int) → Dictionary[]`](../api/type-EditorVCSInterface.md#entry-0d4b07307eeabf) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_principal_inertia_axes() → Basis`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-b48b1db025674b) — Методы
+- [EditorImportPlugin · `_get_priority() → float`](../api/type-EditorImportPlugin.md#entry-157d1b07b7a972) — Методы
+- [EditorNode3DGizmoPlugin · `_get_priority() → int`](../api/type-EditorNode3DGizmoPlugin.md#entry-fbff93f8ff4bb7) — Методы
+- [PhysicsServer2DExtension · `_get_process_info(process_info: int) → int`](../api/type-PhysicsServer2DExtension.md#entry-8281572f052979) — Методы
+- [PhysicsServer3DExtension · `_get_process_info(process_info: int) → int`](../api/type-PhysicsServer3DExtension.md#entry-8281572f052979) — Методы
+- [XRInterfaceExtension · `_get_projection_for_view(view: int, aspect: float, z_near: float, z_far: float) → PackedFloat64Array`](../api/type-XRInterfaceExtension.md#entry-124407d86168dd) — Методы
+- [VisualShaderNodeCustom · `_get_property_count() → int`](../api/type-VisualShaderNodeCustom.md#entry-4231652e26004c) — Методы
+- [VisualShaderNodeCustom · `_get_property_default_index(index: int) → int`](../api/type-VisualShaderNodeCustom.md#entry-1cff2b050d42c0) — Методы
+- [ScriptExtension · `_get_property_default_value(property: StringName) → Variant`](../api/type-ScriptExtension.md#entry-d1fd8221607053) — Методы
+- [Object · `_get_property_list() → Dictionary[]`](../api/type-Object.md#entry-391b421df5f1bb) — Методы
+- [VisualShaderNodeCustom · `_get_property_name(index: int) → String`](../api/type-VisualShaderNodeCustom.md#entry-6e8fc82ea2efe8) — Методы
+- [VisualShaderNodeCustom · `_get_property_options(index: int) → PackedStringArray`](../api/type-VisualShaderNodeCustom.md#entry-5ce595ea3e4c95) — Методы
+- [WebRTCDataChannelExtension · `_get_protocol() → String`](../api/type-WebRTCDataChannelExtension.md#entry-134d15d0291c42) — Методы
+- [ScriptLanguageExtension · `_get_public_annotations() → Dictionary[]`](../api/type-ScriptLanguageExtension.md#entry-7e1edf796e3bf6) — Методы
+- [ScriptLanguageExtension · `_get_public_constants() → Dictionary`](../api/type-ScriptLanguageExtension.md#entry-fb2aaa96d2600c) — Методы
+- [ScriptLanguageExtension · `_get_public_functions() → Dictionary[]`](../api/type-ScriptLanguageExtension.md#entry-d0d7b5b885e9e5) — Методы
+- [WebRTCDataChannelExtension · `_get_ready_state() → int`](../api/type-WebRTCDataChannelExtension.md#entry-316a4ac50ea63d) — Методы
+- [EditorImportPlugin · `_get_recognized_extensions() → PackedStringArray`](../api/type-EditorImportPlugin.md#entry-2ae5f6297f2ece) — Методы
+- [EditorTranslationParserPlugin · `_get_recognized_extensions() → PackedStringArray`](../api/type-EditorTranslationParserPlugin.md#entry-2ae5f6297f2ece) — Методы
+- [ImageFormatLoaderExtension · `_get_recognized_extensions() → PackedStringArray`](../api/type-ImageFormatLoaderExtension.md#entry-2ae5f6297f2ece) — Методы
+- [ResourceFormatLoader · `_get_recognized_extensions() → PackedStringArray`](../api/type-ResourceFormatLoader.md#entry-2ae5f6297f2ece) — Методы
+- [ResourceFormatSaver · `_get_recognized_extensions(resource: Resource) → PackedStringArray`](../api/type-ResourceFormatSaver.md#entry-4bfcb904d8812c) — Методы
+- [ScriptLanguageExtension · `_get_recognized_extensions() → PackedStringArray`](../api/type-ScriptLanguageExtension.md#entry-2ae5f6297f2ece) — Методы
+- [MultiplayerAPIExtension · `_get_remote_sender_id() → int`](../api/type-MultiplayerAPIExtension.md#entry-af300c576589fc) — Методы
+- [EditorVCSInterface · `_get_remotes() → String[]`](../api/type-EditorVCSInterface.md#entry-b7b838d8e93ad7) — Методы
+- [RenderDataExtension · `_get_render_scene_buffers() → RenderSceneBuffers`](../api/type-RenderDataExtension.md#entry-fdcfb05a5253a1) — Методы
+- [RenderDataExtension · `_get_render_scene_data() → RenderSceneData`](../api/type-RenderDataExtension.md#entry-6f5e298e2a695e) — Методы
+- [XRInterfaceExtension · `_get_render_target_size() → Vector2`](../api/type-XRInterfaceExtension.md#entry-43daecc756582a) — Методы
+- [OpenXRExtensionWrapper · `_get_requested_extensions(xr_version: int) → Dictionary`](../api/type-OpenXRExtensionWrapper.md#entry-11853ae2de3a50) — Методы
+- [ScriptLanguageExtension · `_get_reserved_words() → PackedStringArray`](../api/type-ScriptLanguageExtension.md#entry-0de127ed78c060) — Методы
+- [ResourceFormatLoader · `_get_resource_script_class(path: String) → String`](../api/type-ResourceFormatLoader.md#entry-f418e909b432a1) — Методы
+- [EditorImportPlugin · `_get_resource_type() → String`](../api/type-EditorImportPlugin.md#entry-de954d7e0db603) — Методы
+- [ResourceFormatLoader · `_get_resource_type(path: String) → String`](../api/type-ResourceFormatLoader.md#entry-da3ffd9bb0f004) — Методы
+- [ResourceFormatLoader · `_get_resource_uid(path: String) → int`](../api/type-ResourceFormatLoader.md#entry-f7f06c05ff3e0e) — Методы
+- [VisualShaderNodeCustom · `_get_return_icon_type() → int`](../api/type-VisualShaderNodeCustom.md#entry-8622179b7c3612) — Методы
+- [Resource · `_get_rid() → RID`](../api/type-Resource.md#entry-f1b552f1a68f0d) — Методы
+- [ScriptExtension · `_get_rpc_config() → Variant`](../api/type-ScriptExtension.md#entry-d1b21366dcf61b) — Методы
+- [EditorExportPlatformExtension · `_get_run_icon() → Texture2D`](../api/type-EditorExportPlatformExtension.md#entry-478ce2a8689290) — Методы
+- [EditorImportPlugin · `_get_save_extension() → String`](../api/type-EditorImportPlugin.md#entry-8ff19a6ea08d1d) — Методы
+- [GLTFDocumentExtension · `_get_saveable_image_formats() → PackedStringArray`](../api/type-GLTFDocumentExtension.md#entry-42823e12e6e06c) — Методы
+- [ScriptExtension · `_get_script_method_argument_count(method: StringName) → Variant`](../api/type-ScriptExtension.md#entry-baebe8dc70a89a) — Методы
+- [ScriptExtension · `_get_script_method_list() → Dictionary[]`](../api/type-ScriptExtension.md#entry-d6d2d81d94dcd8) — Методы
+- [ScriptExtension · `_get_script_property_list() → Dictionary[]`](../api/type-ScriptExtension.md#entry-85fc2ca313ed1b) — Методы
+- [ScriptExtension · `_get_script_signal_list() → Dictionary[]`](../api/type-ScriptExtension.md#entry-d186bf528f7747) — Методы
+- [Material · `_get_shader_mode() → int`](../api/type-Material.md#entry-1ef16609cd6f38) — Методы
+- [Material · `_get_shader_rid() → RID`](../api/type-Material.md#entry-2ddb3ac80b3aeb) — Методы
+- [WebRTCPeerConnectionExtension · `_get_signaling_state() → int`](../api/type-WebRTCPeerConnectionExtension.md#entry-566cfb70136a2b) — Методы
+- [ScriptExtension · `_get_source_code() → String`](../api/type-ScriptExtension.md#entry-c5b425aa4c019c) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_space_state() → PhysicsDirectSpaceState2D`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-85163c1ae33b93) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_space_state() → PhysicsDirectSpaceState3D`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-738da38edd10ad) — Методы
+- [EditorPlugin · `_get_state() → Dictionary`](../api/type-EditorPlugin.md#entry-b09a5560c092ac) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_step() → float`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-e552cf79340261) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_step() → float`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-e552cf79340261) — Методы
+- [AudioStream · `_get_stream_name() → String`](../api/type-AudioStream.md#entry-8a32ea82b712dd) — Методы
+- [AudioStreamPlaybackResampled · `_get_stream_sampling_rate() → float`](../api/type-AudioStreamPlaybackResampled.md#entry-33b0a4618cdfd8) — Методы
+- [ScriptLanguageExtension · `_get_string_delimiters() → PackedStringArray`](../api/type-ScriptLanguageExtension.md#entry-0303be746e733e) — Методы
+- [OpenXRSpatialComponentData · `_get_structure_data(next: int) → int`](../api/type-OpenXRSpatialComponentData.md#entry-e940df473c127a) — Методы
+- [EditorNode3DGizmo · `_get_subgizmo_transform(id: int) → Transform3D`](../api/type-EditorNode3DGizmo.md#entry-5bdf857b55cd8d) — Методы
+- [EditorNode3DGizmoPlugin · `_get_subgizmo_transform(gizmo: EditorNode3DGizmo, subgizmo_id: int) → Transform3D`](../api/type-EditorNode3DGizmoPlugin.md#entry-a48cc3d7e2e935) — Методы
+- [XRInterfaceExtension · `_get_suggested_pose_names(tracker_name: StringName) → PackedStringArray`](../api/type-XRInterfaceExtension.md#entry-61776b7d731666) — Методы
+- [OpenXRExtensionWrapper · `_get_suggested_tracker_names() → PackedStringArray`](../api/type-OpenXRExtensionWrapper.md#entry-f8d8ea40c02cc3) — Методы
+- [XRInterfaceExtension · `_get_suggested_tracker_names() → PackedStringArray`](../api/type-XRInterfaceExtension.md#entry-f8d8ea40c02cc3) — Методы
+- [TextServerExtension · `_get_support_data() → PackedByteArray`](../api/type-TextServerExtension.md#entry-a7125822d404ae) — Методы
+- [TextServerExtension · `_get_support_data_filename() → String`](../api/type-TextServerExtension.md#entry-3265190712b835) — Методы
+- [TextServerExtension · `_get_support_data_info() → String`](../api/type-TextServerExtension.md#entry-9757d2616e9ca7) — Методы
+- [GLTFDocumentExtension · `_get_supported_extensions() → PackedStringArray`](../api/type-GLTFDocumentExtension.md#entry-47c498283c35a5) — Методы
+- [MovieWriter · `_get_supported_extensions() → PackedStringArray`](../api/type-MovieWriter.md#entry-47c498283c35a5) — Методы
+- [EditorSyntaxHighlighter · `_get_supported_languages() → PackedStringArray`](../api/type-EditorSyntaxHighlighter.md#entry-93f95f3c139221) — Методы
+- [Mesh · `_get_surface_count() → int`](../api/type-Mesh.md#entry-8918a7092cc4b8) — Методы
+- [XRInterfaceExtension · `_get_system_info() → Dictionary`](../api/type-XRInterfaceExtension.md#entry-60a8941c253694) — Методы
+- [AudioStream · `_get_tags() → Dictionary`](../api/type-AudioStream.md#entry-4775afcd04b3a9) — Методы
+- [VideoStreamPlayback · `_get_texture() → Texture2D`](../api/type-VideoStreamPlayback.md#entry-c077e5a444dab4) — Методы
+- [Control · `_get_tooltip(at_position: Vector2) → String`](../api/type-Control.md#entry-4925fc43f11803) — Методы
+- [Control · `_get_tooltip_auto_translate_mode_at(at_position: Vector2) → int`](../api/type-Control.md#entry-1063f51bbc27d7) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_total_angular_damp() → float`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-ea3585c8d3e7d7) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_total_angular_damp() → float`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-ea3585c8d3e7d7) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_total_gravity() → Vector2`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-59758adea187e1) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_total_gravity() → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-27627d81578e86) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_total_linear_damp() → float`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-a8c7bfd3c191aa) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_total_linear_damp() → float`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-a8c7bfd3c191aa) — Методы
+- [XRInterfaceExtension · `_get_tracking_status() → int`](../api/type-XRInterfaceExtension.md#entry-1d5b5f0cd74f49) — Методы
+- [MultiplayerPeerExtension · `_get_transfer_channel() → int`](../api/type-MultiplayerPeerExtension.md#entry-1f316849488fc9) — Методы
+- [MultiplayerPeerExtension · `_get_transfer_mode() → int`](../api/type-MultiplayerPeerExtension.md#entry-99b5f03a0312c7) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_transform() → Transform2D`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-823ac7fb951377) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_transform() → Transform3D`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-a0d1e209b8d559) — Методы
+- [XRInterfaceExtension · `_get_transform_for_view(view: int, cam_transform: Transform3D) → Transform3D`](../api/type-XRInterfaceExtension.md#entry-07c74bfdf977d3) — Методы
+- [ScriptLanguageExtension · `_get_type() → String`](../api/type-ScriptLanguageExtension.md#entry-c13bf895bd4e52) — Методы
+- [RenderSceneDataExtension · `_get_uniform_buffer() → RID`](../api/type-RenderSceneDataExtension.md#entry-84a24016f0db8a) — Методы
+- [MultiplayerAPIExtension · `_get_unique_id() → int`](../api/type-MultiplayerAPIExtension.md#entry-25f0edd0d89409) — Методы
+- [MultiplayerPeerExtension · `_get_unique_id() → int`](../api/type-MultiplayerPeerExtension.md#entry-25f0edd0d89409) — Методы
+- [EditorPlugin · `_get_unsaved_status(for_scene: String) → String`](../api/type-EditorPlugin.md#entry-6b691fac0da5ae) — Методы
+- [EditorVCSInterface · `_get_vcs_name() → String`](../api/type-EditorVCSInterface.md#entry-2c2ce40089d1ae) — Методы
+- [PhysicsDirectBodyState2DExtension · `_get_velocity_at_local_position(local_position: Vector2) → Vector2`](../api/type-PhysicsDirectBodyState2DExtension.md#entry-c3b75985a3ddf3) — Методы
+- [PhysicsDirectBodyState3DExtension · `_get_velocity_at_local_position(local_position: Vector3) → Vector3`](../api/type-PhysicsDirectBodyState3DExtension.md#entry-37acb809b548ac) — Методы
+- [XRInterfaceExtension · `_get_velocity_texture() → RID`](../api/type-XRInterfaceExtension.md#entry-6f7b9c42da76a7) — Методы
+- [RenderSceneDataExtension · `_get_view_count() → int`](../api/type-RenderSceneDataExtension.md#entry-d024109f313c3b) — Методы
+- [XRInterfaceExtension · `_get_view_count() → int`](../api/type-XRInterfaceExtension.md#entry-d024109f313c3b) — Методы
+- [RenderSceneDataExtension · `_get_view_eye_offset(view: int) → Vector3`](../api/type-RenderSceneDataExtension.md#entry-e19306ed63d651) — Методы
+- [RenderSceneDataExtension · `_get_view_projection(view: int) → Projection`](../api/type-RenderSceneDataExtension.md#entry-70827a8fcd5824) — Методы
+- [OpenXRExtensionWrapper · `_get_viewport_composition_layer_extension_properties() → Dictionary[]`](../api/type-OpenXRExtensionWrapper.md#entry-d18cf092c02cac) — Методы
+- [OpenXRExtensionWrapper · `_get_viewport_composition_layer_extension_property_defaults() → Dictionary`](../api/type-OpenXRExtensionWrapper.md#entry-74ca4ff974b1fd) — Методы
+- [EditorImportPlugin · `_get_visible_name() → String`](../api/type-EditorImportPlugin.md#entry-d74a512103e8ac) — Методы
+- [XRInterfaceExtension · `_get_vrs_texture() → RID`](../api/type-XRInterfaceExtension.md#entry-ed0078f0638cdb) — Методы
+- [XRInterfaceExtension · `_get_vrs_texture_format() → int`](../api/type-XRInterfaceExtension.md#entry-fe3c799aee04ce) — Методы
+- [Texture2D · `_get_width() → int`](../api/type-Texture2D.md#entry-2d2c834c3161d7) — Методы
+- [Texture3D · `_get_width() → int`](../api/type-Texture3D.md#entry-2d2c834c3161d7) — Методы
+- [TextureLayered · `_get_width() → int`](../api/type-TextureLayered.md#entry-2d2c834c3161d7) — Методы
+- [EditorPlugin · `_get_window_layout(configuration: ConfigFile) → void`](../api/type-EditorPlugin.md#entry-a79f2ce1cc2a98) — Методы
+- [WebRTCDataChannelExtension · `_get_write_mode() → int`](../api/type-WebRTCDataChannelExtension.md#entry-bf2c9a79ed8543) — Методы
+- [EditorDebuggerPlugin · `_goto_script_line(script: Script, line: int) → void`](../api/type-EditorDebuggerPlugin.md#entry-5eb5bbfcf2d138) — Методы
+- [Control · `_gui_input(event: InputEvent) → void`](../api/type-Control.md#entry-398aa7cbc77221) — Методы
+- [Color · `g`](../api/type-Color.md#entry-00dfb3f2152f5d) — Свойства
+- [PhysicsServer3D · `G6DOF_JOINT_ANGULAR_DAMPING`](../api/type-PhysicsServer3D.md#entry-437cc311ee22c9) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_ANGULAR_ERP`](../api/type-PhysicsServer3D.md#entry-3e835bd5269a4a) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_ANGULAR_FORCE_LIMIT`](../api/type-PhysicsServer3D.md#entry-5c3c9c161c9a1b) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_ANGULAR_LIMIT_SOFTNESS`](../api/type-PhysicsServer3D.md#entry-1b4a871c64b5c7) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_ANGULAR_LOWER_LIMIT`](../api/type-PhysicsServer3D.md#entry-f8c1a0066c5164) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_ANGULAR_MOTOR_FORCE_LIMIT`](../api/type-PhysicsServer3D.md#entry-f22acd9d273250) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_ANGULAR_MOTOR_TARGET_VELOCITY`](../api/type-PhysicsServer3D.md#entry-cda31914940905) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_ANGULAR_RESTITUTION`](../api/type-PhysicsServer3D.md#entry-86b7d73fbb8b9d) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_ANGULAR_SPRING_DAMPING`](../api/type-PhysicsServer3D.md#entry-28f2c3a212837a) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT`](../api/type-PhysicsServer3D.md#entry-5a2cd3d6f86e50) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_ANGULAR_SPRING_STIFFNESS`](../api/type-PhysicsServer3D.md#entry-225d841b6d133d) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_ANGULAR_UPPER_LIMIT`](../api/type-PhysicsServer3D.md#entry-da3d9218925908) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT`](../api/type-PhysicsServer3D.md#entry-2967cc61194238) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_FLAG_ENABLE_ANGULAR_SPRING`](../api/type-PhysicsServer3D.md#entry-ddab939d463eed) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_FLAG_ENABLE_LINEAR_LIMIT`](../api/type-PhysicsServer3D.md#entry-ff222866c3a97e) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_FLAG_ENABLE_LINEAR_MOTOR`](../api/type-PhysicsServer3D.md#entry-88c4f28166c79a) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_FLAG_ENABLE_LINEAR_SPRING`](../api/type-PhysicsServer3D.md#entry-f585e2b384d593) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_FLAG_ENABLE_MOTOR`](../api/type-PhysicsServer3D.md#entry-76dc0ca655e7c2) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_FLAG_MAX`](../api/type-PhysicsServer3D.md#entry-dc068e72d90cd4) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_LINEAR_DAMPING`](../api/type-PhysicsServer3D.md#entry-d9cfc8bf7aa877) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_LINEAR_LIMIT_SOFTNESS`](../api/type-PhysicsServer3D.md#entry-8fb5cb459cb9cb) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_LINEAR_LOWER_LIMIT`](../api/type-PhysicsServer3D.md#entry-8a14ff5ad2bffb) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_LINEAR_MOTOR_FORCE_LIMIT`](../api/type-PhysicsServer3D.md#entry-bfd08040115596) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_LINEAR_MOTOR_TARGET_VELOCITY`](../api/type-PhysicsServer3D.md#entry-a581cfd72424a0) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_LINEAR_RESTITUTION`](../api/type-PhysicsServer3D.md#entry-e9ffb2fb56bf2c) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_LINEAR_SPRING_DAMPING`](../api/type-PhysicsServer3D.md#entry-9e5c623462496b) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_LINEAR_SPRING_EQUILIBRIUM_POINT`](../api/type-PhysicsServer3D.md#entry-482a1e34cf4600) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_LINEAR_SPRING_STIFFNESS`](../api/type-PhysicsServer3D.md#entry-71d8dd96e897e8) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_LINEAR_UPPER_LIMIT`](../api/type-PhysicsServer3D.md#entry-a939e06aa49347) — Константы и перечисления
+- [PhysicsServer3D · `G6DOF_JOINT_MAX`](../api/type-PhysicsServer3D.md#entry-23f726bfd4e680) — Константы и перечисления
+- [Color · `g8`](../api/type-Color.md#entry-1b847603bad360) — Свойства
+- [AudioEffectCompressor · `gain`](../api/type-AudioEffectCompressor.md#entry-8fd3f6f0e7e366) — Свойства
+- [AudioEffectFilter · `gain`](../api/type-AudioEffectFilter.md#entry-8fd3f6f0e7e366) — Свойства
+- [Color · `GAINSBORO`](../api/type-Color.md#entry-b2269a15b777c3) — Константы и перечисления
+- [WebRTCPeerConnection · `GATHERING_STATE_COMPLETE`](../api/type-WebRTCPeerConnection.md#entry-5a2dcb144403a3) — Константы и перечисления
+- [WebRTCPeerConnection · `GATHERING_STATE_GATHERING`](../api/type-WebRTCPeerConnection.md#entry-e2a335719a413f) — Константы и перечисления
+- [WebRTCPeerConnection · `GATHERING_STATE_NEW`](../api/type-WebRTCPeerConnection.md#entry-abeec35115cc36) — Константы и перечисления
+- [@GlobalScope · `GDExtensionManager`](../api/type-@GlobalScope.md#entry-b39845d7190c36) — Свойства
+- [@GlobalScope · `GDScriptLanguageProtocol`](../api/type-@GlobalScope.md#entry-280b8faea86f8d) — Свойства
+- [PackedScene · `GEN_EDIT_STATE_DISABLED`](../api/type-PackedScene.md#entry-2ac5163e18b97c) — Константы и перечисления
+- [SceneState · `GEN_EDIT_STATE_DISABLED`](../api/type-SceneState.md#entry-2ac5163e18b97c) — Константы и перечисления
+- [PackedScene · `GEN_EDIT_STATE_INSTANCE`](../api/type-PackedScene.md#entry-794b09c97a84d1) — Константы и перечисления
+- [SceneState · `GEN_EDIT_STATE_INSTANCE`](../api/type-SceneState.md#entry-794b09c97a84d1) — Константы и перечисления
+- [PackedScene · `GEN_EDIT_STATE_MAIN`](../api/type-PackedScene.md#entry-33448524532a4e) — Константы и перечисления
+- [SceneState · `GEN_EDIT_STATE_MAIN`](../api/type-SceneState.md#entry-33448524532a4e) — Константы и перечисления
+- [PackedScene · `GEN_EDIT_STATE_MAIN_INHERITED`](../api/type-PackedScene.md#entry-a2eac8c1de3521) — Константы и перечисления
+- [SceneState · `GEN_EDIT_STATE_MAIN_INHERITED`](../api/type-SceneState.md#entry-a2eac8c1de3521) — Константы и перечисления
+- [EditorExportPlatform · `gen_export_flags(flags: int) → PackedStringArray`](../api/type-EditorExportPlatform.md#entry-13c643ee042ecb) — Методы
+- [OptimizedTranslation · `generate(from: Translation) → bool`](../api/type-OptimizedTranslation.md#entry-650f11d6bb92a7) — Методы
+- [GLTFDocument · `generate_buffer(state: GLTFState) → PackedByteArray`](../api/type-GLTFDocument.md#entry-76ee105d28975f) — Методы
+- [AudioServer · `generate_bus_layout() → AudioBusLayout`](../api/type-AudioServer.md#entry-2af8d2540888a2) — Методы
+- [ResourceImporterOBJ · `generate_lightmap_uv2`](../api/type-ResourceImporterOBJ.md#entry-447622651f1c8f) — Свойства
+- [ResourceImporterOBJ · `generate_lightmap_uv2_texel_size`](../api/type-ResourceImporterOBJ.md#entry-28598a5adf79a0) — Свойства
+- [SurfaceTool · `generate_lod(nd_threshold: float, target_index_count: int = 3) → PackedInt32Array`](../api/type-SurfaceTool.md#entry-3e29890d06f1d9) — Методы
+- [ImporterMesh · `generate_lods(normal_merge_angle: float, normal_split_angle: float, bone_transform_array: Array) → void`](../api/type-ImporterMesh.md#entry-90b2b4590e5310) — Методы
+- [ResourceImporterOBJ · `generate_lods`](../api/type-ResourceImporterOBJ.md#entry-9d8e78178a078b) — Свойства
+- [DrawableTexture2D · `generate_mipmaps() → void`](../api/type-DrawableTexture2D.md#entry-3da6cc507b9e03) — Методы
+- [FontFile · `generate_mipmaps`](../api/type-FontFile.md#entry-e5264d60f654bc) — Свойства
+- [Image · `generate_mipmaps(renormalize: bool = false) → int`](../api/type-Image.md#entry-4384e51fc245af) — Методы
+- [NoiseTexture2D · `generate_mipmaps`](../api/type-NoiseTexture2D.md#entry-e5264d60f654bc) — Свойства
+- [ResourceImporterDynamicFont · `generate_mipmaps`](../api/type-ResourceImporterDynamicFont.md#entry-e5264d60f654bc) — Свойства
+- [SystemFont · `generate_mipmaps`](../api/type-SystemFont.md#entry-e5264d60f654bc) — Свойства
+- [SurfaceTool · `generate_normals(flip: bool = false) → void`](../api/type-SurfaceTool.md#entry-2af49a5a732ec7) — Методы
+- [LightmapGI · `GENERATE_PROBES_DISABLED`](../api/type-LightmapGI.md#entry-56cc39f763a1f6) — Константы и перечисления
+- [LightmapGI · `generate_probes_subdiv`](../api/type-LightmapGI.md#entry-65f50d822834a3) — Свойства
+- [LightmapGI · `GENERATE_PROBES_SUBDIV_16`](../api/type-LightmapGI.md#entry-66980331f36ee2) — Константы и перечисления
+- [LightmapGI · `GENERATE_PROBES_SUBDIV_32`](../api/type-LightmapGI.md#entry-d142e6aceb4afd) — Константы и перечисления
+- [LightmapGI · `GENERATE_PROBES_SUBDIV_4`](../api/type-LightmapGI.md#entry-6aa41e5ce8d112) — Константы и перечисления
+- [LightmapGI · `GENERATE_PROBES_SUBDIV_8`](../api/type-LightmapGI.md#entry-814e9e8182eb06) — Константы и перечисления
+- [Crypto · `generate_random_bytes(size: int) → PackedByteArray`](../api/type-Crypto.md#entry-3d33338e4a6073) — Методы
+- [Crypto · `generate_rsa(size: int) → CryptoKey`](../api/type-Crypto.md#entry-3c7d452ed67178) — Методы
+- [AudioStream · `generate_sample() → AudioSample`](../api/type-AudioStream.md#entry-74db10199af07c) — Методы
+- [GLTFDocument · `generate_scene(state: GLTFState, bake_fps: float = 30, trimming: bool = false, remove_immutable_tracks: bool = true) → Node`](../api/type-GLTFDocument.md#entry-ebd564483fceb9) — Методы
+- [Resource · `generate_scene_unique_id() → String`](../api/type-Resource.md#entry-eaae8deef48e66) — Методы
+- [GDScriptWorkspace · `generate_script_api(path: String) → Dictionary`](../api/type-GDScriptWorkspace.md#entry-4195030b313593) — Методы
+- [Crypto · `generate_self_signed_certificate(key: CryptoKey, issuer_name: String = "CN=myserver,O=myorganisation,C=IT", not_before: String = "20140101000000", not_after: String = "20340101000000") → X509Certificate`](../api/type-Crypto.md#entry-203802ca2559df) — Методы
+- [ResourceImporterOBJ · `generate_shadow_mesh`](../api/type-ResourceImporterOBJ.md#entry-8a83fc878f15b1) — Свойства
+- [ResourceImporterOBJ · `generate_tangents`](../api/type-ResourceImporterOBJ.md#entry-66b28e8dc5c114) — Свойства
+- [SurfaceTool · `generate_tangents() → void`](../api/type-SurfaceTool.md#entry-fc7bc5b5fff528) — Методы
+- [Label3D · `generate_triangle_mesh() → TriangleMesh`](../api/type-Label3D.md#entry-cf1ee63b197ae3) — Методы
+- [Mesh · `generate_triangle_mesh() → TriangleMesh`](../api/type-Mesh.md#entry-cf1ee63b197ae3) — Методы
+- [SpriteBase3D · `generate_triangle_mesh() → TriangleMesh`](../api/type-SpriteBase3D.md#entry-cf1ee63b197ae3) — Методы
+- [MultiplayerPeer · `generate_unique_id() → int`](../api/type-MultiplayerPeer.md#entry-5bc1ba0c27fe2f) — Методы
+- [PhysicsServer3D · `generic_6dof_joint_get_flag(joint: RID, axis: int, flag: int) → bool`](../api/type-PhysicsServer3D.md#entry-39f04ce6d3b2d5) — Методы
+- [PhysicsServer3D · `generic_6dof_joint_get_param(joint: RID, axis: int, param: int) → float`](../api/type-PhysicsServer3D.md#entry-a4ea75c101097f) — Методы
+- [PhysicsServer3D · `generic_6dof_joint_set_flag(joint: RID, axis: int, flag: int, enable: bool) → void`](../api/type-PhysicsServer3D.md#entry-e3a3c5810d1f73) — Методы
+- [PhysicsServer3D · `generic_6dof_joint_set_param(joint: RID, axis: int, param: int, value: float) → void`](../api/type-PhysicsServer3D.md#entry-9ca3bfb07a7420) — Методы
+- [@GlobalScope · `Geometry2D`](../api/type-@GlobalScope.md#entry-33dd10688fb1f9) — Свойства
+- [@GlobalScope · `Geometry3D`](../api/type-@GlobalScope.md#entry-b81150fdc07a18) — Свойства
+- [NavigationMesh · `geometry_collision_mask`](../api/type-NavigationMesh.md#entry-496c20dab9e24b) — Свойства
+- [NavigationMesh · `geometry_parsed_geometry_type`](../api/type-NavigationMesh.md#entry-0736c44ce09e16) — Свойства
+- [NavigationMesh · `geometry_source_geometry_mode`](../api/type-NavigationMesh.md#entry-a9a254b81ae0cc) — Свойства
+- [NavigationMesh · `geometry_source_group_name`](../api/type-NavigationMesh.md#entry-08e5efbf99a6a6) — Свойства
+- [EditorExportPlatformAndroid · `gesture/swipe_to_dismiss`](../api/type-EditorExportPlatformAndroid.md#entry-46ff4884104128) — Свойства
+- [Array · `get(index: int) → Variant`](../api/type-Array.md#entry-89488236e08c0d) — Методы
+- [Dictionary · `get(key: Variant, default: Variant = null) → Variant`](../api/type-Dictionary.md#entry-ee96c3264e9504) — Методы
+- [Object · `get(property: StringName) → Variant`](../api/type-Object.md#entry-fda9bb4e9d2d37) — Методы
+- [PackedByteArray · `get(index: int) → int`](../api/type-PackedByteArray.md#entry-a59f32c1461642) — Методы
+- [PackedColorArray · `get(index: int) → Color`](../api/type-PackedColorArray.md#entry-8220b5de368a4b) — Методы
+- [PackedFloat32Array · `get(index: int) → float`](../api/type-PackedFloat32Array.md#entry-31d6d237b03226) — Методы
+- [PackedFloat64Array · `get(index: int) → float`](../api/type-PackedFloat64Array.md#entry-31d6d237b03226) — Методы
+- [PackedInt32Array · `get(index: int) → int`](../api/type-PackedInt32Array.md#entry-a59f32c1461642) — Методы
+- [PackedInt64Array · `get(index: int) → int`](../api/type-PackedInt64Array.md#entry-a59f32c1461642) — Методы
+- [PackedStringArray · `get(index: int) → String`](../api/type-PackedStringArray.md#entry-7762199ec94858) — Методы
+- [PackedVector2Array · `get(index: int) → Vector2`](../api/type-PackedVector2Array.md#entry-d7d3962b57bd41) — Методы
+- [PackedVector3Array · `get(index: int) → Vector3`](../api/type-PackedVector3Array.md#entry-2799a6ba495e45) — Методы
+- [PackedVector4Array · `get(index: int) → Vector4`](../api/type-PackedVector4Array.md#entry-b47f54d256ca71) — Методы
+- [FileAccess · `get_16() → int`](../api/type-FileAccess.md#entry-760f88baf280d7) — Методы
+- [StreamPeer · `get_16() → int`](../api/type-StreamPeer.md#entry-760f88baf280d7) — Методы
+- [FileAccess · `get_32() → int`](../api/type-FileAccess.md#entry-98c850cafaa7ab) — Методы
+- [StreamPeer · `get_32() → int`](../api/type-StreamPeer.md#entry-98c850cafaa7ab) — Методы
+- [FileAccess · `get_64() → int`](../api/type-FileAccess.md#entry-be2af62ff3149f) — Методы
+- [StreamPeer · `get_64() → int`](../api/type-StreamPeer.md#entry-be2af62ff3149f) — Методы
+- [FileAccess · `get_8() → int`](../api/type-FileAccess.md#entry-26d4ca2067f32a) — Методы
+- [StreamPeer · `get_8() → int`](../api/type-StreamPeer.md#entry-26d4ca2067f32a) — Методы
+- [SegmentShape2D · `get_a() → Vector2`](../api/type-SegmentShape2D.md#entry-847c7211962927) — Дополнительные методы в дампе Windows
+- [StyleBoxFlat · `get_aa_size() → float`](../api/type-StyleBoxFlat.md#entry-a5df44e621102f) — Дополнительные методы в дампе Windows
+- [Mesh · `get_aabb() → AABB`](../api/type-Mesh.md#entry-7b2f16832a5684) — Методы
+- [MultiMesh · `get_aabb() → AABB`](../api/type-MultiMesh.md#entry-7b2f16832a5684) — Методы
+- [SurfaceTool · `get_aabb() → AABB`](../api/type-SurfaceTool.md#entry-7b2f16832a5684) — Методы
+- [VisualInstance3D · `get_aabb() → AABB`](../api/type-VisualInstance3D.md#entry-7b2f16832a5684) — Методы
+- [Input · `get_accelerometer() → Vector3`](../api/type-Input.md#entry-bb432540b0c794) — Методы
+- [DisplayServer · `get_accent_color() → Color`](../api/type-DisplayServer.md#entry-724575ee5a0df1) — Методы
+- [FileDialog · `get_access() → enum::FileDialog.Access`](../api/type-FileDialog.md#entry-9eac396a73b657) — Дополнительные методы в дампе Windows
+- [CompositorEffect · `get_access_resolved_color() → bool`](../api/type-CompositorEffect.md#entry-2c265dba21a2a4) — Дополнительные методы в дампе Windows
+- [CompositorEffect · `get_access_resolved_depth() → bool`](../api/type-CompositorEffect.md#entry-80ca0d7961ec55) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_access_time(file: String) → int`](../api/type-FileAccess.md#entry-c5e327f3de7742) — Методы
+- [Control · `get_accessibility_controls_nodes() → typedarray::NodePath`](../api/type-Control.md#entry-c7ef2d3101dc12) — Дополнительные методы в дампе Windows
+- [Control · `get_accessibility_described_by_nodes() → typedarray::NodePath`](../api/type-Control.md#entry-6812e3bd26d76b) — Дополнительные методы в дампе Windows
+- [Control · `get_accessibility_description() → String`](../api/type-Control.md#entry-7ab6fda563d2d6) — Дополнительные методы в дампе Windows
+- [Window · `get_accessibility_description() → String`](../api/type-Window.md#entry-7ab6fda563d2d6) — Дополнительные методы в дампе Windows
+- [Node · `get_accessibility_element() → RID`](../api/type-Node.md#entry-cf35cc0446681b) — Методы
+- [Control · `get_accessibility_flow_to_nodes() → typedarray::NodePath`](../api/type-Control.md#entry-d7ebcf4a938532) — Дополнительные методы в дампе Windows
+- [Control · `get_accessibility_labeled_by_nodes() → typedarray::NodePath`](../api/type-Control.md#entry-59004734ffa1ad) — Дополнительные методы в дампе Windows
+- [Control · `get_accessibility_live() → enum::AccessibilityServer.AccessibilityLiveMode`](../api/type-Control.md#entry-9bac11819e699f) — Дополнительные методы в дампе Windows
+- [Control · `get_accessibility_name() → String`](../api/type-Control.md#entry-ebab12e045ef28) — Дополнительные методы в дампе Windows
+- [Window · `get_accessibility_name() → String`](../api/type-Window.md#entry-ebab12e045ef28) — Дополнительные методы в дампе Windows
+- [GLTFAccessor · `get_accessor_type() → enum::GLTFAccessor.GLTFAccessorType`](../api/type-GLTFAccessor.md#entry-458edf5657aa56) — Дополнительные методы в дампе Windows
+- [GLTFObjectModelProperty · `get_accessor_type() → int`](../api/type-GLTFObjectModelProperty.md#entry-820bca4e288ca9) — Методы
+- [GLTFState · `get_accessors() → GLTFAccessor[]`](../api/type-GLTFState.md#entry-387e99972ac01f) — Методы
+- [InputEventAction · `get_action() → StringName`](../api/type-InputEventAction.md#entry-8e93dd37509b77) — Дополнительные методы в дампе Windows
+- [OpenXRIPBinding · `get_action() → OpenXRAction`](../api/type-OpenXRIPBinding.md#entry-44f97137e90893) — Дополнительные методы в дампе Windows
+- [TouchScreenButton · `get_action() → String`](../api/type-TouchScreenButton.md#entry-2b4a38f9809f89) — Дополнительные методы в дампе Windows
+- [OpenXRActionSet · `get_action_count() → int`](../api/type-OpenXRActionSet.md#entry-2bd81e1cac6c80) — Методы
+- [InputMap · `get_action_description(action: StringName) → String`](../api/type-InputMap.md#entry-ce4dff049d4fc7) — Методы
+- [VirtualJoystick · `get_action_down() → StringName`](../api/type-VirtualJoystick.md#entry-126be3b562448f) — Дополнительные методы в дампе Windows
+- [VirtualJoystick · `get_action_left() → StringName`](../api/type-VirtualJoystick.md#entry-8849dc4f8f8715) — Дополнительные методы в дампе Windows
+- [BaseButton · `get_action_mode() → enum::BaseButton.ActionMode`](../api/type-BaseButton.md#entry-1818ad8790bfb4) — Дополнительные методы в дампе Windows
+- [UndoRedo · `get_action_name(id: int) → String`](../api/type-UndoRedo.md#entry-e5b9d400a61208) — Методы
+- [Input · `get_action_raw_strength(action: StringName, exact_match: bool = false) → float`](../api/type-Input.md#entry-018571ea1dbd2a) — Методы
+- [VirtualJoystick · `get_action_right() → StringName`](../api/type-VirtualJoystick.md#entry-5298b63c690f09) — Дополнительные методы в дампе Windows
+- [OpenXRActionMap · `get_action_set(idx: int) → OpenXRActionSet`](../api/type-OpenXRActionMap.md#entry-97229518e291a5) — Методы
+- [OpenXRDpadBindingModifier · `get_action_set() → OpenXRActionSet`](../api/type-OpenXRDpadBindingModifier.md#entry-655ca667d938b5) — Дополнительные методы в дампе Windows
+- [OpenXRActionMap · `get_action_set_count() → int`](../api/type-OpenXRActionMap.md#entry-074028035b897f) — Методы
+- [OpenXRActionMap · `get_action_sets() → Array`](../api/type-OpenXRActionMap.md#entry-b2e2b368afd82d) — Дополнительные методы в дампе Windows
+- [OpenXRInterface · `get_action_sets() → Array`](../api/type-OpenXRInterface.md#entry-f55cc2e430b34e) — Методы
+- [Input · `get_action_strength(action: StringName, exact_match: bool = false) → float`](../api/type-Input.md#entry-7ed771757a8fc2) — Методы
+- [InputEvent · `get_action_strength(action: StringName, exact_match: bool = false) → float`](../api/type-InputEvent.md#entry-7ed771757a8fc2) — Методы
+- [OpenXRAction · `get_action_type() → enum::OpenXRAction.ActionType`](../api/type-OpenXRAction.md#entry-905f6ff4aa4bb5) — Дополнительные методы в дампе Windows
+- [VirtualJoystick · `get_action_up() → StringName`](../api/type-VirtualJoystick.md#entry-09e8e7b391ea0d) — Дополнительные методы в дампе Windows
+- [InputMap · `get_actions() → StringName[]`](../api/type-InputMap.md#entry-b25356c97bdb1f) — Методы
+- [OpenXRActionSet · `get_actions() → Array`](../api/type-OpenXRActionSet.md#entry-a6e78094bbe7ea) — Дополнительные методы в дампе Windows
+- [MeshInstance3D · `get_active_material(surface: int) → Material`](../api/type-MeshInstance3D.md#entry-9c91e613b5882f) — Методы
+- [PrimitiveMesh · `get_add_uv2() → bool`](../api/type-PrimitiveMesh.md#entry-0a28435e5ca4b1) — Дополнительные методы в дампе Windows
+- [GLTFAnimation · `get_additional_data(extension_name: StringName) → Variant`](../api/type-GLTFAnimation.md#entry-42a7e1515caa1e) — Методы
+- [GLTFLight · `get_additional_data(extension_name: StringName) → Variant`](../api/type-GLTFLight.md#entry-42a7e1515caa1e) — Методы
+- [GLTFMesh · `get_additional_data(extension_name: StringName) → Variant`](../api/type-GLTFMesh.md#entry-42a7e1515caa1e) — Методы
+- [GLTFNode · `get_additional_data(extension_name: StringName) → Variant`](../api/type-GLTFNode.md#entry-42a7e1515caa1e) — Методы
+- [GLTFState · `get_additional_data(extension_name: StringName) → Variant`](../api/type-GLTFState.md#entry-42a7e1515caa1e) — Методы
+- [SkeletonModification2DLookAt · `get_additional_rotation() → float`](../api/type-SkeletonModification2DLookAt.md#entry-7a8ac259fd2621) — Методы
+- [XRPose · `get_adjusted_transform() → Transform3D`](../api/type-XRPose.md#entry-465f6824abf526) — Методы
+- [Environment · `get_adjustment_brightness() → float`](../api/type-Environment.md#entry-452ca81b243681) — Дополнительные методы в дампе Windows
+- [Environment · `get_adjustment_color_correction() → Texture`](../api/type-Environment.md#entry-65025f05a6eefe) — Дополнительные методы в дампе Windows
+- [Environment · `get_adjustment_contrast() → float`](../api/type-Environment.md#entry-fe41da02852696) — Дополнительные методы в дампе Windows
+- [Environment · `get_adjustment_saturation() → float`](../api/type-Environment.md#entry-ce6be278f3c512) — Дополнительные методы в дампе Windows
+- [AnimationNodeStateMachineTransition · `get_advance_condition() → StringName`](../api/type-AnimationNodeStateMachineTransition.md#entry-64546116509af9) — Дополнительные методы в дампе Windows
+- [AnimationNodeStateMachineTransition · `get_advance_expression() → String`](../api/type-AnimationNodeStateMachineTransition.md#entry-d72a6e5bf2776d) — Дополнительные методы в дампе Windows
+- [AnimationTree · `get_advance_expression_base_node() → NodePath`](../api/type-AnimationTree.md#entry-d73066c51d1183) — Дополнительные методы в дампе Windows
+- [AnimationNodeStateMachineTransition · `get_advance_mode() → enum::AnimationNodeStateMachineTransition.AdvanceMode`](../api/type-AnimationNodeStateMachineTransition.md#entry-817eca03363587) — Дополнительные методы в дампе Windows
+- [NavigationObstacle2D · `get_affect_navigation_mesh() → bool`](../api/type-NavigationObstacle2D.md#entry-8ae95d1e211e21) — Дополнительные методы в дампе Windows
+- [NavigationObstacle3D · `get_affect_navigation_mesh() → bool`](../api/type-NavigationObstacle3D.md#entry-8ae95d1e211e21) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_agent_height() → float`](../api/type-NavigationMesh.md#entry-e68f21eb98b35d) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_agent_max_climb() → float`](../api/type-NavigationMesh.md#entry-415cb4ba1c65f2) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_agent_max_slope() → float`](../api/type-NavigationMesh.md#entry-33ae183c9773b0) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_agent_radius() → float`](../api/type-NavigationMesh.md#entry-d22dd04e430e13) — Дополнительные методы в дампе Windows
+- [NavigationPolygon · `get_agent_radius() → float`](../api/type-NavigationPolygon.md#entry-d22dd04e430e13) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_albedo() → Color`](../api/type-BaseMaterial3D.md#entry-3f863eddfad2c9) — Дополнительные методы в дампе Windows
+- [FogMaterial · `get_albedo() → Color`](../api/type-FogMaterial.md#entry-3f863eddfad2c9) — Дополнительные методы в дампе Windows
+- [Decal · `get_albedo_mix() → float`](../api/type-Decal.md#entry-cef6454cc43243) — Дополнительные методы в дампе Windows
+- [BoxContainer · `get_alignment() → enum::BoxContainer.AlignmentMode`](../api/type-BoxContainer.md#entry-efd1d05da4ba99) — Дополнительные методы в дампе Windows
+- [FlowContainer · `get_alignment() → enum::FlowContainer.AlignmentMode`](../api/type-FlowContainer.md#entry-2d519cd41d86b0) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_alignment() → enum::HorizontalAlignment`](../api/type-TextParagraph.md#entry-2ba3a2917c52c3) — Дополнительные методы в дампе Windows
+- [AspectRatioContainer · `get_alignment_horizontal() → enum::AspectRatioContainer.AlignmentMode`](../api/type-AspectRatioContainer.md#entry-9d004b4765277c) — Дополнительные методы в дампе Windows
+- [AspectRatioContainer · `get_alignment_vertical() → enum::AspectRatioContainer.AlignmentMode`](../api/type-AspectRatioContainer.md#entry-0fe708a2ddf119) — Дополнительные методы в дампе Windows
+- [TranslationServer · `get_all_countries() → PackedStringArray`](../api/type-TranslationServer.md#entry-f212d91089f77f) — Методы
+- [TranslationServer · `get_all_languages() → PackedStringArray`](../api/type-TranslationServer.md#entry-585b1f859923e8) — Методы
+- [TranslationServer · `get_all_scripts() → PackedStringArray`](../api/type-TranslationServer.md#entry-5fd4567700ade6) — Методы
+- [FBXState · `get_allow_geometry_helper_nodes() → bool`](../api/type-FBXState.md#entry-fbb54a0744c6b7) — Дополнительные методы в дампе Windows
+- [ItemList · `get_allow_reselect() → bool`](../api/type-ItemList.md#entry-a57db6a03a94f7) — Дополнительные методы в дампе Windows
+- [OptionButton · `get_allow_reselect() → bool`](../api/type-OptionButton.md#entry-a57db6a03a94f7) — Дополнительные методы в дампе Windows
+- [Tree · `get_allow_reselect() → bool`](../api/type-Tree.md#entry-a57db6a03a94f7) — Дополнительные методы в дампе Windows
+- [ItemList · `get_allow_rmb_select() → bool`](../api/type-ItemList.md#entry-1bc1a002aa158c) — Дополнительные методы в дампе Windows
+- [Tree · `get_allow_rmb_select() → bool`](../api/type-Tree.md#entry-1bc1a002aa158c) — Дополнительные методы в дампе Windows
+- [ItemList · `get_allow_search() → bool`](../api/type-ItemList.md#entry-33c2b46e46a2e8) — Дополнительные методы в дампе Windows
+- [PopupMenu · `get_allow_search() → bool`](../api/type-PopupMenu.md#entry-33c2b46e46a2e8) — Дополнительные методы в дампе Windows
+- [Tree · `get_allow_search() → bool`](../api/type-Tree.md#entry-33c2b46e46a2e8) — Дополнительные методы в дампе Windows
+- [EditorResourcePicker · `get_allowed_types() → PackedStringArray`](../api/type-EditorResourcePicker.md#entry-f6f1732cdccc82) — Методы
+- [BaseMaterial3D · `get_alpha_antialiasing() → enum::BaseMaterial3D.AlphaAntiAliasing`](../api/type-BaseMaterial3D.md#entry-fdc52801a0a3f5) — Дополнительные методы в дампе Windows
+- [Label3D · `get_alpha_antialiasing() → enum::BaseMaterial3D.AlphaAntiAliasing`](../api/type-Label3D.md#entry-fdc52801a0a3f5) — Дополнительные методы в дампе Windows
+- [SpriteBase3D · `get_alpha_antialiasing() → enum::BaseMaterial3D.AlphaAntiAliasing`](../api/type-SpriteBase3D.md#entry-fdc52801a0a3f5) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_alpha_antialiasing_edge() → float`](../api/type-BaseMaterial3D.md#entry-e037e1f0565f3d) — Дополнительные методы в дампе Windows
+- [Label3D · `get_alpha_antialiasing_edge() → float`](../api/type-Label3D.md#entry-e037e1f0565f3d) — Дополнительные методы в дампе Windows
+- [SpriteBase3D · `get_alpha_antialiasing_edge() → float`](../api/type-SpriteBase3D.md#entry-e037e1f0565f3d) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_alpha_blend() → bool`](../api/type-OpenXRCompositionLayer.md#entry-954d8eaa135526) — Дополнительные методы в дампе Windows
+- [RDPipelineColorBlendStateAttachment · `get_alpha_blend_op() → enum::RenderingDevice.BlendOperation`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-b028680be12b0f) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_alpha_curve() → Texture2D`](../api/type-ParticleProcessMaterial.md#entry-11de25bfd1324a) — Дополнительные методы в дампе Windows
+- [Label3D · `get_alpha_cut_mode() → enum::Label3D.AlphaCutMode`](../api/type-Label3D.md#entry-59ed4dd9aad7dc) — Дополнительные методы в дампе Windows
+- [SpriteBase3D · `get_alpha_cut_mode() → enum::SpriteBase3D.AlphaCutMode`](../api/type-SpriteBase3D.md#entry-57b999f06b7213) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_alpha_hash_scale() → float`](../api/type-BaseMaterial3D.md#entry-f4350556a7793b) — Дополнительные методы в дампе Windows
+- [Label3D · `get_alpha_hash_scale() → float`](../api/type-Label3D.md#entry-f4350556a7793b) — Дополнительные методы в дампе Windows
+- [SpriteBase3D · `get_alpha_hash_scale() → float`](../api/type-SpriteBase3D.md#entry-f4350556a7793b) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_alpha_scissor_threshold() → float`](../api/type-BaseMaterial3D.md#entry-d56aa0c0b4c9f9) — Дополнительные методы в дампе Windows
+- [Label3D · `get_alpha_scissor_threshold() → float`](../api/type-Label3D.md#entry-d56aa0c0b4c9f9) — Дополнительные методы в дампе Windows
+- [SpriteBase3D · `get_alpha_scissor_threshold() → float`](../api/type-SpriteBase3D.md#entry-d56aa0c0b4c9f9) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_alpha_swizzle() → enum::OpenXRCompositionLayer.Swizzle`](../api/type-OpenXRCompositionLayer.md#entry-76e249fdfffba0) — Дополнительные методы в дампе Windows
+- [TileSet · `get_alternative_level_tile_proxy(source_from: int, coords_from: Vector2i, alternative_from: int) → Array`](../api/type-TileSet.md#entry-006bf51962623a) — Методы
+- [TileSetSource · `get_alternative_tile_id(atlas_coords: Vector2i, index: int) → int`](../api/type-TileSetSource.md#entry-3b5d31c599b50c) — Методы
+- [TileSetSource · `get_alternative_tiles_count(atlas_coords: Vector2i) → int`](../api/type-TileSetSource.md#entry-7794dae4359793) — Методы
+- [ReflectionProbe · `get_ambient_color() → Color`](../api/type-ReflectionProbe.md#entry-3dc626b4f6292a) — Дополнительные методы в дампе Windows
+- [ReflectionProbe · `get_ambient_color_energy() → float`](../api/type-ReflectionProbe.md#entry-a5f51943e345b6) — Дополнительные методы в дампе Windows
+- [Environment · `get_ambient_light_color() → Color`](../api/type-Environment.md#entry-463d9a85e92f0f) — Дополнительные методы в дампе Windows
+- [Environment · `get_ambient_light_energy() → float`](../api/type-Environment.md#entry-e537fd65a6aaa4) — Дополнительные методы в дампе Windows
+- [Environment · `get_ambient_light_sky_contribution() → float`](../api/type-Environment.md#entry-26473a7ba8fc48) — Дополнительные методы в дампе Windows
+- [ReflectionProbe · `get_ambient_mode() → enum::ReflectionProbe.AmbientMode`](../api/type-ReflectionProbe.md#entry-2a8b1c572011c9) — Дополнительные методы в дампе Windows
+- [Environment · `get_ambient_source() → enum::Environment.AmbientSource`](../api/type-Environment.md#entry-77f363b3f264af) — Дополнительные методы в дампе Windows
+- [BoneConstraint3D · `get_amount(index: int) → float`](../api/type-BoneConstraint3D.md#entry-56b3c652f40241) — Методы
+- [CPUParticles2D · `get_amount() → int`](../api/type-CPUParticles2D.md#entry-8144e282092fce) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_amount() → int`](../api/type-CPUParticles3D.md#entry-8144e282092fce) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_amount() → int`](../api/type-GPUParticles2D.md#entry-8144e282092fce) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_amount() → int`](../api/type-GPUParticles3D.md#entry-8144e282092fce) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_amount_ratio() → float`](../api/type-GPUParticles2D.md#entry-584efd2dc89a34) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_amount_ratio() → float`](../api/type-GPUParticles3D.md#entry-584efd2dc89a34) — Дополнительные методы в дампе Windows
+- [OpenXRHapticVibration · `get_amplitude() → float`](../api/type-OpenXRHapticVibration.md#entry-8965f83b89613f) — Дополнительные методы в дампе Windows
+- [Control · `get_anchor(side: int) → float`](../api/type-Control.md#entry-40c19cebd725af) — Методы
+- [XRInterface · `get_anchor_detection_is_enabled() → bool`](../api/type-XRInterface.md#entry-cd44309d534182) — Дополнительные методы в дампе Windows
+- [Camera2D · `get_anchor_mode() → enum::Camera2D.AnchorMode`](../api/type-Camera2D.md#entry-7c67ffa7743de3) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_android_surface() → JavaObject`](../api/type-OpenXRCompositionLayer.md#entry-14da9651cd5ccf) — Методы
+- [OpenXRCompositionLayer · `get_android_surface_size() → Vector2i`](../api/type-OpenXRCompositionLayer.md#entry-d3166aad5a01c2) — Дополнительные методы в дампе Windows
+- [JointLimitationCone3D · `get_angle() → float`](../api/type-JointLimitationCone3D.md#entry-30de278ac0b765) — Дополнительные методы в дампе Windows
+- [KinematicCollision2D · `get_angle(up_direction: Vector2 = Vector2(0, -1)) → float`](../api/type-KinematicCollision2D.md#entry-38354943055322) — Методы
+- [KinematicCollision3D · `get_angle(collision_index: int = 0, up_direction: Vector3 = Vector3(0, 1, 0)) → float`](../api/type-KinematicCollision3D.md#entry-00c1dbbf9c9768) — Методы
+- [Quaternion · `get_angle() → float`](../api/type-Quaternion.md#entry-41238784d999cb) — Методы
+- [Node2D · `get_angle_to(point: Vector2) → float`](../api/type-Node2D.md#entry-f1c2d46b2c5ca4) — Методы
+- [Area2D · `get_angular_damp() → float`](../api/type-Area2D.md#entry-98acccaaebd58b) — Дополнительные методы в дампе Windows
+- [Area3D · `get_angular_damp() → float`](../api/type-Area3D.md#entry-98acccaaebd58b) — Дополнительные методы в дампе Windows
+- [PhysicalBone3D · `get_angular_damp() → float`](../api/type-PhysicalBone3D.md#entry-98acccaaebd58b) — Дополнительные методы в дампе Windows
+- [RigidBody2D · `get_angular_damp() → float`](../api/type-RigidBody2D.md#entry-98acccaaebd58b) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_angular_damp() → float`](../api/type-RigidBody3D.md#entry-98acccaaebd58b) — Дополнительные методы в дампе Windows
+- [PhysicalBone3D · `get_angular_damp_mode() → enum::PhysicalBone3D.DampMode`](../api/type-PhysicalBone3D.md#entry-560ba0458e4e05) — Дополнительные методы в дампе Windows
+- [RigidBody2D · `get_angular_damp_mode() → enum::RigidBody2D.DampMode`](../api/type-RigidBody2D.md#entry-f75a2a107ee789) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_angular_damp_mode() → enum::RigidBody3D.DampMode`](../api/type-RigidBody3D.md#entry-3adebea3ac26fe) — Дополнительные методы в дампе Windows
+- [Area2D · `get_angular_damp_space_override_mode() → enum::Area2D.SpaceOverride`](../api/type-Area2D.md#entry-31b404eea018d7) — Дополнительные методы в дампе Windows
+- [Area3D · `get_angular_damp_space_override_mode() → enum::Area3D.SpaceOverride`](../api/type-Area3D.md#entry-eac3b7f55fa2fa) — Дополнительные методы в дампе Windows
+- [IterateIK3D · `get_angular_delta_limit() → float`](../api/type-IterateIK3D.md#entry-3a5464cf54873d) — Дополнительные методы в дампе Windows
+- [PinJoint2D · `get_angular_limit_lower() → float`](../api/type-PinJoint2D.md#entry-33f965bf8a5c66) — Дополнительные методы в дампе Windows
+- [PinJoint2D · `get_angular_limit_upper() → float`](../api/type-PinJoint2D.md#entry-43e7b8137c10a7) — Дополнительные методы в дампе Windows
+- [GLTFPhysicsBody · `get_angular_velocity() → Vector3`](../api/type-GLTFPhysicsBody.md#entry-47475ac1f3a650) — Дополнительные методы в дампе Windows
+- [PhysicalBone3D · `get_angular_velocity() → Vector3`](../api/type-PhysicalBone3D.md#entry-47475ac1f3a650) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState2D · `get_angular_velocity() → float`](../api/type-PhysicsDirectBodyState2D.md#entry-162740d71703af) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_angular_velocity() → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-47475ac1f3a650) — Дополнительные методы в дампе Windows
+- [RigidBody2D · `get_angular_velocity() → float`](../api/type-RigidBody2D.md#entry-162740d71703af) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_angular_velocity() → Vector3`](../api/type-RigidBody3D.md#entry-47475ac1f3a650) — Дополнительные методы в дампе Windows
+- [XRPose · `get_angular_velocity() → Vector3`](../api/type-XRPose.md#entry-47475ac1f3a650) — Дополнительные методы в дампе Windows
+- [Skeleton3D · `get_animate_physical_bones() → bool`](../api/type-Skeleton3D.md#entry-5fffd5c8096b67) — Дополнительные методы в дампе Windows
+- [AnimatedSprite2D · `get_animation() → StringName`](../api/type-AnimatedSprite2D.md#entry-d292e70fcd6cbf) — Дополнительные методы в дампе Windows
+- [AnimatedSprite3D · `get_animation() → StringName`](../api/type-AnimatedSprite3D.md#entry-d292e70fcd6cbf) — Дополнительные методы в дампе Windows
+- [AnimationLibrary · `get_animation(name: StringName) → Animation`](../api/type-AnimationLibrary.md#entry-c303d338259ce4) — Методы
+- [AnimationMixer · `get_animation(name: StringName) → Animation`](../api/type-AnimationMixer.md#entry-c303d338259ce4) — Методы
+- [AnimationNodeAnimation · `get_animation() → StringName`](../api/type-AnimationNodeAnimation.md#entry-d292e70fcd6cbf) — Дополнительные методы в дампе Windows
+- [AnimationMixer · `get_animation_library(name: StringName) → AnimationLibrary`](../api/type-AnimationMixer.md#entry-19e5a1a316b50f) — Методы
+- [AnimationMixer · `get_animation_library_list() → StringName[]`](../api/type-AnimationMixer.md#entry-a9f8d97ddb24aa) — Методы
+- [AnimationLibrary · `get_animation_list() → StringName[]`](../api/type-AnimationLibrary.md#entry-c39b6f6cc25cd1) — Методы
+- [AnimationMixer · `get_animation_list() → PackedStringArray`](../api/type-AnimationMixer.md#entry-23b0c825562f35) — Методы
+- [AnimationLibrary · `get_animation_list_size() → int`](../api/type-AnimationLibrary.md#entry-8c43c87ac87721) — Методы
+- [SpriteFrames · `get_animation_loop(anim: StringName) → bool`](../api/type-SpriteFrames.md#entry-1d48e58bbcd8a7) — Методы
+- [SpriteFrames · `get_animation_loop_mode(anim: StringName) → int`](../api/type-SpriteFrames.md#entry-16fa7b45c27d6f) — Методы
+- [SpriteFrames · `get_animation_names() → PackedStringArray`](../api/type-SpriteFrames.md#entry-1cf3ed9f092ad8) — Методы
+- [RootMotionView · `get_animation_path() → NodePath`](../api/type-RootMotionView.md#entry-c29f09f1d117f4) — Дополнительные методы в дампе Windows
+- [AnimationTree · `get_animation_player() → NodePath`](../api/type-AnimationTree.md#entry-9924c381a0a10c) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_animation_player(anim_player_index: int) → AnimationPlayer`](../api/type-GLTFState.md#entry-27d08987db3ea3) — Методы
+- [GLTFState · `get_animation_players_count(anim_player_index: int) → int`](../api/type-GLTFState.md#entry-c4bcc7db8f8b4c) — Методы
+- [SpriteFrames · `get_animation_speed(anim: StringName) → float`](../api/type-SpriteFrames.md#entry-7d05106238d924) — Методы
+- [GLTFState · `get_animations() → GLTFAnimation[]`](../api/type-GLTFState.md#entry-9987746a4bcc48) — Методы
+- [RenderSceneBuffersConfiguration · `get_anisotropic_filtering_level() → enum::RenderingServer.ViewportAnisotropicFiltering`](../api/type-RenderSceneBuffersConfiguration.md#entry-6aa2609f0e6153) — Дополнительные методы в дампе Windows
+- [Viewport · `get_anisotropic_filtering_level() → enum::Viewport.AnisotropicFiltering`](../api/type-Viewport.md#entry-f044e28748b19e) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_anisotropy() → float`](../api/type-BaseMaterial3D.md#entry-addda28d659a8b) — Дополнительные методы в дампе Windows
+- [RDSamplerState · `get_anisotropy_max() → float`](../api/type-RDSamplerState.md#entry-f1c5e96c3914b0) — Дополнительные методы в дампе Windows
+- [Line2D · `get_antialiased() → bool`](../api/type-Line2D.md#entry-b9f48727ca62a0) — Дополнительные методы в дампе Windows
+- [Polygon2D · `get_antialiased() → bool`](../api/type-Polygon2D.md#entry-b9f48727ca62a0) — Дополнительные методы в дампе Windows
+- [FontFile · `get_antialiasing() → enum::TextServer.FontAntialiasing`](../api/type-FontFile.md#entry-a0d3066b4bce80) — Дополнительные методы в дампе Windows
+- [SystemFont · `get_antialiasing() → enum::TextServer.FontAntialiasing`](../api/type-SystemFont.md#entry-a0d3066b4bce80) — Дополнительные методы в дампе Windows
+- [RDHitGroup · `get_any_hit_shader() → RDPipelineShader`](../api/type-RDHitGroup.md#entry-edb554b1765d03) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_ao_light_affect() → float`](../api/type-BaseMaterial3D.md#entry-d19b439864db7f) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_ao_texture_channel() → enum::BaseMaterial3D.TextureChannel`](../api/type-BaseMaterial3D.md#entry-2f95303b61a295) — Дополнительные методы в дампе Windows
+- [CameraAttributesPhysical · `get_aperture() → float`](../api/type-CameraAttributesPhysical.md#entry-5afb985053c5f3) — Дополнительные методы в дампе Windows
+- [ConvertTransformModifier3D · `get_apply_axis(index: int) → int`](../api/type-ConvertTransformModifier3D.md#entry-031d83f19db431) — Методы
+- [BoneConstraint3D · `get_apply_bone(index: int) → int`](../api/type-BoneConstraint3D.md#entry-4544ef2b7fe455) — Методы
+- [BoneConstraint3D · `get_apply_bone_name(index: int) → String`](../api/type-BoneConstraint3D.md#entry-fb10861dab24d9) — Методы
+- [ConvertTransformModifier3D · `get_apply_range_max(index: int) → float`](../api/type-ConvertTransformModifier3D.md#entry-9915f675b0bb6f) — Методы
+- [ConvertTransformModifier3D · `get_apply_range_min(index: int) → float`](../api/type-ConvertTransformModifier3D.md#entry-03b642f7b616da) — Методы
+- [ConvertTransformModifier3D · `get_apply_transform_mode(index: int) → int`](../api/type-ConvertTransformModifier3D.md#entry-5feac38f20c590) — Методы
+- [OpenXRSpatialCapabilityConfigurationAprilTag · `get_april_dict() → enum::OpenXRSpatialCapabilityConfigurationAprilTag.AprilTagDict`](../api/type-OpenXRSpatialCapabilityConfigurationAprilTag.md#entry-07693599c783f4) — Дополнительные методы в дампе Windows
+- [Engine · `get_architecture_name() → String`](../api/type-Engine.md#entry-e9cc48395608de) — Методы
+- [Rect2 · `get_area() → float`](../api/type-Rect2.md#entry-2a6a63814d91d3) — Методы
+- [Rect2i · `get_area() → int`](../api/type-Rect2i.md#entry-94a48ad03834c7) — Методы
+- [AudioStreamPlayer2D · `get_area_mask() → int`](../api/type-AudioStreamPlayer2D.md#entry-59879bb1b6eae0) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_area_mask() → int`](../api/type-AudioStreamPlayer3D.md#entry-59879bb1b6eae0) — Дополнительные методы в дампе Windows
+- [AreaLight3D · `get_area_size() → Vector2`](../api/type-AreaLight3D.md#entry-b994076b2ea394) — Дополнительные методы в дампе Windows
+- [AreaLight3D · `get_area_texture() → Texture2D`](../api/type-AreaLight3D.md#entry-ea12c65017b2a7) — Дополнительные методы в дампе Windows
+- [Callable · `get_argument_count() → int`](../api/type-Callable.md#entry-f2d08f6ad3b84c) — Методы
+- [RDTextureFormat · `get_array_layers() → int`](../api/type-RDTextureFormat.md#entry-98c4ca1c5b6c26) — Дополнительные методы в дампе Windows
+- [OpenXRSpatialCapabilityConfigurationAruco · `get_aruco_dict() → enum::OpenXRSpatialCapabilityConfigurationAruco.ArucoDict`](../api/type-OpenXRSpatialCapabilityConfigurationAruco.md#entry-1ac2c61a477951) — Дополнительные методы в дампе Windows
+- [NodePath · `get_as_property_path() → NodePath`](../api/type-NodePath.md#entry-3dc2ca9ac4b2fa) — Методы
+- [Range · `get_as_ratio() → float`](../api/type-Range.md#entry-a75674f9cc61b3) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_as_text() → String`](../api/type-FileAccess.md#entry-7230107cc07c27) — Методы
+- [Shortcut · `get_as_text() → String`](../api/type-Shortcut.md#entry-7230107cc07c27) — Методы
+- [Font · `get_ascent(font_size: int = 16) → float`](../api/type-Font.md#entry-73c9e75f7e92c1) — Методы
+- [Projection · `get_aspect() → float`](../api/type-Projection.md#entry-25560ba1feb2eb) — Методы
+- [OpenXRCompositionLayerCylinder · `get_aspect_ratio() → float`](../api/type-OpenXRCompositionLayerCylinder.md#entry-08397695cea8da) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_assigned_animation() → StringName`](../api/type-AnimationPlayer.md#entry-566d25dcaefe21) — Дополнительные методы в дампе Windows
+- [AtlasTexture · `get_atlas() → Texture2D`](../api/type-AtlasTexture.md#entry-6afb7446158844) — Дополнительные методы в дампе Windows
+- [TileSetAtlasSource · `get_atlas_grid_size() → Vector2i`](../api/type-TileSetAtlasSource.md#entry-c7b29418817c6f) — Методы
+- [VisualShaderNodeFrame · `get_attached_nodes() → PackedInt32Array`](../api/type-VisualShaderNodeFrame.md#entry-897c24aaf4e61e) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_attached_nodes_of_frame(frame: StringName) → StringName[]`](../api/type-GraphEdit.md#entry-e61d72e5a2e64f) — Методы
+- [RDPipelineColorBlendState · `get_attachments() → typedarray::RDPipelineColorBlendStateAttachment`](../api/type-RDPipelineColorBlendState.md#entry-88f2e2c6e4a070) — Дополнительные методы в дампе Windows
+- [AudioEffectCompressor · `get_attack_us() → float`](../api/type-AudioEffectCompressor.md#entry-df353416bcad2c) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer2D · `get_attenuation() → float`](../api/type-AudioStreamPlayer2D.md#entry-a0167a4fe9f451) — Дополнительные методы в дампе Windows
+- [GPUParticlesAttractor3D · `get_attenuation() → float`](../api/type-GPUParticlesAttractor3D.md#entry-a0167a4fe9f451) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_attenuation_filter_cutoff_hz() → float`](../api/type-AudioStreamPlayer3D.md#entry-9c965c6a37b313) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_attenuation_filter_db() → float`](../api/type-AudioStreamPlayer3D.md#entry-6ccf0cfa109235) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_attenuation_model() → enum::AudioStreamPlayer3D.AttenuationModel`](../api/type-AudioStreamPlayer3D.md#entry-2735a6d3c0bf7f) — Дополнительные методы в дампе Windows
+- [XMLParser · `get_attribute_count() → int`](../api/type-XMLParser.md#entry-6c1c619e5c6b05) — Методы
+- [XMLParser · `get_attribute_name(idx: int) → String`](../api/type-XMLParser.md#entry-8952a78e1d479d) — Методы
+- [XMLParser · `get_attribute_value(idx: int) → String`](../api/type-XMLParser.md#entry-b887a7683ef5cb) — Методы
+- [Camera3D · `get_attributes() → CameraAttributes`](../api/type-Camera3D.md#entry-3a706698fd70f7) — Дополнительные методы в дампе Windows
+- [Area2D · `get_audio_bus_name() → StringName`](../api/type-Area2D.md#entry-735af4c7afd8e7) — Дополнительные методы в дампе Windows
+- [Area3D · `get_audio_bus_name() → StringName`](../api/type-Area3D.md#entry-735af4c7afd8e7) — Дополнительные методы в дампе Windows
+- [Viewport · `get_audio_listener_2d() → AudioListener2D`](../api/type-Viewport.md#entry-a08295bc526599) — Методы
+- [Viewport · `get_audio_listener_3d() → AudioListener3D`](../api/type-Viewport.md#entry-1e02e348b8396f) — Методы
+- [AnimationMixer · `get_audio_max_polyphony() → int`](../api/type-AnimationMixer.md#entry-75dfd3869394e2) — Дополнительные методы в дампе Windows
+- [VideoStreamPlayer · `get_audio_track() → int`](../api/type-VideoStreamPlayer.md#entry-707a4029f8bdc4) — Дополнительные методы в дампе Windows
+- [SceneMultiplayer · `get_auth_callback() → Callable`](../api/type-SceneMultiplayer.md#entry-08b7e188c2acd6) — Дополнительные методы в дампе Windows
+- [SceneMultiplayer · `get_auth_timeout() → float`](../api/type-SceneMultiplayer.md#entry-95038b4abd818b) — Дополнительные методы в дампе Windows
+- [SceneMultiplayer · `get_authenticating_peers() → PackedInt32Array`](../api/type-SceneMultiplayer.md#entry-06b861abb23984) — Методы
+- [Engine · `get_author_info() → Dictionary`](../api/type-Engine.md#entry-9f91dac5b25005) — Методы
+- [CodeEdit · `get_auto_brace_completion_close_key(open_key: String) → String`](../api/type-CodeEdit.md#entry-f8cc9342fa09e1) — Методы
+- [CodeEdit · `get_auto_brace_completion_pairs() → Dictionary`](../api/type-CodeEdit.md#entry-b4c3f269778a8e) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_auto_capture_duration() → float`](../api/type-AnimationPlayer.md#entry-e2bea06ce9290c) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_auto_capture_ease_type() → enum::Tween.EaseType`](../api/type-AnimationPlayer.md#entry-84a46d559577c3) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_auto_capture_transition_type() → enum::Tween.TransitionType`](../api/type-AnimationPlayer.md#entry-ea7fc801c2c6c8) — Дополнительные методы в дампе Windows
+- [PhysicalBone2D · `get_auto_configure_joint() → bool`](../api/type-PhysicalBone2D.md#entry-4d0b7cd5c86ba9) — Дополнительные методы в дампе Windows
+- [CameraAttributesPhysical · `get_auto_exposure_max_exposure_value() → float`](../api/type-CameraAttributesPhysical.md#entry-8ebc50df8fcf1b) — Дополнительные методы в дампе Windows
+- [CameraAttributesPractical · `get_auto_exposure_max_sensitivity() → float`](../api/type-CameraAttributesPractical.md#entry-dcab9050db6ec9) — Дополнительные методы в дампе Windows
+- [CameraAttributesPhysical · `get_auto_exposure_min_exposure_value() → float`](../api/type-CameraAttributesPhysical.md#entry-45ff38ea53b776) — Дополнительные методы в дампе Windows
+- [CameraAttributesPractical · `get_auto_exposure_min_sensitivity() → float`](../api/type-CameraAttributesPractical.md#entry-04286d26bd25aa) — Дополнительные методы в дампе Windows
+- [CameraAttributes · `get_auto_exposure_scale() → float`](../api/type-CameraAttributes.md#entry-233111c0bfbbb3) — Дополнительные методы в дампе Windows
+- [CameraAttributes · `get_auto_exposure_speed() → float`](../api/type-CameraAttributes.md#entry-3186591b68effd) — Дополнительные методы в дампе Windows
+- [CodeEdit · `get_auto_indent_prefixes() → typedarray::String`](../api/type-CodeEdit.md#entry-7b30b9e0e3a533) — Дополнительные методы в дампе Windows
+- [Node · `get_auto_translate_mode() → enum::Node.AutoTranslateMode`](../api/type-Node.md#entry-6c2d588c4599df) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_auto_translate_mode(column: int) → int`](../api/type-TreeItem.md#entry-379dee84a98741) — Методы
+- [AnimationNodeBlendSpace2D · `get_auto_triangles() → bool`](../api/type-AnimationNodeBlendSpace2D.md#entry-77566d3f894d06) — Дополнительные методы в дампе Windows
+- [Bone2D · `get_autocalculate_length_and_angle() → bool`](../api/type-Bone2D.md#entry-8ce0d0202db91e) — Методы
+- [AnimatedSprite2D · `get_autoplay() → String`](../api/type-AnimatedSprite2D.md#entry-1e7221d69f8cf7) — Дополнительные методы в дампе Windows
+- [AnimatedSprite3D · `get_autoplay() → String`](../api/type-AnimatedSprite3D.md#entry-1e7221d69f8cf7) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_autoplay() → StringName`](../api/type-AnimationPlayer.md#entry-060bd50d87356b) — Дополнительные методы в дампе Windows
+- [AnimationNodeOneShot · `get_autorestart_delay() → float`](../api/type-AnimationNodeOneShot.md#entry-a1a1c143e8ae25) — Дополнительные методы в дампе Windows
+- [AnimationNodeOneShot · `get_autorestart_random_delay() → float`](../api/type-AnimationNodeOneShot.md#entry-2714bcb177eb12) — Дополнительные методы в дампе Windows
+- [Parallax2D · `get_autoscroll() → Vector2`](../api/type-Parallax2D.md#entry-a28003d27e0375) — Дополнительные методы в дампе Windows
+- [GraphFrame · `get_autoshrink_margin() → int`](../api/type-GraphFrame.md#entry-77ddc81b99e497) — Дополнительные методы в дампе Windows
+- [Button · `get_autowrap_mode() → enum::TextServer.AutowrapMode`](../api/type-Button.md#entry-077be92a7e589c) — Дополнительные методы в дампе Windows
+- [Label · `get_autowrap_mode() → enum::TextServer.AutowrapMode`](../api/type-Label.md#entry-077be92a7e589c) — Дополнительные методы в дампе Windows
+- [Label3D · `get_autowrap_mode() → enum::TextServer.AutowrapMode`](../api/type-Label3D.md#entry-077be92a7e589c) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_autowrap_mode() → enum::TextServer.AutowrapMode`](../api/type-RichTextLabel.md#entry-077be92a7e589c) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_autowrap_mode() → enum::TextServer.AutowrapMode`](../api/type-TextEdit.md#entry-077be92a7e589c) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_autowrap_mode() → enum::TextServer.AutowrapMode`](../api/type-TextMesh.md#entry-077be92a7e589c) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_autowrap_mode(column: int) → int`](../api/type-TreeItem.md#entry-9d69aa4935a767) — Методы
+- [Button · `get_autowrap_trim_flags() → bitfield::TextServer.LineBreakFlag`](../api/type-Button.md#entry-188db917ff5e0d) — Дополнительные методы в дампе Windows
+- [Label · `get_autowrap_trim_flags() → bitfield::TextServer.LineBreakFlag`](../api/type-Label.md#entry-188db917ff5e0d) — Дополнительные методы в дампе Windows
+- [Label3D · `get_autowrap_trim_flags() → bitfield::TextServer.LineBreakFlag`](../api/type-Label3D.md#entry-188db917ff5e0d) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_autowrap_trim_flags() → bitfield::TextServer.LineBreakFlag`](../api/type-RichTextLabel.md#entry-188db917ff5e0d) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_autowrap_trim_flags(column: int) → int`](../api/type-TreeItem.md#entry-d2883fca6e4d3c) — Методы
+- [StreamPeer · `get_available_bytes() → int`](../api/type-StreamPeer.md#entry-e4ce58dd032ddd) — Методы
+- [OpenXRInterface · `get_available_display_refresh_rates() → Array`](../api/type-OpenXRInterface.md#entry-7cc3eb16341616) — Методы
+- [WebXRInterface · `get_available_display_refresh_rates() → Array`](../api/type-WebXRInterface.md#entry-7cc3eb16341616) — Методы
+- [EditorDock · `get_available_layouts() → bitfield::EditorDock.DockLayout`](../api/type-EditorDock.md#entry-26028da68fabbf) — Дополнительные методы в дампе Windows
+- [PacketPeer · `get_available_packet_count() → int`](../api/type-PacketPeer.md#entry-132397540e8796) — Методы
+- [AStar2D · `get_available_point_id() → int`](../api/type-AStar2D.md#entry-9cdcdc901a6eda) — Методы
+- [AStar3D · `get_available_point_id() → int`](../api/type-AStar3D.md#entry-9cdcdc901a6eda) — Методы
+- [NavigationAgent2D · `get_avoidance_enabled() → bool`](../api/type-NavigationAgent2D.md#entry-c4c7d41cacbe6b) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_avoidance_enabled() → bool`](../api/type-NavigationAgent3D.md#entry-c4c7d41cacbe6b) — Дополнительные методы в дампе Windows
+- [NavigationObstacle2D · `get_avoidance_enabled() → bool`](../api/type-NavigationObstacle2D.md#entry-c4c7d41cacbe6b) — Дополнительные методы в дампе Windows
+- [NavigationObstacle3D · `get_avoidance_enabled() → bool`](../api/type-NavigationObstacle3D.md#entry-c4c7d41cacbe6b) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_avoidance_layer_value(layer_number: int) → bool`](../api/type-NavigationAgent2D.md#entry-ef7292bb25fb93) — Методы
+- [NavigationAgent3D · `get_avoidance_layer_value(layer_number: int) → bool`](../api/type-NavigationAgent3D.md#entry-ef7292bb25fb93) — Методы
+- [NavigationObstacle2D · `get_avoidance_layer_value(layer_number: int) → bool`](../api/type-NavigationObstacle2D.md#entry-ef7292bb25fb93) — Методы
+- [NavigationObstacle3D · `get_avoidance_layer_value(layer_number: int) → bool`](../api/type-NavigationObstacle3D.md#entry-ef7292bb25fb93) — Методы
+- [NavigationAgent2D · `get_avoidance_layers() → int`](../api/type-NavigationAgent2D.md#entry-2184cb94ae03f1) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_avoidance_layers() → int`](../api/type-NavigationAgent3D.md#entry-2184cb94ae03f1) — Дополнительные методы в дампе Windows
+- [NavigationObstacle2D · `get_avoidance_layers() → int`](../api/type-NavigationObstacle2D.md#entry-2184cb94ae03f1) — Дополнительные методы в дампе Windows
+- [NavigationObstacle3D · `get_avoidance_layers() → int`](../api/type-NavigationObstacle3D.md#entry-2184cb94ae03f1) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_avoidance_mask() → int`](../api/type-NavigationAgent2D.md#entry-e814ec8bac5720) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_avoidance_mask() → int`](../api/type-NavigationAgent3D.md#entry-e814ec8bac5720) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_avoidance_mask_value(mask_number: int) → bool`](../api/type-NavigationAgent2D.md#entry-4bf27aaf91b405) — Методы
+- [NavigationAgent3D · `get_avoidance_mask_value(mask_number: int) → bool`](../api/type-NavigationAgent3D.md#entry-4bf27aaf91b405) — Методы
+- [NavigationAgent2D · `get_avoidance_priority() → float`](../api/type-NavigationAgent2D.md#entry-ec00ce60b1be80) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_avoidance_priority() → float`](../api/type-NavigationAgent3D.md#entry-ec00ce60b1be80) — Дополнительные методы в дампе Windows
+- [Input · `get_axis(negative_action: StringName, positive_action: StringName) → float`](../api/type-Input.md#entry-d91182a4fe21ee) — Методы
+- [InputEventJoypadMotion · `get_axis() → enum::JoyAxis`](../api/type-InputEventJoypadMotion.md#entry-9873fc0e64e908) — Дополнительные методы в дампе Windows
+- [Quaternion · `get_axis() → Vector3`](../api/type-Quaternion.md#entry-9e63986184bafc) — Методы
+- [SpriteBase3D · `get_axis() → enum::Vector3.Axis`](../api/type-SpriteBase3D.md#entry-e82decb17128e3) — Дополнительные методы в дампе Windows
+- [CopyTransformModifier3D · `get_axis_flags(index: int) → int`](../api/type-CopyTransformModifier3D.md#entry-49e4f4026bd21c) — Методы
+- [PhysicsBody3D · `get_axis_lock(axis: int) → bool`](../api/type-PhysicsBody3D.md#entry-debbaa96a70d9a) — Методы
+- [InputEventJoypadMotion · `get_axis_value() → float`](../api/type-InputEventJoypadMotion.md#entry-093226d9c46271) — Дополнительные методы в дампе Windows
+- [SegmentShape2D · `get_b() → Vector2`](../api/type-SegmentShape2D.md#entry-b08f31b151bf81) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_back_op_compare() → enum::RenderingDevice.CompareOperator`](../api/type-RDPipelineDepthStencilState.md#entry-ee8aa481514bae) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_back_op_compare_mask() → int`](../api/type-RDPipelineDepthStencilState.md#entry-2a56fe4b574a9f) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_back_op_depth_fail() → enum::RenderingDevice.StencilOperation`](../api/type-RDPipelineDepthStencilState.md#entry-82bbd00e30fdba) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_back_op_fail() → enum::RenderingDevice.StencilOperation`](../api/type-RDPipelineDepthStencilState.md#entry-0e0c98666e9929) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_back_op_pass() → enum::RenderingDevice.StencilOperation`](../api/type-RDPipelineDepthStencilState.md#entry-940e2cc6541415) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_back_op_reference() → int`](../api/type-RDPipelineDepthStencilState.md#entry-6a952b1b96ed79) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_back_op_write_mask() → int`](../api/type-RDPipelineDepthStencilState.md#entry-53f15806b5264d) — Дополнительные методы в дампе Windows
+- [Environment · `get_background() → enum::Environment.BGMode`](../api/type-Environment.md#entry-bba73825477333) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_backlight() → Color`](../api/type-BaseMaterial3D.md#entry-a6cff4b08f851f) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_bake_fps() → float`](../api/type-GLTFState.md#entry-d507fa2fb401bc) — Дополнительные методы в дампе Windows
+- [Curve2D · `get_bake_interval() → float`](../api/type-Curve2D.md#entry-a26d467b83939b) — Дополнительные методы в дампе Windows
+- [Curve3D · `get_bake_interval() → float`](../api/type-Curve3D.md#entry-a26d467b83939b) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollisionSDF3D · `get_bake_mask() → int`](../api/type-GPUParticlesCollisionSDF3D.md#entry-e955e5f58f5866) — Дополнительные методы в дампе Windows
+- [OccluderInstance3D · `get_bake_mask() → int`](../api/type-OccluderInstance3D.md#entry-e955e5f58f5866) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollisionSDF3D · `get_bake_mask_value(layer_number: int) → bool`](../api/type-GPUParticlesCollisionSDF3D.md#entry-8ef0ccfa629d29) — Методы
+- [OccluderInstance3D · `get_bake_mask_value(layer_number: int) → bool`](../api/type-OccluderInstance3D.md#entry-8ef0ccfa629d29) — Методы
+- [GridMap · `get_bake_mesh_instance(idx: int) → RID`](../api/type-GridMap.md#entry-aedc59e2f15c14) — Методы
+- [GridMap · `get_bake_meshes() → Array`](../api/type-GridMap.md#entry-63e520a0a05591) — Методы
+- [Light3D · `get_bake_mode() → enum::Light3D.BakeMode`](../api/type-Light3D.md#entry-4c56fa9b1b03c2) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_bake_quality() → enum::LightmapGI.BakeQuality`](../api/type-LightmapGI.md#entry-70902afe2f64fc) — Дополнительные методы в дампе Windows
+- [Curve · `get_bake_resolution() → int`](../api/type-Curve.md#entry-3d58544fbc1361) — Дополнительные методы в дампе Windows
+- [OccluderInstance3D · `get_bake_simplification_distance() → float`](../api/type-OccluderInstance3D.md#entry-bafc5365967878) — Дополнительные методы в дампе Windows
+- [Curve2D · `get_baked_length() → float`](../api/type-Curve2D.md#entry-469254aa4c39a5) — Методы
+- [Curve3D · `get_baked_length() → float`](../api/type-Curve3D.md#entry-469254aa4c39a5) — Методы
+- [Curve2D · `get_baked_points() → PackedVector2Array`](../api/type-Curve2D.md#entry-ef2f7afc603050) — Методы
+- [Curve3D · `get_baked_points() → PackedVector3Array`](../api/type-Curve3D.md#entry-44991603ffe157) — Методы
+- [Curve3D · `get_baked_tilts() → PackedFloat32Array`](../api/type-Curve3D.md#entry-5e40fe94c552f5) — Методы
+- [Curve3D · `get_baked_up_vectors() → PackedVector3Array`](../api/type-Curve3D.md#entry-dc75e36961e5da) — Методы
+- [NavigationPolygon · `get_baking_rect() → Rect2`](../api/type-NavigationPolygon.md#entry-85ed0df25f30dc) — Дополнительные методы в дампе Windows
+- [NavigationPolygon · `get_baking_rect_offset() → Vector2`](../api/type-NavigationPolygon.md#entry-f3a8baec7e93c1) — Дополнительные методы в дампе Windows
+- [AudioEffectEQ · `get_band_count() → int`](../api/type-AudioEffectEQ.md#entry-5141cbb0df60a9) — Методы
+- [AudioEffectEQ · `get_band_gain_db(band_idx: int) → float`](../api/type-AudioEffectEQ.md#entry-6b071a5cf8a0e3) — Методы
+- [AudioStreamMP3 · `get_bar_beats() → int`](../api/type-AudioStreamMP3.md#entry-a2c52df9e9821d) — Дополнительные методы в дампе Windows
+- [AudioStreamOggVorbis · `get_bar_beats() → int`](../api/type-AudioStreamOggVorbis.md#entry-a2c52df9e9821d) — Дополнительные методы в дампе Windows
+- [VisualInstance3D · `get_base() → RID`](../api/type-VisualInstance3D.md#entry-f13e382b66c736) — Методы
+- [DisplayServer · `get_base_color() → Color`](../api/type-DisplayServer.md#entry-8a151807fbb0e6) — Методы
+- [EditorInterface · `get_base_control() → Control`](../api/type-EditorInterface.md#entry-3c436435ce0332) — Методы
+- [String · `get_base_dir() → String`](../api/type-String.md#entry-a05bd695ba522b) — Методы
+- [StringName · `get_base_dir() → String`](../api/type-StringName.md#entry-a05bd695ba522b) — Методы
+- [ScriptEditorBase · `get_base_editor() → Control`](../api/type-ScriptEditorBase.md#entry-d8cd4962a293a7) — Методы
+- [RDShaderFile · `get_base_error() → String`](../api/type-RDShaderFile.md#entry-b98657fbf97a44) — Дополнительные методы в дампе Windows
+- [FontVariation · `get_base_font() → Font`](../api/type-FontVariation.md#entry-a5eea8fab881ed) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_base_path() → String`](../api/type-GLTFState.md#entry-5c28fd1ea310e0) — Дополнительные методы в дампе Windows
+- [DPITexture · `get_base_scale() → float`](../api/type-DPITexture.md#entry-869613f95fd350) — Дополнительные методы в дампе Windows
+- [SceneState · `get_base_scene_state() → SceneState`](../api/type-SceneState.md#entry-87b6e42424a14d) — Методы
+- [Script · `get_base_script() → Script`](../api/type-Script.md#entry-362b9f9cae4cda) — Методы
+- [MeshTexture · `get_base_texture() → Texture2D`](../api/type-MeshTexture.md#entry-88245ea4126a8f) — Дополнительные методы в дампе Windows
+- [EditorResourcePicker · `get_base_type() → String`](../api/type-EditorResourcePicker.md#entry-3902524728d7b2) — Дополнительные методы в дампе Windows
+- [FontVariation · `get_baseline_offset() → float`](../api/type-FontVariation.md#entry-26e37046dc13da) — Дополнительные методы в дампе Windows
+- [String · `get_basename() → String`](../api/type-String.md#entry-53ce0ea5e2eb33) — Методы
+- [StringName · `get_basename() → String`](../api/type-StringName.md#entry-53ce0ea5e2eb33) — Методы
+- [Node3D · `get_basis() → Basis`](../api/type-Node3D.md#entry-94bfde1ade34eb) — Дополнительные методы в дампе Windows
+- [GridMap · `get_basis_with_orthogonal_index(index: int) → Basis`](../api/type-GridMap.md#entry-2e720d084bc57b) — Методы
+- [AudioStreamMP3 · `get_beat_count() → int`](../api/type-AudioStreamMP3.md#entry-a9baa224f944ab) — Дополнительные методы в дампе Windows
+- [AudioStreamOggVorbis · `get_beat_count() → int`](../api/type-AudioStreamOggVorbis.md#entry-a9baa224f944ab) — Дополнительные методы в дампе Windows
+- [Control · `get_begin() → Vector2`](../api/type-Control.md#entry-039a908c489395) — Методы
+- [Line2D · `get_begin_cap_mode() → enum::Line2D.LineCapMode`](../api/type-Line2D.md#entry-bac0b04717085e) — Дополнительные методы в дампе Windows
+- [Environment · `get_bg_color() → Color`](../api/type-Environment.md#entry-87fe2f1abc8189) — Дополнительные методы в дампе Windows
+- [StyleBoxFlat · `get_bg_color() → Color`](../api/type-StyleBoxFlat.md#entry-87fe2f1abc8189) — Дополнительные методы в дампе Windows
+- [Environment · `get_bg_energy_multiplier() → float`](../api/type-Environment.md#entry-5e563d78db8401) — Дополнительные методы в дампе Windows
+- [Environment · `get_bg_intensity() → float`](../api/type-Environment.md#entry-c85d689fa7dff0) — Дополнительные методы в дампе Windows
+- [Joint2D · `get_bias() → float`](../api/type-Joint2D.md#entry-1efdbfa16428f4) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_bias() → float`](../api/type-LightmapGI.md#entry-1efdbfa16428f4) — Дополнительные методы в дампе Windows
+- [VoxelGIData · `get_bias() → float`](../api/type-VoxelGIData.md#entry-1efdbfa16428f4) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_billboard_mode() → enum::BaseMaterial3D.BillboardMode`](../api/type-BaseMaterial3D.md#entry-8d903c9f7cfec5) — Дополнительные методы в дампе Windows
+- [Label3D · `get_billboard_mode() → enum::BaseMaterial3D.BillboardMode`](../api/type-Label3D.md#entry-8d903c9f7cfec5) — Дополнительные методы в дампе Windows
+- [SpriteBase3D · `get_billboard_mode() → enum::BaseMaterial3D.BillboardMode`](../api/type-SpriteBase3D.md#entry-8d903c9f7cfec5) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeBillboard · `get_billboard_type() → enum::VisualShaderNodeBillboard.BillboardType`](../api/type-VisualShaderNodeBillboard.md#entry-acf10c803d0866) — Дополнительные методы в дампе Windows
+- [Skin · `get_bind_bone(bind_index: int) → int`](../api/type-Skin.md#entry-cb0f8ffdca34dd) — Методы
+- [Skin · `get_bind_count() → int`](../api/type-Skin.md#entry-f4ef65e20aa059) — Методы
+- [Skin · `get_bind_name(bind_index: int) → StringName`](../api/type-Skin.md#entry-68a0edde98c7d2) — Методы
+- [Skin · `get_bind_pose(bind_index: int) → Transform3D`](../api/type-Skin.md#entry-b6c17b1ba7120e) — Методы
+- [OpenXRInteractionProfile · `get_binding(index: int) → OpenXRIPBinding`](../api/type-OpenXRInteractionProfile.md#entry-2afc550aafd2b5) — Методы
+- [RDUniform · `get_binding() → int`](../api/type-RDUniform.md#entry-d24fa29268223c) — Дополнительные методы в дампе Windows
+- [RDVertexAttribute · `get_binding() → int`](../api/type-RDVertexAttribute.md#entry-d24fa29268223c) — Дополнительные методы в дампе Windows
+- [OpenXRInteractionProfile · `get_binding_count() → int`](../api/type-OpenXRInteractionProfile.md#entry-f41a79f77002e3) — Методы
+- [OpenXRBindingModifierEditor · `get_binding_modifier() → OpenXRBindingModifier`](../api/type-OpenXRBindingModifierEditor.md#entry-4b9096fc4607f4) — Методы
+- [OpenXRIPBinding · `get_binding_modifier(index: int) → OpenXRActionBindingModifier`](../api/type-OpenXRIPBinding.md#entry-0380103bdb78ea) — Методы
+- [OpenXRInteractionProfile · `get_binding_modifier(index: int) → OpenXRIPBindingModifier`](../api/type-OpenXRInteractionProfile.md#entry-aea7cf95ffc32b) — Методы
+- [OpenXRIPBinding · `get_binding_modifier_count() → int`](../api/type-OpenXRIPBinding.md#entry-34b991e53ef3e2) — Методы
+- [OpenXRInteractionProfile · `get_binding_modifier_count() → int`](../api/type-OpenXRInteractionProfile.md#entry-34b991e53ef3e2) — Методы
+- [OpenXRIPBinding · `get_binding_modifiers() → Array`](../api/type-OpenXRIPBinding.md#entry-8716faa19a4f7f) — Дополнительные методы в дампе Windows
+- [OpenXRInteractionProfile · `get_binding_modifiers() → Array`](../api/type-OpenXRInteractionProfile.md#entry-8716faa19a4f7f) — Дополнительные методы в дампе Windows
+- [OpenXRIPBinding · `get_binding_path() → String`](../api/type-OpenXRIPBinding.md#entry-17d2f7ff6f776d) — Дополнительные методы в дампе Windows
+- [OpenXRInteractionProfile · `get_bindings() → Array`](../api/type-OpenXRInteractionProfile.md#entry-bbad365060f690) — Дополнительные методы в дампе Windows
+- [BitMap · `get_bit(x: int, y: int) → bool`](../api/type-BitMap.md#entry-1fe4b03a005d43) — Методы
+- [TouchScreenButton · `get_bitmask() → BitMap`](../api/type-TouchScreenButton.md#entry-597b7ee2fc672f) — Дополнительные методы в дампе Windows
+- [BitMap · `get_bitv(position: Vector2i) → bool`](../api/type-BitMap.md#entry-be28af71293161) — Методы
+- [RDAccelerationStructureInstance · `get_blas() → RID`](../api/type-RDAccelerationStructureInstance.md#entry-3e01803382d39e) — Дополнительные методы в дампе Windows
+- [RDPipelineColorBlendState · `get_blend_constant() → Color`](../api/type-RDPipelineColorBlendState.md#entry-2eb3b859d21d69) — Дополнительные методы в дампе Windows
+- [ReflectionProbe · `get_blend_distance() → float`](../api/type-ReflectionProbe.md#entry-b0783fe8af0dc1) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace1D · `get_blend_mode() → enum::AnimationNodeBlendSpace1D.BlendMode`](../api/type-AnimationNodeBlendSpace1D.md#entry-bca68806fb9a47) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace2D · `get_blend_mode() → enum::AnimationNodeBlendSpace2D.BlendMode`](../api/type-AnimationNodeBlendSpace2D.md#entry-fde01c3f3db12b) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_blend_mode() → enum::BaseMaterial3D.BlendMode`](../api/type-BaseMaterial3D.md#entry-e6c1e83ad4e511) — Дополнительные методы в дампе Windows
+- [BlitMaterial · `get_blend_mode() → enum::BlitMaterial.BlendMode`](../api/type-BlitMaterial.md#entry-a1df51b79b946a) — Дополнительные методы в дампе Windows
+- [CanvasItemMaterial · `get_blend_mode() → enum::CanvasItemMaterial.BlendMode`](../api/type-CanvasItemMaterial.md#entry-6a5b78da6799c0) — Дополнительные методы в дампе Windows
+- [Light2D · `get_blend_mode() → enum::Light2D.BlendMode`](../api/type-Light2D.md#entry-a301fbe7c0e9be) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace1D · `get_blend_point_count() → int`](../api/type-AnimationNodeBlendSpace1D.md#entry-2969e76eecf3d4) — Методы
+- [AnimationNodeBlendSpace2D · `get_blend_point_count() → int`](../api/type-AnimationNodeBlendSpace2D.md#entry-2969e76eecf3d4) — Методы
+- [AnimationNodeBlendSpace1D · `get_blend_point_name(point: int) → StringName`](../api/type-AnimationNodeBlendSpace1D.md#entry-17eab1105c97de) — Методы
+- [AnimationNodeBlendSpace2D · `get_blend_point_name(point: int) → StringName`](../api/type-AnimationNodeBlendSpace2D.md#entry-17eab1105c97de) — Методы
+- [AnimationNodeBlendSpace1D · `get_blend_point_node(point: int) → AnimationRootNode`](../api/type-AnimationNodeBlendSpace1D.md#entry-7d968b68094afd) — Методы
+- [AnimationNodeBlendSpace2D · `get_blend_point_node(point: int) → AnimationRootNode`](../api/type-AnimationNodeBlendSpace2D.md#entry-7d968b68094afd) — Методы
+- [AnimationNodeBlendSpace1D · `get_blend_point_position(point: int) → float`](../api/type-AnimationNodeBlendSpace1D.md#entry-c6bbc8450cf61d) — Методы
+- [AnimationNodeBlendSpace2D · `get_blend_point_position(point: int) → Vector2`](../api/type-AnimationNodeBlendSpace2D.md#entry-22942470e4e28f) — Методы
+- [XRFaceTracker · `get_blend_shape(blend_shape: int) → float`](../api/type-XRFaceTracker.md#entry-b5d33f67a8d0f8) — Методы
+- [ArrayMesh · `get_blend_shape_count() → int`](../api/type-ArrayMesh.md#entry-13ede6acbf93f8) — Методы
+- [ImporterMesh · `get_blend_shape_count() → int`](../api/type-ImporterMesh.md#entry-13ede6acbf93f8) — Методы
+- [MeshInstance3D · `get_blend_shape_count() → int`](../api/type-MeshInstance3D.md#entry-13ede6acbf93f8) — Методы
+- [ArrayMesh · `get_blend_shape_mode() → enum::Mesh.BlendShapeMode`](../api/type-ArrayMesh.md#entry-45e93ce93f6bfd) — Дополнительные методы в дампе Windows
+- [ImporterMesh · `get_blend_shape_mode() → int`](../api/type-ImporterMesh.md#entry-c839602c0b1ccd) — Методы
+- [ArrayMesh · `get_blend_shape_name(index: int) → StringName`](../api/type-ArrayMesh.md#entry-3cf034301989ef) — Методы
+- [ImporterMesh · `get_blend_shape_name(blend_shape_idx: int) → String`](../api/type-ImporterMesh.md#entry-b5e9ca6e07d421) — Методы
+- [MeshInstance3D · `get_blend_shape_value(blend_shape_idx: int) → float`](../api/type-MeshInstance3D.md#entry-f48d94c481e605) — Методы
+- [XRFaceTracker · `get_blend_shapes() → PackedFloat32Array`](../api/type-XRFaceTracker.md#entry-9833f620f3c163) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_blend_time(animation_from: StringName, animation_to: StringName) → float`](../api/type-AnimationPlayer.md#entry-a7185ac97d9755) — Методы
+- [GLTFMesh · `get_blend_weights() → PackedFloat32Array`](../api/type-GLTFMesh.md#entry-ddf9dd8fa017be) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_blue_swizzle() → enum::OpenXRCompositionLayer.Swizzle`](../api/type-OpenXRCompositionLayer.md#entry-afb315aa365f55) — Дополнительные методы в дампе Windows
+- [XRBodyTracker · `get_body_flags() → bitfield::XRBodyTracker.BodyFlags`](../api/type-XRBodyTracker.md#entry-80db728ae5b523) — Дополнительные методы в дампе Windows
+- [PhysicalBone3D · `get_body_offset() → Transform3D`](../api/type-PhysicalBone3D.md#entry-c90a7340230906) — Дополнительные методы в дампе Windows
+- [HTTPRequest · `get_body_size() → int`](../api/type-HTTPRequest.md#entry-05de0a4b68d799) — Методы
+- [HTTPRequest · `get_body_size_limit() → int`](../api/type-HTTPRequest.md#entry-4f65cbc4d2807d) — Дополнительные методы в дампе Windows
+- [XRBodyModifier3D · `get_body_tracker() → StringName`](../api/type-XRBodyModifier3D.md#entry-ce81eea86fd3c0) — Дополнительные методы в дампе Windows
+- [GLTFPhysicsBody · `get_body_type() → String`](../api/type-GLTFPhysicsBody.md#entry-91d1c287ca676a) — Дополнительные методы в дампе Windows
+- [XRBodyModifier3D · `get_body_update() → bitfield::XRBodyModifier3D.BodyUpdate`](../api/type-XRBodyModifier3D.md#entry-e1138ef886a951) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_bone() → int`](../api/type-LookAtModifier3D.md#entry-a48274cf0d2bdb) — Дополнительные методы в дампе Windows
+- [ModifierBoneTarget3D · `get_bone() → int`](../api/type-ModifierBoneTarget3D.md#entry-a48274cf0d2bdb) — Дополнительные методы в дампе Windows
+- [Skeleton2D · `get_bone(idx: int) → Bone2D`](../api/type-Skeleton2D.md#entry-2c6af031ce00c5) — Методы
+- [SpringBoneCollision3D · `get_bone() → int`](../api/type-SpringBoneCollision3D.md#entry-a48274cf0d2bdb) — Дополнительные методы в дампе Windows
+- [PhysicalBone2D · `get_bone2d_index() → int`](../api/type-PhysicalBone2D.md#entry-4d2adab0cf2c94) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DLookAt · `get_bone2d_node() → NodePath`](../api/type-SkeletonModification2DLookAt.md#entry-b4d30c92a361cf) — Дополнительные методы в дампе Windows
+- [PhysicalBone2D · `get_bone2d_nodepath() → NodePath`](../api/type-PhysicalBone2D.md#entry-2a32e5955cab5a) — Дополнительные методы в дампе Windows
+- [Bone2D · `get_bone_angle() → float`](../api/type-Bone2D.md#entry-c586de611f2185) — Методы
+- [GLTFSkeleton · `get_bone_attachment(idx: int) → BoneAttachment3D`](../api/type-GLTFSkeleton.md#entry-80d11ee5df13e0) — Методы
+- [GLTFSkeleton · `get_bone_attachment_count() → int`](../api/type-GLTFSkeleton.md#entry-71d8ced3992662) — Методы
+- [Skeleton3D · `get_bone_children(bone_idx: int) → PackedInt32Array`](../api/type-Skeleton3D.md#entry-6249e5b6c6b95a) — Методы
+- [Polygon2D · `get_bone_count() → int`](../api/type-Polygon2D.md#entry-7d15e6e3efc33e) — Методы
+- [Skeleton2D · `get_bone_count() → int`](../api/type-Skeleton2D.md#entry-7d15e6e3efc33e) — Методы
+- [Skeleton3D · `get_bone_count() → int`](../api/type-Skeleton3D.md#entry-7d15e6e3efc33e) — Методы
+- [Skeleton3D · `get_bone_global_pose(bone_idx: int) → Transform3D`](../api/type-Skeleton3D.md#entry-994476b873c4b8) — Методы
+- [Skeleton3D · `get_bone_global_pose_no_override(bone_idx: int) → Transform3D`](../api/type-Skeleton3D.md#entry-e0b8c2d49b3fe0) — Методы
+- [Skeleton3D · `get_bone_global_pose_override(bone_idx: int) → Transform3D`](../api/type-Skeleton3D.md#entry-fd6c9061b60651) — Методы
+- [Skeleton3D · `get_bone_global_rest(bone_idx: int) → Transform3D`](../api/type-Skeleton3D.md#entry-fa7a2a78769f6f) — Методы
+- [PhysicalBone3D · `get_bone_id() → int`](../api/type-PhysicalBone3D.md#entry-91aad76d250493) — Методы
+- [BoneAttachment3D · `get_bone_idx() → int`](../api/type-BoneAttachment3D.md#entry-0b0ea183861ac1) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DLookAt · `get_bone_index() → int`](../api/type-SkeletonModification2DLookAt.md#entry-d6c404977c11c5) — Дополнительные методы в дампе Windows
+- [Skeleton2D · `get_bone_local_pose_override(bone_idx: int) → Transform2D`](../api/type-Skeleton2D.md#entry-530e22dff2e051) — Методы
+- [Skeleton3D · `get_bone_meta(bone_idx: int, key: StringName) → Variant`](../api/type-Skeleton3D.md#entry-ff25befd414e19) — Методы
+- [Skeleton3D · `get_bone_meta_list(bone_idx: int) → StringName[]`](../api/type-Skeleton3D.md#entry-d1ce46f55674fe) — Методы
+- [BoneAttachment3D · `get_bone_name() → String`](../api/type-BoneAttachment3D.md#entry-0be24c1729c139) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_bone_name() → String`](../api/type-LookAtModifier3D.md#entry-0be24c1729c139) — Дополнительные методы в дампе Windows
+- [ModifierBoneTarget3D · `get_bone_name() → String`](../api/type-ModifierBoneTarget3D.md#entry-0be24c1729c139) — Дополнительные методы в дампе Windows
+- [Skeleton3D · `get_bone_name(bone_idx: int) → String`](../api/type-Skeleton3D.md#entry-baf01e9fe8c5fb) — Методы
+- [SkeletonProfile · `get_bone_name(bone_idx: int) → StringName`](../api/type-SkeletonProfile.md#entry-9dde1095a48a2a) — Методы
+- [SpringBoneCollision3D · `get_bone_name() → String`](../api/type-SpringBoneCollision3D.md#entry-0be24c1729c139) — Дополнительные методы в дампе Windows
+- [Skeleton3D · `get_bone_parent(bone_idx: int) → int`](../api/type-Skeleton3D.md#entry-0b320f0ed4e9e0) — Методы
+- [SkeletonProfile · `get_bone_parent(bone_idx: int) → StringName`](../api/type-SkeletonProfile.md#entry-e78e72c7d6bdab) — Методы
+- [Polygon2D · `get_bone_path(index: int) → NodePath`](../api/type-Polygon2D.md#entry-19bef06c62d380) — Методы
+- [Skeleton3D · `get_bone_pose(bone_idx: int) → Transform3D`](../api/type-Skeleton3D.md#entry-ab04f175a62301) — Методы
+- [Skeleton3D · `get_bone_pose_position(bone_idx: int) → Vector3`](../api/type-Skeleton3D.md#entry-d0a2847c72f93b) — Методы
+- [Skeleton3D · `get_bone_pose_rotation(bone_idx: int) → Quaternion`](../api/type-Skeleton3D.md#entry-b94da1ed109a5c) — Методы
+- [Skeleton3D · `get_bone_pose_scale(bone_idx: int) → Vector3`](../api/type-Skeleton3D.md#entry-7ac5a39ab4ac30) — Методы
+- [Skeleton3D · `get_bone_rest(bone_idx: int) → Transform3D`](../api/type-Skeleton3D.md#entry-570d8000a05df7) — Методы
+- [SkeletonProfile · `get_bone_size() → int`](../api/type-SkeletonProfile.md#entry-a750f1bbc2cd20) — Дополнительные методы в дампе Windows
+- [SkeletonProfile · `get_bone_tail(bone_idx: int) → StringName`](../api/type-SkeletonProfile.md#entry-46a564e04bc36b) — Методы
+- [OpenXRHand · `get_bone_update() → enum::OpenXRHand.BoneUpdate`](../api/type-OpenXRHand.md#entry-07b2e0da316c10) — Дополнительные методы в дампе Windows
+- [XRBodyModifier3D · `get_bone_update() → enum::XRBodyModifier3D.BoneUpdate`](../api/type-XRBodyModifier3D.md#entry-0c48a61ddbb094) — Дополнительные методы в дампе Windows
+- [XRHandModifier3D · `get_bone_update() → enum::XRHandModifier3D.BoneUpdate`](../api/type-XRHandModifier3D.md#entry-955d29cd4f6e1a) — Дополнительные методы в дампе Windows
+- [Polygon2D · `get_bone_weights(index: int) → PackedFloat32Array`](../api/type-Polygon2D.md#entry-b0076efea4a5f0) — Методы
+- [CodeEdit · `get_bookmarked_lines() → PackedInt32Array`](../api/type-CodeEdit.md#entry-47f09ced52d5e8) — Методы
+- [StyleBoxFlat · `get_border_blend() → bool`](../api/type-StyleBoxFlat.md#entry-962cdb92f864f7) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_border_color() → Color`](../api/type-OpenXRCompositionLayer.md#entry-4bf2205a788599) — Дополнительные методы в дампе Windows
+- [RDSamplerState · `get_border_color() → enum::RenderingDevice.SamplerBorderColor`](../api/type-RDSamplerState.md#entry-d398fa4efac271) — Дополнительные методы в дампе Windows
+- [ReferenceRect · `get_border_color() → Color`](../api/type-ReferenceRect.md#entry-4bf2205a788599) — Дополнительные методы в дампе Windows
+- [StyleBoxFlat · `get_border_color() → Color`](../api/type-StyleBoxFlat.md#entry-4bf2205a788599) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_border_size() → float`](../api/type-NavigationMesh.md#entry-6d55aee1dd5717) — Дополнительные методы в дампе Windows
+- [NavigationPolygon · `get_border_size() → float`](../api/type-NavigationPolygon.md#entry-6d55aee1dd5717) — Дополнительные методы в дампе Windows
+- [ReferenceRect · `get_border_width() → float`](../api/type-ReferenceRect.md#entry-0819dd6fe7acd9) — Дополнительные методы в дампе Windows
+- [StyleBoxFlat · `get_border_width(margin: int) → int`](../api/type-StyleBoxFlat.md#entry-377d578fa68426) — Методы
+- [StyleBoxFlat · `get_border_width_min() → int`](../api/type-StyleBoxFlat.md#entry-0243084103c4e4) — Методы
+- [CylinderMesh · `get_bottom_radius() → float`](../api/type-CylinderMesh.md#entry-17af6fcd0212f2) — Дополнительные методы в дампе Windows
+- [PhysicalBone3D · `get_bounce() → float`](../api/type-PhysicalBone3D.md#entry-3aacea56514fa1) — Дополнительные методы в дампе Windows
+- [PhysicsMaterial · `get_bounce() → float`](../api/type-PhysicsMaterial.md#entry-3aacea56514fa1) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_bounce_indirect_energy() → float`](../api/type-LightmapGI.md#entry-04dba52f1710e2) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_bounces() → int`](../api/type-LightmapGI.md#entry-b86b38628448ee) — Дополнительные методы в дампе Windows
+- [Callable · `get_bound_arguments() → Array`](../api/type-Callable.md#entry-e8e0add7040b07) — Методы
+- [Callable · `get_bound_arguments_count() → int`](../api/type-Callable.md#entry-4050599fdc261e) — Методы
+- [Control · `get_bound_minimum_size() → Vector2`](../api/type-Control.md#entry-d219ee70978e0b) — Методы
+- [NavigationMeshSourceGeometryData2D · `get_bounds() → Rect2`](../api/type-NavigationMeshSourceGeometryData2D.md#entry-099404434eb1e3) — Методы
+- [NavigationMeshSourceGeometryData3D · `get_bounds() → AABB`](../api/type-NavigationMeshSourceGeometryData3D.md#entry-c2aa2f9eaf059d) — Методы
+- [NavigationRegion2D · `get_bounds() → Rect2`](../api/type-NavigationRegion2D.md#entry-099404434eb1e3) — Методы
+- [NavigationRegion3D · `get_bounds() → AABB`](../api/type-NavigationRegion3D.md#entry-c2aa2f9eaf059d) — Методы
+- [PolygonPathFinder · `get_bounds() → Rect2`](../api/type-PolygonPathFinder.md#entry-099404434eb1e3) — Методы
+- [VoxelGIData · `get_bounds() → AABB`](../api/type-VoxelGIData.md#entry-c2aa2f9eaf059d) — Методы
+- [OpenXRMarkerTracker · `get_bounds_size() → Vector2`](../api/type-OpenXRMarkerTracker.md#entry-0a250334d714eb) — Дополнительные методы в дампе Windows
+- [OpenXRPlaneTracker · `get_bounds_size() → Vector2`](../api/type-OpenXRPlaneTracker.md#entry-0a250334d714eb) — Дополнительные методы в дампе Windows
+- [AudioStreamMP3 · `get_bpm() → float`](../api/type-AudioStreamMP3.md#entry-6839bbab55ff53) — Дополнительные методы в дампе Windows
+- [AudioStreamOggVorbis · `get_bpm() → float`](../api/type-AudioStreamOggVorbis.md#entry-6839bbab55ff53) — Дополнительные методы в дампе Windows
+- [AudioStreamPlaylist · `get_bpm() → float`](../api/type-AudioStreamPlaylist.md#entry-bd90f2b1d05218) — Методы
+- [VehicleBody3D · `get_brake() → float`](../api/type-VehicleBody3D.md#entry-fb8c51b5fbfe6a) — Дополнительные методы в дампе Windows
+- [VehicleWheel3D · `get_brake() → float`](../api/type-VehicleWheel3D.md#entry-fb8c51b5fbfe6a) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_break_flags() → bitfield::TextServer.LineBreakFlag`](../api/type-TextParagraph.md#entry-574bf7f59ae77a) — Дополнительные методы в дампе Windows
+- [CodeEdit · `get_breakpointed_lines() → PackedInt32Array`](../api/type-CodeEdit.md#entry-eb6c6babc3e27d) — Методы
+- [ScriptEditor · `get_breakpoints() → PackedStringArray`](../api/type-ScriptEditor.md#entry-997c43e8d381c1) — Методы
+- [AudioEffectCapture · `get_buffer(frames: int) → PackedVector2Array`](../api/type-AudioEffectCapture.md#entry-d4f129cc57d24b) — Методы
+- [FileAccess · `get_buffer(length: int) → PackedByteArray`](../api/type-FileAccess.md#entry-b059005dc548ba) — Методы
+- [GLTFBufferView · `get_buffer() → int`](../api/type-GLTFBufferView.md#entry-066605a4149380) — Дополнительные методы в дампе Windows
+- [MultiMesh · `get_buffer() → PackedFloat32Array`](../api/type-MultiMesh.md#entry-ebe1b692572c1d) — Дополнительные методы в дампе Windows
+- [AudioEffectCapture · `get_buffer_length() → float`](../api/type-AudioEffectCapture.md#entry-98458dd3ae0ea9) — Дополнительные методы в дампе Windows
+- [AudioEffectSpectrumAnalyzer · `get_buffer_length() → float`](../api/type-AudioEffectSpectrumAnalyzer.md#entry-98458dd3ae0ea9) — Дополнительные методы в дампе Windows
+- [AudioStreamGenerator · `get_buffer_length() → float`](../api/type-AudioStreamGenerator.md#entry-98458dd3ae0ea9) — Дополнительные методы в дампе Windows
+- [AudioEffectCapture · `get_buffer_length_frames() → int`](../api/type-AudioEffectCapture.md#entry-756f236a84360c) — Методы
+- [GLTFAccessor · `get_buffer_view() → int`](../api/type-GLTFAccessor.md#entry-1bd6a07b7fc493) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_buffer_views() → GLTFBufferView[]`](../api/type-GLTFState.md#entry-14403d2a31513e) — Методы
+- [WebRTCDataChannel · `get_buffered_amount() → int`](../api/type-WebRTCDataChannel.md#entry-f8e10d043ffe61) — Методы
+- [VideoStreamPlayer · `get_buffering_msec() → int`](../api/type-VideoStreamPlayer.md#entry-baba89b77b905d) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_buffers() → typedarray::PackedByteArray`](../api/type-GLTFState.md#entry-ccca24b455a0ae) — Дополнительные методы в дампе Windows
+- [CollisionPolygon2D · `get_build_mode() → enum::CollisionPolygon2D.BuildMode`](../api/type-CollisionPolygon2D.md#entry-7bbedc1afbf6ba) — Дополнительные методы в дампе Windows
+- [ShaderIncludeDB · `get_built_in_include_file(filename: String) → String`](../api/type-ShaderIncludeDB.md#entry-85626e3af3767f) — Методы
+- [NoiseTexture2D · `get_bump_strength() → float`](../api/type-NoiseTexture2D.md#entry-6ed8a4e7fb44ae) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer · `get_bus() → StringName`](../api/type-AudioStreamPlayer.md#entry-3884075d9f79c4) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer2D · `get_bus() → StringName`](../api/type-AudioStreamPlayer2D.md#entry-3884075d9f79c4) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_bus() → StringName`](../api/type-AudioStreamPlayer3D.md#entry-3884075d9f79c4) — Дополнительные методы в дампе Windows
+- [VideoStreamPlayer · `get_bus() → StringName`](../api/type-VideoStreamPlayer.md#entry-3884075d9f79c4) — Дополнительные методы в дампе Windows
+- [AudioServer · `get_bus_channels(bus_idx: int) → int`](../api/type-AudioServer.md#entry-00bc48f85016a3) — Методы
+- [AudioServer · `get_bus_count() → int`](../api/type-AudioServer.md#entry-f42532eb32b252) — Дополнительные методы в дампе Windows
+- [AudioServer · `get_bus_effect(bus_idx: int, effect_idx: int) → AudioEffect`](../api/type-AudioServer.md#entry-dccf33c15659a2) — Методы
+- [AudioServer · `get_bus_effect_count(bus_idx: int) → int`](../api/type-AudioServer.md#entry-cdeb5ad531937c) — Методы
+- [AudioServer · `get_bus_effect_instance(bus_idx: int, effect_idx: int, channel: int = 0) → AudioEffectInstance`](../api/type-AudioServer.md#entry-9d687308cd68e4) — Методы
+- [AudioServer · `get_bus_index(bus_name: StringName) → int`](../api/type-AudioServer.md#entry-7010f10a143c2b) — Методы
+- [AudioServer · `get_bus_name(bus_idx: int) → String`](../api/type-AudioServer.md#entry-3f449fa028cf91) — Методы
+- [AudioServer · `get_bus_peak_volume_left_db(bus_idx: int, channel: int) → float`](../api/type-AudioServer.md#entry-a79fb28c07106c) — Методы
+- [AudioServer · `get_bus_peak_volume_right_db(bus_idx: int, channel: int) → float`](../api/type-AudioServer.md#entry-37bd346ed0c01b) — Методы
+- [AudioServer · `get_bus_send(bus_idx: int) → StringName`](../api/type-AudioServer.md#entry-ac136bc120aefb) — Методы
+- [AudioServer · `get_bus_volume_db(bus_idx: int) → float`](../api/type-AudioServer.md#entry-adc4fc0c3e8501) — Методы
+- [AudioServer · `get_bus_volume_linear(bus_idx: int) → float`](../api/type-AudioServer.md#entry-c183dbfbe6b877) — Методы
+- [TreeItem · `get_button(column: int, button_index: int) → Texture2D`](../api/type-TreeItem.md#entry-d59c45f28eaf83) — Методы
+- [TreeItem · `get_button_by_id(column: int, id: int) → int`](../api/type-TreeItem.md#entry-95a9373e275571) — Методы
+- [TreeItem · `get_button_color(column: int, id: int) → Color`](../api/type-TreeItem.md#entry-16754da4220b2e) — Методы
+- [TreeItem · `get_button_count(column: int) → int`](../api/type-TreeItem.md#entry-882173e1320d58) — Методы
+- [BaseButton · `get_button_group() → ButtonGroup`](../api/type-BaseButton.md#entry-d212e61f6a2b29) — Дополнительные методы в дампе Windows
+- [Button · `get_button_icon() → Texture2D`](../api/type-Button.md#entry-5133c0c7f9ffd6) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_button_id(column: int, button_index: int) → int`](../api/type-TreeItem.md#entry-80be6561c306f1) — Методы
+- [Tree · `get_button_id_at_position(position: Vector2) → int`](../api/type-Tree.md#entry-a68e8a2b71d48b) — Методы
+- [InputEventJoypadButton · `get_button_index() → enum::JoyButton`](../api/type-InputEventJoypadButton.md#entry-32a2c41bad4706) — Дополнительные методы в дампе Windows
+- [InputEventMouseButton · `get_button_index() → enum::MouseButton`](../api/type-InputEventMouseButton.md#entry-85689690ec1aa9) — Дополнительные методы в дампе Windows
+- [BaseButton · `get_button_mask() → bitfield::MouseButtonMask`](../api/type-BaseButton.md#entry-b25bb62344077e) — Дополнительные методы в дампе Windows
+- [InputEventMouse · `get_button_mask() → bitfield::MouseButtonMask`](../api/type-InputEventMouse.md#entry-b25bb62344077e) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_button_tooltip_text(column: int, button_index: int) → String`](../api/type-TreeItem.md#entry-316301074a920a) — Методы
+- [ButtonGroup · `get_buttons() → BaseButton[]`](../api/type-ButtonGroup.md#entry-fe1527dc8dde13) — Методы
+- [GLTFBufferView · `get_byte_length() → int`](../api/type-GLTFBufferView.md#entry-ef5297f4529288) — Дополнительные методы в дампе Windows
+- [GLTFAccessor · `get_byte_offset() → int`](../api/type-GLTFAccessor.md#entry-45e95b7b4b92e8) — Дополнительные методы в дампе Windows
+- [GLTFBufferView · `get_byte_offset() → int`](../api/type-GLTFBufferView.md#entry-45e95b7b4b92e8) — Дополнительные методы в дампе Windows
+- [GLTFBufferView · `get_byte_stride() → int`](../api/type-GLTFBufferView.md#entry-521c6f0607ae59) — Дополнительные методы в дампе Windows
+- [UniformSetCacheRD · `get_cache(shader: RID, set: int, uniforms: RDUniform[]) → RID`](../api/type-UniformSetCacheRD.md#entry-2364642e9b6a43) — Методы
+- [FontFile · `get_cache_ascent(cache_index: int, size: int) → float`](../api/type-FontFile.md#entry-02032e40799012) — Методы
+- [FontFile · `get_cache_count() → int`](../api/type-FontFile.md#entry-37d4850bb4eaec) — Методы
+- [FontFile · `get_cache_descent(cache_index: int, size: int) → float`](../api/type-FontFile.md#entry-905848dc3e668d) — Методы
+- [EditorPaths · `get_cache_dir() → String`](../api/type-EditorPaths.md#entry-1ff2488be60f39) — Методы
+- [OS · `get_cache_dir() → String`](../api/type-OS.md#entry-1ff2488be60f39) — Методы
+- [FramebufferCacheRD · `get_cache_multipass(textures: RID[], passes: RDFramebufferPass[], views: int) → RID`](../api/type-FramebufferCacheRD.md#entry-0c7a593c56420f) — Методы
+- [FontFile · `get_cache_scale(cache_index: int, size: int) → float`](../api/type-FontFile.md#entry-f6e2d56e4c22b9) — Методы
+- [FontFile · `get_cache_underline_position(cache_index: int, size: int) → float`](../api/type-FontFile.md#entry-003cd174fa2ee3) — Методы
+- [FontFile · `get_cache_underline_thickness(cache_index: int, size: int) → float`](../api/type-FontFile.md#entry-3b81cb5b3d491b) — Методы
+- [ResourceLoader · `get_cached_ref(path: String) → Resource`](../api/type-ResourceLoader.md#entry-567e1f2561ac34) — Методы
+- [AnimationMixer · `get_callback_mode_discrete() → enum::AnimationMixer.AnimationCallbackModeDiscrete`](../api/type-AnimationMixer.md#entry-6ca44f96ec4f29) — Дополнительные методы в дампе Windows
+- [AnimationMixer · `get_callback_mode_method() → enum::AnimationMixer.AnimationCallbackModeMethod`](../api/type-AnimationMixer.md#entry-2a64d0119ee392) — Дополнительные методы в дампе Windows
+- [AnimationMixer · `get_callback_mode_process() → enum::AnimationMixer.AnimationCallbackModeProcess`](../api/type-AnimationMixer.md#entry-8f57323c6b9986) — Дополнительные методы в дампе Windows
+- [WorkerThreadPool · `get_caller_group_id() → int`](../api/type-WorkerThreadPool.md#entry-9fa9fdcaf79ab5) — Методы
+- [WorkerThreadPool · `get_caller_task_id() → int`](../api/type-WorkerThreadPool.md#entry-9d39275ffdc1c8) — Методы
+- [RenderSceneData · `get_cam_projection() → Projection`](../api/type-RenderSceneData.md#entry-0e39c483d97810) — Методы
+- [RenderSceneData · `get_cam_transform() → Transform3D`](../api/type-RenderSceneData.md#entry-736d77be0aa566) — Методы
+- [GLTFNode · `get_camera() → int`](../api/type-GLTFNode.md#entry-af2392e858ecc1) — Дополнительные методы в дампе Windows
+- [Viewport · `get_camera_2d() → Camera2D`](../api/type-Viewport.md#entry-ccdb6ad807a575) — Методы
+- [Viewport · `get_camera_3d() → Camera3D`](../api/type-Viewport.md#entry-bb35e4c8ae9d11) — Методы
+- [CameraTexture · `get_camera_active() → bool`](../api/type-CameraTexture.md#entry-08d9d25aa7d1f4) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_camera_attributes() → CameraAttributes`](../api/type-LightmapGI.md#entry-afa2cdb1289023) — Дополнительные методы в дампе Windows
+- [RenderData · `get_camera_attributes() → RID`](../api/type-RenderData.md#entry-ee8dc471d1be20) — Методы
+- [VoxelGI · `get_camera_attributes() → CameraAttributes`](../api/type-VoxelGI.md#entry-afa2cdb1289023) — Дополнительные методы в дампе Windows
+- [World3D · `get_camera_attributes() → CameraAttributes`](../api/type-World3D.md#entry-afa2cdb1289023) — Дополнительные методы в дампе Windows
+- [WorldEnvironment · `get_camera_attributes() → CameraAttributes`](../api/type-WorldEnvironment.md#entry-afa2cdb1289023) — Дополнительные методы в дампе Windows
+- [CameraTexture · `get_camera_feed_id() → int`](../api/type-CameraTexture.md#entry-0d80c1c5368387) — Дополнительные методы в дампе Windows
+- [Environment · `get_camera_feed_id() → int`](../api/type-Environment.md#entry-0d80c1c5368387) — Дополнительные методы в дампе Windows
+- [XRInterface · `get_camera_feed_id() → int`](../api/type-XRInterface.md#entry-2270b40ea52800) — Методы
+- [Camera3D · `get_camera_projection() → Projection`](../api/type-Camera3D.md#entry-ed282fa5259dc5) — Методы
+- [Camera3D · `get_camera_rid() → RID`](../api/type-Camera3D.md#entry-4472f6befd576f) — Методы
+- [Camera3D · `get_camera_transform() → Transform3D`](../api/type-Camera3D.md#entry-b9adcf91a18bdf) — Методы
+- [GLTFState · `get_cameras() → GLTFCamera[]`](../api/type-GLTFState.md#entry-27912bc29d3a1c) — Методы
+- [ConfirmationDialog · `get_cancel_button() → Button`](../api/type-ConfirmationDialog.md#entry-8e8ca10bbc9998) — Методы
+- [ConfirmationDialog · `get_cancel_button_text() → String`](../api/type-ConfirmationDialog.md#entry-1cf33b43f7a90b) — Дополнительные методы в дампе Windows
+- [CanvasItem · `get_canvas() → RID`](../api/type-CanvasItem.md#entry-768dfbb71e1da3) — Методы
+- [CanvasLayer · `get_canvas() → RID`](../api/type-CanvasLayer.md#entry-768dfbb71e1da3) — Методы
+- [World2D · `get_canvas() → RID`](../api/type-World2D.md#entry-343618ec69996d) — Дополнительные методы в дампе Windows
+- [Viewport · `get_canvas_cull_mask() → int`](../api/type-Viewport.md#entry-2172f18dceb0ae) — Дополнительные методы в дампе Windows
+- [Viewport · `get_canvas_cull_mask_bit(layer: int) → bool`](../api/type-Viewport.md#entry-1cce9c2ed4a416) — Методы
+- [PhysicsPointQueryParameters2D · `get_canvas_instance_id() → int`](../api/type-PhysicsPointQueryParameters2D.md#entry-bdaa5c2332efb8) — Дополнительные методы в дампе Windows
+- [CanvasItem · `get_canvas_item() → RID`](../api/type-CanvasItem.md#entry-11285c4cd6f50e) — Методы
+- [CanvasItem · `get_canvas_layer_node() → CanvasLayer`](../api/type-CanvasItem.md#entry-f88d77abe1de07) — Методы
+- [Environment · `get_canvas_max_layer() → int`](../api/type-Environment.md#entry-41794982b5f018) — Дополнительные методы в дампе Windows
+- [CanvasItem · `get_canvas_transform() → Transform2D`](../api/type-CanvasItem.md#entry-af9ef0636f7a72) — Методы
+- [Viewport · `get_canvas_transform() → Transform2D`](../api/type-Viewport.md#entry-cff8de0d79856d) — Дополнительные методы в дампе Windows
+- [XRInterface · `get_capabilities() → int`](../api/type-XRInterface.md#entry-d22de4d6f2f7d4) — Методы
+- [OpenXRSpatialQueryResultData · `get_capacity() → int`](../api/type-OpenXRSpatialQueryResultData.md#entry-f6c9143c7ca638) — Методы
+- [CollisionObject3D · `get_capture_input_on_drag() → bool`](../api/type-CollisionObject3D.md#entry-bbe05858f519c5) — Дополнительные методы в дампе Windows
+- [RenderingDevice · `get_captured_timestamp_cpu_time(index: int) → int`](../api/type-RenderingDevice.md#entry-a185c900f13642) — Методы
+- [RenderingDevice · `get_captured_timestamp_gpu_time(index: int) → int`](../api/type-RenderingDevice.md#entry-bedec8d983af72) — Методы
+- [RenderingDevice · `get_captured_timestamp_name(index: int) → String`](../api/type-RenderingDevice.md#entry-14fc23d2838120) — Методы
+- [RenderingDevice · `get_captured_timestamps_count() → int`](../api/type-RenderingDevice.md#entry-8c3ac4e9c14062) — Методы
+- [RenderingDevice · `get_captured_timestamps_frame() → int`](../api/type-RenderingDevice.md#entry-a0d0a1ae6f42e0) — Методы
+- [LineEdit · `get_caret_blink_interval() → float`](../api/type-LineEdit.md#entry-1d26cc75332dbf) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_caret_blink_interval() → float`](../api/type-TextEdit.md#entry-1d26cc75332dbf) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_caret_column() → int`](../api/type-LineEdit.md#entry-c8ee5288666c11) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_caret_column(caret_index: int = 0) → int`](../api/type-TextEdit.md#entry-600f38c2106de7) — Методы
+- [TextEdit · `get_caret_count() → int`](../api/type-TextEdit.md#entry-4a0a7aec30b352) — Методы
+- [TextEdit · `get_caret_draw_pos(caret_index: int = 0) → Vector2`](../api/type-TextEdit.md#entry-5397483cae1cf8) — Методы
+- [TextEdit · `get_caret_index_edit_order() → PackedInt32Array`](../api/type-TextEdit.md#entry-3fe04da38c5129) — Методы
+- [TextEdit · `get_caret_line(caret_index: int = 0) → int`](../api/type-TextEdit.md#entry-11483a7f86d149) — Методы
+- [TextEdit · `get_caret_type() → enum::TextEdit.CaretType`](../api/type-TextEdit.md#entry-0ba3205b58ae47) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_caret_wrap_index(caret_index: int = 0) → int`](../api/type-TextEdit.md#entry-0374cc0935741f) — Методы
+- [NavigationObstacle2D · `get_carve_navigation_mesh() → bool`](../api/type-NavigationObstacle2D.md#entry-58b537ffe6b355) — Дополнительные методы в дампе Windows
+- [NavigationObstacle3D · `get_carve_navigation_mesh() → bool`](../api/type-NavigationObstacle3D.md#entry-58b537ffe6b355) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_cast_shadows_setting() → enum::GeometryInstance3D.ShadowCastingSetting`](../api/type-GeometryInstance3D.md#entry-4db846153b826a) — Дополнительные методы в дампе Windows
+- [ImporterMeshInstance3D · `get_cast_shadows_setting() → enum::GeometryInstance3D.ShadowCastingSetting`](../api/type-ImporterMeshInstance3D.md#entry-4db846153b826a) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DCCDIK · `get_ccdik_data_chain_length() → int`](../api/type-SkeletonModification2DCCDIK.md#entry-96daea574b0c04) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DCCDIK · `get_ccdik_joint_bone2d_node(joint_idx: int) → NodePath`](../api/type-SkeletonModification2DCCDIK.md#entry-5ece86c8a2343a) — Методы
+- [SkeletonModification2DCCDIK · `get_ccdik_joint_bone_index(joint_idx: int) → int`](../api/type-SkeletonModification2DCCDIK.md#entry-7a1027fbc55e64) — Методы
+- [SkeletonModification2DCCDIK · `get_ccdik_joint_constraint_angle_invert(joint_idx: int) → bool`](../api/type-SkeletonModification2DCCDIK.md#entry-2d692d588c91c4) — Методы
+- [SkeletonModification2DCCDIK · `get_ccdik_joint_constraint_angle_max(joint_idx: int) → float`](../api/type-SkeletonModification2DCCDIK.md#entry-739ba7bcf64a69) — Методы
+- [SkeletonModification2DCCDIK · `get_ccdik_joint_constraint_angle_min(joint_idx: int) → float`](../api/type-SkeletonModification2DCCDIK.md#entry-fc02c6de1d7e81) — Методы
+- [SkeletonModification2DCCDIK · `get_ccdik_joint_enable_constraint(joint_idx: int) → bool`](../api/type-SkeletonModification2DCCDIK.md#entry-9297617936c199) — Методы
+- [SkeletonModification2DCCDIK · `get_ccdik_joint_rotate_from_joint(joint_idx: int) → bool`](../api/type-SkeletonModification2DCCDIK.md#entry-900b6fd1dc9f76) — Методы
+- [AudioEffectHardLimiter · `get_ceiling_db() → float`](../api/type-AudioEffectHardLimiter.md#entry-6e5fedec404fad) — Дополнительные методы в дампе Windows
+- [AudioEffectLimiter · `get_ceiling_db() → float`](../api/type-AudioEffectLimiter.md#entry-6e5fedec404fad) — Дополнительные методы в дампе Windows
+- [TileMap · `get_cell_alternative_tile(layer: int, coords: Vector2i, use_proxies: bool = false) → int`](../api/type-TileMap.md#entry-89b1d47ec838f6) — Методы
+- [TileMapLayer · `get_cell_alternative_tile(coords: Vector2i) → int`](../api/type-TileMapLayer.md#entry-79709acb88c6fe) — Методы
+- [TileMapPattern · `get_cell_alternative_tile(coords: Vector2i) → int`](../api/type-TileMapPattern.md#entry-79709acb88c6fe) — Методы
+- [TileMap · `get_cell_atlas_coords(layer: int, coords: Vector2i, use_proxies: bool = false) → Vector2i`](../api/type-TileMap.md#entry-11a70fbb6a8eee) — Методы
+- [TileMapLayer · `get_cell_atlas_coords(coords: Vector2i) → Vector2i`](../api/type-TileMapLayer.md#entry-126beace93528d) — Методы
+- [TileMapPattern · `get_cell_atlas_coords(coords: Vector2i) → Vector2i`](../api/type-TileMapPattern.md#entry-126beace93528d) — Методы
+- [NavigationMesh · `get_cell_height() → float`](../api/type-NavigationMesh.md#entry-5267498845381b) — Дополнительные методы в дампе Windows
+- [GridMap · `get_cell_item(position: Vector3i) → int`](../api/type-GridMap.md#entry-529b8e8a203770) — Методы
+- [GridMap · `get_cell_item_basis(position: Vector3i) → Basis`](../api/type-GridMap.md#entry-af5de4d1f75ea5) — Методы
+- [GridMap · `get_cell_item_orientation(position: Vector3i) → int`](../api/type-GridMap.md#entry-b04f178feed92e) — Методы
+- [TreeItem · `get_cell_mode(column: int) → int`](../api/type-TreeItem.md#entry-9912320efb955b) — Методы
+- [GridMap · `get_cell_scale() → float`](../api/type-GridMap.md#entry-5da7ae26d46d33) — Дополнительные методы в дампе Windows
+- [AStarGrid2D · `get_cell_shape() → enum::AStarGrid2D.CellShape`](../api/type-AStarGrid2D.md#entry-72a43d1e981341) — Дополнительные методы в дампе Windows
+- [AStarGrid2D · `get_cell_size() → Vector2`](../api/type-AStarGrid2D.md#entry-00a9f37e25bf3d) — Дополнительные методы в дампе Windows
+- [GridMap · `get_cell_size() → Vector3`](../api/type-GridMap.md#entry-4bd3c1f8dddb1f) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_cell_size() → float`](../api/type-NavigationMesh.md#entry-296ac5ca418e87) — Дополнительные методы в дампе Windows
+- [NavigationPolygon · `get_cell_size() → float`](../api/type-NavigationPolygon.md#entry-296ac5ca418e87) — Дополнительные методы в дампе Windows
+- [RootMotionView · `get_cell_size() → float`](../api/type-RootMotionView.md#entry-296ac5ca418e87) — Дополнительные методы в дампе Windows
+- [TileMap · `get_cell_source_id(layer: int, coords: Vector2i, use_proxies: bool = false) → int`](../api/type-TileMap.md#entry-bdd1365feff139) — Методы
+- [TileMapLayer · `get_cell_source_id(coords: Vector2i) → int`](../api/type-TileMapLayer.md#entry-9c9895377a5abe) — Методы
+- [TileMapPattern · `get_cell_source_id(coords: Vector2i) → int`](../api/type-TileMapPattern.md#entry-9c9895377a5abe) — Методы
+- [TileMap · `get_cell_tile_data(layer: int, coords: Vector2i, use_proxies: bool = false) → TileData`](../api/type-TileMap.md#entry-ce18c8aeedf4ee) — Методы
+- [TileMapLayer · `get_cell_tile_data(coords: Vector2i) → TileData`](../api/type-TileMapLayer.md#entry-30a36e92dcd20d) — Методы
+- [FastNoiseLite · `get_cellular_distance_function() → enum::FastNoiseLite.CellularDistanceFunction`](../api/type-FastNoiseLite.md#entry-b8f0835b2b652e) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_cellular_jitter() → float`](../api/type-FastNoiseLite.md#entry-165379c4d4f4fb) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_cellular_return_type() → enum::FastNoiseLite.CellularReturnType`](../api/type-FastNoiseLite.md#entry-7a52eb12f15973) — Дополнительные методы в дампе Windows
+- [AABB · `get_center() → Vector3`](../api/type-AABB.md#entry-ef05129354112d) — Методы
+- [Plane · `get_center() → Vector3`](../api/type-Plane.md#entry-ef05129354112d) — Методы
+- [Rect2 · `get_center() → Vector2`](../api/type-Rect2.md#entry-1aba96df564aa1) — Методы
+- [Rect2i · `get_center() → Vector2i`](../api/type-Rect2i.md#entry-f9a374a2307f81) — Методы
+- [SpringBoneSimulator3D · `get_center_bone(index: int) → int`](../api/type-SpringBoneSimulator3D.md#entry-ef16d4e63da946) — Методы
+- [SpringBoneSimulator3D · `get_center_bone_name(index: int) → String`](../api/type-SpringBoneSimulator3D.md#entry-f957033431d323) — Методы
+- [SpringBoneSimulator3D · `get_center_from(index: int) → int`](../api/type-SpringBoneSimulator3D.md#entry-c837f23013daf4) — Методы
+- [SpringBoneSimulator3D · `get_center_node(index: int) → NodePath`](../api/type-SpringBoneSimulator3D.md#entry-b579d07c65172b) — Методы
+- [GLTFPhysicsBody · `get_center_of_mass() → Vector3`](../api/type-GLTFPhysicsBody.md#entry-31aa8805064254) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState2D · `get_center_of_mass() → Vector2`](../api/type-PhysicsDirectBodyState2D.md#entry-f5a456b1f95db6) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_center_of_mass() → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-31aa8805064254) — Дополнительные методы в дампе Windows
+- [RigidBody2D · `get_center_of_mass() → Vector2`](../api/type-RigidBody2D.md#entry-f5a456b1f95db6) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_center_of_mass() → Vector3`](../api/type-RigidBody3D.md#entry-31aa8805064254) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState2D · `get_center_of_mass_local() → Vector2`](../api/type-PhysicsDirectBodyState2D.md#entry-cbefc0ed652198) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_center_of_mass_local() → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-16cece32fa7870) — Дополнительные методы в дампе Windows
+- [RigidBody2D · `get_center_of_mass_mode() → enum::RigidBody2D.CenterOfMassMode`](../api/type-RigidBody2D.md#entry-2617afd6d031c2) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_center_of_mass_mode() → enum::RigidBody3D.CenterOfMassMode`](../api/type-RigidBody3D.md#entry-1020d3648bc848) — Дополнительные методы в дампе Windows
+- [PlaneMesh · `get_center_offset() → Vector3`](../api/type-PlaneMesh.md#entry-8bdda1d3ee4feb) — Дополнительные методы в дампе Windows
+- [OpenXRSpatialComponentBounded2DList · `get_center_pose(index: int) → Transform3D`](../api/type-OpenXRSpatialComponentBounded2DList.md#entry-91a2568f460bd2) — Методы
+- [OpenXRSpatialComponentBounded3DList · `get_center_pose(index: int) → Transform3D`](../api/type-OpenXRSpatialComponentBounded3DList.md#entry-91a2568f460bd2) — Методы
+- [OpenXRDpadBindingModifier · `get_center_region() → float`](../api/type-OpenXRDpadBindingModifier.md#entry-c1f1c8fab95419) — Дополнительные методы в дампе Windows
+- [GridMap · `get_center_x() → bool`](../api/type-GridMap.md#entry-443266599d0025) — Дополнительные методы в дампе Windows
+- [GridMap · `get_center_y() → bool`](../api/type-GridMap.md#entry-174a05ae35b98b) — Дополнительные методы в дампе Windows
+- [GridMap · `get_center_z() → bool`](../api/type-GridMap.md#entry-8545c2a457a2f8) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayerCylinder · `get_central_angle() → float`](../api/type-OpenXRCompositionLayerCylinder.md#entry-41df5fea4203d1) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayerEquirect · `get_central_horizontal_angle() → float`](../api/type-OpenXRCompositionLayerEquirect.md#entry-680a2c794bcd45) — Дополнительные методы в дампе Windows
+- [LimitAngularVelocityModifier3D · `get_chain_count() → int`](../api/type-LimitAngularVelocityModifier3D.md#entry-4b7904540dcde1) — Дополнительные методы в дампе Windows
+- [EditorSettings · `get_changed_settings() → PackedStringArray`](../api/type-EditorSettings.md#entry-83cfbbe0da430e) — Методы
+- [ProjectSettings · `get_changed_settings() → PackedStringArray`](../api/type-ProjectSettings.md#entry-83cfbbe0da430e) — Методы
+- [InputEventMIDI · `get_channel() → int`](../api/type-InputEventMIDI.md#entry-255bac3d4508fc) — Дополнительные методы в дампе Windows
+- [ENetPacketPeer · `get_channels() → int`](../api/type-ENetPacketPeer.md#entry-40da0c5645b1ba) — Методы
+- [FontFile · `get_char_from_glyph_index(size: int, glyph_index: int) → int`](../api/type-FontFile.md#entry-e62f7b0616a111) — Методы
+- [Font · `get_char_size(char: int, font_size: int) → Vector2`](../api/type-Font.md#entry-e1680c75281b75) — Методы
+- [Label · `get_character_bounds(pos: int) → Rect2`](../api/type-Label.md#entry-a0d1f69926523f) — Методы
+- [RichTextLabel · `get_character_line(character: int) → int`](../api/type-RichTextLabel.md#entry-338d510211b3a5) — Методы
+- [RichTextLabel · `get_character_paragraph(character: int) → int`](../api/type-RichTextLabel.md#entry-d0860c0a22316e) — Методы
+- [Node · `get_child(idx: int, include_internal: bool = false) → Node`](../api/type-Node.md#entry-8a73369f1c7b95) — Методы
+- [TreeItem · `get_child(index: int) → TreeItem`](../api/type-TreeItem.md#entry-e837850d1376cd) — Методы
+- [Node · `get_child_count(include_internal: bool = false) → int`](../api/type-Node.md#entry-14e0f9e024bf6f) — Методы
+- [TreeItem · `get_child_count() → int`](../api/type-TreeItem.md#entry-1a812793521d2a) — Методы
+- [GLTFNode · `get_children() → PackedInt32Array`](../api/type-GLTFNode.md#entry-14bf90f659957d) — Дополнительные методы в дампе Windows
+- [Node · `get_children(include_internal: bool = false) → Node[]`](../api/type-Node.md#entry-c21fca83c44a1f) — Методы
+- [TreeItem · `get_children() → TreeItem[]`](../api/type-TreeItem.md#entry-c6019d7c82e18d) — Методы
+- [VirtualJoystick · `get_clampzone_ratio() → float`](../api/type-VirtualJoystick.md#entry-87e253aea62f4b) — Дополнительные методы в дампе Windows
+- [Object · `get_class() → String`](../api/type-Object.md#entry-b85e43d87e7e49) — Методы
+- [ClassDB · `get_class_list() → PackedStringArray`](../api/type-ClassDB.md#entry-18f3e52be3d164) — Методы
+- [CanvasGroup · `get_clear_margin() → float`](../api/type-CanvasGroup.md#entry-4e3bde24446f64) — Дополнительные методы в дампе Windows
+- [SubViewport · `get_clear_mode() → enum::SubViewport.ClearMode`](../api/type-SubViewport.md#entry-abe2f6afe33214) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_clearcoat() → float`](../api/type-BaseMaterial3D.md#entry-34589d851cd255) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_clearcoat_roughness() → float`](../api/type-BaseMaterial3D.md#entry-895bf39a13e492) — Дополнительные методы в дампе Windows
+- [TextureButton · `get_click_mask() → BitMap`](../api/type-TextureButton.md#entry-ebff616a88b50a) — Дополнительные методы в дампе Windows
+- [AudioStreamInteractive · `get_clip_auto_advance(clip_index: int) → int`](../api/type-AudioStreamInteractive.md#entry-b0302621043a17) — Методы
+- [AudioStreamInteractive · `get_clip_auto_advance_next_clip(clip_index: int) → int`](../api/type-AudioStreamInteractive.md#entry-71e9808eff33d8) — Методы
+- [CanvasItem · `get_clip_children_mode() → enum::CanvasItem.ClipChildrenMode`](../api/type-CanvasItem.md#entry-735f884e50081b) — Дополнительные методы в дампе Windows
+- [AudioStreamInteractive · `get_clip_count() → int`](../api/type-AudioStreamInteractive.md#entry-756eccb35a2f99) — Дополнительные методы в дампе Windows
+- [AudioStreamInteractive · `get_clip_name(clip_index: int) → StringName`](../api/type-AudioStreamInteractive.md#entry-8f4050951a2648) — Методы
+- [AudioStreamInteractive · `get_clip_stream(clip_index: int) → AudioStream`](../api/type-AudioStreamInteractive.md#entry-5c2966d0ee61e2) — Методы
+- [TabBar · `get_clip_tabs() → bool`](../api/type-TabBar.md#entry-9a729212ec1a3d) — Дополнительные методы в дампе Windows
+- [TabContainer · `get_clip_tabs() → bool`](../api/type-TabContainer.md#entry-9a729212ec1a3d) — Дополнительные методы в дампе Windows
+- [Button · `get_clip_text() → bool`](../api/type-Button.md#entry-0e5a013cd42582) — Дополнительные методы в дампе Windows
+- [WebSocketPeer · `get_close_code() → int`](../api/type-WebSocketPeer.md#entry-47503348aea9da) — Методы
+- [AcceptDialog · `get_close_on_escape() → bool`](../api/type-AcceptDialog.md#entry-a3463ad266e723) — Дополнительные методы в дампе Windows
+- [WebSocketPeer · `get_close_reason() → String`](../api/type-WebSocketPeer.md#entry-707b3bddd59a48) — Методы
+- [TabBar · `get_close_with_middle_mouse() → bool`](../api/type-TabBar.md#entry-d1f4eec6ad4a3c) — Дополнительные методы в дампе Windows
+- [ShapeCast2D · `get_closest_collision_safe_fraction() → float`](../api/type-ShapeCast2D.md#entry-25cf02a9094fbc) — Методы
+- [ShapeCast3D · `get_closest_collision_safe_fraction() → float`](../api/type-ShapeCast3D.md#entry-25cf02a9094fbc) — Методы
+- [ShapeCast2D · `get_closest_collision_unsafe_fraction() → float`](../api/type-ShapeCast2D.md#entry-86bb180dd71c92) — Методы
+- [ShapeCast3D · `get_closest_collision_unsafe_fraction() → float`](../api/type-ShapeCast3D.md#entry-86bb180dd71c92) — Методы
+- [GraphEdit · `get_closest_connection_at_point(point: Vector2, max_distance: float = 4.0) → Dictionary`](../api/type-GraphEdit.md#entry-6105e5d75feeef) — Методы
+- [RDHitGroup · `get_closest_hit_shader() → RDPipelineShader`](../api/type-RDHitGroup.md#entry-71af375b7de972) — Дополнительные методы в дампе Windows
+- [Curve2D · `get_closest_offset(to_point: Vector2) → float`](../api/type-Curve2D.md#entry-9c98f1ca9bf681) — Методы
+- [Curve3D · `get_closest_offset(to_point: Vector3) → float`](../api/type-Curve3D.md#entry-65852cbb9986aa) — Методы
+- [AStar2D · `get_closest_point(to_position: Vector2, include_disabled: bool = false) → int`](../api/type-AStar2D.md#entry-bebc2e9ee72f23) — Методы
+- [AStar3D · `get_closest_point(to_position: Vector3, include_disabled: bool = false) → int`](../api/type-AStar3D.md#entry-5d6bc6c47577a0) — Методы
+- [Curve2D · `get_closest_point(to_point: Vector2) → Vector2`](../api/type-Curve2D.md#entry-a49aef970f1366) — Методы
+- [Curve3D · `get_closest_point(to_point: Vector3) → Vector3`](../api/type-Curve3D.md#entry-c52b09e8e75c51) — Методы
+- [PolygonPathFinder · `get_closest_point(point: Vector2) → Vector2`](../api/type-PolygonPathFinder.md#entry-0a5b5dd14dc1db) — Методы
+- [Geometry2D · `get_closest_point_to_segment(point: Vector2, s1: Vector2, s2: Vector2) → Vector2`](../api/type-Geometry2D.md#entry-2c72e6c993f3d3) — Методы
+- [Geometry3D · `get_closest_point_to_segment(point: Vector3, s1: Vector3, s2: Vector3) → Vector3`](../api/type-Geometry3D.md#entry-dbc3babd353d7e) — Методы
+- [Geometry2D · `get_closest_point_to_segment_uncapped(point: Vector2, s1: Vector2, s2: Vector2) → Vector2`](../api/type-Geometry2D.md#entry-f6b93362825d9b) — Методы
+- [Geometry3D · `get_closest_point_to_segment_uncapped(point: Vector3, s1: Vector3, s2: Vector3) → Vector3`](../api/type-Geometry3D.md#entry-c03373f0a89def) — Методы
+- [Geometry2D · `get_closest_points_between_segments(p1: Vector2, q1: Vector2, p2: Vector2, q2: Vector2) → PackedVector2Array`](../api/type-Geometry2D.md#entry-1bc3275893bcb6) — Методы
+- [Geometry3D · `get_closest_points_between_segments(p1: Vector3, p2: Vector3, q1: Vector3, q2: Vector3) → PackedVector3Array`](../api/type-Geometry3D.md#entry-c543ac0bd25e36) — Методы
+- [AStar2D · `get_closest_position_in_segment(to_position: Vector2) → Vector2`](../api/type-AStar2D.md#entry-681fd5b84e9440) — Методы
+- [AStar3D · `get_closest_position_in_segment(to_position: Vector3) → Vector3`](../api/type-AStar3D.md#entry-7d18429c0cbf5a) — Методы
+- [OS · `get_cmdline_args() → PackedStringArray`](../api/type-OS.md#entry-c1c1c49c637a5f) — Методы
+- [OS · `get_cmdline_user_args() → PackedStringArray`](../api/type-OS.md#entry-8d167434991c9f) — Методы
+- [Shader · `get_code() → String`](../api/type-Shader.md#entry-fbc8f691f0b11f) — Дополнительные методы в дампе Windows
+- [ShaderInclude · `get_code() → String`](../api/type-ShaderInclude.md#entry-fbc8f691f0b11f) — Дополнительные методы в дампе Windows
+- [CodeEdit · `get_code_completion_option(index: int) → Dictionary`](../api/type-CodeEdit.md#entry-99d642523eb748) — Методы
+- [CodeEdit · `get_code_completion_options() → Dictionary[]`](../api/type-CodeEdit.md#entry-8cbe495244c4e6) — Методы
+- [CodeEdit · `get_code_completion_prefixes() → typedarray::String`](../api/type-CodeEdit.md#entry-3a30f201a9e93b) — Дополнительные методы в дампе Windows
+- [CodeEdit · `get_code_completion_selected_index() → int`](../api/type-CodeEdit.md#entry-ee6fc13570fe81) — Методы
+- [CodeEdit · `get_code_region_end_tag() → String`](../api/type-CodeEdit.md#entry-d99669e5b7c82c) — Методы
+- [CodeEdit · `get_code_region_start_tag() → String`](../api/type-CodeEdit.md#entry-aa90a932bc3843) — Методы
+- [KinematicCollision2D · `get_collider() → Object`](../api/type-KinematicCollision2D.md#entry-68c655d5beea61) — Методы
+- [KinematicCollision3D · `get_collider(collision_index: int = 0) → Object`](../api/type-KinematicCollision3D.md#entry-a62359ee4c85b9) — Методы
+- [PhysicsTestMotionResult2D · `get_collider() → Object`](../api/type-PhysicsTestMotionResult2D.md#entry-68c655d5beea61) — Методы
+- [PhysicsTestMotionResult3D · `get_collider(collision_index: int = 0) → Object`](../api/type-PhysicsTestMotionResult3D.md#entry-a62359ee4c85b9) — Методы
+- [RayCast2D · `get_collider() → Object`](../api/type-RayCast2D.md#entry-68c655d5beea61) — Методы
+- [RayCast3D · `get_collider() → Object`](../api/type-RayCast3D.md#entry-68c655d5beea61) — Методы
+- [ShapeCast2D · `get_collider(index: int) → Object`](../api/type-ShapeCast2D.md#entry-b8abea24e475fc) — Методы
+- [ShapeCast3D · `get_collider(index: int) → Object`](../api/type-ShapeCast3D.md#entry-b8abea24e475fc) — Методы
+- [KinematicCollision2D · `get_collider_id() → int`](../api/type-KinematicCollision2D.md#entry-8fc6ce149528a8) — Методы
+- [KinematicCollision3D · `get_collider_id(collision_index: int = 0) → int`](../api/type-KinematicCollision3D.md#entry-eb09f8d08c305a) — Методы
+- [PhysicsTestMotionResult2D · `get_collider_id() → int`](../api/type-PhysicsTestMotionResult2D.md#entry-8fc6ce149528a8) — Методы
+- [PhysicsTestMotionResult3D · `get_collider_id(collision_index: int = 0) → int`](../api/type-PhysicsTestMotionResult3D.md#entry-eb09f8d08c305a) — Методы
+- [KinematicCollision2D · `get_collider_rid() → RID`](../api/type-KinematicCollision2D.md#entry-6e2ded1a42b2b3) — Методы
+- [KinematicCollision3D · `get_collider_rid(collision_index: int = 0) → RID`](../api/type-KinematicCollision3D.md#entry-03255dafaa432a) — Методы
+- [PhysicsTestMotionResult2D · `get_collider_rid() → RID`](../api/type-PhysicsTestMotionResult2D.md#entry-6e2ded1a42b2b3) — Методы
+- [PhysicsTestMotionResult3D · `get_collider_rid(collision_index: int = 0) → RID`](../api/type-PhysicsTestMotionResult3D.md#entry-03255dafaa432a) — Методы
+- [RayCast2D · `get_collider_rid() → RID`](../api/type-RayCast2D.md#entry-6e2ded1a42b2b3) — Методы
+- [RayCast3D · `get_collider_rid() → RID`](../api/type-RayCast3D.md#entry-6e2ded1a42b2b3) — Методы
+- [ShapeCast2D · `get_collider_rid(index: int) → RID`](../api/type-ShapeCast2D.md#entry-5a0f34f1fbe36a) — Методы
+- [ShapeCast3D · `get_collider_rid(index: int) → RID`](../api/type-ShapeCast3D.md#entry-5a0f34f1fbe36a) — Методы
+- [KinematicCollision2D · `get_collider_shape() → Object`](../api/type-KinematicCollision2D.md#entry-6773a43f056777) — Методы
+- [KinematicCollision3D · `get_collider_shape(collision_index: int = 0) → Object`](../api/type-KinematicCollision3D.md#entry-7f6cc2cd54a3a2) — Методы
+- [PhysicsTestMotionResult2D · `get_collider_shape() → int`](../api/type-PhysicsTestMotionResult2D.md#entry-b4a4f7d3893ded) — Методы
+- [PhysicsTestMotionResult3D · `get_collider_shape(collision_index: int = 0) → int`](../api/type-PhysicsTestMotionResult3D.md#entry-1374c83637af14) — Методы
+- [RayCast2D · `get_collider_shape() → int`](../api/type-RayCast2D.md#entry-b4a4f7d3893ded) — Методы
+- [RayCast3D · `get_collider_shape() → int`](../api/type-RayCast3D.md#entry-b4a4f7d3893ded) — Методы
+- [ShapeCast2D · `get_collider_shape(index: int) → int`](../api/type-ShapeCast2D.md#entry-b04a3dc58a0656) — Методы
+- [ShapeCast3D · `get_collider_shape(index: int) → int`](../api/type-ShapeCast3D.md#entry-b04a3dc58a0656) — Методы
+- [KinematicCollision2D · `get_collider_shape_index() → int`](../api/type-KinematicCollision2D.md#entry-45480d4f8c2ded) — Методы
+- [KinematicCollision3D · `get_collider_shape_index(collision_index: int = 0) → int`](../api/type-KinematicCollision3D.md#entry-1700309837940f) — Методы
+- [KinematicCollision2D · `get_collider_velocity() → Vector2`](../api/type-KinematicCollision2D.md#entry-74332c7f14496c) — Методы
+- [KinematicCollision3D · `get_collider_velocity(collision_index: int = 0) → Vector3`](../api/type-KinematicCollision3D.md#entry-d6a2f1e63cc008) — Методы
+- [PhysicsTestMotionResult2D · `get_collider_velocity() → Vector2`](../api/type-PhysicsTestMotionResult2D.md#entry-74332c7f14496c) — Методы
+- [PhysicsTestMotionResult3D · `get_collider_velocity(collision_index: int = 0) → Vector3`](../api/type-PhysicsTestMotionResult3D.md#entry-d6a2f1e63cc008) — Методы
+- [RigidBody2D · `get_colliding_bodies() → Node2D[]`](../api/type-RigidBody2D.md#entry-36ae85db1ea37b) — Методы
+- [RigidBody3D · `get_colliding_bodies() → Node3D[]`](../api/type-RigidBody3D.md#entry-4b432a731f24c9) — Методы
+- [GPUParticles2D · `get_collision_base_size() → float`](../api/type-GPUParticles2D.md#entry-1df4d86804d2ef) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_collision_base_size() → float`](../api/type-GPUParticles3D.md#entry-1df4d86804d2ef) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_collision_bounce() → float`](../api/type-ParticleProcessMaterial.md#entry-23fee5fee288d2) — Дополнительные методы в дампе Windows
+- [KinematicCollision3D · `get_collision_count() → int`](../api/type-KinematicCollision3D.md#entry-d0c92939ae1c88) — Методы
+- [PhysicsTestMotionResult3D · `get_collision_count() → int`](../api/type-PhysicsTestMotionResult3D.md#entry-d0c92939ae1c88) — Методы
+- [ShapeCast2D · `get_collision_count() → int`](../api/type-ShapeCast2D.md#entry-d0c92939ae1c88) — Методы
+- [ShapeCast3D · `get_collision_count() → int`](../api/type-ShapeCast3D.md#entry-d0c92939ae1c88) — Методы
+- [SpringBoneSimulator3D · `get_collision_count(index: int) → int`](../api/type-SpringBoneSimulator3D.md#entry-ee4c5c7298eaea) — Методы
+- [PhysicsTestMotionResult2D · `get_collision_depth() → float`](../api/type-PhysicsTestMotionResult2D.md#entry-61944993d1e968) — Методы
+- [PhysicsTestMotionResult3D · `get_collision_depth(collision_index: int = 0) → float`](../api/type-PhysicsTestMotionResult3D.md#entry-d93f65d8005197) — Методы
+- [PhysicsBody2D · `get_collision_exceptions() → PhysicsBody2D[]`](../api/type-PhysicsBody2D.md#entry-2e7b9bf4e23e03) — Методы
+- [PhysicsBody3D · `get_collision_exceptions() → PhysicsBody3D[]`](../api/type-PhysicsBody3D.md#entry-ae3834b9d4806e) — Методы
+- [SoftBody3D · `get_collision_exceptions() → PhysicsBody3D[]`](../api/type-SoftBody3D.md#entry-ae3834b9d4806e) — Методы
+- [RayCast3D · `get_collision_face_index() → int`](../api/type-RayCast3D.md#entry-4d8a7258fbd3fd) — Методы
+- [ParticleProcessMaterial · `get_collision_friction() → float`](../api/type-ParticleProcessMaterial.md#entry-2641a5eba85a09) — Дополнительные методы в дампе Windows
+- [CSGShape3D · `get_collision_layer() → int`](../api/type-CSGShape3D.md#entry-62cc84f405b740) — Дополнительные методы в дампе Windows
+- [CollisionObject2D · `get_collision_layer() → int`](../api/type-CollisionObject2D.md#entry-62cc84f405b740) — Дополнительные методы в дампе Windows
+- [CollisionObject3D · `get_collision_layer() → int`](../api/type-CollisionObject3D.md#entry-62cc84f405b740) — Дополнительные методы в дампе Windows
+- [GridMap · `get_collision_layer() → int`](../api/type-GridMap.md#entry-62cc84f405b740) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState2D · `get_collision_layer() → int`](../api/type-PhysicsDirectBodyState2D.md#entry-62cc84f405b740) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_collision_layer() → int`](../api/type-PhysicsDirectBodyState3D.md#entry-62cc84f405b740) — Дополнительные методы в дампе Windows
+- [SoftBody3D · `get_collision_layer() → int`](../api/type-SoftBody3D.md#entry-62cc84f405b740) — Дополнительные методы в дампе Windows
+- [CSGShape3D · `get_collision_layer_value(layer_number: int) → bool`](../api/type-CSGShape3D.md#entry-ad2771b99ac719) — Методы
+- [CollisionObject2D · `get_collision_layer_value(layer_number: int) → bool`](../api/type-CollisionObject2D.md#entry-ad2771b99ac719) — Методы
+- [CollisionObject3D · `get_collision_layer_value(layer_number: int) → bool`](../api/type-CollisionObject3D.md#entry-ad2771b99ac719) — Методы
+- [GridMap · `get_collision_layer_value(layer_number: int) → bool`](../api/type-GridMap.md#entry-ad2771b99ac719) — Методы
+- [SoftBody3D · `get_collision_layer_value(layer_number: int) → bool`](../api/type-SoftBody3D.md#entry-ad2771b99ac719) — Методы
+- [PhysicsTestMotionResult2D · `get_collision_local_shape() → int`](../api/type-PhysicsTestMotionResult2D.md#entry-fd79ddb0c59d8f) — Методы
+- [PhysicsTestMotionResult3D · `get_collision_local_shape(collision_index: int = 0) → int`](../api/type-PhysicsTestMotionResult3D.md#entry-a451982b461cb0) — Методы
+- [CSGShape3D · `get_collision_mask() → int`](../api/type-CSGShape3D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [CollisionObject2D · `get_collision_mask() → int`](../api/type-CollisionObject2D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [CollisionObject3D · `get_collision_mask() → int`](../api/type-CollisionObject3D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [GridMap · `get_collision_mask() → int`](../api/type-GridMap.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_collision_mask() → int`](../api/type-NavigationMesh.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState2D · `get_collision_mask() → int`](../api/type-PhysicsDirectBodyState2D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_collision_mask() → int`](../api/type-PhysicsDirectBodyState3D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [PhysicsPointQueryParameters2D · `get_collision_mask() → int`](../api/type-PhysicsPointQueryParameters2D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [PhysicsPointQueryParameters3D · `get_collision_mask() → int`](../api/type-PhysicsPointQueryParameters3D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [PhysicsRayQueryParameters2D · `get_collision_mask() → int`](../api/type-PhysicsRayQueryParameters2D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [PhysicsRayQueryParameters3D · `get_collision_mask() → int`](../api/type-PhysicsRayQueryParameters3D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [PhysicsShapeQueryParameters2D · `get_collision_mask() → int`](../api/type-PhysicsShapeQueryParameters2D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [PhysicsShapeQueryParameters3D · `get_collision_mask() → int`](../api/type-PhysicsShapeQueryParameters3D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [RayCast2D · `get_collision_mask() → int`](../api/type-RayCast2D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [RayCast3D · `get_collision_mask() → int`](../api/type-RayCast3D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [ShapeCast2D · `get_collision_mask() → int`](../api/type-ShapeCast2D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [ShapeCast3D · `get_collision_mask() → int`](../api/type-ShapeCast3D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DJiggle · `get_collision_mask() → int`](../api/type-SkeletonModification2DJiggle.md#entry-6effa9a652763e) — Методы
+- [SoftBody3D · `get_collision_mask() → int`](../api/type-SoftBody3D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [SpringArm3D · `get_collision_mask() → int`](../api/type-SpringArm3D.md#entry-878622bdfe09f1) — Дополнительные методы в дампе Windows
+- [CSGShape3D · `get_collision_mask_value(layer_number: int) → bool`](../api/type-CSGShape3D.md#entry-fdf8af2c3b5c0d) — Методы
+- [CollisionObject2D · `get_collision_mask_value(layer_number: int) → bool`](../api/type-CollisionObject2D.md#entry-fdf8af2c3b5c0d) — Методы
+- [CollisionObject3D · `get_collision_mask_value(layer_number: int) → bool`](../api/type-CollisionObject3D.md#entry-fdf8af2c3b5c0d) — Методы
+- [GridMap · `get_collision_mask_value(layer_number: int) → bool`](../api/type-GridMap.md#entry-fdf8af2c3b5c0d) — Методы
+- [NavigationMesh · `get_collision_mask_value(layer_number: int) → bool`](../api/type-NavigationMesh.md#entry-fdf8af2c3b5c0d) — Методы
+- [RayCast2D · `get_collision_mask_value(layer_number: int) → bool`](../api/type-RayCast2D.md#entry-fdf8af2c3b5c0d) — Методы
+- [RayCast3D · `get_collision_mask_value(layer_number: int) → bool`](../api/type-RayCast3D.md#entry-fdf8af2c3b5c0d) — Методы
+- [ShapeCast2D · `get_collision_mask_value(layer_number: int) → bool`](../api/type-ShapeCast2D.md#entry-fdf8af2c3b5c0d) — Методы
+- [ShapeCast3D · `get_collision_mask_value(layer_number: int) → bool`](../api/type-ShapeCast3D.md#entry-fdf8af2c3b5c0d) — Методы
+- [SoftBody3D · `get_collision_mask_value(layer_number: int) → bool`](../api/type-SoftBody3D.md#entry-fdf8af2c3b5c0d) — Методы
+- [ParticleProcessMaterial · `get_collision_mode() → enum::ParticleProcessMaterial.CollisionMode`](../api/type-ParticleProcessMaterial.md#entry-11ec3430b801be) — Дополнительные методы в дампе Windows
+- [PhysicsTestMotionResult2D · `get_collision_normal() → Vector2`](../api/type-PhysicsTestMotionResult2D.md#entry-e7b1378f21da70) — Методы
+- [PhysicsTestMotionResult3D · `get_collision_normal(collision_index: int = 0) → Vector3`](../api/type-PhysicsTestMotionResult3D.md#entry-dfbe5f7a1f1202) — Методы
+- [RayCast2D · `get_collision_normal() → Vector2`](../api/type-RayCast2D.md#entry-e7b1378f21da70) — Методы
+- [RayCast3D · `get_collision_normal() → Vector3`](../api/type-RayCast3D.md#entry-6625106e7341e6) — Методы
+- [ShapeCast2D · `get_collision_normal(index: int) → Vector2`](../api/type-ShapeCast2D.md#entry-f53e0b4f397413) — Методы
+- [ShapeCast3D · `get_collision_normal(index: int) → Vector3`](../api/type-ShapeCast3D.md#entry-91142ca9dae500) — Методы
+- [SpringBoneSimulator3D · `get_collision_path(index: int, collision: int) → NodePath`](../api/type-SpringBoneSimulator3D.md#entry-cc119057917a50) — Методы
+- [PhysicsTestMotionResult2D · `get_collision_point() → Vector2`](../api/type-PhysicsTestMotionResult2D.md#entry-777ba6727affa7) — Методы
+- [PhysicsTestMotionResult3D · `get_collision_point(collision_index: int = 0) → Vector3`](../api/type-PhysicsTestMotionResult3D.md#entry-61f16a567d6d4b) — Методы
+- [RayCast2D · `get_collision_point() → Vector2`](../api/type-RayCast2D.md#entry-777ba6727affa7) — Методы
+- [RayCast3D · `get_collision_point() → Vector3`](../api/type-RayCast3D.md#entry-99093f4b7d5649) — Методы
+- [ShapeCast2D · `get_collision_point(index: int) → Vector2`](../api/type-ShapeCast2D.md#entry-c48b500c232045) — Методы
+- [ShapeCast3D · `get_collision_point(index: int) → Vector3`](../api/type-ShapeCast3D.md#entry-539b32ed6ba621) — Методы
+- [TileData · `get_collision_polygon_one_way_margin(layer_id: int, polygon_index: int) → float`](../api/type-TileData.md#entry-4cf475690940b0) — Методы
+- [TileData · `get_collision_polygon_points(layer_id: int, polygon_index: int) → PackedVector2Array`](../api/type-TileData.md#entry-1e77f549689e1a) — Методы
+- [TileData · `get_collision_polygons_count(layer_id: int) → int`](../api/type-TileData.md#entry-7b0d1b0475f896) — Методы
+- [CSGShape3D · `get_collision_priority() → float`](../api/type-CSGShape3D.md#entry-a001a2604c51e4) — Дополнительные методы в дампе Windows
+- [CollisionObject2D · `get_collision_priority() → float`](../api/type-CollisionObject2D.md#entry-a001a2604c51e4) — Дополнительные методы в дампе Windows
+- [CollisionObject3D · `get_collision_priority() → float`](../api/type-CollisionObject3D.md#entry-a001a2604c51e4) — Дополнительные методы в дампе Windows
+- [GridMap · `get_collision_priority() → float`](../api/type-GridMap.md#entry-a001a2604c51e4) — Дополнительные методы в дампе Windows
+- [ShapeCast2D · `get_collision_result() → Array`](../api/type-ShapeCast2D.md#entry-e0aed4bcc2bac1) — Дополнительные методы в дампе Windows
+- [ShapeCast3D · `get_collision_result() → Array`](../api/type-ShapeCast3D.md#entry-e0aed4bcc2bac1) — Дополнительные методы в дампе Windows
+- [PhysicsTestMotionResult2D · `get_collision_safe_fraction() → float`](../api/type-PhysicsTestMotionResult2D.md#entry-a4760fef5b39fe) — Методы
+- [PhysicsTestMotionResult3D · `get_collision_safe_fraction() → float`](../api/type-PhysicsTestMotionResult3D.md#entry-a4760fef5b39fe) — Методы
+- [PhysicsTestMotionResult2D · `get_collision_unsafe_fraction() → float`](../api/type-PhysicsTestMotionResult2D.md#entry-0951c5f5ca6215) — Методы
+- [PhysicsTestMotionResult3D · `get_collision_unsafe_fraction() → float`](../api/type-PhysicsTestMotionResult3D.md#entry-0951c5f5ca6215) — Методы
+- [GridMap · `get_collision_visibility_mode() → enum::GridMap.DebugVisibilityMode`](../api/type-GridMap.md#entry-72217f14e19a7e) — Дополнительные методы в дампе Windows
+- [TileMap · `get_collision_visibility_mode() → enum::TileMap.VisibilityMode`](../api/type-TileMap.md#entry-54c2f9a6006eb7) — Дополнительные методы в дампе Windows
+- [TileMapLayer · `get_collision_visibility_mode() → enum::TileMapLayer.DebugVisibilityMode`](../api/type-TileMapLayer.md#entry-40fe460407efe5) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_color() → Color`](../api/type-CPUParticles2D.md#entry-465d04b33bcdb0) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_color() → Color`](../api/type-CPUParticles3D.md#entry-465d04b33bcdb0) — Дополнительные методы в дампе Windows
+- [CanvasModulate · `get_color() → Color`](../api/type-CanvasModulate.md#entry-465d04b33bcdb0) — Дополнительные методы в дампе Windows
+- [CharFXTransform · `get_color() → Color`](../api/type-CharFXTransform.md#entry-465d04b33bcdb0) — Дополнительные методы в дампе Windows
+- [ColorRect · `get_color() → Color`](../api/type-ColorRect.md#entry-465d04b33bcdb0) — Дополнительные методы в дампе Windows
+- [GLTFLight · `get_color() → Color`](../api/type-GLTFLight.md#entry-465d04b33bcdb0) — Дополнительные методы в дампе Windows
+- [Gradient · `get_color(point: int) → Color`](../api/type-Gradient.md#entry-add6bb03106f9d) — Методы
+- [Light2D · `get_color() → Color`](../api/type-Light2D.md#entry-465d04b33bcdb0) — Дополнительные методы в дампе Windows
+- [Light3D · `get_color() → Color`](../api/type-Light3D.md#entry-465d04b33bcdb0) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_color() → Color`](../api/type-ParticleProcessMaterial.md#entry-465d04b33bcdb0) — Дополнительные методы в дампе Windows
+- [Polygon2D · `get_color() → Color`](../api/type-Polygon2D.md#entry-465d04b33bcdb0) — Дополнительные методы в дампе Windows
+- [RootMotionView · `get_color() → Color`](../api/type-RootMotionView.md#entry-465d04b33bcdb0) — Дополнительные методы в дампе Windows
+- [StyleBoxLine · `get_color() → Color`](../api/type-StyleBoxLine.md#entry-465d04b33bcdb0) — Дополнительные методы в дампе Windows
+- [Theme · `get_color(name: StringName, theme_type: StringName) → Color`](../api/type-Theme.md#entry-b5f0a3c28b471a) — Методы
+- [RDFramebufferPass · `get_color_attachments() → PackedInt32Array`](../api/type-RDFramebufferPass.md#entry-4e00613ee7fde5) — Дополнительные методы в дампе Windows
+- [RDPipelineColorBlendStateAttachment · `get_color_blend_op() → enum::RenderingDevice.BlendOperation`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-3e23dacb41f660) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTextureParameter · `get_color_default() → enum::VisualShaderNodeTextureParameter.ColorDefault`](../api/type-VisualShaderNodeTextureParameter.md#entry-14da69c912bd0a) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_color_initial_ramp() → Gradient`](../api/type-CPUParticles2D.md#entry-d1b0e0cbab3521) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_color_initial_ramp() → Gradient`](../api/type-CPUParticles3D.md#entry-d1b0e0cbab3521) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_color_initial_ramp() → Texture2D`](../api/type-ParticleProcessMaterial.md#entry-b7aecec7357e91) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_color_layer(layer: int, msaa: bool = false) → RID`](../api/type-RenderSceneBuffersRD.md#entry-7fae0a78c99306) — Методы
+- [Theme · `get_color_list(theme_type: String) → PackedStringArray`](../api/type-Theme.md#entry-821b19576655fa) — Методы
+- [DPITexture · `get_color_map() → Dictionary`](../api/type-DPITexture.md#entry-91d28699646677) — Дополнительные методы в дампе Windows
+- [ColorPicker · `get_color_mode() → enum::ColorPicker.ColorModeType`](../api/type-ColorPicker.md#entry-dd41fbc8cd8f70) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_color_ramp() → Gradient`](../api/type-CPUParticles2D.md#entry-ea14cafc2e8f0b) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_color_ramp() → Gradient`](../api/type-CPUParticles3D.md#entry-ea14cafc2e8f0b) — Дополнительные методы в дампе Windows
+- [NoiseTexture2D · `get_color_ramp() → Gradient`](../api/type-NoiseTexture2D.md#entry-ea14cafc2e8f0b) — Дополнительные методы в дампе Windows
+- [NoiseTexture3D · `get_color_ramp() → Gradient`](../api/type-NoiseTexture3D.md#entry-ea14cafc2e8f0b) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_color_ramp() → Texture2D`](../api/type-ParticleProcessMaterial.md#entry-757071fc8e5666) — Дополнительные методы в дампе Windows
+- [CodeHighlighter · `get_color_regions() → Dictionary`](../api/type-CodeHighlighter.md#entry-64f8ea9b85b6d0) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_color_texture(msaa: bool = false) → RID`](../api/type-RenderSceneBuffersRD.md#entry-97a3d57fe62c32) — Методы
+- [XRInterfaceExtension · `get_color_texture() → RID`](../api/type-XRInterfaceExtension.md#entry-c80d0b729acb55) — Методы
+- [Theme · `get_color_type_list() → PackedStringArray`](../api/type-Theme.md#entry-4ae0a1cb060bd0) — Методы
+- [ColorPalette · `get_colors() → PackedColorArray`](../api/type-ColorPalette.md#entry-75d22b69b77727) — Дополнительные методы в дампе Windows
+- [Gradient · `get_colors() → PackedColorArray`](../api/type-Gradient.md#entry-75d22b69b77727) — Дополнительные методы в дампе Windows
+- [Tree · `get_column_at_position(position: Vector2) → int`](../api/type-Tree.md#entry-61de0ea83e0b6a) — Методы
+- [Tree · `get_column_expand_ratio(column: int) → int`](../api/type-Tree.md#entry-dc3d0889ede905) — Методы
+- [Tree · `get_column_title(column: int) → String`](../api/type-Tree.md#entry-7d5939b174ae86) — Методы
+- [Tree · `get_column_title_alignment(column: int) → int`](../api/type-Tree.md#entry-55cf409d5a8994) — Методы
+- [Tree · `get_column_title_direction(column: int) → int`](../api/type-Tree.md#entry-779c243da5ca16) — Методы
+- [Tree · `get_column_title_language(column: int) → String`](../api/type-Tree.md#entry-c5ab09847a31cd) — Методы
+- [Tree · `get_column_title_tooltip_text(column: int) → String`](../api/type-Tree.md#entry-4f1010b3d06370) — Методы
+- [Tree · `get_column_width(column: int) → int`](../api/type-Tree.md#entry-28ccadfa1859ef) — Методы
+- [GridContainer · `get_columns() → int`](../api/type-GridContainer.md#entry-a69eb9d3035de0) — Дополнительные методы в дампе Windows
+- [Tree · `get_columns() → int`](../api/type-Tree.md#entry-a69eb9d3035de0) — Дополнительные методы в дампе Windows
+- [Control · `get_combined_maximum_size() → Vector2`](../api/type-Control.md#entry-3db61d15f3dbcb) — Методы
+- [Control · `get_combined_minimum_size() → Vector2`](../api/type-Control.md#entry-2de3439dfc2070) — Методы
+- [Control · `get_combined_pivot_offset() → Vector2`](../api/type-Control.md#entry-289210bae78c20) — Методы
+- [EditorInterface · `get_command_palette() → EditorCommandPalette`](../api/type-EditorInterface.md#entry-cb9bad8e763ec4) — Методы
+- [CodeEdit · `get_comment_delimiters() → typedarray::String`](../api/type-CodeEdit.md#entry-91a505b365dead) — Дополнительные методы в дампе Windows
+- [TLSOptions · `get_common_name_override() → String`](../api/type-TLSOptions.md#entry-d5c6bd4fb08623) — Методы
+- [RDSamplerState · `get_compare_op() → enum::RenderingDevice.CompareOperator`](../api/type-RDSamplerState.md#entry-3ce4b3a38b38a6) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeCompare · `get_comparison_type() → enum::VisualShaderNodeCompare.ComparisonType`](../api/type-VisualShaderNodeCompare.md#entry-1c930457da241f) — Дополнительные методы в дампе Windows
+- [GLTFAccessor · `get_component_type() → enum::GLTFAccessor.GLTFComponentType`](../api/type-GLTFAccessor.md#entry-92d1b1f9122835) — Дополнительные методы в дампе Windows
+- [OpenXRSpatialComponentData · `get_component_type() → int`](../api/type-OpenXRSpatialComponentData.md#entry-aa80b5008c87ae) — Методы
+- [Camera3D · `get_compositor() → Compositor`](../api/type-Camera3D.md#entry-ed10a8f606a5fb) — Дополнительные методы в дампе Windows
+- [WorldEnvironment · `get_compositor() → Compositor`](../api/type-WorldEnvironment.md#entry-ed10a8f606a5fb) — Дополнительные методы в дампе Windows
+- [Compositor · `get_compositor_effects() → typedarray::CompositorEffect`](../api/type-Compositor.md#entry-1f57ac6cc8d1d8) — Дополнительные методы в дампе Windows
+- [ZIPPacker · `get_compression_level() → int`](../api/type-ZIPPacker.md#entry-6d9c5554de331c) — Дополнительные методы в дампе Windows
+- [ZIPReader · `get_compression_level(path: String, case_sensitive: bool = true) → int`](../api/type-ZIPReader.md#entry-a7ede06bc2aadf) — Методы
+- [PortableCompressedTexture2D · `get_compression_mode() → int`](../api/type-PortableCompressedTexture2D.md#entry-2fab62133ba513) — Методы
+- [Skeleton3D · `get_concatenated_bone_names() → StringName`](../api/type-Skeleton3D.md#entry-09e75aae808a5d) — Методы
+- [NodePath · `get_concatenated_names() → StringName`](../api/type-NodePath.md#entry-e666e17dd4314f) — Методы
+- [NodePath · `get_concatenated_subnames() → StringName`](../api/type-NodePath.md#entry-6c5022a7b0be33) — Методы
+- [VisualShaderNodeCompare · `get_condition() → enum::VisualShaderNodeCompare.Condition`](../api/type-VisualShaderNodeCompare.md#entry-d71ec2940cbbf3) — Дополнительные методы в дампе Windows
+- [EditorPaths · `get_config_dir() → String`](../api/type-EditorPaths.md#entry-dc98b3be563f24) — Методы
+- [OS · `get_config_dir() → String`](../api/type-OS.md#entry-dc98b3be563f24) — Методы
+- [EditorExportPlatformExtension · `get_config_error() → String`](../api/type-EditorExportPlatformExtension.md#entry-7a12c355fd054e) — Методы
+- [EditorExportPlatformExtension · `get_config_missing_templates() → bool`](../api/type-EditorExportPlatformExtension.md#entry-1aeeb857972b15) — Методы
+- [OpenXRSpatialCapabilityConfigurationBaseHeader · `get_configuration() → int`](../api/type-OpenXRSpatialCapabilityConfigurationBaseHeader.md#entry-8324864b3bb656) — Методы
+- [StreamPeerTCP · `get_connected_host() → String`](../api/type-StreamPeerTCP.md#entry-e4c29d9da04ceb) — Методы
+- [WebSocketPeer · `get_connected_host() → String`](../api/type-WebSocketPeer.md#entry-e4c29d9da04ceb) — Методы
+- [Input · `get_connected_joypads() → int[]`](../api/type-Input.md#entry-8c811921ed68f9) — Методы
+- [OS · `get_connected_midi_inputs() → PackedStringArray`](../api/type-OS.md#entry-f17b20cbb784d3) — Методы
+- [StreamPeerUDS · `get_connected_path() → String`](../api/type-StreamPeerUDS.md#entry-d4512fc88546ce) — Методы
+- [StreamPeerTCP · `get_connected_port() → int`](../api/type-StreamPeerTCP.md#entry-43277e63093ec7) — Методы
+- [WebSocketPeer · `get_connected_port() → int`](../api/type-WebSocketPeer.md#entry-43277e63093ec7) — Методы
+- [HTTPClient · `get_connection() → StreamPeer`](../api/type-HTTPClient.md#entry-9f18f343970b05) — Дополнительные методы в дампе Windows
+- [SceneState · `get_connection_binds(idx: int) → Array`](../api/type-SceneState.md#entry-edda42480e5e1c) — Методы
+- [GraphEdit · `get_connection_count(from_node: StringName, from_port: int) → int`](../api/type-GraphEdit.md#entry-9eae987f61d10f) — Методы
+- [SceneState · `get_connection_count() → int`](../api/type-SceneState.md#entry-956b9bee948697) — Методы
+- [SceneState · `get_connection_flags(idx: int) → int`](../api/type-SceneState.md#entry-c2f3b34a84b43d) — Методы
+- [GraphEdit · `get_connection_line(from_node: Vector2, to_node: Vector2) → PackedVector2Array`](../api/type-GraphEdit.md#entry-1cb407fe195cf5) — Методы
+- [GraphEdit · `get_connection_lines_curvature() → float`](../api/type-GraphEdit.md#entry-8afb409f333669) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_connection_lines_thickness() → float`](../api/type-GraphEdit.md#entry-78757a747bd8fe) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_connection_list() → typedarray::Dictionary`](../api/type-GraphEdit.md#entry-593a4bd6641ca4) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_connection_list_from_node(node: StringName) → Dictionary[]`](../api/type-GraphEdit.md#entry-b4f0a8fca172e1) — Методы
+- [SceneState · `get_connection_method(idx: int) → StringName`](../api/type-SceneState.md#entry-277f33bcc058dc) — Методы
+- [SceneState · `get_connection_signal(idx: int) → StringName`](../api/type-SceneState.md#entry-a0178c4f9f9601) — Методы
+- [SceneState · `get_connection_source(idx: int) → NodePath`](../api/type-SceneState.md#entry-31d9e66cb41bb3) — Методы
+- [WebRTCPeerConnection · `get_connection_state() → int`](../api/type-WebRTCPeerConnection.md#entry-06d8b082ab1532) — Методы
+- [MultiplayerPeer · `get_connection_status() → int`](../api/type-MultiplayerPeer.md#entry-e720f58d5a2e2b) — Методы
+- [SceneState · `get_connection_target(idx: int) → NodePath`](../api/type-SceneState.md#entry-2db2f47c72bc85) — Методы
+- [SceneState · `get_connection_unbinds(idx: int) → int`](../api/type-SceneState.md#entry-49b4a1534474de) — Методы
+- [Signal · `get_connections() → Array`](../api/type-Signal.md#entry-cfad1b956ea0be) — Методы
+- [GraphEdit · `get_connections_intersecting_with_rect(rect: Rect2) → Dictionary[]`](../api/type-GraphEdit.md#entry-022e5c97838215) — Методы
+- [Theme · `get_constant(name: StringName, theme_type: StringName) → int`](../api/type-Theme.md#entry-2f779ae47e2abe) — Методы
+- [VisualShaderNodeBooleanConstant · `get_constant() → bool`](../api/type-VisualShaderNodeBooleanConstant.md#entry-c4bf0e147e8b78) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeColorConstant · `get_constant() → Color`](../api/type-VisualShaderNodeColorConstant.md#entry-19a26cef932c3d) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeFloatConstant · `get_constant() → float`](../api/type-VisualShaderNodeFloatConstant.md#entry-e3264527103170) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeIntConstant · `get_constant() → int`](../api/type-VisualShaderNodeIntConstant.md#entry-3080d2fd5374f8) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTransformConstant · `get_constant() → Transform3D`](../api/type-VisualShaderNodeTransformConstant.md#entry-2b7dccdc5154ee) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeUIntConstant · `get_constant() → int`](../api/type-VisualShaderNodeUIntConstant.md#entry-3080d2fd5374f8) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeVec2Constant · `get_constant() → Vector2`](../api/type-VisualShaderNodeVec2Constant.md#entry-a05558600ff2eb) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeVec3Constant · `get_constant() → Vector3`](../api/type-VisualShaderNodeVec3Constant.md#entry-45894fee37646b) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeVec4Constant · `get_constant() → Quaternion`](../api/type-VisualShaderNodeVec4Constant.md#entry-c5f5260de921e1) — Дополнительные методы в дампе Windows
+- [StaticBody2D · `get_constant_angular_velocity() → float`](../api/type-StaticBody2D.md#entry-db0d98af0705db) — Дополнительные методы в дампе Windows
+- [StaticBody3D · `get_constant_angular_velocity() → Vector3`](../api/type-StaticBody3D.md#entry-7ceec1b68fcca7) — Дополнительные методы в дампе Windows
+- [TileData · `get_constant_angular_velocity(layer_id: int) → float`](../api/type-TileData.md#entry-17ef50ea1f8b05) — Методы
+- [PhysicsDirectBodyState2D · `get_constant_force() → Vector2`](../api/type-PhysicsDirectBodyState2D.md#entry-40bd1b070e4477) — Методы
+- [PhysicsDirectBodyState3D · `get_constant_force() → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-25564bdd66245f) — Методы
+- [RigidBody2D · `get_constant_force() → Vector2`](../api/type-RigidBody2D.md#entry-0ca9e1de70ed58) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_constant_force() → Vector3`](../api/type-RigidBody3D.md#entry-b898004d2c867a) — Дополнительные методы в дампе Windows
+- [RDPipelineSpecializationConstant · `get_constant_id() → int`](../api/type-RDPipelineSpecializationConstant.md#entry-6fcb3aa985c587) — Дополнительные методы в дампе Windows
+- [StaticBody2D · `get_constant_linear_velocity() → Vector2`](../api/type-StaticBody2D.md#entry-e3d51fb1c0671c) — Дополнительные методы в дампе Windows
+- [StaticBody3D · `get_constant_linear_velocity() → Vector3`](../api/type-StaticBody3D.md#entry-a7c6fa96fe4792) — Дополнительные методы в дампе Windows
+- [TileData · `get_constant_linear_velocity(layer_id: int) → Vector2`](../api/type-TileData.md#entry-f386134ad69e06) — Методы
+- [Theme · `get_constant_list(theme_type: String) → PackedStringArray`](../api/type-Theme.md#entry-3421b1796be62f) — Методы
+- [PhysicsDirectBodyState2D · `get_constant_torque() → float`](../api/type-PhysicsDirectBodyState2D.md#entry-7d2300488556e1) — Методы
+- [PhysicsDirectBodyState3D · `get_constant_torque() → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-1e124c2207055e) — Методы
+- [RigidBody2D · `get_constant_torque() → float`](../api/type-RigidBody2D.md#entry-bc804b078f46d9) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_constant_torque() → Vector3`](../api/type-RigidBody3D.md#entry-cbe86daa371999) — Дополнительные методы в дампе Windows
+- [Theme · `get_constant_type_list() → PackedStringArray`](../api/type-Theme.md#entry-3883f1bbbb676e) — Методы
+- [SkeletonModification2DLookAt · `get_constraint_angle_invert() → bool`](../api/type-SkeletonModification2DLookAt.md#entry-a8bb08f6100231) — Методы
+- [SkeletonModification2DLookAt · `get_constraint_angle_max() → float`](../api/type-SkeletonModification2DLookAt.md#entry-eace3ef63ba565) — Методы
+- [SkeletonModification2DLookAt · `get_constraint_angle_min() → float`](../api/type-SkeletonModification2DLookAt.md#entry-40b18dff1369a0) — Методы
+- [VehicleWheel3D · `get_contact_body() → Node3D`](../api/type-VehicleWheel3D.md#entry-61c1602213cb10) — Методы
+- [PhysicsDirectBodyState2D · `get_contact_collider(contact_idx: int) → RID`](../api/type-PhysicsDirectBodyState2D.md#entry-6fad8cbb2eb96f) — Методы
+- [PhysicsDirectBodyState3D · `get_contact_collider(contact_idx: int) → RID`](../api/type-PhysicsDirectBodyState3D.md#entry-6fad8cbb2eb96f) — Методы
+- [PhysicsDirectBodyState2D · `get_contact_collider_id(contact_idx: int) → int`](../api/type-PhysicsDirectBodyState2D.md#entry-4eb3cfa994019a) — Методы
+- [PhysicsDirectBodyState3D · `get_contact_collider_id(contact_idx: int) → int`](../api/type-PhysicsDirectBodyState3D.md#entry-4eb3cfa994019a) — Методы
+- [PhysicsDirectBodyState2D · `get_contact_collider_object(contact_idx: int) → Object`](../api/type-PhysicsDirectBodyState2D.md#entry-4c291b6fe6a83b) — Методы
+- [PhysicsDirectBodyState3D · `get_contact_collider_object(contact_idx: int) → Object`](../api/type-PhysicsDirectBodyState3D.md#entry-4c291b6fe6a83b) — Методы
+- [PhysicsDirectBodyState2D · `get_contact_collider_position(contact_idx: int) → Vector2`](../api/type-PhysicsDirectBodyState2D.md#entry-fb5b55847b27ad) — Методы
+- [PhysicsDirectBodyState3D · `get_contact_collider_position(contact_idx: int) → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-75add5b76f9e2e) — Методы
+- [PhysicsDirectBodyState2D · `get_contact_collider_shape(contact_idx: int) → int`](../api/type-PhysicsDirectBodyState2D.md#entry-ed05dac8ed3a06) — Методы
+- [PhysicsDirectBodyState3D · `get_contact_collider_shape(contact_idx: int) → int`](../api/type-PhysicsDirectBodyState3D.md#entry-ed05dac8ed3a06) — Методы
+- [PhysicsDirectBodyState2D · `get_contact_collider_velocity_at_position(contact_idx: int) → Vector2`](../api/type-PhysicsDirectBodyState2D.md#entry-2caf4af0364f0b) — Методы
+- [PhysicsDirectBodyState3D · `get_contact_collider_velocity_at_position(contact_idx: int) → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-3a6c821aad5c53) — Методы
+- [PhysicsDirectBodyState2D · `get_contact_count() → int`](../api/type-PhysicsDirectBodyState2D.md#entry-6845ee6c5d0043) — Методы
+- [PhysicsDirectBodyState3D · `get_contact_count() → int`](../api/type-PhysicsDirectBodyState3D.md#entry-6845ee6c5d0043) — Методы
+- [RigidBody2D · `get_contact_count() → int`](../api/type-RigidBody2D.md#entry-6845ee6c5d0043) — Методы
+- [RigidBody3D · `get_contact_count() → int`](../api/type-RigidBody3D.md#entry-6845ee6c5d0043) — Методы
+- [PhysicsDirectBodyState2D · `get_contact_impulse(contact_idx: int) → Vector2`](../api/type-PhysicsDirectBodyState2D.md#entry-0ab8b52ada4de4) — Методы
+- [PhysicsDirectBodyState3D · `get_contact_impulse(contact_idx: int) → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-2425a036bf3b68) — Методы
+- [PhysicsDirectBodyState2D · `get_contact_local_normal(contact_idx: int) → Vector2`](../api/type-PhysicsDirectBodyState2D.md#entry-e81a6737b1a85e) — Методы
+- [PhysicsDirectBodyState3D · `get_contact_local_normal(contact_idx: int) → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-bedc2719dc63b2) — Методы
+- [PhysicsDirectBodyState2D · `get_contact_local_position(contact_idx: int) → Vector2`](../api/type-PhysicsDirectBodyState2D.md#entry-99b6762f3b1ca6) — Методы
+- [PhysicsDirectBodyState3D · `get_contact_local_position(contact_idx: int) → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-b111de37cfe2dc) — Методы
+- [PhysicsDirectBodyState2D · `get_contact_local_shape(contact_idx: int) → int`](../api/type-PhysicsDirectBodyState2D.md#entry-d578aafc239f7c) — Методы
+- [PhysicsDirectBodyState3D · `get_contact_local_shape(contact_idx: int) → int`](../api/type-PhysicsDirectBodyState3D.md#entry-d578aafc239f7c) — Методы
+- [PhysicsDirectBodyState2D · `get_contact_local_velocity_at_position(contact_idx: int) → Vector2`](../api/type-PhysicsDirectBodyState2D.md#entry-804844ba70befa) — Методы
+- [PhysicsDirectBodyState3D · `get_contact_local_velocity_at_position(contact_idx: int) → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-afde3e85d128bc) — Методы
+- [VehicleWheel3D · `get_contact_normal() → Vector3`](../api/type-VehicleWheel3D.md#entry-f4f9778cfbed44) — Методы
+- [VehicleWheel3D · `get_contact_point() → Vector3`](../api/type-VehicleWheel3D.md#entry-76791407c9c7e8) — Методы
+- [FoldableGroup · `get_containers() → FoldableContainer[]`](../api/type-FoldableGroup.md#entry-00b15449e74dae) — Методы
+- [RichTextLabel · `get_content_height() → int`](../api/type-RichTextLabel.md#entry-f2fc698f59cf8d) — Методы
+- [StyleBox · `get_content_margin(margin: int) → float`](../api/type-StyleBox.md#entry-777e4d1136dbb3) — Методы
+- [Window · `get_content_scale_aspect() → enum::Window.ContentScaleAspect`](../api/type-Window.md#entry-87c76086711ac6) — Дополнительные методы в дампе Windows
+- [Window · `get_content_scale_factor() → float`](../api/type-Window.md#entry-bfc84238619fd4) — Дополнительные методы в дампе Windows
+- [Window · `get_content_scale_mode() → enum::Window.ContentScaleMode`](../api/type-Window.md#entry-e38e9e4111fdba) — Дополнительные методы в дампе Windows
+- [Window · `get_content_scale_size() → Vector2i`](../api/type-Window.md#entry-a92ae028f6bab0) — Дополнительные методы в дампе Windows
+- [Window · `get_content_scale_stretch() → enum::Window.ContentScaleStretch`](../api/type-Window.md#entry-aadea4dd0363bc) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_content_width() → int`](../api/type-RichTextLabel.md#entry-e827b7195c2c24) — Методы
+- [Window · `get_contents_minimum_size() → Vector2`](../api/type-Window.md#entry-87f7815088a955) — Методы
+- [RigidBody2D · `get_continuous_collision_detection_mode() → enum::RigidBody2D.CCDMode`](../api/type-RigidBody2D.md#entry-962ede4e308e49) — Дополнительные методы в дампе Windows
+- [EditorSpinSlider · `get_control_state() → enum::EditorSpinSlider.ControlState`](../api/type-EditorSpinSlider.md#entry-8cb73897a47b33) — Дополнительные методы в дампе Windows
+- [InputEventMIDI · `get_controller_number() → int`](../api/type-InputEventMIDI.md#entry-acad568d6bb6c8) — Дополнительные методы в дампе Windows
+- [InputEventMIDI · `get_controller_value() → int`](../api/type-InputEventMIDI.md#entry-e8d68877f7bba8) — Дополнительные методы в дампе Windows
+- [MeshConvexDecompositionSettings · `get_convex_hull_approximation() → bool`](../api/type-MeshConvexDecompositionSettings.md#entry-68b8d265da45c7) — Дополнительные методы в дампе Windows
+- [MeshConvexDecompositionSettings · `get_convex_hull_downsampling() → int`](../api/type-MeshConvexDecompositionSettings.md#entry-b215d96b7f7548) — Дополнительные методы в дампе Windows
+- [TileMap · `get_coords_for_body_rid(body: RID) → Vector2i`](../api/type-TileMap.md#entry-d020886c6dd6d4) — Методы
+- [TileMapLayer · `get_coords_for_body_rid(body: RID) → Vector2i`](../api/type-TileMapLayer.md#entry-d020886c6dd6d4) — Методы
+- [TileSet · `get_coords_level_tile_proxy(source_from: int, coords_from: Vector2i) → Array`](../api/type-TileSet.md#entry-0af2e490a937ca) — Методы
+- [CopyTransformModifier3D · `get_copy_flags(index: int) → int`](../api/type-CopyTransformModifier3D.md#entry-ace04227a4d91b) — Методы
+- [BackBufferCopy · `get_copy_mode() → enum::BackBufferCopy.CopyMode`](../api/type-BackBufferCopy.md#entry-a8366f519b3ea6) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_copyright() → String`](../api/type-GLTFState.md#entry-da288ec1b38a47) — Дополнительные методы в дампе Windows
+- [Engine · `get_copyright_info() → Dictionary[]`](../api/type-Engine.md#entry-02d07bc19ae163) — Методы
+- [StyleBoxFlat · `get_corner_detail() → int`](../api/type-StyleBoxFlat.md#entry-0e9621945b8818) — Дополнительные методы в дампе Windows
+- [StyleBoxFlat · `get_corner_radius(corner: int) → int`](../api/type-StyleBoxFlat.md#entry-2e014c4c5882ee) — Методы
+- [Light3D · `get_correlated_color() → Color`](../api/type-Light3D.md#entry-ad96cec98f0c05) — Методы
+- [GLTFAccessor · `get_count() → int`](../api/type-GLTFAccessor.md#entry-eb8d2b386ca4fa) — Дополнительные методы в дампе Windows
+- [TranslationServer · `get_country_name(country: String) → String`](../api/type-TranslationServer.md#entry-72f62a0f66dba8) — Методы
+- [GLTFState · `get_create_animations() → bool`](../api/type-GLTFState.md#entry-ad3a6c59de80ea) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_csv_line(delim: String = ",") → PackedStringArray`](../api/type-FileAccess.md#entry-cb312a3e45c022) — Методы
+- [VisualShaderNodeCubemap · `get_cube_map() → TextureLayered`](../api/type-VisualShaderNodeCubemap.md#entry-b4be201d91eab1) — Дополнительные методы в дампе Windows
+- [PathFollow2D · `get_cubic_interpolation() → bool`](../api/type-PathFollow2D.md#entry-d0690719e79589) — Дополнительные методы в дампе Windows
+- [PathFollow3D · `get_cubic_interpolation() → bool`](../api/type-PathFollow3D.md#entry-d0690719e79589) — Дополнительные методы в дампе Windows
+- [Camera3D · `get_cull_mask() → int`](../api/type-Camera3D.md#entry-6953e01013d012) — Дополнительные методы в дампе Windows
+- [Decal · `get_cull_mask() → int`](../api/type-Decal.md#entry-6953e01013d012) — Дополнительные методы в дампе Windows
+- [GPUParticlesAttractor3D · `get_cull_mask() → int`](../api/type-GPUParticlesAttractor3D.md#entry-6953e01013d012) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollision3D · `get_cull_mask() → int`](../api/type-GPUParticlesCollision3D.md#entry-6953e01013d012) — Дополнительные методы в дампе Windows
+- [Light3D · `get_cull_mask() → int`](../api/type-Light3D.md#entry-6953e01013d012) — Дополнительные методы в дампе Windows
+- [ReflectionProbe · `get_cull_mask() → int`](../api/type-ReflectionProbe.md#entry-6953e01013d012) — Дополнительные методы в дампе Windows
+- [Camera3D · `get_cull_mask_value(layer_number: int) → bool`](../api/type-Camera3D.md#entry-cc886d6c6c0f46) — Методы
+- [BaseMaterial3D · `get_cull_mode() → enum::BaseMaterial3D.CullMode`](../api/type-BaseMaterial3D.md#entry-2bec8bb1d02f4c) — Дополнительные методы в дампе Windows
+- [OccluderPolygon2D · `get_cull_mode() → enum::OccluderPolygon2D.CullMode`](../api/type-OccluderPolygon2D.md#entry-c2ba1e07b9c064) — Дополнительные методы в дампе Windows
+- [RDPipelineRasterizationState · `get_cull_mode() → enum::RenderingDevice.PolygonCullMode`](../api/type-RDPipelineRasterizationState.md#entry-9d70019c289a56) — Дополнительные методы в дампе Windows
+- [UndoRedo · `get_current_action() → int`](../api/type-UndoRedo.md#entry-24279f7d1faa40) — Методы
+- [UndoRedo · `get_current_action_name() → String`](../api/type-UndoRedo.md#entry-788246cc470e20) — Методы
+- [AnimationPlayer · `get_current_animation() → StringName`](../api/type-AnimationPlayer.md#entry-92070cb0ecfd04) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_current_animation_length() → float`](../api/type-AnimationPlayer.md#entry-62f50e8061ef81) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_current_animation_position() → float`](../api/type-AnimationPlayer.md#entry-f674030aca70d2) — Дополнительные методы в дампе Windows
+- [AudioStreamPlaybackInteractive · `get_current_clip_index() → int`](../api/type-AudioStreamPlaybackInteractive.md#entry-26854c6e4779f4) — Методы
+- [Input · `get_current_cursor_shape() → int`](../api/type-Input.md#entry-4c304d71419168) — Методы
+- [DirAccess · `get_current_dir(include_drive: bool = true) → String`](../api/type-DirAccess.md#entry-cb39f80c6228ae) — Методы
+- [FileDialog · `get_current_dir() → String`](../api/type-FileDialog.md#entry-b33b4f1b29da18) — Дополнительные методы в дампе Windows
+- [EditorInterface · `get_current_directory() → String`](../api/type-EditorInterface.md#entry-627b94a3428f7d) — Методы
+- [DirAccess · `get_current_drive() → int`](../api/type-DirAccess.md#entry-ec1bf3c7679a78) — Методы
+- [ScriptEditor · `get_current_editor() → ScriptEditorBase`](../api/type-ScriptEditor.md#entry-26c21cd0a2d4f2) — Методы
+- [EditorInterface · `get_current_feature_profile() → String`](../api/type-EditorInterface.md#entry-b2097d7220c5d1) — Методы
+- [FileDialog · `get_current_file() → String`](../api/type-FileDialog.md#entry-5b3c4cf41391cb) — Дополнительные методы в дампе Windows
+- [AnimatedTexture · `get_current_frame() → int`](../api/type-AnimatedTexture.md#entry-f43f4108027fc1) — Дополнительные методы в дампе Windows
+- [GridMapEditorPlugin · `get_current_grid_map() → GridMap`](../api/type-GridMapEditorPlugin.md#entry-ff73a6faa2604d) — Методы
+- [StyleBox · `get_current_item_drawn() → CanvasItem`](../api/type-StyleBox.md#entry-06f9337a323cc3) — Методы
+- [AnimationNodeStateMachinePlayback · `get_current_length() → float`](../api/type-AnimationNodeStateMachinePlayback.md#entry-be06124e12684e) — Методы
+- [XMLParser · `get_current_line() → int`](../api/type-XMLParser.md#entry-6c0628e31cec8e) — Методы
+- [NavigationAgent2D · `get_current_navigation_path() → PackedVector2Array`](../api/type-NavigationAgent2D.md#entry-d6402c7dd475ba) — Методы
+- [NavigationAgent3D · `get_current_navigation_path() → PackedVector3Array`](../api/type-NavigationAgent3D.md#entry-8a1c9447b49f06) — Методы
+- [NavigationAgent2D · `get_current_navigation_path_index() → int`](../api/type-NavigationAgent2D.md#entry-c76e421701e6b1) — Методы
+- [NavigationAgent3D · `get_current_navigation_path_index() → int`](../api/type-NavigationAgent3D.md#entry-c76e421701e6b1) — Методы
+- [NavigationAgent2D · `get_current_navigation_result() → NavigationPathQueryResult2D`](../api/type-NavigationAgent2D.md#entry-6818b72336a588) — Методы
+- [NavigationAgent3D · `get_current_navigation_result() → NavigationPathQueryResult3D`](../api/type-NavigationAgent3D.md#entry-3cde22df6cae19) — Методы
+- [AnimationNodeStateMachinePlayback · `get_current_node() → StringName`](../api/type-AnimationNodeStateMachinePlayback.md#entry-321e8cef326135) — Методы
+- [WebSocketPeer · `get_current_outbound_buffered_amount() → int`](../api/type-WebSocketPeer.md#entry-2fc08cfb5a9258) — Методы
+- [EditorInterface · `get_current_path() → String`](../api/type-EditorInterface.md#entry-389dbbd2b0082a) — Методы
+- [FileDialog · `get_current_path() → String`](../api/type-FileDialog.md#entry-926c2accf29a36) — Дополнительные методы в дампе Windows
+- [AnimationNodeStateMachinePlayback · `get_current_play_position() → float`](../api/type-AnimationNodeStateMachinePlayback.md#entry-a484a626af77d3) — Методы
+- [EditorExportPlatform · `get_current_presets() → Array`](../api/type-EditorExportPlatform.md#entry-ebfaaa03a3a88a) — Методы
+- [RenderingServer · `get_current_rendering_driver_name() → String`](../api/type-RenderingServer.md#entry-047dab66756a3d) — Методы
+- [RenderingServer · `get_current_rendering_method() → String`](../api/type-RenderingServer.md#entry-ee9bf408711135) — Методы
+- [SceneTree · `get_current_scene() → Node`](../api/type-SceneTree.md#entry-001c8c42d37aa5) — Дополнительные методы в дампе Windows
+- [Window · `get_current_screen() → int`](../api/type-Window.md#entry-16ef3b8ed0ba9e) — Дополнительные методы в дампе Windows
+- [ScriptEditor · `get_current_script() → Script`](../api/type-ScriptEditor.md#entry-b05c4c1c991922) — Методы
+- [TabBar · `get_current_tab() → int`](../api/type-TabBar.md#entry-ce7c3590ae78fe) — Дополнительные методы в дампе Windows
+- [TabContainer · `get_current_tab() → int`](../api/type-TabContainer.md#entry-ce7c3590ae78fe) — Дополнительные методы в дампе Windows
+- [TabContainer · `get_current_tab_control() → Control`](../api/type-TabContainer.md#entry-7587bca9508000) — Методы
+- [Control · `get_cursor_shape(at_position: Vector2 = Vector2(0, 0)) → int`](../api/type-Control.md#entry-dfa0cbe01f3659) — Методы
+- [CurveTexture · `get_curve() → Curve`](../api/type-CurveTexture.md#entry-386196df1db96d) — Дополнительные методы в дампе Windows
+- [Line2D · `get_curve() → Curve`](../api/type-Line2D.md#entry-386196df1db96d) — Дополнительные методы в дампе Windows
+- [Path2D · `get_curve() → Curve2D`](../api/type-Path2D.md#entry-c63b4ae015a54b) — Дополнительные методы в дампе Windows
+- [Path3D · `get_curve() → Curve3D`](../api/type-Path3D.md#entry-82ea463088b6c1) — Дополнительные методы в дампе Windows
+- [RibbonTrailMesh · `get_curve() → Curve`](../api/type-RibbonTrailMesh.md#entry-386196df1db96d) — Дополнительные методы в дампе Windows
+- [TubeTrailMesh · `get_curve() → Curve`](../api/type-TubeTrailMesh.md#entry-386196df1db96d) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_curve_step() → float`](../api/type-TextMesh.md#entry-66ea5d3d4bfbe9) — Дополнительные методы в дампе Windows
+- [CurveXYZTexture · `get_curve_x() → Curve`](../api/type-CurveXYZTexture.md#entry-9af9ffdd2c939f) — Дополнительные методы в дампе Windows
+- [CurveXYZTexture · `get_curve_y() → Curve`](../api/type-CurveXYZTexture.md#entry-4d04b18550a861) — Дополнительные методы в дампе Windows
+- [CurveXYZTexture · `get_curve_z() → Curve`](../api/type-CurveXYZTexture.md#entry-7d868ff1a1cb4f) — Дополнительные методы в дампе Windows
+- [ArrayMesh · `get_custom_aabb() → AABB`](../api/type-ArrayMesh.md#entry-2e88bed7026882) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_custom_aabb() → AABB`](../api/type-GeometryInstance3D.md#entry-2e88bed7026882) — Дополнительные методы в дампе Windows
+- [MultiMesh · `get_custom_aabb() → AABB`](../api/type-MultiMesh.md#entry-2e88bed7026882) — Дополнительные методы в дампе Windows
+- [PrimitiveMesh · `get_custom_aabb() → AABB`](../api/type-PrimitiveMesh.md#entry-2e88bed7026882) — Дополнительные методы в дампе Windows
+- [SpinBox · `get_custom_arrow_step() → float`](../api/type-SpinBox.md#entry-aa543478e7cc86) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_custom_bg_color(column: int) → Color`](../api/type-TreeItem.md#entry-8b0454b94bcd3e) — Методы
+- [TreeItem · `get_custom_color(column: int) → Color`](../api/type-TreeItem.md#entry-c0784a60e344df) — Методы
+- [TileData · `get_custom_data(layer_name: String) → Variant`](../api/type-TileData.md#entry-07c20a41cc40cc) — Методы
+- [TileData · `get_custom_data_by_layer_id(layer_id: int) → Variant`](../api/type-TileData.md#entry-ede9eb5976a3d2) — Методы
+- [TileSet · `get_custom_data_layer_by_name(layer_name: String) → int`](../api/type-TileSet.md#entry-6bb3eda4e4a917) — Методы
+- [TileSet · `get_custom_data_layer_name(layer_index: int) → String`](../api/type-TileSet.md#entry-64da0737d18818) — Методы
+- [TileSet · `get_custom_data_layer_type(layer_index: int) → int`](../api/type-TileSet.md#entry-e86919165e8833) — Методы
+- [TileSet · `get_custom_data_layers_count() → int`](../api/type-TileSet.md#entry-d131dbd20b6819) — Методы
+- [TreeItem · `get_custom_draw_callback(column: int) → Callable`](../api/type-TreeItem.md#entry-57b5e704b70887) — Методы
+- [Tree · `get_custom_drawing_canvas_item() → RID`](../api/type-Tree.md#entry-1b0dc05f7e7d48) — Методы
+- [EditorExportPreset · `get_custom_features() → String`](../api/type-EditorExportPreset.md#entry-0dbbec054e4254) — Методы
+- [TreeItem · `get_custom_font(column: int) → Font`](../api/type-TreeItem.md#entry-bd724aaecf3d81) — Методы
+- [TreeItem · `get_custom_font_size(column: int) → int`](../api/type-TreeItem.md#entry-d23fe4a221f9f3) — Методы
+- [SurfaceTool · `get_custom_format(channel_index: int) → int`](../api/type-SurfaceTool.md#entry-7fc0c094ad76b5) — Методы
+- [Control · `get_custom_maximum_size() → Vector2`](../api/type-Control.md#entry-2cc865b3225e24) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_custom_minimum_height() → int`](../api/type-TreeItem.md#entry-b9367f11bd1cf6) — Дополнительные методы в дампе Windows
+- [Control · `get_custom_minimum_size() → Vector2`](../api/type-Control.md#entry-c065a9df6b0df9) — Дополнительные методы в дампе Windows
+- [Performance · `get_custom_monitor(id: StringName) → Variant`](../api/type-Performance.md#entry-2c2483eefcb1f3) — Методы
+- [Performance · `get_custom_monitor_names() → StringName[]`](../api/type-Performance.md#entry-5ada4596c1ffab) — Методы
+- [Performance · `get_custom_monitor_types() → PackedInt32Array`](../api/type-Performance.md#entry-3d28f5a600e8ce) — Методы
+- [Tree · `get_custom_popup_rect() → Rect2`](../api/type-Tree.md#entry-c39e5a502fffba) — Методы
+- [TextParagraph · `get_custom_punctuation() → String`](../api/type-TextParagraph.md#entry-e4bf1efd512ab8) — Дополнительные методы в дампе Windows
+- [Shape2D · `get_custom_solver_bias() → float`](../api/type-Shape2D.md#entry-a87b6446efa5c9) — Дополнительные методы в дампе Windows
+- [Shape3D · `get_custom_solver_bias() → float`](../api/type-Shape3D.md#entry-a87b6446efa5c9) — Дополнительные методы в дампе Windows
+- [ScrollBar · `get_custom_step() → float`](../api/type-ScrollBar.md#entry-ef79ba96d44762) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_custom_stylebox(column: int) → StyleBox`](../api/type-TreeItem.md#entry-810e39e6fd1d92) — Методы
+- [Camera2D · `get_custom_viewport() → Node`](../api/type-Camera2D.md#entry-b8ffeaabd00d4e) — Дополнительные методы в дампе Windows
+- [CanvasLayer · `get_custom_viewport() → Node`](../api/type-CanvasLayer.md#entry-b8ffeaabd00d4e) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_custom_word_separators() → String`](../api/type-TextEdit.md#entry-5a76e0d9b45c5d) — Дополнительные методы в дампе Windows
+- [EditorExportPreset · `get_customized_files() → Dictionary`](../api/type-EditorExportPreset.md#entry-20869b2837e7d7) — Методы
+- [EditorExportPreset · `get_customized_files_count() → int`](../api/type-EditorExportPreset.md#entry-8d39278b12619e) — Методы
+- [AudioEffectFilter · `get_cutoff() → float`](../api/type-AudioEffectFilter.md#entry-b27758d0e9cf59) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace1D · `get_cyclic_length() → float`](../api/type-AnimationNodeBlendSpace1D.md#entry-027e464cc199c6) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace2D · `get_cyclic_length() → float`](../api/type-AnimationNodeBlendSpace2D.md#entry-027e464cc199c6) — Дополнительные методы в дампе Windows
+- [AudioEffectReverb · `get_damping() → float`](../api/type-AudioEffectReverb.md#entry-42541ecf31497f) — Дополнительные методы в дампе Windows
+- [DampedSpringJoint2D · `get_damping() → float`](../api/type-DampedSpringJoint2D.md#entry-42541ecf31497f) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DJiggle · `get_damping() → float`](../api/type-SkeletonModification2DJiggle.md#entry-42541ecf31497f) — Дополнительные методы в дампе Windows
+- [SoftBody3D · `get_damping_coefficient() → float`](../api/type-SoftBody3D.md#entry-328be7b8af9373) — Дополнительные методы в дампе Windows
+- [VehicleWheel3D · `get_damping_compression() → float`](../api/type-VehicleWheel3D.md#entry-e43787532c2e88) — Дополнительные методы в дампе Windows
+- [BoneTwistDisperser3D · `get_damping_curve(index: int) → Curve`](../api/type-BoneTwistDisperser3D.md#entry-662d4eec5f7135) — Методы
+- [VehicleWheel3D · `get_damping_relaxation() → float`](../api/type-VehicleWheel3D.md#entry-3bea4a16eddee0) — Дополнительные методы в дампе Windows
+- [AudioStreamMP3 · `get_data() → PackedByteArray`](../api/type-AudioStreamMP3.md#entry-cb1fd778ebaafa) — Дополнительные методы в дампе Windows
+- [AudioStreamWAV · `get_data() → PackedByteArray`](../api/type-AudioStreamWAV.md#entry-cb1fd778ebaafa) — Дополнительные методы в дампе Windows
+- [FontFile · `get_data() → PackedByteArray`](../api/type-FontFile.md#entry-cb1fd778ebaafa) — Дополнительные методы в дампе Windows
+- [Image · `get_data() → PackedByteArray`](../api/type-Image.md#entry-29b772f06160a2) — Методы
+- [JSON · `get_data() → Variant`](../api/type-JSON.md#entry-057d2266200935) — Дополнительные методы в дампе Windows
+- [StreamPeer · `get_data(bytes: int) → Array`](../api/type-StreamPeer.md#entry-8e633b764e6db8) — Методы
+- [Texture3D · `get_data() → Image[]`](../api/type-Texture3D.md#entry-a7a99b667445f4) — Методы
+- [StreamPeerBuffer · `get_data_array() → PackedByteArray`](../api/type-StreamPeerBuffer.md#entry-aab9c9f816da9a) — Дополнительные методы в дампе Windows
+- [VoxelGIData · `get_data_cells() → PackedByteArray`](../api/type-VoxelGIData.md#entry-766de4ba6e1db8) — Методы
+- [EditorPaths · `get_data_dir() → String`](../api/type-EditorPaths.md#entry-ea66877650b3a6) — Методы
+- [OS · `get_data_dir() → String`](../api/type-OS.md#entry-ea66877650b3a6) — Методы
+- [Image · `get_data_size() → int`](../api/type-Image.md#entry-143269c34c63f0) — Методы
+- [CameraFeed · `get_datatype() → int`](../api/type-CameraFeed.md#entry-be6f59426e3df4) — Методы
+- [Time · `get_date_dict_from_system(utc: bool = false) → Dictionary`](../api/type-Time.md#entry-0fcf4738aef13d) — Методы
+- [Time · `get_date_dict_from_unix_time(unix_time_val: int) → Dictionary`](../api/type-Time.md#entry-d7b20b26147998) — Методы
+- [Time · `get_date_string_from_system(utc: bool = false) → String`](../api/type-Time.md#entry-8e9e65ba01c9fd) — Методы
+- [Time · `get_date_string_from_unix_time(unix_time_val: int) → String`](../api/type-Time.md#entry-779913a9234e5e) — Методы
+- [Time · `get_datetime_dict_from_datetime_string(datetime: String, weekday: bool) → Dictionary`](../api/type-Time.md#entry-09c3d5aa0247ff) — Методы
+- [Time · `get_datetime_dict_from_system(utc: bool = false) → Dictionary`](../api/type-Time.md#entry-da287c677a38af) — Методы
+- [Time · `get_datetime_dict_from_unix_time(unix_time_val: int) → Dictionary`](../api/type-Time.md#entry-2494d997c6d863) — Методы
+- [Time · `get_datetime_string_from_datetime_dict(datetime: Dictionary, use_space: bool) → String`](../api/type-Time.md#entry-8341658b3d313d) — Методы
+- [Time · `get_datetime_string_from_system(utc: bool = false, use_space: bool = false) → String`](../api/type-Time.md#entry-1a09babe28c3e7) — Методы
+- [Time · `get_datetime_string_from_unix_time(unix_time_val: int, use_space: bool = false) → String`](../api/type-Time.md#entry-8c6227b9a2f61a) — Методы
+- [AudioEffectFilter · `get_db() → enum::AudioEffectFilter.FilterDB`](../api/type-AudioEffectFilter.md#entry-df4a73c558ad90) — Дополнительные методы в дампе Windows
+- [ScrollContainer · `get_deadzone() → int`](../api/type-ScrollContainer.md#entry-13df7df12ca7db) — Дополнительные методы в дампе Windows
+- [VirtualJoystick · `get_deadzone_ratio() → float`](../api/type-VirtualJoystick.md#entry-4515881a56d5bf) — Дополнительные методы в дампе Windows
+- [CollisionPolygon3D · `get_debug_color() → Color`](../api/type-CollisionPolygon3D.md#entry-adced7c431bbbf) — Дополнительные методы в дампе Windows
+- [CollisionShape2D · `get_debug_color() → Color`](../api/type-CollisionShape2D.md#entry-adced7c431bbbf) — Дополнительные методы в дампе Windows
+- [CollisionShape3D · `get_debug_color() → Color`](../api/type-CollisionShape3D.md#entry-adced7c431bbbf) — Дополнительные методы в дампе Windows
+- [Path3D · `get_debug_custom_color() → Color`](../api/type-Path3D.md#entry-00f54562a1d6dd) — Дополнительные методы в дампе Windows
+- [Viewport · `get_debug_draw() → enum::Viewport.DebugDraw`](../api/type-Viewport.md#entry-79f07a10279483) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_debug_enabled() → bool`](../api/type-NavigationAgent2D.md#entry-ff5b30e1d449fe) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_debug_enabled() → bool`](../api/type-NavigationAgent3D.md#entry-ff5b30e1d449fe) — Дополнительные методы в дампе Windows
+- [NavigationServer2D · `get_debug_enabled() → bool`](../api/type-NavigationServer2D.md#entry-d3673ce783bec5) — Методы
+- [NavigationServer3D · `get_debug_enabled() → bool`](../api/type-NavigationServer3D.md#entry-d3673ce783bec5) — Методы
+- [Shape3D · `get_debug_mesh() → ArrayMesh`](../api/type-Shape3D.md#entry-7eced4a4a3863c) — Методы
+- [NavigationAgent2D · `get_debug_path_custom_color() → Color`](../api/type-NavigationAgent2D.md#entry-e2b0026722b554) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_debug_path_custom_color() → Color`](../api/type-NavigationAgent3D.md#entry-e2b0026722b554) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_debug_path_custom_line_width() → float`](../api/type-NavigationAgent2D.md#entry-b84c84a7a29fdb) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_debug_path_custom_point_size() → float`](../api/type-NavigationAgent2D.md#entry-d82a828b23cbdc) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_debug_path_custom_point_size() → float`](../api/type-NavigationAgent3D.md#entry-d82a828b23cbdc) — Дополнительные методы в дампе Windows
+- [RayCast3D · `get_debug_shape_custom_color() → Color`](../api/type-RayCast3D.md#entry-37ac2f6056fe9a) — Дополнительные методы в дампе Windows
+- [ShapeCast3D · `get_debug_shape_custom_color() → Color`](../api/type-ShapeCast3D.md#entry-37ac2f6056fe9a) — Дополнительные методы в дампе Windows
+- [RayCast3D · `get_debug_shape_thickness() → int`](../api/type-RayCast3D.md#entry-377fcec27ef225) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_debug_use_custom() → bool`](../api/type-NavigationAgent2D.md#entry-921a4e19253a70) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_debug_use_custom() → bool`](../api/type-NavigationAgent3D.md#entry-921a4e19253a70) — Дополнительные методы в дампе Windows
+- [Theme · `get_default_base_scale() → float`](../api/type-Theme.md#entry-f1a3cb28ab3b5b) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_default_blend_time() → float`](../api/type-AnimationPlayer.md#entry-2e9f2ef4d179f3) — Дополнительные методы в дампе Windows
+- [Viewport · `get_default_canvas_item_texture_filter() → enum::Viewport.DefaultCanvasItemTextureFilter`](../api/type-Viewport.md#entry-a57a7cf37b7c53) — Дополнительные методы в дампе Windows
+- [Viewport · `get_default_canvas_item_texture_repeat() → enum::Viewport.DefaultCanvasItemTextureRepeat`](../api/type-Viewport.md#entry-d6a868ed68e106) — Дополнительные методы в дампе Windows
+- [RenderingServer · `get_default_clear_color() → Color`](../api/type-RenderingServer.md#entry-940f65d684b2c6) — Методы
+- [Line2D · `get_default_color() → Color`](../api/type-Line2D.md#entry-ba77a80893d16c) — Дополнительные методы в дампе Windows
+- [AStarGrid2D · `get_default_compute_heuristic() → enum::AStarGrid2D.Heuristic`](../api/type-AStarGrid2D.md#entry-26c23a073c7aeb) — Дополнительные методы в дампе Windows
+- [Control · `get_default_cursor_shape() → enum::Control.CursorShape`](../api/type-Control.md#entry-57bc04375d4b8a) — Дополнительные методы в дампе Windows
+- [AStarGrid2D · `get_default_estimate_heuristic() → enum::AStarGrid2D.Heuristic`](../api/type-AStarGrid2D.md#entry-eb2ea96e517843) — Дополнительные методы в дампе Windows
+- [Theme · `get_default_font() → Font`](../api/type-Theme.md#entry-856f29c7b64c4a) — Дополнительные методы в дампе Windows
+- [Theme · `get_default_font_size() → int`](../api/type-Theme.md#entry-ffbaa7664f53c8) — Дополнительные методы в дампе Windows
+- [VisualShaderNode · `get_default_input_port(type: int) → int`](../api/type-VisualShaderNode.md#entry-ea0a498fb7b885) — Методы
+- [VisualShaderNode · `get_default_input_values() → Array`](../api/type-VisualShaderNode.md#entry-7d5ebe115f987e) — Методы
+- [MultiplayerAPI · `get_default_interface() → StringName`](../api/type-MultiplayerAPI.md#entry-93e8b82af8d37f) — Методы
+- [EditorDock · `get_default_slot() → enum::EditorDock.DockSlot`](../api/type-EditorDock.md#entry-1bbdd7d51f73f7) — Дополнительные методы в дампе Windows
+- [Shader · `get_default_texture_parameter(name: StringName, index: int = 0) → Texture`](../api/type-Shader.md#entry-6d18b6623eab8f) — Методы
+- [ThemeDB · `get_default_theme() → Theme`](../api/type-ThemeDB.md#entry-24419c97a45bc5) — Методы
+- [VisualShaderNodeBooleanParameter · `get_default_value() → bool`](../api/type-VisualShaderNodeBooleanParameter.md#entry-f83ebbbc84ade6) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeColorParameter · `get_default_value() → Color`](../api/type-VisualShaderNodeColorParameter.md#entry-2bcb73d12cc71d) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeFloatParameter · `get_default_value() → float`](../api/type-VisualShaderNodeFloatParameter.md#entry-c79ee2e7b23445) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeIntParameter · `get_default_value() → int`](../api/type-VisualShaderNodeIntParameter.md#entry-e7b82cadef5cb1) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTransformParameter · `get_default_value() → Transform3D`](../api/type-VisualShaderNodeTransformParameter.md#entry-4458d2f7cbbb67) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeUIntParameter · `get_default_value() → int`](../api/type-VisualShaderNodeUIntParameter.md#entry-e7b82cadef5cb1) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeVec2Parameter · `get_default_value() → Vector2`](../api/type-VisualShaderNodeVec2Parameter.md#entry-614d4082401e77) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeVec3Parameter · `get_default_value() → Vector3`](../api/type-VisualShaderNodeVec3Parameter.md#entry-f4e7e9e39263f3) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeVec4Parameter · `get_default_value() → Vector4`](../api/type-VisualShaderNodeVec4Parameter.md#entry-fe65eefa7b5d84) — Дополнительные методы в дампе Windows
+- [CodeEdit · `get_delimiter_end_key(delimiter_index: int) → String`](../api/type-CodeEdit.md#entry-0713825baaced2) — Методы
+- [CodeEdit · `get_delimiter_end_position(line: int, column: int) → Vector2`](../api/type-CodeEdit.md#entry-520a9d1928a654) — Методы
+- [CodeEdit · `get_delimiter_start_key(delimiter_index: int) → String`](../api/type-CodeEdit.md#entry-7e63149f63bb39) — Методы
+- [CodeEdit · `get_delimiter_start_position(line: int, column: int) → Vector2`](../api/type-CodeEdit.md#entry-bc771313cc61a3) — Методы
+- [InputEventPanGesture · `get_delta() → Vector2`](../api/type-InputEventPanGesture.md#entry-b42792125105a3) — Дополнительные методы в дампе Windows
+- [MultiplayerSynchronizer · `get_delta_interval() → float`](../api/type-MultiplayerSynchronizer.md#entry-144a0ce7b97003) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_denoiser_range() → int`](../api/type-LightmapGI.md#entry-7297b88178d20f) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_denoiser_strength() → float`](../api/type-LightmapGI.md#entry-0feb6d5fa9d154) — Дополнительные методы в дампе Windows
+- [FogMaterial · `get_density() → float`](../api/type-FogMaterial.md#entry-5f81bab1f6220f) — Дополнительные методы в дампе Windows
+- [FogMaterial · `get_density_texture() → Texture3D`](../api/type-FogMaterial.md#entry-436dfd015c6e1d) — Дополнительные методы в дампе Windows
+- [ResourceLoader · `get_dependencies(path: String) → PackedStringArray`](../api/type-ResourceLoader.md#entry-294fc8ed6c3de7) — Методы
+- [AudioEffectPhaser · `get_depth() → float`](../api/type-AudioEffectPhaser.md#entry-d897ae4e14dcba) — Дополнительные методы в дампе Windows
+- [CSGPolygon3D · `get_depth() → float`](../api/type-CSGPolygon3D.md#entry-d897ae4e14dcba) — Дополнительные методы в дампе Windows
+- [CollisionPolygon3D · `get_depth() → float`](../api/type-CollisionPolygon3D.md#entry-d897ae4e14dcba) — Дополнительные методы в дампе Windows
+- [EngineDebugger · `get_depth() → int`](../api/type-EngineDebugger.md#entry-30a4bd5856048f) — Методы
+- [KinematicCollision2D · `get_depth() → float`](../api/type-KinematicCollision2D.md#entry-41f7a9b550a39d) — Методы
+- [KinematicCollision3D · `get_depth() → float`](../api/type-KinematicCollision3D.md#entry-41f7a9b550a39d) — Методы
+- [RDTextureFormat · `get_depth() → int`](../api/type-RDTextureFormat.md#entry-be812ef0ab5d70) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_depth() → float`](../api/type-TextMesh.md#entry-d897ae4e14dcba) — Дополнительные методы в дампе Windows
+- [Texture3D · `get_depth() → int`](../api/type-Texture3D.md#entry-30a4bd5856048f) — Методы
+- [RDFramebufferPass · `get_depth_attachment() → int`](../api/type-RDFramebufferPass.md#entry-104d04d9beab41) — Дополнительные методы в дампе Windows
+- [RDPipelineRasterizationState · `get_depth_bias_clamp() → float`](../api/type-RDPipelineRasterizationState.md#entry-567b7aa8bf6f25) — Дополнительные методы в дампе Windows
+- [RDPipelineRasterizationState · `get_depth_bias_constant_factor() → float`](../api/type-RDPipelineRasterizationState.md#entry-b1a84f960d0803) — Дополнительные методы в дампе Windows
+- [RDPipelineRasterizationState · `get_depth_bias_enabled() → bool`](../api/type-RDPipelineRasterizationState.md#entry-de9dcc7e13b18c) — Дополнительные методы в дампе Windows
+- [RDPipelineRasterizationState · `get_depth_bias_slope_factor() → float`](../api/type-RDPipelineRasterizationState.md#entry-ed0b7e9b06041a) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_depth_compare_operator() → enum::RenderingDevice.CompareOperator`](../api/type-RDPipelineDepthStencilState.md#entry-a83b484434bf29) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_depth_draw_mode() → enum::BaseMaterial3D.DepthDrawMode`](../api/type-BaseMaterial3D.md#entry-c87dc45ab315e5) — Дополнительные методы в дампе Windows
+- [GLTFCamera · `get_depth_far() → float`](../api/type-GLTFCamera.md#entry-de36a86f010bb7) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_depth_layer(layer: int, msaa: bool = false) → RID`](../api/type-RenderSceneBuffersRD.md#entry-15a35187ad43bc) — Методы
+- [GLTFCamera · `get_depth_near() → float`](../api/type-GLTFCamera.md#entry-b11f8a05b06107) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_depth_range_max() → float`](../api/type-RDPipelineDepthStencilState.md#entry-49f3bfe65c8531) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_depth_range_min() → float`](../api/type-RDPipelineDepthStencilState.md#entry-48e34530399183) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_depth_test() → enum::BaseMaterial3D.DepthTest`](../api/type-BaseMaterial3D.md#entry-f3dca9b07b01ab) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_depth_texture(msaa: bool = false) → RID`](../api/type-RenderSceneBuffersRD.md#entry-1093d052baf068) — Методы
+- [XRInterfaceExtension · `get_depth_texture() → RID`](../api/type-XRInterfaceExtension.md#entry-4ad8274f683d61) — Методы
+- [Font · `get_descent(font_size: int = 16) → float`](../api/type-Font.md#entry-fa4a2c3b80547b) — Методы
+- [TreeItem · `get_description(column: int) → String`](../api/type-TreeItem.md#entry-7702be79cb37f1) — Методы
+- [VisualShaderNodeComment · `get_description() → String`](../api/type-VisualShaderNodeComment.md#entry-3d5d1ebf45e854) — Дополнительные методы в дампе Windows
+- [UPNPDevice · `get_description_url() → String`](../api/type-UPNPDevice.md#entry-e6a32b8f0aae5b) — Дополнительные методы в дампе Windows
+- [TabBar · `get_deselect_enabled() → bool`](../api/type-TabBar.md#entry-ea24d471fd3bbc) — Дополнительные методы в дампе Windows
+- [TabContainer · `get_deselect_enabled() → bool`](../api/type-TabContainer.md#entry-ea24d471fd3bbc) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_detail_blend_mode() → enum::BaseMaterial3D.BlendMode`](../api/type-BaseMaterial3D.md#entry-a2d26e721ea94c) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_detail_sample_distance() → float`](../api/type-NavigationMesh.md#entry-a66086a4c0a0cc) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_detail_sample_max_error() → float`](../api/type-NavigationMesh.md#entry-fc15c784f7497a) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_detail_uv() → enum::BaseMaterial3D.DetailUV`](../api/type-BaseMaterial3D.md#entry-6334d1331adce0) — Дополнительные методы в дампе Windows
+- [InputEvent · `get_device() → int`](../api/type-InputEvent.md#entry-85296dc9282efa) — Дополнительные методы в дампе Windows
+- [UPNP · `get_device(index: int) → UPNPDevice`](../api/type-UPNP.md#entry-0d4b479b198c4f) — Методы
+- [RenderingDevice · `get_device_allocation_count() → int`](../api/type-RenderingDevice.md#entry-5ac32bbb8ad8d1) — Методы
+- [RenderingDevice · `get_device_allocs_by_object_type(type: int) → int`](../api/type-RenderingDevice.md#entry-5714289c75701a) — Методы
+- [UPNP · `get_device_count() → int`](../api/type-UPNP.md#entry-375e775b402a40) — Методы
+- [RenderingDevice · `get_device_memory_by_object_type(type: int) → int`](../api/type-RenderingDevice.md#entry-c98db6853d0dd1) — Методы
+- [RenderingDevice · `get_device_name() → String`](../api/type-RenderingDevice.md#entry-82aa3883993324) — Методы
+- [RenderingDevice · `get_device_pipeline_cache_uuid() → String`](../api/type-RenderingDevice.md#entry-2df2e53a8d9b57) — Методы
+- [RenderingDevice · `get_device_total_memory() → int`](../api/type-RenderingDevice.md#entry-c9badd8753d743) — Методы
+- [RenderingDevice · `get_device_vendor_name() → String`](../api/type-RenderingDevice.md#entry-6e58a6329bcc7e) — Методы
+- [AStarGrid2D · `get_diagonal_mode() → enum::AStarGrid2D.DiagonalMode`](../api/type-AStarGrid2D.md#entry-1c3dee1e48e7bf) — Дополнительные методы в дампе Windows
+- [GLTFSpecGloss · `get_diffuse_factor() → Color`](../api/type-GLTFSpecGloss.md#entry-c5db905356914a) — Дополнительные методы в дампе Windows
+- [GLTFSpecGloss · `get_diffuse_img() → Image`](../api/type-GLTFSpecGloss.md#entry-ed7a945db902b6) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_diffuse_mode() → enum::BaseMaterial3D.DiffuseMode`](../api/type-BaseMaterial3D.md#entry-58d375c07d290c) — Дополнительные методы в дампе Windows
+- [CanvasTexture · `get_diffuse_texture() → Texture2D`](../api/type-CanvasTexture.md#entry-cc52b22e2fc8b1) — Дополнительные методы в дампе Windows
+- [World2D · `get_direct_space_state() → PhysicsDirectSpaceState2D`](../api/type-World2D.md#entry-dbc540e7148d9c) — Дополнительные методы в дампе Windows
+- [World3D · `get_direct_space_state() → PhysicsDirectSpaceState3D`](../api/type-World3D.md#entry-1b7557153075ea) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_direction() → Vector2`](../api/type-CPUParticles2D.md#entry-4b2ec24fa7449e) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_direction() → Vector3`](../api/type-CPUParticles3D.md#entry-dfcf2a86bbce7e) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_direction() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-dfcf2a86bbce7e) — Дополнительные методы в дампе Windows
+- [TextLine · `get_direction() → enum::TextServer.Direction`](../api/type-TextLine.md#entry-0be1f6c02a7934) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_direction() → enum::TextServer.Direction`](../api/type-TextParagraph.md#entry-0be1f6c02a7934) — Дополнительные методы в дампе Windows
+- [GPUParticlesAttractor3D · `get_directionality() → float`](../api/type-GPUParticlesAttractor3D.md#entry-a08f30fca0857f) — Дополнительные методы в дампе Windows
+- [DirAccess · `get_directories() → PackedStringArray`](../api/type-DirAccess.md#entry-17e99ca4031c13) — Методы
+- [DirAccess · `get_directories_at(path: String) → PackedStringArray`](../api/type-DirAccess.md#entry-7e979ed3068f2e) — Методы
+- [FontFile · `get_disable_embedded_bitmaps() → bool`](../api/type-FontFile.md#entry-cd900b6f69a6b4) — Дополнительные методы в дампе Windows
+- [SystemFont · `get_disable_embedded_bitmaps() → bool`](../api/type-SystemFont.md#entry-cd900b6f69a6b4) — Дополнительные методы в дампе Windows
+- [CollisionObject2D · `get_disable_mode() → enum::CollisionObject2D.DisableMode`](../api/type-CollisionObject2D.md#entry-fe641d43061fe0) — Дополнительные методы в дампе Windows
+- [CollisionObject3D · `get_disable_mode() → enum::CollisionObject3D.DisableMode`](../api/type-CollisionObject3D.md#entry-f9a95deb738f5a) — Дополнительные методы в дампе Windows
+- [SoftBody3D · `get_disable_mode() → enum::SoftBody3D.DisableMode`](../api/type-SoftBody3D.md#entry-0dadf0dbe5717b) — Дополнительные методы в дампе Windows
+- [RDPipelineRasterizationState · `get_discard_primitives() → bool`](../api/type-RDPipelineRasterizationState.md#entry-9e1021282b1f77) — Дополнительные методы в дампе Windows
+- [AudioEffectCapture · `get_discarded_frames() → int`](../api/type-AudioEffectCapture.md#entry-689e827591121f) — Методы
+- [UPNP · `get_discover_local_port() → int`](../api/type-UPNP.md#entry-2cef729dc5109a) — Дополнительные методы в дампе Windows
+- [UPNP · `get_discover_multicast_if() → String`](../api/type-UPNP.md#entry-2936eb93745c01) — Дополнительные методы в дампе Windows
+- [BoneTwistDisperser3D · `get_disperse_mode(index: int) → int`](../api/type-BoneTwistDisperser3D.md#entry-4ce9a4ccd4455a) — Методы
+- [DisplayServer · `get_display_cutouts() → Rect2[]`](../api/type-DisplayServer.md#entry-2a742a0f1a9c96) — Методы
+- [FileDialog · `get_display_mode() → enum::FileDialog.DisplayMode`](../api/type-FileDialog.md#entry-be95a240df6cc9) — Дополнительные методы в дампе Windows
+- [OpenXRInterface · `get_display_refresh_rate() → float`](../api/type-OpenXRInterface.md#entry-18ba5447a56f7e) — Дополнительные методы в дампе Windows
+- [WebXRInterface · `get_display_refresh_rate() → float`](../api/type-WebXRInterface.md#entry-66d807cc7a6d22) — Методы
+- [DisplayServer · `get_display_safe_area() → Rect2i`](../api/type-DisplayServer.md#entry-3ad2b58b82f8a7) — Методы
+- [MobileVRInterface · `get_display_to_lens() → float`](../api/type-MobileVRInterface.md#entry-ee233be929b0fd) — Дополнительные методы в дампе Windows
+- [MobileVRInterface · `get_display_width() → float`](../api/type-MobileVRInterface.md#entry-0454072a8fd3a3) — Дополнительные методы в дампе Windows
+- [WorldBoundaryShape2D · `get_distance() → float`](../api/type-WorldBoundaryShape2D.md#entry-e3a92c1c256c3f) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_distance_fade() → enum::BaseMaterial3D.DistanceFadeMode`](../api/type-BaseMaterial3D.md#entry-b426d3c208f6d1) — Дополнительные методы в дампе Windows
+- [Decal · `get_distance_fade_begin() → float`](../api/type-Decal.md#entry-39ebc067ae52ef) — Дополнительные методы в дампе Windows
+- [Light3D · `get_distance_fade_begin() → float`](../api/type-Light3D.md#entry-39ebc067ae52ef) — Дополнительные методы в дампе Windows
+- [Decal · `get_distance_fade_length() → float`](../api/type-Decal.md#entry-7e1475f84a3c02) — Дополнительные методы в дампе Windows
+- [Light3D · `get_distance_fade_length() → float`](../api/type-Light3D.md#entry-7e1475f84a3c02) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_distance_fade_max_distance() → float`](../api/type-BaseMaterial3D.md#entry-9058ce747ded08) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_distance_fade_min_distance() → float`](../api/type-BaseMaterial3D.md#entry-4f5a800927b3e5) — Дополнительные методы в дампе Windows
+- [Light3D · `get_distance_fade_shadow() → float`](../api/type-Light3D.md#entry-899c4d427f41a8) — Дополнительные методы в дампе Windows
+- [OS · `get_distribution_name() → String`](../api/type-OS.md#entry-5f3e69f54fab75) — Методы
+- [EditorDock · `get_dock_icon() → Texture2D`](../api/type-EditorDock.md#entry-4994be16c99627) — Дополнительные методы в дампе Windows
+- [EditorDock · `get_dock_shortcut() → Shortcut`](../api/type-EditorDock.md#entry-e40700a4d50766) — Дополнительные методы в дампе Windows
+- [CameraAttributesPractical · `get_dof_blur_amount() → float`](../api/type-CameraAttributesPractical.md#entry-92c052b66ddca2) — Дополнительные методы в дампе Windows
+- [CameraAttributesPractical · `get_dof_blur_far_distance() → float`](../api/type-CameraAttributesPractical.md#entry-8d1410d987c353) — Дополнительные методы в дампе Windows
+- [CameraAttributesPractical · `get_dof_blur_far_transition() → float`](../api/type-CameraAttributesPractical.md#entry-9c7dc0bc8b852c) — Дополнительные методы в дампе Windows
+- [CameraAttributesPractical · `get_dof_blur_near_distance() → float`](../api/type-CameraAttributesPractical.md#entry-388f4cdd4fd5f4) — Дополнительные методы в дампе Windows
+- [CameraAttributesPractical · `get_dof_blur_near_transition() → float`](../api/type-CameraAttributesPractical.md#entry-968c55735a93f4) — Дополнительные методы в дампе Windows
+- [Curve · `get_domain_range() → float`](../api/type-Curve.md#entry-ad759aa95822fe) — Методы
+- [FastNoiseLite · `get_domain_warp_amplitude() → float`](../api/type-FastNoiseLite.md#entry-bc17016935ba4f) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_domain_warp_fractal_gain() → float`](../api/type-FastNoiseLite.md#entry-5ef09a5c45d03a) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_domain_warp_fractal_lacunarity() → float`](../api/type-FastNoiseLite.md#entry-1c5549bb642931) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_domain_warp_fractal_octaves() → int`](../api/type-FastNoiseLite.md#entry-3d8c49917f3840) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_domain_warp_fractal_type() → enum::FastNoiseLite.DomainWarpFractalType`](../api/type-FastNoiseLite.md#entry-7dbc2afe1ca1fe) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_domain_warp_frequency() → float`](../api/type-FastNoiseLite.md#entry-e7771ba17bed1a) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_domain_warp_type() → enum::FastNoiseLite.DomainWarpType`](../api/type-FastNoiseLite.md#entry-a63d325f8fe736) — Дополнительные методы в дампе Windows
+- [Engine · `get_donor_info() → Dictionary`](../api/type-Engine.md#entry-9aff561b9881ff) — Методы
+- [AudioListener3D · `get_doppler_tracking() → enum::AudioListener3D.DopplerTracking`](../api/type-AudioListener3D.md#entry-2ba6457b4573f5) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_doppler_tracking() → enum::AudioStreamPlayer3D.DopplerTracking`](../api/type-AudioStreamPlayer3D.md#entry-1187384fa1ae66) — Дополнительные методы в дампе Windows
+- [Camera3D · `get_doppler_tracking() → enum::Camera3D.DopplerTracking`](../api/type-Camera3D.md#entry-6ecad9c7315718) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_double() → float`](../api/type-FileAccess.md#entry-d5b660d909d2b4) — Методы
+- [StreamPeer · `get_double() → float`](../api/type-StreamPeer.md#entry-d5b660d909d2b4) — Методы
+- [HTTPRequest · `get_download_chunk_size() → int`](../api/type-HTTPRequest.md#entry-a3b0f80f67133e) — Дополнительные методы в дампе Windows
+- [HTTPRequest · `get_download_file() → String`](../api/type-HTTPRequest.md#entry-53291375e1579f) — Дополнительные методы в дампе Windows
+- [HTTPRequest · `get_downloaded_bytes() → int`](../api/type-HTTPRequest.md#entry-848421cfec109b) — Методы
+- [SpringBoneSimulator3D · `get_drag(index: int) → float`](../api/type-SpringBoneSimulator3D.md#entry-d3dc96c938f2da) — Методы
+- [SplitContainer · `get_drag_area_control() → Control`](../api/type-SplitContainer.md#entry-9a0c421f13137b) — Методы
+- [SplitContainer · `get_drag_area_controls() → Control[]`](../api/type-SplitContainer.md#entry-4bba070f9ce793) — Методы
+- [SplitContainer · `get_drag_area_margin_begin() → int`](../api/type-SplitContainer.md#entry-a16344b9e7585e) — Дополнительные методы в дампе Windows
+- [SplitContainer · `get_drag_area_margin_end() → int`](../api/type-SplitContainer.md#entry-53711a1cb979b3) — Дополнительные методы в дампе Windows
+- [SplitContainer · `get_drag_area_offset() → int`](../api/type-SplitContainer.md#entry-f8c51f663abc9c) — Дополнительные методы в дампе Windows
+- [SoftBody3D · `get_drag_coefficient() → float`](../api/type-SoftBody3D.md#entry-88afa7810ffbcd) — Дополнительные методы в дампе Windows
+- [SpringBoneSimulator3D · `get_drag_damping_curve(index: int) → Curve`](../api/type-SpringBoneSimulator3D.md#entry-b90ca3749bbbf6) — Методы
+- [Camera2D · `get_drag_horizontal_offset() → float`](../api/type-Camera2D.md#entry-9b71d366c2c65e) — Дополнительные методы в дампе Windows
+- [Camera2D · `get_drag_margin(margin: int) → float`](../api/type-Camera2D.md#entry-854fbbcb9f4aef) — Методы
+- [GraphFrame · `get_drag_margin() → int`](../api/type-GraphFrame.md#entry-855ab260ca963b) — Дополнительные методы в дампе Windows
+- [Viewport · `get_drag_threshold() → int`](../api/type-Viewport.md#entry-81b273f4109437) — Дополнительные методы в дампе Windows
+- [TabBar · `get_drag_to_rearrange_enabled() → bool`](../api/type-TabBar.md#entry-b29999cb3735a2) — Дополнительные методы в дампе Windows
+- [TabContainer · `get_drag_to_rearrange_enabled() → bool`](../api/type-TabContainer.md#entry-b29999cb3735a2) — Дополнительные методы в дампе Windows
+- [Camera2D · `get_drag_vertical_offset() → float`](../api/type-Camera2D.md#entry-b6feb8073ff40c) — Дополнительные методы в дампе Windows
+- [SplitContainer · `get_dragger_visibility() → enum::SplitContainer.DraggerVisibility`](../api/type-SplitContainer.md#entry-1dcec92a44e3fa) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_draw_control_chars() → bool`](../api/type-LineEdit.md#entry-70b9d3f4bb6399) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_draw_control_chars() → bool`](../api/type-TextEdit.md#entry-70b9d3f4bb6399) — Дополнительные методы в дампе Windows
+- [Label3D · `get_draw_flag(flag: int) → bool`](../api/type-Label3D.md#entry-da9fe4858c0a1a) — Методы
+- [SpriteBase3D · `get_draw_flag(flag: int) → bool`](../api/type-SpriteBase3D.md#entry-da9fe4858c0a1a) — Методы
+- [ScrollContainer · `get_draw_focus_border() → bool`](../api/type-ScrollContainer.md#entry-7d7b355cab7af8) — Дополнительные методы в дампе Windows
+- [BaseButton · `get_draw_mode() → int`](../api/type-BaseButton.md#entry-db44edc27f5f0e) — Методы
+- [CPUParticles2D · `get_draw_order() → enum::CPUParticles2D.DrawOrder`](../api/type-CPUParticles2D.md#entry-34a1a537cd3cbb) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_draw_order() → enum::CPUParticles3D.DrawOrder`](../api/type-CPUParticles3D.md#entry-762538063ce8fe) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_draw_order() → enum::GPUParticles2D.DrawOrder`](../api/type-GPUParticles2D.md#entry-360a81586b4762) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_draw_order() → enum::GPUParticles3D.DrawOrder`](../api/type-GPUParticles3D.md#entry-e886974d13b6a3) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_draw_pass_mesh(pass: int) → Mesh`](../api/type-GPUParticles3D.md#entry-6d97057db7c1d7) — Методы
+- [GPUParticles3D · `get_draw_passes() → int`](../api/type-GPUParticles3D.md#entry-40d670de55cab8) — Дополнительные методы в дампе Windows
+- [AudioEffectDistortion · `get_drive() → float`](../api/type-AudioEffectDistortion.md#entry-b09825903ca092) — Дополнительные методы в дампе Windows
+- [DirAccess · `get_drive_count() → int`](../api/type-DirAccess.md#entry-d77435bc3626ad) — Методы
+- [DirAccess · `get_drive_label(idx: int) → String`](../api/type-DirAccess.md#entry-2474b7cf3a2dfb) — Методы
+- [DirAccess · `get_drive_name(idx: int) → String`](../api/type-DirAccess.md#entry-0b1e74867ca855) — Методы
+- [RenderingDevice · `get_driver_allocation_count() → int`](../api/type-RenderingDevice.md#entry-a5740bfb619c23) — Методы
+- [RenderingDevice · `get_driver_allocs_by_object_type(type: int) → int`](../api/type-RenderingDevice.md#entry-262d9b4d6e228b) — Методы
+- [RenderingDevice · `get_driver_and_device_memory_report() → String`](../api/type-RenderingDevice.md#entry-c8f8ba037d444f) — Методы
+- [RenderingDevice · `get_driver_memory_by_object_type(type: int) → int`](../api/type-RenderingDevice.md#entry-43e35caf255b9b) — Методы
+- [AudioServer · `get_driver_name() → String`](../api/type-AudioServer.md#entry-dfcf6b08f54dc9) — Методы
+- [RenderingDevice · `get_driver_resource(resource: int, rid: RID, index: int) → int`](../api/type-RenderingDevice.md#entry-7ed2c539026f62) — Методы
+- [RenderingDevice · `get_driver_total_memory() → int`](../api/type-RenderingDevice.md#entry-c90f06b21c69d6) — Методы
+- [Tree · `get_drop_mode_flags() → int`](../api/type-Tree.md#entry-066e2437175fac) — Дополнительные методы в дампе Windows
+- [Tree · `get_drop_section_at_position(position: Vector2) → int`](../api/type-Tree.md#entry-12f57656bbbd96) — Методы
+- [TextParagraph · `get_dropcap_lines() → int`](../api/type-TextParagraph.md#entry-2862e10bc1d8bf) — Методы
+- [TextParagraph · `get_dropcap_rid() → RID`](../api/type-TextParagraph.md#entry-105bd21e924f7c) — Методы
+- [TextParagraph · `get_dropcap_size() → Vector2`](../api/type-TextParagraph.md#entry-5bf85adc092bd4) — Методы
+- [AudioEffectChorus · `get_dry() → float`](../api/type-AudioEffectChorus.md#entry-6440786be0917e) — Дополнительные методы в дампе Windows
+- [AudioEffectDelay · `get_dry() → float`](../api/type-AudioEffectDelay.md#entry-6440786be0917e) — Дополнительные методы в дампе Windows
+- [AudioEffectReverb · `get_dry() → float`](../api/type-AudioEffectReverb.md#entry-6440786be0917e) — Дополнительные методы в дампе Windows
+- [RDPipelineColorBlendStateAttachment · `get_dst_alpha_blend_factor() → enum::RenderingDevice.BlendFactor`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-3a2f7b0b9b7c6a) — Дополнительные методы в дампе Windows
+- [RDPipelineColorBlendStateAttachment · `get_dst_color_blend_factor() → enum::RenderingDevice.BlendFactor`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-d269fa5d403226) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_duration() → float`](../api/type-LookAtModifier3D.md#entry-470b3bf8378190) — Дополнительные методы в дампе Windows
+- [OpenXRHapticVibration · `get_duration() → int`](../api/type-OpenXRHapticVibration.md#entry-a37ea106327a4f) — Дополнительные методы в дампе Windows
+- [VoxelGIData · `get_dynamic_range() → float`](../api/type-VoxelGIData.md#entry-94911175ad0457) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_ease_type() → enum::Tween.EaseType`](../api/type-LookAtModifier3D.md#entry-fd2948afba0f1d) — Дополнительные методы в дампе Windows
+- [MeshDataTool · `get_edge_count() → int`](../api/type-MeshDataTool.md#entry-bea53e6373e70c) — Методы
+- [MeshDataTool · `get_edge_faces(idx: int) → PackedInt32Array`](../api/type-MeshDataTool.md#entry-83f965af4f8224) — Методы
+- [FogMaterial · `get_edge_fade() → float`](../api/type-FogMaterial.md#entry-3144a594dc876e) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_edge_max_error() → float`](../api/type-NavigationMesh.md#entry-c9238fed7ab384) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_edge_max_length() → float`](../api/type-NavigationMesh.md#entry-626316babd9336) — Дополнительные методы в дампе Windows
+- [MeshDataTool · `get_edge_meta(idx: int) → Variant`](../api/type-MeshDataTool.md#entry-78cf58a7e32f62) — Методы
+- [MeshDataTool · `get_edge_vertex(idx: int, vertex: int) → int`](../api/type-MeshDataTool.md#entry-4f9496e207804d) — Методы
+- [Tree · `get_edited() → TreeItem`](../api/type-Tree.md#entry-1c0d5f2bba0fc5) — Методы
+- [Tree · `get_edited_column() → int`](../api/type-Tree.md#entry-ba8357349cc05d) — Методы
+- [EditorInspector · `get_edited_object() → Object`](../api/type-EditorInspector.md#entry-8f930b809945fd) — Методы
+- [EditorProperty · `get_edited_object() → Object`](../api/type-EditorProperty.md#entry-8f930b809945fd) — Методы
+- [EditorProperty · `get_edited_property() → StringName`](../api/type-EditorProperty.md#entry-17156f04ac5eda) — Методы
+- [EditorResourcePicker · `get_edited_resource() → Resource`](../api/type-EditorResourcePicker.md#entry-ede0856acf3c1c) — Дополнительные методы в дампе Windows
+- [EditorInterface · `get_edited_scene_root() → Node`](../api/type-EditorInterface.md#entry-e3801effec17b5) — Методы
+- [SceneTree · `get_edited_scene_root() → Node`](../api/type-SceneTree.md#entry-8f98380bef6f64) — Дополнительные методы в дампе Windows
+- [Node · `get_editor_description() → String`](../api/type-Node.md#entry-d01a55122107a0) — Дополнительные методы в дампе Windows
+- [SkeletonModification2D · `get_editor_draw_gizmo() → bool`](../api/type-SkeletonModification2D.md#entry-6c72437eebf7fa) — Методы
+- [EditorPlugin · `get_editor_interface() → EditorInterface`](../api/type-EditorPlugin.md#entry-3e7193562f32cd) — Методы
+- [EditorScript · `get_editor_interface() → EditorInterface`](../api/type-EditorScript.md#entry-3e7193562f32cd) — Методы
+- [EditorInterface · `get_editor_language() → String`](../api/type-EditorInterface.md#entry-bdeac26f324318) — Методы
+- [EditorInterface · `get_editor_main_screen() → VBoxContainer`](../api/type-EditorInterface.md#entry-1db18cd9a1ae08) — Методы
+- [ReferenceRect · `get_editor_only() → bool`](../api/type-ReferenceRect.md#entry-0ade0d55bd455e) — Дополнительные методы в дампе Windows
+- [EditorInterface · `get_editor_paths() → EditorPaths`](../api/type-EditorInterface.md#entry-e5e25687c557e1) — Методы
+- [EditorInterface · `get_editor_scale() → float`](../api/type-EditorInterface.md#entry-53b1fa4ac8b7f1) — Методы
+- [EditorInterface · `get_editor_settings() → EditorSettings`](../api/type-EditorInterface.md#entry-abf260392d9853) — Методы
+- [EditorInterface · `get_editor_theme() → Theme`](../api/type-EditorInterface.md#entry-fa11e26f703ab2) — Методы
+- [EditorInterface · `get_editor_toaster() → EditorToaster`](../api/type-EditorInterface.md#entry-89bb703c75a142) — Методы
+- [EditorInterface · `get_editor_undo_redo() → EditorUndoRedoManager`](../api/type-EditorInterface.md#entry-16f839f10e63c5) — Методы
+- [EditorInterface · `get_editor_viewport_2d() → SubViewport`](../api/type-EditorInterface.md#entry-d03a2471ebf0ac) — Методы
+- [EditorInterface · `get_editor_viewport_3d(idx: int = 0) → SubViewport`](../api/type-EditorInterface.md#entry-8c1bd79de1d9fe) — Методы
+- [CompositorEffect · `get_effect_callback_type() → enum::CompositorEffect.EffectCallbackType`](../api/type-CompositorEffect.md#entry-8c78b03dcbdedd) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_effects() → Array`](../api/type-RichTextLabel.md#entry-96270ef48436ff) — Дополнительные методы в дампе Windows
+- [CharFXTransform · `get_elapsed_time() → float`](../api/type-CharFXTransform.md#entry-097efd0b9ce72a) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_element_frame(element: StringName) → GraphFrame`](../api/type-GraphEdit.md#entry-09c495eab1138b) — Методы
+- [Label · `get_ellipsis_char() → String`](../api/type-Label.md#entry-e0e8990a885603) — Дополнительные методы в дампе Windows
+- [LinkButton · `get_ellipsis_char() → String`](../api/type-LinkButton.md#entry-e0e8990a885603) — Дополнительные методы в дампе Windows
+- [TextLine · `get_ellipsis_char() → String`](../api/type-TextLine.md#entry-e0e8990a885603) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_ellipsis_char() → String`](../api/type-TextParagraph.md#entry-e0e8990a885603) — Дополнительные методы в дампе Windows
+- [Viewport · `get_embedded_subwindows() → Window[]`](../api/type-Viewport.md#entry-b551ab927c7e8f) — Методы
+- [FontFile · `get_embolden(cache_index: int) → float`](../api/type-FontFile.md#entry-a3715cbaf558f8) — Методы
+- [BaseMaterial3D · `get_emission() → Color`](../api/type-BaseMaterial3D.md#entry-94417642687852) — Дополнительные методы в дампе Windows
+- [FogMaterial · `get_emission() → Color`](../api/type-FogMaterial.md#entry-94417642687852) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_emission_angle() → float`](../api/type-AudioStreamPlayer3D.md#entry-5c445e45e0f711) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_emission_angle_filter_attenuation_db() → float`](../api/type-AudioStreamPlayer3D.md#entry-7de63a5a7402e7) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_emission_box_extents() → Vector3`](../api/type-CPUParticles3D.md#entry-31bae47f47aec3) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_box_extents() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-31bae47f47aec3) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_color_texture() → Texture2D`](../api/type-ParticleProcessMaterial.md#entry-43ad10ed769868) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_emission_colors() → PackedColorArray`](../api/type-CPUParticles2D.md#entry-e16e90456267a3) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_emission_colors() → PackedColorArray`](../api/type-CPUParticles3D.md#entry-e16e90456267a3) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_curve() → Texture2D`](../api/type-ParticleProcessMaterial.md#entry-1216d5f91c5b73) — Дополнительные методы в дампе Windows
+- [Decal · `get_emission_energy() → float`](../api/type-Decal.md#entry-1872ce9962ebfa) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_emission_energy_multiplier() → float`](../api/type-BaseMaterial3D.md#entry-2f6d7df1497cfb) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_emission_intensity() → float`](../api/type-BaseMaterial3D.md#entry-4a2b915cb21667) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_normal_texture() → Texture2D`](../api/type-ParticleProcessMaterial.md#entry-76ba7a013c581c) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_emission_normals() → PackedVector2Array`](../api/type-CPUParticles2D.md#entry-9bf35928489a5b) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_emission_normals() → PackedVector3Array`](../api/type-CPUParticles3D.md#entry-6099851d250a9f) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_emission_operator() → enum::BaseMaterial3D.EmissionOperator`](../api/type-BaseMaterial3D.md#entry-f48126b9cd7a11) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_point_count() → int`](../api/type-ParticleProcessMaterial.md#entry-9b548eea4166ec) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_point_texture() → Texture2D`](../api/type-ParticleProcessMaterial.md#entry-756c148eab7325) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_emission_points() → PackedVector2Array`](../api/type-CPUParticles2D.md#entry-89df8435c3e05f) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_emission_points() → PackedVector3Array`](../api/type-CPUParticles3D.md#entry-7b63089badb705) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_emission_rect_extents() → Vector2`](../api/type-CPUParticles2D.md#entry-a3b5f601835afd) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_emission_ring_axis() → Vector3`](../api/type-CPUParticles3D.md#entry-1eb75bf0fba348) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_ring_axis() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-1eb75bf0fba348) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_emission_ring_cone_angle() → float`](../api/type-CPUParticles3D.md#entry-049ab32e4aa20c) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_ring_cone_angle() → float`](../api/type-ParticleProcessMaterial.md#entry-049ab32e4aa20c) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_emission_ring_height() → float`](../api/type-CPUParticles3D.md#entry-4e747ea750f5ba) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_ring_height() → float`](../api/type-ParticleProcessMaterial.md#entry-4e747ea750f5ba) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_emission_ring_inner_radius() → float`](../api/type-CPUParticles2D.md#entry-f59329ddc467d3) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_emission_ring_inner_radius() → float`](../api/type-CPUParticles3D.md#entry-f59329ddc467d3) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_ring_inner_radius() → float`](../api/type-ParticleProcessMaterial.md#entry-f59329ddc467d3) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_emission_ring_radius() → float`](../api/type-CPUParticles2D.md#entry-664eb1fdfba05a) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_emission_ring_radius() → float`](../api/type-CPUParticles3D.md#entry-664eb1fdfba05a) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_ring_radius() → float`](../api/type-ParticleProcessMaterial.md#entry-664eb1fdfba05a) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_emission_shape() → enum::CPUParticles2D.EmissionShape`](../api/type-CPUParticles2D.md#entry-c569361eb9a4e8) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_emission_shape() → enum::CPUParticles3D.EmissionShape`](../api/type-CPUParticles3D.md#entry-900f9b6ea46d0a) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_shape() → enum::ParticleProcessMaterial.EmissionShape`](../api/type-ParticleProcessMaterial.md#entry-51b33dc1a7c5aa) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_shape_offset() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-621195de040816) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_shape_scale() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-5add7dcfd5cbc8) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_emission_sphere_radius() → float`](../api/type-CPUParticles2D.md#entry-6837e5efdaf9b2) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_emission_sphere_radius() → float`](../api/type-CPUParticles3D.md#entry-6837e5efdaf9b2) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_emission_sphere_radius() → float`](../api/type-ParticleProcessMaterial.md#entry-6837e5efdaf9b2) — Дополнительные методы в дампе Windows
+- [RDPipelineMultisampleState · `get_enable_alpha_to_coverage() → bool`](../api/type-RDPipelineMultisampleState.md#entry-2d44571d49a45c) — Дополнительные методы в дампе Windows
+- [RDPipelineMultisampleState · `get_enable_alpha_to_one() → bool`](../api/type-RDPipelineMultisampleState.md#entry-ee38377b54df65) — Дополнительные методы в дампе Windows
+- [RDPipelineColorBlendStateAttachment · `get_enable_blend() → bool`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-15d1e17c6d5d40) — Дополнительные методы в дампе Windows
+- [RDSamplerState · `get_enable_compare() → bool`](../api/type-RDSamplerState.md#entry-1cc562476eb81f) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DLookAt · `get_enable_constraint() → bool`](../api/type-SkeletonModification2DLookAt.md#entry-0bebc985692897) — Методы
+- [CollisionPolygon3D · `get_enable_debug_fill() → bool`](../api/type-CollisionPolygon3D.md#entry-7c4b4ebbb8858d) — Дополнительные методы в дампе Windows
+- [CollisionShape3D · `get_enable_debug_fill() → bool`](../api/type-CollisionShape3D.md#entry-7c4b4ebbb8858d) — Дополнительные методы в дампе Windows
+- [RDPipelineRasterizationState · `get_enable_depth_clamp() → bool`](../api/type-RDPipelineRasterizationState.md#entry-a9b8ee78db2a57) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_enable_depth_range() → bool`](../api/type-RDPipelineDepthStencilState.md#entry-568625dc8675ce) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_enable_depth_test() → bool`](../api/type-RDPipelineDepthStencilState.md#entry-ad79518e56060a) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_enable_depth_write() → bool`](../api/type-RDPipelineDepthStencilState.md#entry-3eecb3d01c374c) — Дополнительные методы в дампе Windows
+- [RetargetModifier3D · `get_enable_flags() → bitfield::RetargetModifier3D.TransformFlag`](../api/type-RetargetModifier3D.md#entry-0a78165ee79781) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_enable_hole_punch() → bool`](../api/type-OpenXRCompositionLayer.md#entry-82afbf523d17d4) — Дополнительные методы в дампе Windows
+- [RDPipelineColorBlendState · `get_enable_logic_op() → bool`](../api/type-RDPipelineColorBlendState.md#entry-9a3f7f9db8c72c) — Дополнительные методы в дампе Windows
+- [VisibleOnScreenEnabler2D · `get_enable_mode() → enum::VisibleOnScreenEnabler2D.EnableMode`](../api/type-VisibleOnScreenEnabler2D.md#entry-c491c5a125a854) — Дополнительные методы в дампе Windows
+- [VisibleOnScreenEnabler3D · `get_enable_mode() → enum::VisibleOnScreenEnabler3D.EnableMode`](../api/type-VisibleOnScreenEnabler3D.md#entry-254827557986f4) — Дополнительные методы в дампе Windows
+- [VisibleOnScreenEnabler2D · `get_enable_node_path() → NodePath`](../api/type-VisibleOnScreenEnabler2D.md#entry-43d5056f00dfef) — Дополнительные методы в дампе Windows
+- [VisibleOnScreenEnabler3D · `get_enable_node_path() → NodePath`](../api/type-VisibleOnScreenEnabler3D.md#entry-43d5056f00dfef) — Дополнительные методы в дампе Windows
+- [RDPipelineMultisampleState · `get_enable_sample_shading() → bool`](../api/type-RDPipelineMultisampleState.md#entry-9abc29b7c81a4f) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_enable_stencil() → bool`](../api/type-RDPipelineDepthStencilState.md#entry-6aa618f6494a10) — Дополнительные методы в дампе Windows
+- [CompositorEffect · `get_enabled() → bool`](../api/type-CompositorEffect.md#entry-4c0b0d1ea170c2) — Дополнительные методы в дампе Windows
+- [SkeletonModification2D · `get_enabled() → bool`](../api/type-SkeletonModification2D.md#entry-4c0b0d1ea170c2) — Дополнительные методы в дампе Windows
+- [SkeletonModificationStack2D · `get_enabled() → bool`](../api/type-SkeletonModificationStack2D.md#entry-4c0b0d1ea170c2) — Дополнительные методы в дампе Windows
+- [OpenXRSpatialCapabilityConfigurationAnchor · `get_enabled_components() → PackedInt64Array`](../api/type-OpenXRSpatialCapabilityConfigurationAnchor.md#entry-7f762b90a6bf0a) — Методы
+- [OpenXRSpatialCapabilityConfigurationAprilTag · `get_enabled_components() → PackedInt64Array`](../api/type-OpenXRSpatialCapabilityConfigurationAprilTag.md#entry-7f762b90a6bf0a) — Методы
+- [OpenXRSpatialCapabilityConfigurationAruco · `get_enabled_components() → PackedInt64Array`](../api/type-OpenXRSpatialCapabilityConfigurationAruco.md#entry-7f762b90a6bf0a) — Методы
+- [OpenXRSpatialCapabilityConfigurationMicroQrCode · `get_enabled_components() → PackedInt64Array`](../api/type-OpenXRSpatialCapabilityConfigurationMicroQrCode.md#entry-7f762b90a6bf0a) — Методы
+- [OpenXRSpatialCapabilityConfigurationPlaneTracking · `get_enabled_components() → PackedInt64Array`](../api/type-OpenXRSpatialCapabilityConfigurationPlaneTracking.md#entry-7f762b90a6bf0a) — Методы
+- [OpenXRSpatialCapabilityConfigurationQrCode · `get_enabled_components() → PackedInt64Array`](../api/type-OpenXRSpatialCapabilityConfigurationQrCode.md#entry-7f762b90a6bf0a) — Методы
+- [WebXRInterface · `get_enabled_features() → String`](../api/type-WebXRInterface.md#entry-9e8eb1562bae75) — Дополнительные методы в дампе Windows
+- [PacketPeer · `get_encode_buffer_max_size() → int`](../api/type-PacketPeer.md#entry-9c24975f6e0365) — Дополнительные методы в дампе Windows
+- [EditorExportPreset · `get_encrypt_directory() → bool`](../api/type-EditorExportPreset.md#entry-f047295cef1a5d) — Методы
+- [EditorExportPreset · `get_encrypt_pck() → bool`](../api/type-EditorExportPreset.md#entry-561f2082d8c110) — Методы
+- [EditorExportPreset · `get_encryption_ex_filter() → String`](../api/type-EditorExportPreset.md#entry-c559a55307d412) — Методы
+- [EditorExportPreset · `get_encryption_in_filter() → String`](../api/type-EditorExportPreset.md#entry-74eeec54b0dbeb) — Методы
+- [EditorExportPreset · `get_encryption_key() → String`](../api/type-EditorExportPreset.md#entry-5bdde448567e25) — Методы
+- [Control · `get_end() → Vector2`](../api/type-Control.md#entry-e4ffdae3765322) — Методы
+- [RegExMatch · `get_end(name: Variant = 0) → int`](../api/type-RegExMatch.md#entry-08a4cdd6ed4891) — Методы
+- [BoneTwistDisperser3D · `get_end_bone(index: int) → int`](../api/type-BoneTwistDisperser3D.md#entry-de2201b941ae2f) — Методы
+- [ChainIK3D · `get_end_bone(index: int) → int`](../api/type-ChainIK3D.md#entry-de2201b941ae2f) — Методы
+- [LimitAngularVelocityModifier3D · `get_end_bone(index: int) → int`](../api/type-LimitAngularVelocityModifier3D.md#entry-de2201b941ae2f) — Методы
+- [SpringBoneSimulator3D · `get_end_bone(index: int) → int`](../api/type-SpringBoneSimulator3D.md#entry-de2201b941ae2f) — Методы
+- [TwoBoneIK3D · `get_end_bone(index: int) → int`](../api/type-TwoBoneIK3D.md#entry-de2201b941ae2f) — Методы
+- [BoneTwistDisperser3D · `get_end_bone_direction(index: int) → int`](../api/type-BoneTwistDisperser3D.md#entry-d91b58c4a349e7) — Методы
+- [ChainIK3D · `get_end_bone_direction(index: int) → int`](../api/type-ChainIK3D.md#entry-d91b58c4a349e7) — Методы
+- [SpringBoneSimulator3D · `get_end_bone_direction(index: int) → int`](../api/type-SpringBoneSimulator3D.md#entry-d91b58c4a349e7) — Методы
+- [TwoBoneIK3D · `get_end_bone_direction(index: int) → int`](../api/type-TwoBoneIK3D.md#entry-d91b58c4a349e7) — Методы
+- [ChainIK3D · `get_end_bone_length(index: int) → float`](../api/type-ChainIK3D.md#entry-e077c7a09bda75) — Методы
+- [SpringBoneSimulator3D · `get_end_bone_length(index: int) → float`](../api/type-SpringBoneSimulator3D.md#entry-e077c7a09bda75) — Методы
+- [TwoBoneIK3D · `get_end_bone_length(index: int) → float`](../api/type-TwoBoneIK3D.md#entry-e077c7a09bda75) — Методы
+- [BoneTwistDisperser3D · `get_end_bone_name(index: int) → String`](../api/type-BoneTwistDisperser3D.md#entry-1eaaeb910b89d1) — Методы
+- [ChainIK3D · `get_end_bone_name(index: int) → String`](../api/type-ChainIK3D.md#entry-1eaaeb910b89d1) — Методы
+- [LimitAngularVelocityModifier3D · `get_end_bone_name(index: int) → String`](../api/type-LimitAngularVelocityModifier3D.md#entry-1eaaeb910b89d1) — Методы
+- [SpringBoneSimulator3D · `get_end_bone_name(index: int) → String`](../api/type-SpringBoneSimulator3D.md#entry-1eaaeb910b89d1) — Методы
+- [TwoBoneIK3D · `get_end_bone_name(index: int) → String`](../api/type-TwoBoneIK3D.md#entry-1eaaeb910b89d1) — Методы
+- [Line2D · `get_end_cap_mode() → enum::Line2D.LineCapMode`](../api/type-Line2D.md#entry-a1ca8a3138d463) — Дополнительные методы в дампе Windows
+- [NavigationLink2D · `get_end_position() → Vector2`](../api/type-NavigationLink2D.md#entry-15fa3e7c88eb37) — Дополнительные методы в дампе Windows
+- [NavigationLink3D · `get_end_position() → Vector3`](../api/type-NavigationLink3D.md#entry-f991ded3202b84) — Дополнительные методы в дампе Windows
+- [AABB · `get_endpoint(idx: int) → Vector3`](../api/type-AABB.md#entry-077af9dccf1a40) — Методы
+- [Light2D · `get_energy() → float`](../api/type-Light2D.md#entry-db93488ccf55fe) — Дополнительные методы в дампе Windows
+- [VoxelGIData · `get_energy() → float`](../api/type-VoxelGIData.md#entry-db93488ccf55fe) — Дополнительные методы в дампе Windows
+- [PanoramaSkyMaterial · `get_energy_multiplier() → float`](../api/type-PanoramaSkyMaterial.md#entry-78b6ee79d422cb) — Дополнительные методы в дампе Windows
+- [PhysicalSkyMaterial · `get_energy_multiplier() → float`](../api/type-PhysicalSkyMaterial.md#entry-78b6ee79d422cb) — Дополнительные методы в дампе Windows
+- [ProceduralSkyMaterial · `get_energy_multiplier() → float`](../api/type-ProceduralSkyMaterial.md#entry-78b6ee79d422cb) — Дополнительные методы в дампе Windows
+- [VehicleBody3D · `get_engine_force() → float`](../api/type-VehicleBody3D.md#entry-b409bc1384952d) — Дополнительные методы в дампе Windows
+- [VehicleWheel3D · `get_engine_force() → float`](../api/type-VehicleWheel3D.md#entry-b409bc1384952d) — Дополнительные методы в дампе Windows
+- [NavigationLink2D · `get_enter_cost() → float`](../api/type-NavigationLink2D.md#entry-fb6be5ee2cf475) — Дополнительные методы в дампе Windows
+- [NavigationLink3D · `get_enter_cost() → float`](../api/type-NavigationLink3D.md#entry-fb6be5ee2cf475) — Дополнительные методы в дампе Windows
+- [NavigationRegion2D · `get_enter_cost() → float`](../api/type-NavigationRegion2D.md#entry-fb6be5ee2cf475) — Дополнительные методы в дампе Windows
+- [NavigationRegion3D · `get_enter_cost() → float`](../api/type-NavigationRegion3D.md#entry-fb6be5ee2cf475) — Дополнительные методы в дампе Windows
+- [OpenXRSpatialEntityTracker · `get_entity() → RID`](../api/type-OpenXRSpatialEntityTracker.md#entry-a3e2dbf2d68384) — Дополнительные методы в дампе Windows
+- [OpenXRSpatialQueryResultData · `get_entity_id(index: int) → int`](../api/type-OpenXRSpatialQueryResultData.md#entry-73e997a8ab4eb4) — Методы
+- [OpenXRSpatialComponentAnchorList · `get_entity_pose(index: int) → Transform3D`](../api/type-OpenXRSpatialComponentAnchorList.md#entry-966f67826dfc65) — Методы
+- [OpenXRSpatialQueryResultData · `get_entity_state(index: int) → int`](../api/type-OpenXRSpatialQueryResultData.md#entry-ea3a9acc00de37) — Методы
+- [OS · `get_entropy(size: int) → PackedByteArray`](../api/type-OS.md#entry-074345f557d6d9) — Методы
+- [VisualShaderNodeIntParameter · `get_enum_names() → PackedStringArray`](../api/type-VisualShaderNodeIntParameter.md#entry-f79f4ad79cf3d3) — Дополнительные методы в дампе Windows
+- [Camera3D · `get_environment() → Environment`](../api/type-Camera3D.md#entry-bd7e4be3324444) — Дополнительные методы в дампе Windows
+- [CharFXTransform · `get_environment() → Dictionary`](../api/type-CharFXTransform.md#entry-0a3f84abfe654b) — Дополнительные методы в дампе Windows
+- [OS · `get_environment(variable: String) → String`](../api/type-OS.md#entry-bb2d8b7d2acfdd) — Методы
+- [RenderData · `get_environment() → RID`](../api/type-RenderData.md#entry-8c29cbe816bf8f) — Методы
+- [World3D · `get_environment() → Environment`](../api/type-World3D.md#entry-bd7e4be3324444) — Дополнительные методы в дампе Windows
+- [WorldEnvironment · `get_environment() → Environment`](../api/type-WorldEnvironment.md#entry-bd7e4be3324444) — Дополнительные методы в дампе Windows
+- [XRInterface · `get_environment_blend_mode() → enum::XRInterface.EnvironmentBlendMode`](../api/type-XRInterface.md#entry-57f0dc4ec7464a) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_environment_custom_color() → Color`](../api/type-LightmapGI.md#entry-7a4d0e7429ac48) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_environment_custom_energy() → float`](../api/type-LightmapGI.md#entry-47b2fe20fe126c) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_environment_custom_sky() → Sky`](../api/type-LightmapGI.md#entry-906d0dcec5b868) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_environment_mode() → enum::LightmapGI.EnvironmentMode`](../api/type-LightmapGI.md#entry-1f812bb7b22e40) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_error() → int`](../api/type-FileAccess.md#entry-f07534bbbc684f) — Методы
+- [JSON · `get_error_line() → int`](../api/type-JSON.md#entry-189c36e083b904) — Методы
+- [JSON · `get_error_message() → String`](../api/type-JSON.md#entry-bebd2d177eea9b) — Методы
+- [OpenXRAPIExtension · `get_error_string(result: int) → String`](../api/type-OpenXRAPIExtension.md#entry-3d27fa43bda849) — Методы
+- [Expression · `get_error_text() → String`](../api/type-Expression.md#entry-526b9aedc3b62e) — Методы
+- [Basis · `get_euler(order: int = 2) → Vector3`](../api/type-Basis.md#entry-439ed2f73db9b7) — Методы
+- [Quaternion · `get_euler(order: int = 2) → Vector3`](../api/type-Quaternion.md#entry-439ed2f73db9b7) — Методы
+- [InputEventAction · `get_event_index() → int`](../api/type-InputEventAction.md#entry-92e49d7d4aad68) — Дополнительные методы в дампе Windows
+- [Shortcut · `get_events() → Array`](../api/type-Shortcut.md#entry-7f2de816f88fb2) — Дополнительные методы в дампе Windows
+- [JavaClassWrapper · `get_exception() → JavaObject`](../api/type-JavaClassWrapper.md#entry-bf74a1f6e53260) — Методы
+- [PhysicsPointQueryParameters2D · `get_exclude() → typedarray::RID`](../api/type-PhysicsPointQueryParameters2D.md#entry-eebb261c4434b1) — Дополнительные методы в дампе Windows
+- [PhysicsPointQueryParameters3D · `get_exclude() → typedarray::RID`](../api/type-PhysicsPointQueryParameters3D.md#entry-eebb261c4434b1) — Дополнительные методы в дампе Windows
+- [PhysicsRayQueryParameters2D · `get_exclude() → typedarray::RID`](../api/type-PhysicsRayQueryParameters2D.md#entry-eebb261c4434b1) — Дополнительные методы в дампе Windows
+- [PhysicsRayQueryParameters3D · `get_exclude() → typedarray::RID`](../api/type-PhysicsRayQueryParameters3D.md#entry-eebb261c4434b1) — Дополнительные методы в дампе Windows
+- [PhysicsShapeQueryParameters2D · `get_exclude() → typedarray::RID`](../api/type-PhysicsShapeQueryParameters2D.md#entry-eebb261c4434b1) — Дополнительные методы в дампе Windows
+- [PhysicsShapeQueryParameters3D · `get_exclude() → typedarray::RID`](../api/type-PhysicsShapeQueryParameters3D.md#entry-eebb261c4434b1) — Дополнительные методы в дампе Windows
+- [PhysicsTestMotionParameters2D · `get_exclude_bodies() → typedarray::RID`](../api/type-PhysicsTestMotionParameters2D.md#entry-2184d5e32936da) — Дополнительные методы в дампе Windows
+- [PhysicsTestMotionParameters3D · `get_exclude_bodies() → typedarray::RID`](../api/type-PhysicsTestMotionParameters3D.md#entry-2184d5e32936da) — Дополнительные методы в дампе Windows
+- [SpringBoneSimulator3D · `get_exclude_collision_count(index: int) → int`](../api/type-SpringBoneSimulator3D.md#entry-a5d9839cec3f72) — Методы
+- [SpringBoneSimulator3D · `get_exclude_collision_path(index: int, collision: int) → NodePath`](../api/type-SpringBoneSimulator3D.md#entry-a6eeacde611400) — Методы
+- [EditorExportPreset · `get_exclude_filter() → String`](../api/type-EditorExportPreset.md#entry-88c68db8d59884) — Методы
+- [Joint2D · `get_exclude_nodes_from_collision() → bool`](../api/type-Joint2D.md#entry-e1173bf4ca74bd) — Дополнительные методы в дампе Windows
+- [Joint3D · `get_exclude_nodes_from_collision() → bool`](../api/type-Joint3D.md#entry-e1173bf4ca74bd) — Дополнительные методы в дампе Windows
+- [PhysicsTestMotionParameters2D · `get_exclude_objects() → typedarray::int`](../api/type-PhysicsTestMotionParameters2D.md#entry-905d50a5a1b648) — Дополнительные методы в дампе Windows
+- [PhysicsTestMotionParameters3D · `get_exclude_objects() → typedarray::int`](../api/type-PhysicsTestMotionParameters3D.md#entry-905d50a5a1b648) — Дополнительные методы в дампе Windows
+- [RayCast2D · `get_exclude_parent_body() → bool`](../api/type-RayCast2D.md#entry-72b8230f83d31a) — Дополнительные методы в дампе Windows
+- [RayCast3D · `get_exclude_parent_body() → bool`](../api/type-RayCast3D.md#entry-72b8230f83d31a) — Дополнительные методы в дампе Windows
+- [ShapeCast2D · `get_exclude_parent_body() → bool`](../api/type-ShapeCast2D.md#entry-72b8230f83d31a) — Дополнительные методы в дампе Windows
+- [ShapeCast3D · `get_exclude_parent_body() → bool`](../api/type-ShapeCast3D.md#entry-72b8230f83d31a) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_excluded_regions() → typedarray::RID`](../api/type-NavigationPathQueryParameters2D.md#entry-0f7111a9eb5030) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_excluded_regions() → typedarray::RID`](../api/type-NavigationPathQueryParameters3D.md#entry-0f7111a9eb5030) — Дополнительные методы в дампе Windows
+- [OS · `get_executable_path() → String`](../api/type-OS.md#entry-1e08c4a91217fa) — Методы
+- [CodeEdit · `get_executing_lines() → PackedInt32Array`](../api/type-CodeEdit.md#entry-18653e8a464fb2) — Методы
+- [SkeletonModification2D · `get_execution_mode() → int`](../api/type-SkeletonModification2D.md#entry-27d48214f5b213) — Дополнительные методы в дампе Windows
+- [StyleBoxFlat · `get_expand_margin(margin: int) → float`](../api/type-StyleBoxFlat.md#entry-29d37058c4e454) — Методы
+- [StyleBoxTexture · `get_expand_margin(margin: int) → float`](../api/type-StyleBoxTexture.md#entry-29d37058c4e454) — Методы
+- [TextureRect · `get_expand_mode() → enum::TextureRect.ExpandMode`](../api/type-TextureRect.md#entry-82eeb3eb58d745) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_expand_right(column: int) → bool`](../api/type-TreeItem.md#entry-c8c5cbb6a218fb) — Методы
+- [FoldableGroup · `get_expanded_container() → FoldableContainer`](../api/type-FoldableGroup.md#entry-839b5c8b19db47) — Методы
+- [CPUParticles2D · `get_explosiveness_ratio() → float`](../api/type-CPUParticles2D.md#entry-b9dfc84af6f3ec) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_explosiveness_ratio() → float`](../api/type-CPUParticles3D.md#entry-b9dfc84af6f3ec) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_explosiveness_ratio() → float`](../api/type-GPUParticles2D.md#entry-b9dfc84af6f3ec) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_explosiveness_ratio() → float`](../api/type-GPUParticles3D.md#entry-b9dfc84af6f3ec) — Дополнительные методы в дампе Windows
+- [EditorPlugin · `get_export_as_menu() → PopupMenu`](../api/type-EditorPlugin.md#entry-d6560a09ecd75a) — Методы
+- [EditorExportPreset · `get_export_filter() → int`](../api/type-EditorExportPreset.md#entry-ebb10bf529497a) — Методы
+- [EditorExportPreset · `get_export_path() → String`](../api/type-EditorExportPreset.md#entry-3a8e023780467f) — Методы
+- [EditorExportPlugin · `get_export_platform() → EditorExportPlatform`](../api/type-EditorExportPlugin.md#entry-108fa5589c43bc) — Методы
+- [EditorExportPlugin · `get_export_preset() → EditorExportPreset`](../api/type-EditorExportPlugin.md#entry-74bd4fa91d5a75) — Методы
+- [CameraAttributes · `get_exposure_multiplier() → float`](../api/type-CameraAttributes.md#entry-752be6bb668dd8) — Дополнительные методы в дампе Windows
+- [CameraAttributes · `get_exposure_sensitivity() → float`](../api/type-CameraAttributes.md#entry-356464b051a3e2) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeExpression · `get_expression() → String`](../api/type-VisualShaderNodeExpression.md#entry-feec78834f3c02) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_extended_attribute(file: String, attribute_name: String) → PackedByteArray`](../api/type-FileAccess.md#entry-270709b97f9b4c) — Методы
+- [FileAccess · `get_extended_attribute_string(file: String, attribute_name: String) → String`](../api/type-FileAccess.md#entry-19a79da9e4a3dc) — Методы
+- [FileAccess · `get_extended_attributes_list(file: String) → PackedStringArray`](../api/type-FileAccess.md#entry-f0338dd85e3576) — Методы
+- [GDExtensionManager · `get_extension(path: String) → GDExtension`](../api/type-GDExtensionManager.md#entry-e2922120c54f62) — Методы
+- [String · `get_extension() → String`](../api/type-String.md#entry-02c9a89d12c85e) — Методы
+- [StringName · `get_extension() → String`](../api/type-StringName.md#entry-02c9a89d12c85e) — Методы
+- [SpringBoneSimulator3D · `get_external_force() → Vector3`](../api/type-SpringBoneSimulator3D.md#entry-4485c92f1343d6) — Дополнительные методы в дампе Windows
+- [BoneAttachment3D · `get_external_skeleton() → NodePath`](../api/type-BoneAttachment3D.md#entry-f066ca144379b4) — Дополнительные методы в дампе Windows
+- [ExternalTexture · `get_external_texture_id() → int`](../api/type-ExternalTexture.md#entry-3336dff654b935) — Методы
+- [FontFile · `get_extra_baseline_offset(cache_index: int) → float`](../api/type-FontFile.md#entry-3431eecd057ec0) — Методы
+- [GeometryInstance3D · `get_extra_cull_margin() → float`](../api/type-GeometryInstance3D.md#entry-45cc3efd5cc980) — Дополнительные методы в дампе Windows
+- [FontFile · `get_extra_spacing(cache_index: int, spacing: int) → int`](../api/type-FontFile.md#entry-9d42a1a78e2125) — Методы
+- [MobileVRInterface · `get_eye_height() → float`](../api/type-MobileVRInterface.md#entry-c85a261ec6b031) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_eye_visibility() → enum::OpenXRCompositionLayer.EyeVisibility`](../api/type-OpenXRCompositionLayer.md#entry-e0406384c2358e) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DFABRIK · `get_fabrik_data_chain_length() → int`](../api/type-SkeletonModification2DFABRIK.md#entry-ed9d50520712a6) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DFABRIK · `get_fabrik_joint_bone2d_node(joint_idx: int) → NodePath`](../api/type-SkeletonModification2DFABRIK.md#entry-810e816cfe97c5) — Методы
+- [SkeletonModification2DFABRIK · `get_fabrik_joint_bone_index(joint_idx: int) → int`](../api/type-SkeletonModification2DFABRIK.md#entry-981cf8935b9666) — Методы
+- [SkeletonModification2DFABRIK · `get_fabrik_joint_magnet_position(joint_idx: int) → Vector2`](../api/type-SkeletonModification2DFABRIK.md#entry-be7e58ac7139f0) — Методы
+- [SkeletonModification2DFABRIK · `get_fabrik_joint_use_target_rotation(joint_idx: int) → bool`](../api/type-SkeletonModification2DFABRIK.md#entry-cf491348ebbaa2) — Методы
+- [Font · `get_face_count() → int`](../api/type-Font.md#entry-62ff9d4887c505) — Методы
+- [MeshDataTool · `get_face_count() → int`](../api/type-MeshDataTool.md#entry-62ff9d4887c505) — Методы
+- [MeshDataTool · `get_face_edge(idx: int, edge: int) → int`](../api/type-MeshDataTool.md#entry-994cdfd40485b1) — Методы
+- [FontFile · `get_face_index(cache_index: int) → int`](../api/type-FontFile.md#entry-6c8ffdc422f54d) — Методы
+- [MeshDataTool · `get_face_meta(idx: int) → Variant`](../api/type-MeshDataTool.md#entry-9ece2e629d7ea7) — Методы
+- [MeshDataTool · `get_face_normal(idx: int) → Vector3`](../api/type-MeshDataTool.md#entry-c24e17c50c1cb2) — Методы
+- [XRFaceModifier3D · `get_face_tracker() → StringName`](../api/type-XRFaceModifier3D.md#entry-820cc0e54067b9) — Дополнительные методы в дампе Windows
+- [MeshDataTool · `get_face_vertex(idx: int, vertex: int) → int`](../api/type-MeshDataTool.md#entry-7e941ccc244642) — Методы
+- [ConcavePolygonShape3D · `get_faces() → PackedVector3Array`](../api/type-ConcavePolygonShape3D.md#entry-99067a5562cc79) — Методы
+- [Mesh · `get_faces() → PackedVector3Array`](../api/type-Mesh.md#entry-99067a5562cc79) — Методы
+- [TriangleMesh · `get_faces() → PackedVector3Array`](../api/type-TriangleMesh.md#entry-99067a5562cc79) — Методы
+- [InputEventMagnifyGesture · `get_factor() → float`](../api/type-InputEventMagnifyGesture.md#entry-7f101bce278d9a) — Дополнительные методы в дампе Windows
+- [InputEventMouseButton · `get_factor() → float`](../api/type-InputEventMouseButton.md#entry-7f101bce278d9a) — Дополнительные методы в дампе Windows
+- [AudioStreamPlaylist · `get_fade_time() → float`](../api/type-AudioStreamPlaylist.md#entry-62d22fbfb88b77) — Дополнительные методы в дампе Windows
+- [AnimationNodeOneShot · `get_fadein_curve() → Curve`](../api/type-AnimationNodeOneShot.md#entry-08b1bfc537963e) — Дополнительные методы в дампе Windows
+- [AnimationNodeOneShot · `get_fadein_time() → float`](../api/type-AnimationNodeOneShot.md#entry-5ccdb03443c284) — Дополнительные методы в дампе Windows
+- [AnimationNodeOneShot · `get_fadeout_curve() → Curve`](../api/type-AnimationNodeOneShot.md#entry-f7806f7fc6cd58) — Дополнительные методы в дампе Windows
+- [AnimationNodeOneShot · `get_fadeout_time() → float`](../api/type-AnimationNodeOneShot.md#entry-b4cf8e90e297e8) — Дополнительные методы в дампе Windows
+- [AnimationNodeStateMachinePlayback · `get_fading_from_length() → float`](../api/type-AnimationNodeStateMachinePlayback.md#entry-443f2c4484f59a) — Методы
+- [AnimationNodeStateMachinePlayback · `get_fading_from_node() → StringName`](../api/type-AnimationNodeStateMachinePlayback.md#entry-41841ff599b806) — Методы
+- [AnimationNodeStateMachinePlayback · `get_fading_from_play_position() → float`](../api/type-AnimationNodeStateMachinePlayback.md#entry-672f334a510aab) — Методы
+- [AnimationNodeStateMachinePlayback · `get_fading_length() → float`](../api/type-AnimationNodeStateMachinePlayback.md#entry-463b66acd83cfb) — Методы
+- [AnimationNodeStateMachinePlayback · `get_fading_position() → float`](../api/type-AnimationNodeStateMachinePlayback.md#entry-e132523f9890a2) — Методы
+- [ThemeDB · `get_fallback_base_scale() → float`](../api/type-ThemeDB.md#entry-c50483bd68c3e7) — Дополнительные методы в дампе Windows
+- [World3D · `get_fallback_environment() → Environment`](../api/type-World3D.md#entry-312218aaedfbcd) — Дополнительные методы в дампе Windows
+- [ThemeDB · `get_fallback_font() → Font`](../api/type-ThemeDB.md#entry-2cb6b2a76370df) — Дополнительные методы в дампе Windows
+- [ThemeDB · `get_fallback_font_size() → int`](../api/type-ThemeDB.md#entry-41af1bb24a294c) — Дополнительные методы в дампе Windows
+- [ThemeDB · `get_fallback_icon() → Texture2D`](../api/type-ThemeDB.md#entry-7901b595f2b73f) — Дополнительные методы в дампе Windows
+- [GLTFDocument · `get_fallback_image_format() → String`](../api/type-GLTFDocument.md#entry-94a143374bd34d) — Дополнительные методы в дампе Windows
+- [GLTFDocument · `get_fallback_image_quality() → float`](../api/type-GLTFDocument.md#entry-19393c9b9ec075) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayerCylinder · `get_fallback_segments() → int`](../api/type-OpenXRCompositionLayerCylinder.md#entry-e0845e641c4fc9) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayerEquirect · `get_fallback_segments() → int`](../api/type-OpenXRCompositionLayerEquirect.md#entry-e0845e641c4fc9) — Дополнительные методы в дампе Windows
+- [ThemeDB · `get_fallback_stylebox() → StyleBox`](../api/type-ThemeDB.md#entry-e6fbdecdbd2e41) — Дополнительные методы в дампе Windows
+- [Font · `get_fallbacks() → typedarray::Font`](../api/type-Font.md#entry-c923b0e2b94c73) — Дополнительные методы в дампе Windows
+- [Camera3D · `get_far() → float`](../api/type-Camera3D.md#entry-bb3cf231f41983) — Дополнительные методы в дампе Windows
+- [CameraAttributesPhysical · `get_far() → float`](../api/type-CameraAttributesPhysical.md#entry-bb3cf231f41983) — Дополнительные методы в дампе Windows
+- [Projection · `get_far_plane_half_extents() → Vector2`](../api/type-Projection.md#entry-49d8be32239e36) — Методы
+- [FileDialog · `get_favorite_list() → PackedStringArray`](../api/type-FileDialog.md#entry-1a09e5c4f61b08) — Методы
+- [EditorSettings · `get_favorites() → PackedStringArray`](../api/type-EditorSettings.md#entry-8883e2b09712a4) — Методы
+- [BaseMaterial3D · `get_feature(feature: int) → bool`](../api/type-BaseMaterial3D.md#entry-c80d4b44d4b324) — Методы
+- [EditorFeatureProfile · `get_feature_name(feature: int) → String`](../api/type-EditorFeatureProfile.md#entry-df3085a6302a5f) — Методы
+- [TextServer · `get_features() → int`](../api/type-TextServer.md#entry-9d996c3e8753d8) — Методы
+- [CameraServer · `get_feed(index: int) → CameraFeed`](../api/type-CameraServer.md#entry-e5d757f139f9b5) — Методы
+- [CameraServer · `get_feed_count() → int`](../api/type-CameraServer.md#entry-0a55502f78856e) — Методы
+- [AudioEffectPhaser · `get_feedback() → float`](../api/type-AudioEffectPhaser.md#entry-1d4159d19413fb) — Дополнительные методы в дампе Windows
+- [AudioEffectDelay · `get_feedback_delay_ms() → float`](../api/type-AudioEffectDelay.md#entry-7a4276c32eb3d3) — Дополнительные методы в дампе Windows
+- [AudioEffectDelay · `get_feedback_level_db() → float`](../api/type-AudioEffectDelay.md#entry-0c6072f90baa59) — Дополнительные методы в дампе Windows
+- [AudioEffectDelay · `get_feedback_lowpass() → float`](../api/type-AudioEffectDelay.md#entry-ac906540e7ef49) — Дополнительные методы в дампе Windows
+- [AudioEffectPitchShift · `get_fft_size() → enum::AudioEffectPitchShift.FFTSize`](../api/type-AudioEffectPitchShift.md#entry-84958ee656e363) — Дополнительные методы в дампе Windows
+- [AudioEffectSpectrumAnalyzer · `get_fft_size() → enum::AudioEffectSpectrumAnalyzer.FFTSize`](../api/type-AudioEffectSpectrumAnalyzer.md#entry-ca4040d8815798) — Дополнительные методы в дампе Windows
+- [EditorFileSystemDirectory · `get_file(idx: int) → String`](../api/type-EditorFileSystemDirectory.md#entry-5678a18855e56d) — Методы
+- [String · `get_file() → String`](../api/type-String.md#entry-a8701fca728578) — Методы
+- [StringName · `get_file() → String`](../api/type-StringName.md#entry-a8701fca728578) — Методы
+- [VideoStream · `get_file() → String`](../api/type-VideoStream.md#entry-96917e8c9855ee) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_file_as_bytes(path: String) → PackedByteArray`](../api/type-FileAccess.md#entry-e0297f29e67f27) — Методы
+- [FileAccess · `get_file_as_string(path: String) → String`](../api/type-FileAccess.md#entry-3d3fce0e594cb0) — Методы
+- [EditorFileSystemDirectory · `get_file_count() → int`](../api/type-EditorFileSystemDirectory.md#entry-2486ccb1afe1b0) — Методы
+- [EditorExportPreset · `get_file_export_mode(path: String, default: int = 0) → int`](../api/type-EditorExportPreset.md#entry-2ac13791cbbe33) — Методы
+- [EditorFileSystemDirectory · `get_file_import_is_valid(idx: int) → bool`](../api/type-EditorFileSystemDirectory.md#entry-fe069e0070c164) — Методы
+- [FileDialog · `get_file_mode() → enum::FileDialog.FileMode`](../api/type-FileDialog.md#entry-615e31e9eaf5b6) — Дополнительные методы в дампе Windows
+- [EditorFileSystemDirectory · `get_file_path(idx: int) → String`](../api/type-EditorFileSystemDirectory.md#entry-49eebfac6fffd6) — Методы
+- [GDScriptWorkspace · `get_file_path(uri: String) → String`](../api/type-GDScriptWorkspace.md#entry-f5cd6f817e8403) — Методы
+- [EditorFileSystemDirectory · `get_file_script_class_extends(idx: int) → String`](../api/type-EditorFileSystemDirectory.md#entry-ed5c41ff4684c4) — Методы
+- [EditorFileSystemDirectory · `get_file_script_class_name(idx: int) → String`](../api/type-EditorFileSystemDirectory.md#entry-e5e3019401a4ae) — Методы
+- [EditorInterface · `get_file_system_dock() → FileSystemDock`](../api/type-EditorInterface.md#entry-9c06f213768ec0) — Методы
+- [EditorFileSystem · `get_file_type(path: String) → String`](../api/type-EditorFileSystem.md#entry-14b21855e24a82) — Методы
+- [EditorFileSystemDirectory · `get_file_type(idx: int) → StringName`](../api/type-EditorFileSystemDirectory.md#entry-3d82ade7799eaf) — Методы
+- [GDScriptWorkspace · `get_file_uri(path: String) → String`](../api/type-GDScriptWorkspace.md#entry-f95723660b5123) — Методы
+- [GLTFState · `get_filename() → String`](../api/type-GLTFState.md#entry-8bca6d2add79bc) — Дополнительные методы в дампе Windows
+- [FileDialog · `get_filename_filter() → String`](../api/type-FileDialog.md#entry-61aa3a7c2ff279) — Дополнительные методы в дампе Windows
+- [DirAccess · `get_files() → PackedStringArray`](../api/type-DirAccess.md#entry-cfa80eeb980620) — Методы
+- [ZIPReader · `get_files() → PackedStringArray`](../api/type-ZIPReader.md#entry-cfa80eeb980620) — Методы
+- [DirAccess · `get_files_at(path: String) → PackedStringArray`](../api/type-DirAccess.md#entry-dc8c4965a431df) — Методы
+- [EditorExportPreset · `get_files_to_export() → PackedStringArray`](../api/type-EditorExportPreset.md#entry-7db6f6c0fe841c) — Методы
+- [EditorFileSystem · `get_filesystem() → EditorFileSystemDirectory`](../api/type-EditorFileSystem.md#entry-509bba88fc609e) — Методы
+- [EditorFileSystem · `get_filesystem_path(path: String) → EditorFileSystemDirectory`](../api/type-EditorFileSystem.md#entry-c0f0b9aafa124e) — Методы
+- [DirAccess · `get_filesystem_type() → String`](../api/type-DirAccess.md#entry-ea73ef96622abe) — Методы
+- [GradientTexture2D · `get_fill() → enum::GradientTexture2D.Fill`](../api/type-GradientTexture2D.md#entry-a1d258d731d54d) — Дополнительные методы в дампе Windows
+- [TextureProgressBar · `get_fill_degrees() → float`](../api/type-TextureProgressBar.md#entry-eaedc50d705133) — Дополнительные методы в дампе Windows
+- [GradientTexture2D · `get_fill_from() → Vector2`](../api/type-GradientTexture2D.md#entry-548292fcd26e5d) — Дополнительные методы в дампе Windows
+- [ProgressBar · `get_fill_mode() → int`](../api/type-ProgressBar.md#entry-97ff0b4847b452) — Дополнительные методы в дампе Windows
+- [TextureProgressBar · `get_fill_mode() → int`](../api/type-TextureProgressBar.md#entry-97ff0b4847b452) — Дополнительные методы в дампе Windows
+- [GradientTexture2D · `get_fill_to() → Vector2`](../api/type-GradientTexture2D.md#entry-39b1626b0758dc) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_filter_baking_aabb() → AABB`](../api/type-NavigationMesh.md#entry-3e8d6cf506287c) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_filter_baking_aabb_offset() → Vector3`](../api/type-NavigationMesh.md#entry-e89c80aece000d) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_filter_ledge_spans() → bool`](../api/type-NavigationMesh.md#entry-3b8f0534842a10) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_filter_low_hanging_obstacles() → bool`](../api/type-NavigationMesh.md#entry-b75f63957bf28f) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_filter_walkable_low_height_spans() → bool`](../api/type-NavigationMesh.md#entry-e53b13514c600e) — Дополнительные методы в дампе Windows
+- [FileDialog · `get_filters() → PackedStringArray`](../api/type-FileDialog.md#entry-46ed96666d014c) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_final_position() → Vector2`](../api/type-NavigationAgent2D.md#entry-7351e1cb8b2c57) — Методы
+- [NavigationAgent3D · `get_final_position() → Vector3`](../api/type-NavigationAgent3D.md#entry-53a942454738d2) — Методы
+- [CanvasLayer · `get_final_transform() → Transform2D`](../api/type-CanvasLayer.md#entry-d0d454ab8f3a93) — Методы
+- [Viewport · `get_final_transform() → Transform2D`](../api/type-Viewport.md#entry-d0d454ab8f3a93) — Методы
+- [TreeItem · `get_first_child() → TreeItem`](../api/type-TreeItem.md#entry-81e119679c3898) — Методы
+- [SceneTree · `get_first_node_in_group(group: StringName) → Node`](../api/type-SceneTree.md#entry-bbd6bf0361f5fc) — Методы
+- [TextEdit · `get_first_non_whitespace_column(line: int) → int`](../api/type-TextEdit.md#entry-d01cd9b9e09cb8) — Методы
+- [TextEdit · `get_first_visible_line() → int`](../api/type-TextEdit.md#entry-a78a7419483d77) — Методы
+- [CanvasGroup · `get_fit_margin() → float`](../api/type-CanvasGroup.md#entry-4dbd5d20a54fa9) — Дополнительные методы в дампе Windows
+- [DPITexture · `get_fix_alpha_border() → bool`](../api/type-DPITexture.md#entry-7e3a40262f66d2) — Дополнительные методы в дампе Windows
+- [ItemList · `get_fixed_column_width() → int`](../api/type-ItemList.md#entry-10eff62511f2e3) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_fixed_fps() → int`](../api/type-CPUParticles2D.md#entry-80a8bc8745d5ac) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_fixed_fps() → int`](../api/type-CPUParticles3D.md#entry-80a8bc8745d5ac) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_fixed_fps() → int`](../api/type-GPUParticles2D.md#entry-80a8bc8745d5ac) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_fixed_fps() → int`](../api/type-GPUParticles3D.md#entry-80a8bc8745d5ac) — Дополнительные методы в дампе Windows
+- [ItemList · `get_fixed_icon_size() → Vector2i`](../api/type-ItemList.md#entry-3e56238b568228) — Дополнительные методы в дампе Windows
+- [FontFile · `get_fixed_size() → int`](../api/type-FontFile.md#entry-312360a62cc289) — Дополнительные методы в дампе Windows
+- [FontFile · `get_fixed_size_scale_mode() → enum::TextServer.FixedSizeScaleMode`](../api/type-FontFile.md#entry-dc0f3a82903dc9) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_flag(flag: int) → bool`](../api/type-BaseMaterial3D.md#entry-e31d9f239a76c9) — Методы
+- [HingeJoint3D · `get_flag(flag: int) → bool`](../api/type-HingeJoint3D.md#entry-e31d9f239a76c9) — Методы
+- [Window · `get_flag(flag: int) → bool`](../api/type-Window.md#entry-e31d9f239a76c9) — Методы
+- [Generic6DOFJoint3D · `get_flag_x(flag: int) → bool`](../api/type-Generic6DOFJoint3D.md#entry-c6d2d2ae958fe8) — Методы
+- [Generic6DOFJoint3D · `get_flag_y(flag: int) → bool`](../api/type-Generic6DOFJoint3D.md#entry-c70606aeda114f) — Методы
+- [Generic6DOFJoint3D · `get_flag_z(flag: int) → bool`](../api/type-Generic6DOFJoint3D.md#entry-a37ba1723eaf84) — Методы
+- [RDAccelerationStructureGeometry · `get_flags() → bitfield::RenderingDevice.AccelerationStructureGeometryFlagBits`](../api/type-RDAccelerationStructureGeometry.md#entry-0e9653a6d070ce) — Дополнительные методы в дампе Windows
+- [RDAccelerationStructureInstance · `get_flags() → bitfield::RenderingDevice.AccelerationStructureInstanceFlagBits`](../api/type-RDAccelerationStructureInstance.md#entry-084d45a3d71108) — Дополнительные методы в дампе Windows
+- [TextLine · `get_flags() → bitfield::TextServer.JustificationFlag`](../api/type-TextLine.md#entry-8bd3081e401483) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeParticleEmit · `get_flags() → enum::VisualShaderNodeParticleEmit.EmitFlags`](../api/type-VisualShaderNodeParticleEmit.md#entry-bd6b47097b348e) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_flatness() → float`](../api/type-CPUParticles3D.md#entry-4096bc3ca9e870) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_flatness() → float`](../api/type-ParticleProcessMaterial.md#entry-4096bc3ca9e870) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DTwoBoneIK · `get_flip_bend_direction() → bool`](../api/type-SkeletonModification2DTwoBoneIK.md#entry-671abd8a2acfc1) — Дополнительные методы в дампе Windows
+- [CSGPrimitive3D · `get_flip_faces() → bool`](../api/type-CSGPrimitive3D.md#entry-860602aae8dea5) — Дополнительные методы в дампе Windows
+- [PrimitiveMesh · `get_flip_faces() → bool`](../api/type-PrimitiveMesh.md#entry-860602aae8dea5) — Дополнительные методы в дампе Windows
+- [TileData · `get_flip_h() → bool`](../api/type-TileData.md#entry-0781382d3b631f) — Дополнительные методы в дампе Windows
+- [TileData · `get_flip_v() → bool`](../api/type-TileData.md#entry-4a23e8810b5abd) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_float() → float`](../api/type-FileAccess.md#entry-9ef0fe004fac9a) — Методы
+- [StreamPeer · `get_float() → float`](../api/type-StreamPeer.md#entry-9ef0fe004fac9a) — Методы
+- [XRController3D · `get_float(name: StringName) → float`](../api/type-XRController3D.md#entry-94988c4607bfd5) — Методы
+- [OpenXRSpatialEntityExtension · `get_float_buffer(spatial_snapshot: RID, buffer_id: int) → PackedFloat32Array`](../api/type-OpenXRSpatialEntityExtension.md#entry-3a733b780fc942) — Методы
+- [CharacterBody2D · `get_floor_angle(up_direction: Vector2 = Vector2(0, -1)) → float`](../api/type-CharacterBody2D.md#entry-f8b70c4ebc7ba1) — Методы
+- [CharacterBody3D · `get_floor_angle(up_direction: Vector3 = Vector3(0, 1, 0)) → float`](../api/type-CharacterBody3D.md#entry-e039c045847542) — Методы
+- [CharacterBody2D · `get_floor_max_angle() → float`](../api/type-CharacterBody2D.md#entry-7d5cc7cf224ff0) — Дополнительные методы в дампе Windows
+- [CharacterBody3D · `get_floor_max_angle() → float`](../api/type-CharacterBody3D.md#entry-7d5cc7cf224ff0) — Дополнительные методы в дампе Windows
+- [CharacterBody2D · `get_floor_normal() → Vector2`](../api/type-CharacterBody2D.md#entry-561f2e3e45565b) — Методы
+- [CharacterBody3D · `get_floor_normal() → Vector3`](../api/type-CharacterBody3D.md#entry-67b3b17e4ded31) — Методы
+- [CharacterBody2D · `get_floor_snap_length() → float`](../api/type-CharacterBody2D.md#entry-c2a36d7cac4ba1) — Дополнительные методы в дампе Windows
+- [CharacterBody3D · `get_floor_snap_length() → float`](../api/type-CharacterBody3D.md#entry-c2a36d7cac4ba1) — Дополнительные методы в дампе Windows
+- [CameraAttributesPhysical · `get_focal_length() → float`](../api/type-CameraAttributesPhysical.md#entry-bd6095636cf383) — Дополнительные методы в дампе Windows
+- [Control · `get_focus_behavior_recursive() → enum::Control.FocusBehaviorRecursive`](../api/type-Control.md#entry-f9e6f1811c6ef3) — Дополнительные методы в дампе Windows
+- [CameraAttributesPhysical · `get_focus_distance() → float`](../api/type-CameraAttributesPhysical.md#entry-6f63570fba286d) — Дополнительные методы в дампе Windows
+- [Control · `get_focus_mode() → enum::Control.FocusMode`](../api/type-Control.md#entry-cb3e4a4f368000) — Дополнительные методы в дампе Windows
+- [Control · `get_focus_mode_with_override() → int`](../api/type-Control.md#entry-0b459785c43dba) — Методы
+- [Control · `get_focus_neighbor(side: int) → NodePath`](../api/type-Control.md#entry-28dbf560e4de6c) — Методы
+- [Control · `get_focus_next() → NodePath`](../api/type-Control.md#entry-c265654ec308e3) — Дополнительные методы в дампе Windows
+- [Control · `get_focus_previous() → NodePath`](../api/type-Control.md#entry-9e83e7c0ffa2d7) — Дополнительные методы в дампе Windows
+- [PopupMenu · `get_focused_item() → int`](../api/type-PopupMenu.md#entry-423a72dbcb7827) — Методы
+- [Window · `get_focused_window() → Window`](../api/type-Window.md#entry-d5535e5c680406) — Методы
+- [Environment · `get_fog_aerial_perspective() → float`](../api/type-Environment.md#entry-1dce5c59f3668d) — Дополнительные методы в дампе Windows
+- [Environment · `get_fog_density() → float`](../api/type-Environment.md#entry-44f35caba12a65) — Дополнительные методы в дампе Windows
+- [Environment · `get_fog_depth_begin() → float`](../api/type-Environment.md#entry-7b7018fd10a451) — Дополнительные методы в дампе Windows
+- [Environment · `get_fog_depth_curve() → float`](../api/type-Environment.md#entry-edecf31eb5f1e1) — Дополнительные методы в дампе Windows
+- [Environment · `get_fog_depth_end() → float`](../api/type-Environment.md#entry-c94d990121e81a) — Дополнительные методы в дампе Windows
+- [Environment · `get_fog_height() → float`](../api/type-Environment.md#entry-13a95771147fc7) — Дополнительные методы в дампе Windows
+- [Environment · `get_fog_height_density() → float`](../api/type-Environment.md#entry-c1a471d797c595) — Дополнительные методы в дампе Windows
+- [Environment · `get_fog_light_color() → Color`](../api/type-Environment.md#entry-49a4f416f54cf9) — Дополнительные методы в дампе Windows
+- [Environment · `get_fog_light_energy() → float`](../api/type-Environment.md#entry-4b21e4c2c10bac) — Дополнительные методы в дампе Windows
+- [Environment · `get_fog_mode() → enum::Environment.FogMode`](../api/type-Environment.md#entry-b8b0bce14b2517) — Дополнительные методы в дампе Windows
+- [Environment · `get_fog_sky_affect() → float`](../api/type-Environment.md#entry-eab3aba8fc7286) — Дополнительные методы в дампе Windows
+- [Environment · `get_fog_sun_scatter() → float`](../api/type-Environment.md#entry-6f0a1a87cb53be) — Дополнительные методы в дампе Windows
+- [FoldableContainer · `get_foldable_group() → FoldableGroup`](../api/type-FoldableContainer.md#entry-effbd0cf20e942) — Дополнительные методы в дампе Windows
+- [CodeEdit · `get_folded_lines() → int[]`](../api/type-CodeEdit.md#entry-24cf3895ae2d42) — Методы
+- [PhysicalBone2D · `get_follow_bone_when_simulating() → bool`](../api/type-PhysicalBone2D.md#entry-47497e27c767a4) — Дополнительные методы в дампе Windows
+- [Parallax2D · `get_follow_viewport() → bool`](../api/type-Parallax2D.md#entry-e833e01938b4e2) — Дополнительные методы в дампе Windows
+- [CanvasLayer · `get_follow_viewport_scale() → float`](../api/type-CanvasLayer.md#entry-b988755b04f2b5) — Дополнительные методы в дампе Windows
+- [CharFXTransform · `get_font() → RID`](../api/type-CharFXTransform.md#entry-234adbb1636722) — Дополнительные методы в дампе Windows
+- [Label3D · `get_font() → Font`](../api/type-Label3D.md#entry-92058ceab59915) — Дополнительные методы в дампе Windows
+- [LabelSettings · `get_font() → Font`](../api/type-LabelSettings.md#entry-92058ceab59915) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_font() → Font`](../api/type-TextMesh.md#entry-92058ceab59915) — Дополнительные методы в дампе Windows
+- [Theme · `get_font(name: StringName, theme_type: StringName) → Font`](../api/type-Theme.md#entry-f9494f7c9f4ba8) — Методы
+- [LabelSettings · `get_font_color() → Color`](../api/type-LabelSettings.md#entry-f308756401fc4c) — Дополнительные методы в дампе Windows
+- [SystemFont · `get_font_italic() → bool`](../api/type-SystemFont.md#entry-7bb718bb1e2b20) — Дополнительные методы в дампе Windows
+- [Theme · `get_font_list(theme_type: String) → PackedStringArray`](../api/type-Theme.md#entry-41dab4d735afaa) — Методы
+- [Font · `get_font_name() → String`](../api/type-Font.md#entry-bb27d3d1f54f75) — Методы
+- [SystemFont · `get_font_names() → PackedStringArray`](../api/type-SystemFont.md#entry-8b4fb9b1bedf4c) — Дополнительные методы в дампе Windows
+- [Label3D · `get_font_size() → int`](../api/type-Label3D.md#entry-ceb45751e76610) — Дополнительные методы в дампе Windows
+- [LabelSettings · `get_font_size() → int`](../api/type-LabelSettings.md#entry-ceb45751e76610) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_font_size() → int`](../api/type-TextMesh.md#entry-ceb45751e76610) — Дополнительные методы в дампе Windows
+- [Theme · `get_font_size(name: StringName, theme_type: StringName) → int`](../api/type-Theme.md#entry-dc3346c7acd3c3) — Методы
+- [Theme · `get_font_size_list(theme_type: String) → PackedStringArray`](../api/type-Theme.md#entry-96950fae3cf86f) — Методы
+- [Theme · `get_font_size_type_list() → PackedStringArray`](../api/type-Theme.md#entry-4368bb39a2a393) — Методы
+- [Font · `get_font_stretch() → int`](../api/type-Font.md#entry-3948d3f69217c1) — Методы
+- [Font · `get_font_style() → int`](../api/type-Font.md#entry-0f1fd8dc8a700c) — Методы
+- [Font · `get_font_style_name() → String`](../api/type-Font.md#entry-137cc24752323d) — Методы
+- [Theme · `get_font_type_list() → PackedStringArray`](../api/type-Theme.md#entry-750f62762abfd9) — Методы
+- [Font · `get_font_weight() → int`](../api/type-Font.md#entry-7d6be77ed9716b) — Методы
+- [Window · `get_force_native() → bool`](../api/type-Window.md#entry-f594052f817e49) — Дополнительные методы в дампе Windows
+- [EditorDock · `get_force_show_icon() → bool`](../api/type-EditorDock.md#entry-55e3dfcab80bee) — Дополнительные методы в дампе Windows
+- [EditorExportPlatform · `get_forced_export_files(preset: EditorExportPreset = null) → PackedStringArray`](../api/type-EditorExportPlatform.md#entry-d8ae4d99e80edf) — Методы
+- [AudioEffectRecord · `get_format() → enum::AudioStreamWAV.Format`](../api/type-AudioEffectRecord.md#entry-5df66442d341ce) — Дополнительные методы в дампе Windows
+- [AudioStreamWAV · `get_format() → enum::AudioStreamWAV.Format`](../api/type-AudioStreamWAV.md#entry-5df66442d341ce) — Дополнительные методы в дампе Windows
+- [Image · `get_format() → int`](../api/type-Image.md#entry-3701044955c5db) — Методы
+- [MeshDataTool · `get_format() → int`](../api/type-MeshDataTool.md#entry-3701044955c5db) — Методы
+- [RDAttachmentFormat · `get_format() → enum::RenderingDevice.DataFormat`](../api/type-RDAttachmentFormat.md#entry-b70e6ee9d9653f) — Дополнительные методы в дампе Windows
+- [RDTextureFormat · `get_format() → enum::RenderingDevice.DataFormat`](../api/type-RDTextureFormat.md#entry-b70e6ee9d9653f) — Дополнительные методы в дампе Windows
+- [RDVertexAttribute · `get_format() → enum::RenderingDevice.DataFormat`](../api/type-RDVertexAttribute.md#entry-b70e6ee9d9653f) — Дополнительные методы в дампе Windows
+- [Texture2D · `get_format() → int`](../api/type-Texture2D.md#entry-3701044955c5db) — Методы
+- [Texture3D · `get_format() → int`](../api/type-Texture3D.md#entry-3701044955c5db) — Методы
+- [TextureLayered · `get_format() → int`](../api/type-TextureLayered.md#entry-3701044955c5db) — Методы
+- [RDTextureView · `get_format_override() → enum::RenderingDevice.DataFormat`](../api/type-RDTextureView.md#entry-8ad5cfa914f8de) — Дополнительные методы в дампе Windows
+- [CameraFeed · `get_formats() → Array`](../api/type-CameraFeed.md#entry-a09c0845d0e3c6) — Дополнительные методы в дампе Windows
+- [AimModifier3D · `get_forward_axis(index: int) → int`](../api/type-AimModifier3D.md#entry-dac484d77b3d6f) — Методы
+- [LookAtModifier3D · `get_forward_axis() → enum::SkeletonModifier3D.BoneAxis`](../api/type-LookAtModifier3D.md#entry-86ae9e92d71c5e) — Дополнительные методы в дампе Windows
+- [Camera3D · `get_fov() → float`](../api/type-Camera3D.md#entry-b04108ef7bf40e) — Дополнительные методы в дампе Windows
+- [CameraAttributesPhysical · `get_fov() → float`](../api/type-CameraAttributesPhysical.md#entry-197dcc57c4c67e) — Методы
+- [GLTFCamera · `get_fov() → float`](../api/type-GLTFCamera.md#entry-b04108ef7bf40e) — Дополнительные методы в дампе Windows
+- [Projection · `get_fov() → float`](../api/type-Projection.md#entry-197dcc57c4c67e) — Методы
+- [BaseMaterial3D · `get_fov_override() → float`](../api/type-BaseMaterial3D.md#entry-c0601a2480d303) — Дополнительные методы в дампе Windows
+- [OpenXRInterface · `get_foveation_dynamic() → bool`](../api/type-OpenXRInterface.md#entry-0c7de0541f59c8) — Дополнительные методы в дампе Windows
+- [OpenXRInterface · `get_foveation_level() → int`](../api/type-OpenXRInterface.md#entry-5ee9f0b94921f7) — Дополнительные методы в дампе Windows
+- [OpenXRInterface · `get_foveation_with_subsampled_images() → bool`](../api/type-OpenXRInterface.md#entry-e72400fcac7b67) — Дополнительные методы в дампе Windows
+- [Projection · `get_fovy(fovx: float, aspect: float) → float`](../api/type-Projection.md#entry-ea73dab89961f7) — Методы
+- [FastNoiseLite · `get_fractal_gain() → float`](../api/type-FastNoiseLite.md#entry-fb367972f685ca) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_fractal_lacunarity() → float`](../api/type-FastNoiseLite.md#entry-339255eac8aaac) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_fractal_octaves() → int`](../api/type-FastNoiseLite.md#entry-97ff7d992e8504) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_fractal_ping_pong_strength() → float`](../api/type-FastNoiseLite.md#entry-26a3c31edf00b8) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_fractal_type() → enum::FastNoiseLite.FractalType`](../api/type-FastNoiseLite.md#entry-a307f5cc11b311) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_fractal_weighted_strength() → float`](../api/type-FastNoiseLite.md#entry-3c6be77e31f384) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_fractional_delta() → bool`](../api/type-CPUParticles2D.md#entry-24e121372fad76) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_fractional_delta() → bool`](../api/type-CPUParticles3D.md#entry-24e121372fad76) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_fractional_delta() → bool`](../api/type-GPUParticles2D.md#entry-24e121372fad76) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_fractional_delta() → bool`](../api/type-GPUParticles3D.md#entry-24e121372fad76) — Дополнительные методы в дампе Windows
+- [AnimatedSprite2D · `get_frame() → int`](../api/type-AnimatedSprite2D.md#entry-26705a94a5140c) — Дополнительные методы в дампе Windows
+- [AnimatedSprite3D · `get_frame() → int`](../api/type-AnimatedSprite3D.md#entry-26705a94a5140c) — Дополнительные методы в дампе Windows
+- [SceneTree · `get_frame() → int`](../api/type-SceneTree.md#entry-3f50cefe1625df) — Методы
+- [Sprite2D · `get_frame() → int`](../api/type-Sprite2D.md#entry-26705a94a5140c) — Дополнительные методы в дампе Windows
+- [Sprite3D · `get_frame() → int`](../api/type-Sprite3D.md#entry-26705a94a5140c) — Дополнительные методы в дампе Windows
+- [VisualShaderNode · `get_frame() → int`](../api/type-VisualShaderNode.md#entry-26705a94a5140c) — Дополнительные методы в дампе Windows
+- [Sprite2D · `get_frame_coords() → Vector2i`](../api/type-Sprite2D.md#entry-d1afa7ba51513b) — Дополнительные методы в дампе Windows
+- [Sprite3D · `get_frame_coords() → Vector2i`](../api/type-Sprite3D.md#entry-d1afa7ba51513b) — Дополнительные методы в дампе Windows
+- [ScriptBacktrace · `get_frame_count() → int`](../api/type-ScriptBacktrace.md#entry-05ed9caff5949e) — Методы
+- [SpriteFrames · `get_frame_count(anim: StringName) → int`](../api/type-SpriteFrames.md#entry-6af5d46249d331) — Методы
+- [RenderingDevice · `get_frame_delay() → int`](../api/type-RenderingDevice.md#entry-40c25110b93560) — Методы
+- [AnimatedTexture · `get_frame_duration(frame: int) → float`](../api/type-AnimatedTexture.md#entry-9c996e4d39453c) — Методы
+- [SpriteFrames · `get_frame_duration(anim: StringName, idx: int) → float`](../api/type-SpriteFrames.md#entry-8eeec9362bcdb3) — Методы
+- [ScriptBacktrace · `get_frame_file(index: int) → String`](../api/type-ScriptBacktrace.md#entry-a7b67617509f99) — Методы
+- [ScriptBacktrace · `get_frame_function(index: int) → String`](../api/type-ScriptBacktrace.md#entry-1e70fcf767f848) — Методы
+- [ScriptBacktrace · `get_frame_line(index: int) → int`](../api/type-ScriptBacktrace.md#entry-423c41d1548691) — Методы
+- [AnimatedSprite2D · `get_frame_progress() → float`](../api/type-AnimatedSprite2D.md#entry-8feb7778cae2dc) — Дополнительные методы в дампе Windows
+- [AnimatedSprite3D · `get_frame_progress() → float`](../api/type-AnimatedSprite3D.md#entry-8feb7778cae2dc) — Дополнительные методы в дампе Windows
+- [RenderingServer · `get_frame_setup_time_cpu() → float`](../api/type-RenderingServer.md#entry-db1c4a2a28f09d) — Методы
+- [AnimatedTexture · `get_frame_texture(frame: int) → Texture2D`](../api/type-AnimatedTexture.md#entry-5627f2bd71e993) — Методы
+- [SpriteFrames · `get_frame_texture(anim: StringName, idx: int) → Texture2D`](../api/type-SpriteFrames.md#entry-f8111d22b273db) — Методы
+- [AnimatedTexture · `get_frames() → int`](../api/type-AnimatedTexture.md#entry-938e98162ae3c9) — Дополнительные методы в дампе Windows
+- [AudioEffectCapture · `get_frames_available() → int`](../api/type-AudioEffectCapture.md#entry-c6be87634e7e86) — Методы
+- [AudioStreamGeneratorPlayback · `get_frames_available() → int`](../api/type-AudioStreamGeneratorPlayback.md#entry-c6be87634e7e86) — Методы
+- [Engine · `get_frames_drawn() → int`](../api/type-Engine.md#entry-ddedc1de0ccee6) — Методы
+- [Engine · `get_frames_per_second() → float`](../api/type-Engine.md#entry-10c1f84a598636) — Методы
+- [VisualShaderNodeGroupBase · `get_free_input_port_id() → int`](../api/type-VisualShaderNodeGroupBase.md#entry-5563d62e82b9e5) — Методы
+- [VisualShaderNodeGroupBase · `get_free_output_port_id() → int`](../api/type-VisualShaderNodeGroupBase.md#entry-d6824bfb5000ba) — Методы
+- [RigidBody2D · `get_freeze_mode() → enum::RigidBody2D.FreezeMode`](../api/type-RigidBody2D.md#entry-2692ac856cf2b1) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_freeze_mode() → enum::RigidBody3D.FreezeMode`](../api/type-RigidBody3D.md#entry-414b78724ceb8a) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_frequency() → float`](../api/type-FastNoiseLite.md#entry-4bcdd4f2ce2192) — Дополнительные методы в дампе Windows
+- [OpenXRHapticVibration · `get_frequency() → float`](../api/type-OpenXRHapticVibration.md#entry-4bcdd4f2ce2192) — Дополнительные методы в дампе Windows
+- [RDVertexAttribute · `get_frequency() → enum::RenderingDevice.VertexFrequency`](../api/type-RDVertexAttribute.md#entry-db0325ac1ef7b5) — Дополнительные методы в дампе Windows
+- [PhysicalBone3D · `get_friction() → float`](../api/type-PhysicalBone3D.md#entry-a3fbc3b12f1d3f) — Дополнительные методы в дампе Windows
+- [PhysicsMaterial · `get_friction() → float`](../api/type-PhysicsMaterial.md#entry-a3fbc3b12f1d3f) — Дополнительные методы в дампе Windows
+- [VehicleWheel3D · `get_friction_slip() → float`](../api/type-VehicleWheel3D.md#entry-c2b3cb076db613) — Дополнительные методы в дампе Windows
+- [PhysicsRayQueryParameters2D · `get_from() → Vector2`](../api/type-PhysicsRayQueryParameters2D.md#entry-d23652c0c3355c) — Дополнительные методы в дампе Windows
+- [PhysicsRayQueryParameters3D · `get_from() → Vector3`](../api/type-PhysicsRayQueryParameters3D.md#entry-05e7799caad9f1) — Дополнительные методы в дампе Windows
+- [PhysicsTestMotionParameters2D · `get_from() → Transform2D`](../api/type-PhysicsTestMotionParameters2D.md#entry-f82baa6827203c) — Дополнительные методы в дампе Windows
+- [PhysicsTestMotionParameters3D · `get_from() → Transform3D`](../api/type-PhysicsTestMotionParameters3D.md#entry-923b0c0450412d) — Дополнительные методы в дампе Windows
+- [RDPipelineRasterizationState · `get_front_face() → enum::RenderingDevice.PolygonFrontFace`](../api/type-RDPipelineRasterizationState.md#entry-c6278dc7faf75c) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_front_op_compare() → enum::RenderingDevice.CompareOperator`](../api/type-RDPipelineDepthStencilState.md#entry-81cd8143a0d566) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_front_op_compare_mask() → int`](../api/type-RDPipelineDepthStencilState.md#entry-3c4b6fd450dbae) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_front_op_depth_fail() → enum::RenderingDevice.StencilOperation`](../api/type-RDPipelineDepthStencilState.md#entry-ecf2fa73fd3c69) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_front_op_fail() → enum::RenderingDevice.StencilOperation`](../api/type-RDPipelineDepthStencilState.md#entry-a8915524a1e3c9) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_front_op_pass() → enum::RenderingDevice.StencilOperation`](../api/type-RDPipelineDepthStencilState.md#entry-542177abe0ab2c) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_front_op_reference() → int`](../api/type-RDPipelineDepthStencilState.md#entry-555bdbb8ec9ec8) — Дополнительные методы в дампе Windows
+- [RDPipelineDepthStencilState · `get_front_op_write_mask() → int`](../api/type-RDPipelineDepthStencilState.md#entry-b91368a4e0d289) — Дополнительные методы в дампе Windows
+- [Camera3D · `get_frustum() → Plane[]`](../api/type-Camera3D.md#entry-e5f8a772345060) — Методы
+- [Camera3D · `get_frustum_offset() → Vector2`](../api/type-Camera3D.md#entry-a226c8041fa700) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersConfiguration · `get_fsr_sharpness() → float`](../api/type-RenderSceneBuffersConfiguration.md#entry-94bf138a7b5bb7) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_fsr_sharpness() → float`](../api/type-RenderSceneBuffersRD.md#entry-e6efa3125a3ceb) — Методы
+- [Viewport · `get_fsr_sharpness() → float`](../api/type-Viewport.md#entry-94bf138a7b5bb7) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeColorFunc · `get_function() → enum::VisualShaderNodeColorFunc.Function`](../api/type-VisualShaderNodeColorFunc.md#entry-69bc585f1895a5) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeCompare · `get_function() → enum::VisualShaderNodeCompare.Function`](../api/type-VisualShaderNodeCompare.md#entry-a28323b1f71e39) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeDerivativeFunc · `get_function() → enum::VisualShaderNodeDerivativeFunc.Function`](../api/type-VisualShaderNodeDerivativeFunc.md#entry-8f2ff7f285dc10) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeFloatFunc · `get_function() → enum::VisualShaderNodeFloatFunc.Function`](../api/type-VisualShaderNodeFloatFunc.md#entry-df3e8ea5547e33) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeIntFunc · `get_function() → enum::VisualShaderNodeIntFunc.Function`](../api/type-VisualShaderNodeIntFunc.md#entry-1f863b6e391bd3) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeIs · `get_function() → enum::VisualShaderNodeIs.Function`](../api/type-VisualShaderNodeIs.md#entry-ca7d76e74e9572) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTransformFunc · `get_function() → enum::VisualShaderNodeTransformFunc.Function`](../api/type-VisualShaderNodeTransformFunc.md#entry-47313d1d9b41bb) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeUIntFunc · `get_function() → enum::VisualShaderNodeUIntFunc.Function`](../api/type-VisualShaderNodeUIntFunc.md#entry-b55f7761d68d15) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeUVFunc · `get_function() → enum::VisualShaderNodeUVFunc.Function`](../api/type-VisualShaderNodeUVFunc.md#entry-a64c9e9c2a82d6) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeVectorFunc · `get_function() → enum::VisualShaderNodeVectorFunc.Function`](../api/type-VisualShaderNodeVectorFunc.md#entry-9023e99915d229) — Дополнительные методы в дампе Windows
+- [CodeHighlighter · `get_function_color() → Color`](../api/type-CodeHighlighter.md#entry-950fa9a428bf23) — Дополнительные методы в дампе Windows
+- [OpenXRFutureResult · `get_future() → int`](../api/type-OpenXRFutureResult.md#entry-f8532bd24967a1) — Методы
+- [AudioEffectCompressor · `get_gain() → float`](../api/type-AudioEffectCompressor.md#entry-b1ab647745ab26) — Дополнительные методы в дампе Windows
+- [AudioEffectFilter · `get_gain() → float`](../api/type-AudioEffectFilter.md#entry-b1ab647745ab26) — Дополнительные методы в дампе Windows
+- [UPNP · `get_gateway() → UPNPDevice`](../api/type-UPNP.md#entry-a2dbb150f10a5f) — Методы
+- [WebRTCPeerConnection · `get_gathering_state() → int`](../api/type-WebRTCPeerConnection.md#entry-0dc60c47a26158) — Методы
+- [FontFile · `get_generate_mipmaps() → bool`](../api/type-FontFile.md#entry-85d58ba1c56b04) — Дополнительные методы в дампе Windows
+- [SystemFont · `get_generate_mipmaps() → bool`](../api/type-SystemFont.md#entry-85d58ba1c56b04) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_generate_probes() → enum::LightmapGI.GenerateProbes`](../api/type-LightmapGI.md#entry-3da90a0bf78ce3) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_gi_mode() → enum::GeometryInstance3D.GIMode`](../api/type-GeometryInstance3D.md#entry-da5606e6665c7a) — Дополнительные методы в дампе Windows
+- [Marker2D · `get_gizmo_extents() → float`](../api/type-Marker2D.md#entry-4b116237bce4a1) — Дополнительные методы в дампе Windows
+- [Marker3D · `get_gizmo_extents() → float`](../api/type-Marker3D.md#entry-4b116237bce4a1) — Дополнительные методы в дампе Windows
+- [Node3D · `get_gizmos() → Node3DGizmo[]`](../api/type-Node3D.md#entry-d531a3735e272f) — Методы
+- [GLTFState · `get_glb_data() → PackedByteArray`](../api/type-GLTFState.md#entry-6763a50166161c) — Дополнительные методы в дампе Windows
+- [Node3D · `get_global_basis() → Basis`](../api/type-Node3D.md#entry-8c6ed3529d5943) — Дополнительные методы в дампе Windows
+- [Viewport · `get_global_canvas_transform() → Transform2D`](../api/type-Viewport.md#entry-e40cbc267b2321) — Дополнительные методы в дампе Windows
+- [ProjectSettings · `get_global_class_list() → Dictionary[]`](../api/type-ProjectSettings.md#entry-9aae6400c6c8ad) — Методы
+- [NavigationLink2D · `get_global_end_position() → Vector2`](../api/type-NavigationLink2D.md#entry-2a0284b452acb6) — Методы
+- [NavigationLink3D · `get_global_end_position() → Vector3`](../api/type-NavigationLink3D.md#entry-e310dfaf7c7050) — Методы
+- [CanvasItem · `get_global_mouse_position() → Vector2`](../api/type-CanvasItem.md#entry-c24dd761325da0) — Методы
+- [Script · `get_global_name() → StringName`](../api/type-Script.md#entry-5504eecf3bde80) — Методы
+- [Control · `get_global_position() → Vector2`](../api/type-Control.md#entry-3ec726cf6f1e1a) — Дополнительные методы в дампе Windows
+- [InputEventMouse · `get_global_position() → Vector2`](../api/type-InputEventMouse.md#entry-3ec726cf6f1e1a) — Дополнительные методы в дампе Windows
+- [Node2D · `get_global_position() → Vector2`](../api/type-Node2D.md#entry-3ec726cf6f1e1a) — Дополнительные методы в дампе Windows
+- [Node3D · `get_global_position() → Vector3`](../api/type-Node3D.md#entry-3b4a2f387fc5cc) — Дополнительные методы в дампе Windows
+- [Control · `get_global_rect() → Rect2`](../api/type-Control.md#entry-658ffccf878493) — Методы
+- [Node2D · `get_global_rotation() → float`](../api/type-Node2D.md#entry-b35826093376a2) — Дополнительные методы в дампе Windows
+- [Node3D · `get_global_rotation() → Vector3`](../api/type-Node3D.md#entry-09409c8fefe0a9) — Дополнительные методы в дампе Windows
+- [Node2D · `get_global_rotation_degrees() → float`](../api/type-Node2D.md#entry-c18cc9012c51bf) — Дополнительные методы в дампе Windows
+- [Node3D · `get_global_rotation_degrees() → Vector3`](../api/type-Node3D.md#entry-f4d80c041bf0c4) — Дополнительные методы в дампе Windows
+- [Node2D · `get_global_scale() → Vector2`](../api/type-Node2D.md#entry-abc56cab6f16cb) — Дополнительные методы в дампе Windows
+- [Node2D · `get_global_skew() → float`](../api/type-Node2D.md#entry-f14de8e15d4c7f) — Дополнительные методы в дампе Windows
+- [NavigationLink2D · `get_global_start_position() → Vector2`](../api/type-NavigationLink2D.md#entry-bd00095122895a) — Методы
+- [NavigationLink3D · `get_global_start_position() → Vector3`](../api/type-NavigationLink3D.md#entry-fd6b0e77f082f0) — Методы
+- [CanvasItem · `get_global_transform() → Transform2D`](../api/type-CanvasItem.md#entry-168ac676b1f1d3) — Методы
+- [Node3D · `get_global_transform() → Transform3D`](../api/type-Node3D.md#entry-e1925d4bfb49eb) — Дополнительные методы в дампе Windows
+- [Node3D · `get_global_transform_interpolated() → Transform3D`](../api/type-Node3D.md#entry-ffa4c5e1dd2760) — Методы
+- [CanvasItem · `get_global_transform_with_canvas() → Transform2D`](../api/type-CanvasItem.md#entry-f6eb733800c5aa) — Методы
+- [ScriptBacktrace · `get_global_variable_count() → int`](../api/type-ScriptBacktrace.md#entry-ace1f5b2fa502b) — Методы
+- [ScriptBacktrace · `get_global_variable_name(variable_index: int) → String`](../api/type-ScriptBacktrace.md#entry-aa317cbd1ff4fb) — Методы
+- [ScriptBacktrace · `get_global_variable_value(variable_index: int) → Variant`](../api/type-ScriptBacktrace.md#entry-1a121245b38b3f) — Методы
+- [GLTFSpecGloss · `get_gloss_factor() → float`](../api/type-GLTFSpecGloss.md#entry-47c111d789020a) — Дополнительные методы в дампе Windows
+- [Environment · `get_glow_blend_mode() → enum::Environment.GlowBlendMode`](../api/type-Environment.md#entry-5e33c150d2ea85) — Дополнительные методы в дампе Windows
+- [Environment · `get_glow_bloom() → float`](../api/type-Environment.md#entry-e9284b47468078) — Дополнительные методы в дампе Windows
+- [Environment · `get_glow_hdr_bleed_scale() → float`](../api/type-Environment.md#entry-99271cfcc3f373) — Дополнительные методы в дампе Windows
+- [Environment · `get_glow_hdr_bleed_threshold() → float`](../api/type-Environment.md#entry-12c34edd6749f5) — Дополнительные методы в дампе Windows
+- [Environment · `get_glow_hdr_luminance_cap() → float`](../api/type-Environment.md#entry-04b8c81e2f7042) — Дополнительные методы в дампе Windows
+- [Environment · `get_glow_intensity() → float`](../api/type-Environment.md#entry-1e9b99f0e7f8c8) — Дополнительные методы в дампе Windows
+- [Environment · `get_glow_level(idx: int) → float`](../api/type-Environment.md#entry-7177ddb995f8c6) — Методы
+- [Environment · `get_glow_map() → Texture`](../api/type-Environment.md#entry-d8c06002b0a733) — Дополнительные методы в дампе Windows
+- [Environment · `get_glow_map_strength() → float`](../api/type-Environment.md#entry-0c24fcc4c21785) — Дополнительные методы в дампе Windows
+- [Environment · `get_glow_mix() → float`](../api/type-Environment.md#entry-5a7e057a6dcd6e) — Дополнительные методы в дампе Windows
+- [Environment · `get_glow_strength() → float`](../api/type-Environment.md#entry-f7439a63f1d87f) — Дополнительные методы в дампе Windows
+- [GLTFObjectModelProperty · `get_gltf_to_godot_expression() → Expression`](../api/type-GLTFObjectModelProperty.md#entry-3f9f6744156d4c) — Дополнительные методы в дампе Windows
+- [FontFile · `get_glyph_advance(cache_index: int, size: int, glyph: int) → Vector2`](../api/type-FontFile.md#entry-997db95b4ec5a0) — Методы
+- [CharFXTransform · `get_glyph_count() → int`](../api/type-CharFXTransform.md#entry-28cc1cc559004e) — Дополнительные методы в дампе Windows
+- [CharFXTransform · `get_glyph_flags() → int`](../api/type-CharFXTransform.md#entry-5edd22546e4a9d) — Дополнительные методы в дампе Windows
+- [CharFXTransform · `get_glyph_index() → int`](../api/type-CharFXTransform.md#entry-da6ffeb7aca3d7) — Дополнительные методы в дампе Windows
+- [FontFile · `get_glyph_index(size: int, char: int, variation_selector: int) → int`](../api/type-FontFile.md#entry-832ce6b737068a) — Методы
+- [FontFile · `get_glyph_list(cache_index: int, size: Vector2i) → PackedInt32Array`](../api/type-FontFile.md#entry-9dd5a5dfa20800) — Методы
+- [FontFile · `get_glyph_offset(cache_index: int, size: Vector2i, glyph: int) → Vector2`](../api/type-FontFile.md#entry-8029f1b739c03e) — Методы
+- [FontFile · `get_glyph_size(cache_index: int, size: Vector2i, glyph: int) → Vector2`](../api/type-FontFile.md#entry-be04b0dddab79a) — Методы
+- [FontFile · `get_glyph_texture_idx(cache_index: int, size: Vector2i, glyph: int) → int`](../api/type-FontFile.md#entry-669ffa09889813) — Методы
+- [FontFile · `get_glyph_uv_rect(cache_index: int, size: Vector2i, glyph: int) → Rect2`](../api/type-FontFile.md#entry-d290fcdb242f28) — Методы
+- [GLTFSkeleton · `get_godot_bone_node() → Dictionary`](../api/type-GLTFSkeleton.md#entry-49a0fddad4e804) — Методы
+- [GLTFSkeleton · `get_godot_skeleton() → Skeleton3D`](../api/type-GLTFSkeleton.md#entry-0f5cc40e6c8333) — Методы
+- [GLTFSkin · `get_godot_skin() → Skin`](../api/type-GLTFSkin.md#entry-2c5b625394173f) — Дополнительные методы в дампе Windows
+- [GLTFObjectModelProperty · `get_godot_to_gltf_expression() → Expression`](../api/type-GLTFObjectModelProperty.md#entry-90fec061b312f3) — Дополнительные методы в дампе Windows
+- [GradientTexture1D · `get_gradient() → Gradient`](../api/type-GradientTexture1D.md#entry-1226d50aef0564) — Дополнительные методы в дампе Windows
+- [GradientTexture2D · `get_gradient() → Gradient`](../api/type-GradientTexture2D.md#entry-1226d50aef0564) — Дополнительные методы в дампе Windows
+- [Line2D · `get_gradient() → Gradient`](../api/type-Line2D.md#entry-1226d50aef0564) — Дополнительные методы в дампе Windows
+- [OS · `get_granted_permissions() → PackedStringArray`](../api/type-OS.md#entry-6f45e3322dab12) — Методы
+- [AnimationNodeBlendTree · `get_graph_offset() → Vector2`](../api/type-AnimationNodeBlendTree.md#entry-cc336707423c4e) — Дополнительные методы в дампе Windows
+- [AnimationNodeStateMachine · `get_graph_offset() → Vector2`](../api/type-AnimationNodeStateMachine.md#entry-c9f67a771c7a67) — Методы
+- [VisualShader · `get_graph_offset() → Vector2`](../api/type-VisualShader.md#entry-cc336707423c4e) — Дополнительные методы в дампе Windows
+- [Area2D · `get_gravity() → float`](../api/type-Area2D.md#entry-ad96adbf5f373d) — Дополнительные методы в дампе Windows
+- [Area3D · `get_gravity() → float`](../api/type-Area3D.md#entry-ad96adbf5f373d) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_gravity() → Vector2`](../api/type-CPUParticles2D.md#entry-e51c2c9cbbe396) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_gravity() → Vector3`](../api/type-CPUParticles3D.md#entry-a793c60c8d7c2c) — Дополнительные методы в дампе Windows
+- [Input · `get_gravity() → Vector3`](../api/type-Input.md#entry-0373018653fd0a) — Методы
+- [ParticleProcessMaterial · `get_gravity() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-a793c60c8d7c2c) — Дополнительные методы в дампе Windows
+- [PhysicsBody2D · `get_gravity() → Vector2`](../api/type-PhysicsBody2D.md#entry-4c0884e42dac49) — Методы
+- [PhysicsBody3D · `get_gravity() → Vector3`](../api/type-PhysicsBody3D.md#entry-0373018653fd0a) — Методы
+- [SkeletonModification2DJiggle · `get_gravity() → Vector2`](../api/type-SkeletonModification2DJiggle.md#entry-e51c2c9cbbe396) — Дополнительные методы в дампе Windows
+- [SpringBoneSimulator3D · `get_gravity(index: int) → float`](../api/type-SpringBoneSimulator3D.md#entry-ea6224fa47542c) — Методы
+- [SpringBoneSimulator3D · `get_gravity_damping_curve(index: int) → Curve`](../api/type-SpringBoneSimulator3D.md#entry-fc47b4780f87fc) — Методы
+- [Area2D · `get_gravity_direction() → Vector2`](../api/type-Area2D.md#entry-76e9fe7127c8e2) — Дополнительные методы в дампе Windows
+- [Area3D · `get_gravity_direction() → Vector3`](../api/type-Area3D.md#entry-24242adfe34bd1) — Дополнительные методы в дампе Windows
+- [SpringBoneSimulator3D · `get_gravity_direction(index: int) → Vector3`](../api/type-SpringBoneSimulator3D.md#entry-d215aa09c7d8d4) — Методы
+- [Area2D · `get_gravity_point_center() → Vector2`](../api/type-Area2D.md#entry-ffe09522cfa776) — Дополнительные методы в дампе Windows
+- [Area3D · `get_gravity_point_center() → Vector3`](../api/type-Area3D.md#entry-0f5b4ca673a444) — Дополнительные методы в дампе Windows
+- [Area2D · `get_gravity_point_unit_distance() → float`](../api/type-Area2D.md#entry-8561f115319c3c) — Дополнительные методы в дампе Windows
+- [Area3D · `get_gravity_point_unit_distance() → float`](../api/type-Area3D.md#entry-8561f115319c3c) — Дополнительные методы в дампе Windows
+- [PhysicalBone3D · `get_gravity_scale() → float`](../api/type-PhysicalBone3D.md#entry-a337a24746b545) — Дополнительные методы в дампе Windows
+- [RigidBody2D · `get_gravity_scale() → float`](../api/type-RigidBody2D.md#entry-a337a24746b545) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_gravity_scale() → float`](../api/type-RigidBody3D.md#entry-a337a24746b545) — Дополнительные методы в дампе Windows
+- [Area2D · `get_gravity_space_override_mode() → enum::Area2D.SpaceOverride`](../api/type-Area2D.md#entry-9b9c08660f414d) — Дополнительные методы в дампе Windows
+- [Area3D · `get_gravity_space_override_mode() → enum::Area3D.SpaceOverride`](../api/type-Area3D.md#entry-91ae47f53a4285) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_green_swizzle() → enum::OpenXRCompositionLayer.Swizzle`](../api/type-OpenXRCompositionLayer.md#entry-f918c1f43f2803) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_grid_pattern() → enum::GraphEdit.GridPattern`](../api/type-GraphEdit.md#entry-4de617795cdd7f) — Дополнительные методы в дампе Windows
+- [ProceduralSkyMaterial · `get_ground_bottom_color() → Color`](../api/type-ProceduralSkyMaterial.md#entry-0e25553e9610f5) — Дополнительные методы в дампе Windows
+- [PhysicalSkyMaterial · `get_ground_color() → Color`](../api/type-PhysicalSkyMaterial.md#entry-62109204c21709) — Дополнительные методы в дампе Windows
+- [ProceduralSkyMaterial · `get_ground_curve() → float`](../api/type-ProceduralSkyMaterial.md#entry-9593b545f5d8df) — Дополнительные методы в дампе Windows
+- [ProceduralSkyMaterial · `get_ground_energy_multiplier() → float`](../api/type-ProceduralSkyMaterial.md#entry-3eadfe2404a4ec) — Дополнительные методы в дампе Windows
+- [ProceduralSkyMaterial · `get_ground_horizon_color() → Color`](../api/type-ProceduralSkyMaterial.md#entry-290de10583babe) — Дополнительные методы в дампе Windows
+- [SkeletonProfile · `get_group(bone_idx: int) → StringName`](../api/type-SkeletonProfile.md#entry-74ef4e12c8381e) — Методы
+- [RegEx · `get_group_count() → int`](../api/type-RegEx.md#entry-a7919bfc800709) — Методы
+- [RegExMatch · `get_group_count() → int`](../api/type-RegExMatch.md#entry-a7919bfc800709) — Методы
+- [SkeletonProfile · `get_group_name(group_idx: int) → StringName`](../api/type-SkeletonProfile.md#entry-23b5b3845e79aa) — Методы
+- [WorkerThreadPool · `get_group_processed_element_count(group_id: int) → int`](../api/type-WorkerThreadPool.md#entry-2e22bb66fd8a35) — Методы
+- [SkeletonProfile · `get_group_size() → int`](../api/type-SkeletonProfile.md#entry-9492b040a4f9b3) — Дополнительные методы в дампе Windows
+- [Node · `get_groups() → StringName[]`](../api/type-Node.md#entry-5c7024ca1aac1f) — Методы
+- [BaseMaterial3D · `get_grow() → float`](../api/type-BaseMaterial3D.md#entry-9047f336047c1e) — Дополнительные методы в дампе Windows
+- [StyleBoxLine · `get_grow_begin() → float`](../api/type-StyleBoxLine.md#entry-e55516962b3658) — Дополнительные методы в дампе Windows
+- [StyleBoxLine · `get_grow_end() → float`](../api/type-StyleBoxLine.md#entry-eaac48e00cf2d7) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_gutter_count() → int`](../api/type-TextEdit.md#entry-838703cd91a82d) — Методы
+- [TextEdit · `get_gutter_name(gutter: int) → String`](../api/type-TextEdit.md#entry-fa724b56c3d649) — Методы
+- [TextEdit · `get_gutter_type(gutter: int) → int`](../api/type-TextEdit.md#entry-6341017ab321f9) — Методы
+- [TextEdit · `get_gutter_width(gutter: int) → int`](../api/type-TextEdit.md#entry-64c990771782bd) — Методы
+- [Input · `get_gyroscope() → Vector3`](../api/type-Input.md#entry-bfb1fd1bdc0ff3) — Методы
+- [NinePatchRect · `get_h_axis_stretch_mode() → enum::NinePatchRect.AxisStretchMode`](../api/type-NinePatchRect.md#entry-01723f4dc76812) — Дополнительные методы в дампе Windows
+- [StyleBoxTexture · `get_h_axis_stretch_mode() → enum::StyleBoxTexture.AxisStretchMode`](../api/type-StyleBoxTexture.md#entry-1bb2472619e56e) — Дополнительные методы в дампе Windows
+- [Control · `get_h_grow_direction() → enum::Control.GrowDirection`](../api/type-Control.md#entry-17bddecb1857e8) — Дополнительные методы в дампе Windows
+- [Camera3D · `get_h_offset() → float`](../api/type-Camera3D.md#entry-2527316113fb9f) — Дополнительные методы в дампе Windows
+- [PathFollow2D · `get_h_offset() → float`](../api/type-PathFollow2D.md#entry-2527316113fb9f) — Дополнительные методы в дампе Windows
+- [PathFollow3D · `get_h_offset() → float`](../api/type-PathFollow3D.md#entry-2527316113fb9f) — Дополнительные методы в дампе Windows
+- [ScrollContainer · `get_h_scroll() → int`](../api/type-ScrollContainer.md#entry-2cefcdddbd0697) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_h_scroll() → int`](../api/type-TextEdit.md#entry-2cefcdddbd0697) — Дополнительные методы в дампе Windows
+- [ItemList · `get_h_scroll_bar() → HScrollBar`](../api/type-ItemList.md#entry-154551cb23ce76) — Методы
+- [ScrollContainer · `get_h_scroll_bar() → HScrollBar`](../api/type-ScrollContainer.md#entry-154551cb23ce76) — Методы
+- [TextEdit · `get_h_scroll_bar() → HScrollBar`](../api/type-TextEdit.md#entry-154551cb23ce76) — Методы
+- [Control · `get_h_size_flags() → bitfield::Control.SizeFlags`](../api/type-Control.md#entry-48ce8e3c49189e) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_half() → float`](../api/type-FileAccess.md#entry-7d2c43c8fc7f75) — Методы
+- [StreamPeer · `get_half() → float`](../api/type-StreamPeer.md#entry-7d2c43c8fc7f75) — Методы
+- [OpenXRHand · `get_hand() → enum::OpenXRHand.Hands`](../api/type-OpenXRHand.md#entry-6f29e5d58b08f4) — Дополнительные методы в дампе Windows
+- [OpenXRInterface · `get_hand_joint_angular_velocity(hand: int, joint: int) → Vector3`](../api/type-OpenXRInterface.md#entry-cc4bbd983ad50d) — Методы
+- [XRHandTracker · `get_hand_joint_angular_velocity(joint: int) → Vector3`](../api/type-XRHandTracker.md#entry-47f5ad84368194) — Методы
+- [OpenXRInterface · `get_hand_joint_flags(hand: int, joint: int) → int`](../api/type-OpenXRInterface.md#entry-bd591c47e96790) — Методы
+- [XRHandTracker · `get_hand_joint_flags(joint: int) → int`](../api/type-XRHandTracker.md#entry-212f285af2f47d) — Методы
+- [OpenXRInterface · `get_hand_joint_linear_velocity(hand: int, joint: int) → Vector3`](../api/type-OpenXRInterface.md#entry-b0a706dff5f53f) — Методы
+- [XRHandTracker · `get_hand_joint_linear_velocity(joint: int) → Vector3`](../api/type-XRHandTracker.md#entry-3b69e58ba85907) — Методы
+- [OpenXRInterface · `get_hand_joint_position(hand: int, joint: int) → Vector3`](../api/type-OpenXRInterface.md#entry-3bbd588178d550) — Методы
+- [OpenXRInterface · `get_hand_joint_radius(hand: int, joint: int) → float`](../api/type-OpenXRInterface.md#entry-9bbb588895ba68) — Методы
+- [XRHandTracker · `get_hand_joint_radius(joint: int) → float`](../api/type-XRHandTracker.md#entry-6a8fa56fc64878) — Методы
+- [OpenXRInterface · `get_hand_joint_rotation(hand: int, joint: int) → Quaternion`](../api/type-OpenXRInterface.md#entry-302e978eb59cfa) — Методы
+- [XRHandTracker · `get_hand_joint_transform(joint: int) → Transform3D`](../api/type-XRHandTracker.md#entry-47abfba2e8285e) — Методы
+- [OpenXRHand · `get_hand_skeleton() → NodePath`](../api/type-OpenXRHand.md#entry-0decb7994477ac) — Дополнительные методы в дампе Windows
+- [OpenXRAPIExtension · `get_hand_tracker(hand_index: int) → int`](../api/type-OpenXRAPIExtension.md#entry-eff130dcc0c415) — Методы
+- [XRHandModifier3D · `get_hand_tracker() → StringName`](../api/type-XRHandModifier3D.md#entry-94534e72aa9710) — Дополнительные методы в дампе Windows
+- [OpenXRInterface · `get_hand_tracking_source(hand: int) → int`](../api/type-OpenXRInterface.md#entry-a30f9bebc82fa5) — Методы
+- [XRHandTracker · `get_hand_tracking_source() → enum::XRHandTracker.HandTrackingSource`](../api/type-XRHandTracker.md#entry-c599ea0e432286) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_handle_binary_image() → int`](../api/type-GLTFState.md#entry-b0f39d7711a9e6) — Методы
+- [GLTFState · `get_handle_binary_image_mode() → enum::GLTFState.HandleBinaryImageMode`](../api/type-GLTFState.md#entry-9ef38716b32f90) — Дополнительные методы в дампе Windows
+- [SkeletonProfile · `get_handle_offset(bone_idx: int) → Vector2`](../api/type-SkeletonProfile.md#entry-e82791c08ef68e) — Методы
+- [WebSocketMultiplayerPeer · `get_handshake_headers() → PackedStringArray`](../api/type-WebSocketMultiplayerPeer.md#entry-146346214b1da2) — Дополнительные методы в дампе Windows
+- [WebSocketPeer · `get_handshake_headers() → PackedStringArray`](../api/type-WebSocketPeer.md#entry-146346214b1da2) — Дополнительные методы в дампе Windows
+- [WebSocketMultiplayerPeer · `get_handshake_timeout() → float`](../api/type-WebSocketMultiplayerPeer.md#entry-ec566964cd5c2c) — Дополнительные методы в дампе Windows
+- [XRBodyTracker · `get_has_tracking_data() → bool`](../api/type-XRBodyTracker.md#entry-3fca0078af25d2) — Дополнительные методы в дампе Windows
+- [XRHandTracker · `get_has_tracking_data() → bool`](../api/type-XRHandTracker.md#entry-3fca0078af25d2) — Дополнительные методы в дампе Windows
+- [XRNode3D · `get_has_tracking_data() → bool`](../api/type-XRNode3D.md#entry-3b39e621e21d5f) — Методы
+- [XRPose · `get_has_tracking_data() → bool`](../api/type-XRPose.md#entry-3fca0078af25d2) — Дополнительные методы в дампе Windows
+- [WebSocketPeer · `get_heartbeat_interval() → float`](../api/type-WebSocketPeer.md#entry-659b294a567efb) — Дополнительные методы в дампе Windows
+- [CSGCylinder3D · `get_height() → float`](../api/type-CSGCylinder3D.md#entry-e795c379b39894) — Дополнительные методы в дампе Windows
+- [CapsuleMesh · `get_height() → float`](../api/type-CapsuleMesh.md#entry-e795c379b39894) — Дополнительные методы в дампе Windows
+- [CapsuleShape2D · `get_height() → float`](../api/type-CapsuleShape2D.md#entry-e795c379b39894) — Дополнительные методы в дампе Windows
+- [CapsuleShape3D · `get_height() → float`](../api/type-CapsuleShape3D.md#entry-e795c379b39894) — Дополнительные методы в дампе Windows
+- [CylinderMesh · `get_height() → float`](../api/type-CylinderMesh.md#entry-e795c379b39894) — Дополнительные методы в дампе Windows
+- [CylinderShape3D · `get_height() → float`](../api/type-CylinderShape3D.md#entry-e795c379b39894) — Дополнительные методы в дампе Windows
+- [Font · `get_height(font_size: int = 16) → float`](../api/type-Font.md#entry-f781174adca1fb) — Методы
+- [GLTFNode · `get_height() → int`](../api/type-GLTFNode.md#entry-993be80fe6c764) — Дополнительные методы в дампе Windows
+- [GLTFPhysicsShape · `get_height() → float`](../api/type-GLTFPhysicsShape.md#entry-e795c379b39894) — Дополнительные методы в дампе Windows
+- [Image · `get_height() → int`](../api/type-Image.md#entry-10d4e9f1e9d273) — Методы
+- [Light2D · `get_height() → float`](../api/type-Light2D.md#entry-b90861ccfff7c8) — Методы
+- [NavigationAgent3D · `get_height() → float`](../api/type-NavigationAgent3D.md#entry-e795c379b39894) — Дополнительные методы в дампе Windows
+- [NavigationObstacle3D · `get_height() → float`](../api/type-NavigationObstacle3D.md#entry-e795c379b39894) — Дополнительные методы в дампе Windows
+- [RDTextureFormat · `get_height() → int`](../api/type-RDTextureFormat.md#entry-993be80fe6c764) — Дополнительные методы в дампе Windows
+- [SphereMesh · `get_height() → float`](../api/type-SphereMesh.md#entry-e795c379b39894) — Дополнительные методы в дампе Windows
+- [SpringBoneCollisionCapsule3D · `get_height() → float`](../api/type-SpringBoneCollisionCapsule3D.md#entry-e795c379b39894) — Дополнительные методы в дампе Windows
+- [Texture2D · `get_height() → int`](../api/type-Texture2D.md#entry-10d4e9f1e9d273) — Методы
+- [Texture3D · `get_height() → int`](../api/type-Texture3D.md#entry-10d4e9f1e9d273) — Методы
+- [TextureLayered · `get_height() → int`](../api/type-TextureLayered.md#entry-10d4e9f1e9d273) — Методы
+- [FogMaterial · `get_height_falloff() → float`](../api/type-FogMaterial.md#entry-e3c4d9b783fd6e) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollisionHeightField3D · `get_heightfield_mask() → int`](../api/type-GPUParticlesCollisionHeightField3D.md#entry-13333a4850251f) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollisionHeightField3D · `get_heightfield_mask_value(layer_number: int) → bool`](../api/type-GPUParticlesCollisionHeightField3D.md#entry-635d5260df7998) — Методы
+- [BaseMaterial3D · `get_heightmap_deep_parallax_flip_binormal() → bool`](../api/type-BaseMaterial3D.md#entry-d0d4b84031e275) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_heightmap_deep_parallax_flip_tangent() → bool`](../api/type-BaseMaterial3D.md#entry-bc426000a8b0f1) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_heightmap_deep_parallax_max_layers() → int`](../api/type-BaseMaterial3D.md#entry-d831cb774d1bcb) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_heightmap_deep_parallax_min_layers() → int`](../api/type-BaseMaterial3D.md#entry-ac950ed8f8bab9) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_heightmap_scale() → float`](../api/type-BaseMaterial3D.md#entry-f3d0768b57e9ca) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DStackHolder · `get_held_modification_stack() → SkeletonModificationStack2D`](../api/type-SkeletonModification2DStackHolder.md#entry-ce138c736312d3) — Методы
+- [TextServer · `get_hex_code_box_size(size: int, index: int) → Vector2`](../api/type-TextServer.md#entry-9a423c415b6dca) — Методы
+- [Sprite2D · `get_hframes() → int`](../api/type-Sprite2D.md#entry-7aa244536b64ec) — Дополнительные методы в дампе Windows
+- [Sprite3D · `get_hframes() → int`](../api/type-Sprite3D.md#entry-7aa244536b64ec) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_hidden_attribute(file: String) → bool`](../api/type-FileAccess.md#entry-e443c85c099387) — Методы
+- [AcceptDialog · `get_hide_on_ok() → bool`](../api/type-AcceptDialog.md#entry-0bcc3fe62867f8) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeFloatParameter · `get_hint() → enum::VisualShaderNodeFloatParameter.Hint`](../api/type-VisualShaderNodeFloatParameter.md#entry-ac31bebd360cca) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeIntParameter · `get_hint() → enum::VisualShaderNodeIntParameter.Hint`](../api/type-VisualShaderNodeIntParameter.md#entry-d7d22e8592e51e) — Дополнительные методы в дампе Windows
+- [FontFile · `get_hinting() → enum::TextServer.Hinting`](../api/type-FontFile.md#entry-d73eed41719d89) — Дополнительные методы в дампе Windows
+- [SystemFont · `get_hinting() → enum::TextServer.Hinting`](../api/type-SystemFont.md#entry-d73eed41719d89) — Дополнительные методы в дампе Windows
+- [UndoRedo · `get_history_count() → int`](../api/type-UndoRedo.md#entry-a39882469c0eea) — Методы
+- [EditorUndoRedoManager · `get_history_undo_redo(id: int) → UndoRedo`](../api/type-EditorUndoRedoManager.md#entry-19fe185dcfbeec) — Методы
+- [SpringArm3D · `get_hit_length() → float`](../api/type-SpringArm3D.md#entry-b8e3d1b306a736) — Методы
+- [RDAccelerationStructureInstance · `get_hit_sbt_range() → int`](../api/type-RDAccelerationStructureInstance.md#entry-9fee62d9e835d7) — Дополнительные методы в дампе Windows
+- [XRServer · `get_hmd_transform() → Transform3D`](../api/type-XRServer.md#entry-ee628dea796e5d) — Методы
+- [Label · `get_horizontal_alignment() → enum::HorizontalAlignment`](../api/type-Label.md#entry-2b01f1ffe0f48f) — Дополнительные методы в дампе Windows
+- [Label3D · `get_horizontal_alignment() → enum::HorizontalAlignment`](../api/type-Label3D.md#entry-2b01f1ffe0f48f) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_horizontal_alignment() → enum::HorizontalAlignment`](../api/type-LineEdit.md#entry-2b01f1ffe0f48f) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_horizontal_alignment() → enum::HorizontalAlignment`](../api/type-RichTextLabel.md#entry-2b01f1ffe0f48f) — Дополнительные методы в дампе Windows
+- [SpinBox · `get_horizontal_alignment() → enum::HorizontalAlignment`](../api/type-SpinBox.md#entry-2b01f1ffe0f48f) — Дополнительные методы в дампе Windows
+- [TextLine · `get_horizontal_alignment() → enum::HorizontalAlignment`](../api/type-TextLine.md#entry-2b01f1ffe0f48f) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_horizontal_alignment() → enum::HorizontalAlignment`](../api/type-TextMesh.md#entry-2b01f1ffe0f48f) — Дополнительные методы в дампе Windows
+- [ScrollContainer · `get_horizontal_custom_step() → float`](../api/type-ScrollContainer.md#entry-c99c71435b3534) — Дополнительные методы в дампе Windows
+- [ScrollContainer · `get_horizontal_scroll_mode() → enum::ScrollContainer.ScrollMode`](../api/type-ScrollContainer.md#entry-d7074992072a65) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_horizontal_wrap() → enum::OpenXRCompositionLayer.Wrap`](../api/type-OpenXRCompositionLayer.md#entry-8483229e394080) — Дополнительные методы в дампе Windows
+- [ENetMultiplayerPeer · `get_host() → ENetConnection`](../api/type-ENetMultiplayerPeer.md#entry-47dce6151789a0) — Дополнительные методы в дампе Windows
+- [AudioEffectReverb · `get_hpf() → float`](../api/type-AudioEffectReverb.md#entry-6fd23f14e02e04) — Дополнительные методы в дампе Windows
+- [HTTPRequest · `get_http_client_status() → int`](../api/type-HTTPRequest.md#entry-8b0c317cb3de65) — Методы
+- [StatusIndicator · `get_icon() → Texture2D`](../api/type-StatusIndicator.md#entry-e72c0f11dff5cc) — Дополнительные методы в дампе Windows
+- [Theme · `get_icon(name: StringName, theme_type: StringName) → Texture2D`](../api/type-Theme.md#entry-d22676df2dd9d3) — Методы
+- [TreeItem · `get_icon(column: int) → Texture2D`](../api/type-TreeItem.md#entry-2506330f2d4dee) — Методы
+- [Button · `get_icon_alignment() → enum::HorizontalAlignment`](../api/type-Button.md#entry-0883b269697968) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_icon_expand_mode() → enum::LineEdit.ExpandMode`](../api/type-LineEdit.md#entry-aefa8947ff313a) — Дополнительные методы в дампе Windows
+- [Theme · `get_icon_list(theme_type: String) → PackedStringArray`](../api/type-Theme.md#entry-ad7a44d1a8ee3a) — Методы
+- [TreeItem · `get_icon_max_width(column: int) → int`](../api/type-TreeItem.md#entry-99b3910bac3020) — Методы
+- [ItemList · `get_icon_mode() → enum::ItemList.IconMode`](../api/type-ItemList.md#entry-108a64f75b06e3) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_icon_modulate(column: int) → Color`](../api/type-TreeItem.md#entry-97e4f66ab032ff) — Методы
+- [EditorDock · `get_icon_name() → StringName`](../api/type-EditorDock.md#entry-ed3361ed54e813) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_icon_overlay(column: int) → Texture2D`](../api/type-TreeItem.md#entry-c27645775e1607) — Методы
+- [TreeItem · `get_icon_region(column: int) → Rect2`](../api/type-TreeItem.md#entry-3b763694aa305a) — Методы
+- [ItemList · `get_icon_scale() → float`](../api/type-ItemList.md#entry-ab34e2c8cff8e9) — Дополнительные методы в дампе Windows
+- [Theme · `get_icon_type_list() → PackedStringArray`](../api/type-Theme.md#entry-28d2bb718244a2) — Методы
+- [CameraFeed · `get_id() → int`](../api/type-CameraFeed.md#entry-ae57ce94d6a901) — Методы
+- [RDAccelerationStructureInstance · `get_id() → int`](../api/type-RDAccelerationStructureInstance.md#entry-915a315f0d7c98) — Дополнительные методы в дампе Windows
+- [RID · `get_id() → int`](../api/type-RID.md#entry-ae57ce94d6a901) — Методы
+- [Thread · `get_id() → String`](../api/type-Thread.md#entry-e440b6be707fd6) — Методы
+- [WebRTCDataChannel · `get_id() → int`](../api/type-WebRTCDataChannel.md#entry-ae57ce94d6a901) — Методы
+- [Resource · `get_id_for_path(path: String) → String`](../api/type-Resource.md#entry-6d7b349c41355c) — Методы
+- [AStar2D · `get_id_path(from_id: int, to_id: int, allow_partial_path: bool = false) → PackedInt64Array`](../api/type-AStar2D.md#entry-4534c72ee2e892) — Методы
+- [AStar3D · `get_id_path(from_id: int, to_id: int, allow_partial_path: bool = false) → PackedInt64Array`](../api/type-AStar3D.md#entry-4534c72ee2e892) — Методы
+- [AStarGrid2D · `get_id_path(from_id: Vector2i, to_id: Vector2i, allow_partial_path: bool = false) → Vector2i[]`](../api/type-AStarGrid2D.md#entry-6829fe5f620066) — Методы
+- [ResourceUID · `get_id_path(id: int) → String`](../api/type-ResourceUID.md#entry-79fd8551cd2224) — Методы
+- [RDUniform · `get_ids() → RID[]`](../api/type-RDUniform.md#entry-81c57eb8b416f1) — Методы
+- [UPNPDevice · `get_igd_control_url() → String`](../api/type-UPNPDevice.md#entry-008dad3a74f2da) — Дополнительные методы в дампе Windows
+- [UPNPDevice · `get_igd_our_addr() → String`](../api/type-UPNPDevice.md#entry-9385092a871d1d) — Дополнительные методы в дампе Windows
+- [UPNPDevice · `get_igd_service_type() → String`](../api/type-UPNPDevice.md#entry-21ea35a25e8903) — Дополнительные методы в дампе Windows
+- [UPNPDevice · `get_igd_status() → enum::UPNPDevice.IGDStatus`](../api/type-UPNPDevice.md#entry-7a40386272862f) — Дополнительные методы в дампе Windows
+- [TextureButton · `get_ignore_texture_size() → bool`](../api/type-TextureButton.md#entry-292ee0de62aa1a) — Дополнительные методы в дампе Windows
+- [Noise · `get_image(width: int, height: int, invert: bool = false, in_3d_space: bool = false, normalize: bool = true) → Image`](../api/type-Noise.md#entry-0a689f1c3bd235) — Методы
+- [Texture2D · `get_image() → Image`](../api/type-Texture2D.md#entry-e772824cf6dedf) — Методы
+- [Noise · `get_image_3d(width: int, height: int, depth: int, invert: bool = false, normalize: bool = true) → Image[]`](../api/type-Noise.md#entry-4bb2fe184eda16) — Методы
+- [GLTFDocument · `get_image_format() → String`](../api/type-GLTFDocument.md#entry-c9c936ad701286) — Дополнительные методы в дампе Windows
+- [MeshTexture · `get_image_size() → Vector2`](../api/type-MeshTexture.md#entry-51cb55c200c2de) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_images() → Texture2D[]`](../api/type-GLTFState.md#entry-8482223f60b75c) — Методы
+- [GLTFState · `get_import_as_skeleton_bones() → bool`](../api/type-GLTFState.md#entry-2bf2b44ff800ea) — Дополнительные методы в дампе Windows
+- [GLTFPhysicsShape · `get_importer_mesh() → ImporterMesh`](../api/type-GLTFPhysicsShape.md#entry-05d31319b1de18) — Дополнительные методы в дампе Windows
+- [WebSocketMultiplayerPeer · `get_inbound_buffer_size() → int`](../api/type-WebSocketMultiplayerPeer.md#entry-3c163e50465823) — Дополнительные методы в дампе Windows
+- [WebSocketPeer · `get_inbound_buffer_size() → int`](../api/type-WebSocketPeer.md#entry-3c163e50465823) — Дополнительные методы в дампе Windows
+- [EditorExportPreset · `get_include_filter() → String`](../api/type-EditorExportPreset.md#entry-95f0edc16694c5) — Методы
+- [DirAccess · `get_include_hidden() → bool`](../api/type-DirAccess.md#entry-8cd5887fb7bde2) — Дополнительные методы в дампе Windows
+- [DirAccess · `get_include_navigational() → bool`](../api/type-DirAccess.md#entry-7ee2dde5145219) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_included_regions() → typedarray::RID`](../api/type-NavigationPathQueryParameters2D.md#entry-b1ff90245a0318) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_included_regions() → typedarray::RID`](../api/type-NavigationPathQueryParameters3D.md#entry-b1ff90245a0318) — Дополнительные методы в дампе Windows
+- [Object · `get_incoming_connections() → Dictionary[]`](../api/type-Object.md#entry-58fcf34d7942ad) — Методы
+- [TextEdit · `get_indent_level(line: int) → int`](../api/type-TextEdit.md#entry-722df043e04f82) — Методы
+- [CodeEdit · `get_indent_size() → int`](../api/type-CodeEdit.md#entry-a6d445dd391f7b) — Дополнительные методы в дампе Windows
+- [InputEventScreenDrag · `get_index() → int`](../api/type-InputEventScreenDrag.md#entry-555de9b8c35a74) — Дополнительные методы в дампе Windows
+- [InputEventScreenTouch · `get_index() → int`](../api/type-InputEventScreenTouch.md#entry-555de9b8c35a74) — Дополнительные методы в дампе Windows
+- [Node · `get_index(include_internal: bool = false) → int`](../api/type-Node.md#entry-c5cae654b4b91b) — Методы
+- [TreeItem · `get_index() → int`](../api/type-TreeItem.md#entry-21cb6c486411bc) — Методы
+- [RDAccelerationStructureGeometry · `get_index_buffer() → RID`](../api/type-RDAccelerationStructureGeometry.md#entry-b184cc68683d52) — Дополнительные методы в дампе Windows
+- [RDAccelerationStructureGeometry · `get_index_count() → int`](../api/type-RDAccelerationStructureGeometry.md#entry-060335b419ee41) — Дополнительные методы в дампе Windows
+- [Bone2D · `get_index_in_skeleton() → int`](../api/type-Bone2D.md#entry-c8a3518fffc7a0) — Методы
+- [RDAccelerationStructureGeometry · `get_index_offset() → int`](../api/type-RDAccelerationStructureGeometry.md#entry-7e2eeec51f8464) — Дополнительные методы в дампе Windows
+- [Object · `get_indexed(property_path: NodePath) → Variant`](../api/type-Object.md#entry-8e3e196a316a7f) — Методы
+- [GLTFBufferView · `get_indices() → bool`](../api/type-GLTFBufferView.md#entry-787406c7f1fc82) — Дополнительные методы в дампе Windows
+- [NavigationMeshSourceGeometryData3D · `get_indices() → PackedInt32Array`](../api/type-NavigationMeshSourceGeometryData3D.md#entry-74400ffa03bbb8) — Методы
+- [Occluder3D · `get_indices() → PackedInt32Array`](../api/type-Occluder3D.md#entry-74400ffa03bbb8) — Методы
+- [OpenXRSpatialComponentMesh2DList · `get_indices(snapshot: RID, index: int) → PackedInt32Array`](../api/type-OpenXRSpatialComponentMesh2DList.md#entry-1758fe9acb1a5f) — Методы
+- [RigidBody2D · `get_inertia() → float`](../api/type-RigidBody2D.md#entry-fa7976febae466) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_inertia() → Vector3`](../api/type-RigidBody3D.md#entry-c8a4a24a43ec2e) — Дополнительные методы в дампе Windows
+- [GLTFPhysicsBody · `get_inertia_diagonal() → Vector3`](../api/type-GLTFPhysicsBody.md#entry-9e6c395c695462) — Дополнительные методы в дампе Windows
+- [GLTFPhysicsBody · `get_inertia_orientation() → Quaternion`](../api/type-GLTFPhysicsBody.md#entry-651447c091198d) — Дополнительные методы в дампе Windows
+- [GLTFPhysicsBody · `get_inertia_tensor() → Basis`](../api/type-GLTFPhysicsBody.md#entry-0fe9ef45494902) — Дополнительные методы в дампе Windows
+- [TextLine · `get_inferred_direction() → int`](../api/type-TextLine.md#entry-9d569c63364ee0) — Методы
+- [TextParagraph · `get_inferred_direction() → int`](../api/type-TextParagraph.md#entry-9d569c63364ee0) — Методы
+- [SkeletonModifier3D · `get_influence() → float`](../api/type-SkeletonModifier3D.md#entry-40060b94cbada1) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_inherit_velocity_ratio() → float`](../api/type-ParticleProcessMaterial.md#entry-ff9c1fb2d1705f) — Дополнительные методы в дампе Windows
+- [ClassDB · `get_inheriters_from_class(class: StringName) → PackedStringArray`](../api/type-ClassDB.md#entry-6da96c7549db1d) — Методы
+- [AudioStreamInteractive · `get_initial_clip() → int`](../api/type-AudioStreamInteractive.md#entry-0455bd1578bc21) — Дополнительные методы в дампе Windows
+- [GrooveJoint2D · `get_initial_offset() → float`](../api/type-GrooveJoint2D.md#entry-7ef2344dfd4502) — Дополнительные методы в дампе Windows
+- [VirtualJoystick · `get_initial_offset_ratio() → Vector2`](../api/type-VirtualJoystick.md#entry-d23c7526062658) — Дополнительные методы в дампе Windows
+- [Window · `get_initial_position() → enum::Window.WindowInitialPosition`](../api/type-Window.md#entry-16cd8e2ea1e912) — Дополнительные методы в дампе Windows
+- [GLTFLight · `get_inner_cone_angle() → float`](../api/type-GLTFLight.md#entry-2f93976f9ec7e7) — Дополнительные методы в дампе Windows
+- [CSGTorus3D · `get_inner_radius() → float`](../api/type-CSGTorus3D.md#entry-3b5a7341817ba4) — Дополнительные методы в дампе Windows
+- [TorusMesh · `get_inner_radius() → float`](../api/type-TorusMesh.md#entry-3b5a7341817ba4) — Дополнительные методы в дампе Windows
+- [XRController3D · `get_input(name: StringName) → Variant`](../api/type-XRController3D.md#entry-e117fdab398dc3) — Методы
+- [XRPositionalTracker · `get_input(name: StringName) → Variant`](../api/type-XRPositionalTracker.md#entry-e117fdab398dc3) — Методы
+- [RDFramebufferPass · `get_input_attachments() → PackedInt32Array`](../api/type-RDFramebufferPass.md#entry-78fc4bf68c254e) — Дополнительные методы в дампе Windows
+- [AudioServer · `get_input_buffer_length_frames() → int`](../api/type-AudioServer.md#entry-0b548567ee3573) — Методы
+- [PacketPeerStream · `get_input_buffer_max_size() → int`](../api/type-PacketPeerStream.md#entry-d8800cc6f86dc8) — Дополнительные методы в дампе Windows
+- [AnimationNode · `get_input_count() → int`](../api/type-AnimationNode.md#entry-1d53719f3f0946) — Методы
+- [AudioServer · `get_input_device() → String`](../api/type-AudioServer.md#entry-170c3fb8d13ab3) — Дополнительные методы в дампе Windows
+- [AudioServer · `get_input_device_list() → PackedStringArray`](../api/type-AudioServer.md#entry-545ab12991efea) — Методы
+- [AudioServer · `get_input_frames(frames: int) → PackedVector2Array`](../api/type-AudioServer.md#entry-b2d2bb0a407a55) — Методы
+- [AudioServer · `get_input_frames_available() → int`](../api/type-AudioServer.md#entry-8064cd85af7342) — Методы
+- [AudioServer · `get_input_mix_rate() → float`](../api/type-AudioServer.md#entry-cde4e6c4cc11fd) — Методы
+- [AnimationNode · `get_input_name(input: int) → String`](../api/type-AnimationNode.md#entry-52c13ec11f516a) — Методы
+- [VisualShaderNodeInput · `get_input_name() → String`](../api/type-VisualShaderNodeInput.md#entry-a16832a04ad56f) — Дополнительные методы в дампе Windows
+- [OpenXRDpadBindingModifier · `get_input_path() → String`](../api/type-OpenXRDpadBindingModifier.md#entry-2176d3b717c38d) — Дополнительные методы в дампе Windows
+- [GraphNode · `get_input_port_color(port_idx: int) → Color`](../api/type-GraphNode.md#entry-c7ff82ab63092b) — Методы
+- [GraphNode · `get_input_port_count() → int`](../api/type-GraphNode.md#entry-e025e92d660987) — Методы
+- [VisualShaderNodeGroupBase · `get_input_port_count() → int`](../api/type-VisualShaderNodeGroupBase.md#entry-e025e92d660987) — Методы
+- [VisualShaderNode · `get_input_port_default_value(port: int) → Variant`](../api/type-VisualShaderNode.md#entry-4bd6130da0a676) — Методы
+- [GraphNode · `get_input_port_position(port_idx: int) → Vector2`](../api/type-GraphNode.md#entry-22fc297e08009e) — Методы
+- [GraphNode · `get_input_port_slot(port_idx: int) → int`](../api/type-GraphNode.md#entry-9a6fbc34ccc26b) — Методы
+- [GraphNode · `get_input_port_type(port_idx: int) → int`](../api/type-GraphNode.md#entry-18404e1bc05b16) — Методы
+- [VisualShaderNodeInput · `get_input_real_name() → String`](../api/type-VisualShaderNodeInput.md#entry-87040091b32b74) — Методы
+- [WebXRInterface · `get_input_source_target_ray_mode(input_source_id: int) → int`](../api/type-WebXRInterface.md#entry-b11ec2ea4c0b1c) — Методы
+- [WebXRInterface · `get_input_source_tracker(input_source_id: int) → XRControllerTracker`](../api/type-WebXRInterface.md#entry-563fcb456597e1) — Методы
+- [VisualShaderNodeGroupBase · `get_inputs() → String`](../api/type-VisualShaderNodeGroupBase.md#entry-b33304431e8861) — Методы
+- [EditorInterface · `get_inspector() → EditorInspector`](../api/type-EditorInterface.md#entry-4e7a3ec130f95f) — Методы
+- [OpenXRAPIExtension · `get_instance() → int`](../api/type-OpenXRAPIExtension.md#entry-e260be518860b1) — Методы
+- [VisualInstance3D · `get_instance() → RID`](../api/type-VisualInstance3D.md#entry-f2fe4e8a8fec53) — Методы
+- [Script · `get_instance_base_type() → StringName`](../api/type-Script.md#entry-16107fe1508f64) — Методы
+- [MultiMesh · `get_instance_color(instance: int) → Color`](../api/type-MultiMesh.md#entry-f8b25e2f513edc) — Методы
+- [MultiMesh · `get_instance_count() → int`](../api/type-MultiMesh.md#entry-1ed1b32af7572c) — Дополнительные методы в дампе Windows
+- [MultiMesh · `get_instance_custom_data(instance: int) → Color`](../api/type-MultiMesh.md#entry-37c4ed96a781b5) — Методы
+- [Object · `get_instance_id() → int`](../api/type-Object.md#entry-5c880ef1b0406f) — Методы
+- [VisualShaderNodeParameter · `get_instance_index() → int`](../api/type-VisualShaderNodeParameter.md#entry-141db6577e74a1) — Дополнительные методы в дампе Windows
+- [GLTFMesh · `get_instance_materials() → typedarray::Material`](../api/type-GLTFMesh.md#entry-91e47e758a4a09) — Дополнительные методы в дампе Windows
+- [InstancePlaceholder · `get_instance_path() → String`](../api/type-InstancePlaceholder.md#entry-c2a8f6082e0be3) — Методы
+- [OpenXRAPIExtension · `get_instance_proc_addr(name: String) → int`](../api/type-OpenXRAPIExtension.md#entry-e55f58755cbab8) — Методы
+- [CanvasItem · `get_instance_shader_parameter(name: StringName) → Variant`](../api/type-CanvasItem.md#entry-cc359b73da7353) — Методы
+- [GeometryInstance3D · `get_instance_shader_parameter(name: StringName) → Variant`](../api/type-GeometryInstance3D.md#entry-cc359b73da7353) — Методы
+- [MultiMesh · `get_instance_transform(instance: int) → Transform3D`](../api/type-MultiMesh.md#entry-502d516d22ad59) — Методы
+- [MultiMesh · `get_instance_transform_2d(instance: int) → Transform2D`](../api/type-MultiMesh.md#entry-6762a3cd546acc) — Методы
+- [InputEventMIDI · `get_instrument() → int`](../api/type-InputEventMIDI.md#entry-0ad3c7851b7abf) — Дополнительные методы в дампе Windows
+- [GLTFLight · `get_intensity() → float`](../api/type-GLTFLight.md#entry-a1bf30c505b65f) — Дополнительные методы в дампе Windows
+- [ReflectionProbe · `get_intensity() → float`](../api/type-ReflectionProbe.md#entry-a1bf30c505b65f) — Дополнительные методы в дампе Windows
+- [OpenXRActionMap · `get_interaction_profile(idx: int) → OpenXRInteractionProfile`](../api/type-OpenXRActionMap.md#entry-d3fdae746ddc70) — Методы
+- [OpenXRActionMap · `get_interaction_profile_count() → int`](../api/type-OpenXRActionMap.md#entry-23aed136671649) — Методы
+- [OpenXRInteractionProfile · `get_interaction_profile_path() → String`](../api/type-OpenXRInteractionProfile.md#entry-d3505819f38fb7) — Дополнительные методы в дампе Windows
+- [OpenXRActionMap · `get_interaction_profiles() → Array`](../api/type-OpenXRActionMap.md#entry-6172087ceb6bc7) — Дополнительные методы в дампе Windows
+- [JavaScriptBridge · `get_interface(interface: String) → JavaScriptObject`](../api/type-JavaScriptBridge.md#entry-f20761a2a17f7c) — Методы
+- [TextServerManager · `get_interface(idx: int) → TextServer`](../api/type-TextServerManager.md#entry-e53b755a3dca37) — Методы
+- [XRServer · `get_interface(idx: int) → XRInterface`](../api/type-XRServer.md#entry-b331f106c0b117) — Методы
+- [TextServerManager · `get_interface_count() → int`](../api/type-TextServerManager.md#entry-f6da0020bc9b4b) — Методы
+- [XRServer · `get_interface_count() → int`](../api/type-XRServer.md#entry-f6da0020bc9b4b) — Методы
+- [TextServerManager · `get_interfaces() → Dictionary[]`](../api/type-TextServerManager.md#entry-9fa9aa4c61c6ba) — Методы
+- [XRServer · `get_interfaces() → Dictionary[]`](../api/type-XRServer.md#entry-9fa9aa4c61c6ba) — Методы
+- [EditorExportPlatform · `get_internal_export_files(preset: EditorExportPreset, debug: bool) → Dictionary`](../api/type-EditorExportPlatform.md#entry-23149c2facd6dc) — Методы
+- [RenderSceneBuffersConfiguration · `get_internal_size() → Vector2i`](../api/type-RenderSceneBuffersConfiguration.md#entry-06c03c4b3bc054) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_internal_size() → Vector2i`](../api/type-RenderSceneBuffersRD.md#entry-c233eeb8caeb75) — Методы
+- [Polygon2D · `get_internal_vertex_count() → int`](../api/type-Polygon2D.md#entry-73f66c0424001c) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_interp_to_end() → float`](../api/type-GPUParticles2D.md#entry-4892fd59560096) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_interp_to_end() → float`](../api/type-GPUParticles3D.md#entry-4892fd59560096) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_interpolate() → bool`](../api/type-GPUParticles2D.md#entry-120a022f8cee56) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_interpolate() → bool`](../api/type-GPUParticles3D.md#entry-120a022f8cee56) — Дополнительные методы в дампе Windows
+- [SkeletonIK3D · `get_interpolation() → float`](../api/type-SkeletonIK3D.md#entry-0168ee15b866a7) — Дополнительные методы в дампе Windows
+- [Gradient · `get_interpolation_color_space() → enum::Gradient.ColorSpace`](../api/type-Gradient.md#entry-a7dcd943f619ef) — Дополнительные методы в дампе Windows
+- [Gradient · `get_interpolation_mode() → enum::Gradient.InterpolationMode`](../api/type-Gradient.md#entry-30764391737bdc) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_interpolation_remaining() → float`](../api/type-LookAtModifier3D.md#entry-1a3a400e9df9e5) — Методы
+- [RDHitGroup · `get_intersection_shader() → RDPipelineShader`](../api/type-RDHitGroup.md#entry-111c29a96aeeae) — Дополнительные методы в дампе Windows
+- [PolygonPathFinder · `get_intersections(from: Vector2, to: Vector2) → PackedVector2Array`](../api/type-PolygonPathFinder.md#entry-ffc393a7c1a795) — Методы
+- [GLTFSkin · `get_inverse_binds() → Transform3D[]`](../api/type-GLTFSkin.md#entry-da33dcc4a398da) — Методы
+- [PhysicsDirectBodyState2D · `get_inverse_inertia() → float`](../api/type-PhysicsDirectBodyState2D.md#entry-d1b77b2237ec59) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_inverse_inertia() → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-f9bb11d3c4ea1e) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_inverse_inertia_tensor() → Basis`](../api/type-PhysicsDirectBodyState3D.md#entry-c179445af9ab12) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_inverse_inertia_tensor() → Basis`](../api/type-RigidBody3D.md#entry-5f229fe262016b) — Методы
+- [PhysicsDirectBodyState2D · `get_inverse_mass() → float`](../api/type-PhysicsDirectBodyState2D.md#entry-4ecc317d5f4678) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_inverse_mass() → float`](../api/type-PhysicsDirectBodyState3D.md#entry-4ecc317d5f4678) — Дополнительные методы в дампе Windows
+- [NoiseTexture2D · `get_invert() → bool`](../api/type-NoiseTexture2D.md#entry-5f83e747d98d44) — Дополнительные методы в дампе Windows
+- [NoiseTexture3D · `get_invert() → bool`](../api/type-NoiseTexture3D.md#entry-5f83e747d98d44) — Дополнительные методы в дампе Windows
+- [Polygon2D · `get_invert_border() → float`](../api/type-Polygon2D.md#entry-abf6551db5d9a6) — Дополнительные методы в дампе Windows
+- [Polygon2D · `get_invert_enabled() → bool`](../api/type-Polygon2D.md#entry-4ec23cd031efb7) — Дополнительные методы в дампе Windows
+- [CopyTransformModifier3D · `get_invert_flags(index: int) → int`](../api/type-CopyTransformModifier3D.md#entry-931acc975bc3e0) — Методы
+- [MobileVRInterface · `get_iod() → float`](../api/type-MobileVRInterface.md#entry-cb07d1ab757224) — Дополнительные методы в дампе Windows
+- [XRNode3D · `get_is_active() → bool`](../api/type-XRNode3D.md#entry-bb3c4611538aab) — Методы
+- [RDTextureFormat · `get_is_discardable() → bool`](../api/type-RDTextureFormat.md#entry-085cacee56eb86) — Дополнительные методы в дампе Windows
+- [SphereMesh · `get_is_hemisphere() → bool`](../api/type-SphereMesh.md#entry-05c37b6fdfd3b7) — Дополнительные методы в дампе Windows
+- [RDTextureFormat · `get_is_resolve_buffer() → bool`](../api/type-RDTextureFormat.md#entry-178c50d3a539e1) — Дополнительные методы в дампе Windows
+- [SkeletonModification2D · `get_is_setup() → bool`](../api/type-SkeletonModification2D.md#entry-355764cccccbf7) — Методы
+- [SkeletonModificationStack2D · `get_is_setup() → bool`](../api/type-SkeletonModificationStack2D.md#entry-355764cccccbf7) — Методы
+- [OpenXRDpadBindingModifier · `get_is_sticky() → bool`](../api/type-OpenXRDpadBindingModifier.md#entry-80ca1380deccca) — Дополнительные методы в дампе Windows
+- [GLTFPhysicsShape · `get_is_trigger() → bool`](../api/type-GLTFPhysicsShape.md#entry-bc0775a6722b67) — Дополнительные методы в дампе Windows
+- [NativeMenu · `get_item_accelerator(rid: RID, idx: int) → int`](../api/type-NativeMenu.md#entry-9ef3ceefa9dd95) — Методы
+- [PopupMenu · `get_item_accelerator(index: int) → int`](../api/type-PopupMenu.md#entry-7a7e87070e87fa) — Методы
+- [Tree · `get_item_area_rect(item: TreeItem, column: int = -1, button_index: int = -1) → Rect2`](../api/type-Tree.md#entry-af67ee438335fb) — Методы
+- [ItemList · `get_item_at_position(position: Vector2, exact: bool = false) → int`](../api/type-ItemList.md#entry-e548bd4e53aebd) — Методы
+- [Tree · `get_item_at_position(position: Vector2) → TreeItem`](../api/type-Tree.md#entry-63ad2f0f6abd03) — Методы
+- [ItemList · `get_item_auto_translate_mode(idx: int) → int`](../api/type-ItemList.md#entry-814f9be279192e) — Методы
+- [OptionButton · `get_item_auto_translate_mode(idx: int) → int`](../api/type-OptionButton.md#entry-814f9be279192e) — Методы
+- [PopupMenu · `get_item_auto_translate_mode(index: int) → int`](../api/type-PopupMenu.md#entry-7fba568ccb2e10) — Методы
+- [NativeMenu · `get_item_callback(rid: RID, idx: int) → Callable`](../api/type-NativeMenu.md#entry-a914f60142b25d) — Методы
+- [ItemList · `get_item_count() → int`](../api/type-ItemList.md#entry-dfd3dc5be0c778) — Дополнительные методы в дампе Windows
+- [MenuButton · `get_item_count() → int`](../api/type-MenuButton.md#entry-dfd3dc5be0c778) — Дополнительные методы в дампе Windows
+- [MeshLibrary · `get_item_count() → int`](../api/type-MeshLibrary.md#entry-73e313f3f848ae) — Методы
+- [NativeMenu · `get_item_count(rid: RID) → int`](../api/type-NativeMenu.md#entry-370c5a41b50bfd) — Методы
+- [OptionButton · `get_item_count() → int`](../api/type-OptionButton.md#entry-dfd3dc5be0c778) — Дополнительные методы в дампе Windows
+- [PopupMenu · `get_item_count() → int`](../api/type-PopupMenu.md#entry-dfd3dc5be0c778) — Дополнительные методы в дампе Windows
+- [Light2D · `get_item_cull_mask() → int`](../api/type-Light2D.md#entry-be44140dfb4c62) — Дополнительные методы в дампе Windows
+- [ItemList · `get_item_custom_bg_color(idx: int) → Color`](../api/type-ItemList.md#entry-77e72ccd28c433) — Методы
+- [ItemList · `get_item_custom_fg_color(idx: int) → Color`](../api/type-ItemList.md#entry-2f038234561c41) — Методы
+- [ItemList · `get_item_icon(idx: int) → Texture2D`](../api/type-ItemList.md#entry-5f82579c44ad2f) — Методы
+- [NativeMenu · `get_item_icon(rid: RID, idx: int) → Texture2D`](../api/type-NativeMenu.md#entry-ea82b3074ae648) — Методы
+- [OptionButton · `get_item_icon(idx: int) → Texture2D`](../api/type-OptionButton.md#entry-5f82579c44ad2f) — Методы
+- [PopupMenu · `get_item_icon(index: int) → Texture2D`](../api/type-PopupMenu.md#entry-1ce29b4520bee6) — Методы
+- [PopupMenu · `get_item_icon_max_width(index: int) → int`](../api/type-PopupMenu.md#entry-9a9cef6fb181ff) — Методы
+- [ItemList · `get_item_icon_modulate(idx: int) → Color`](../api/type-ItemList.md#entry-4c4e42b39142a8) — Методы
+- [PopupMenu · `get_item_icon_modulate(index: int) → Color`](../api/type-PopupMenu.md#entry-547585b7e1d4cf) — Методы
+- [ItemList · `get_item_icon_region(idx: int) → Rect2`](../api/type-ItemList.md#entry-d4b3cad47c483e) — Методы
+- [OptionButton · `get_item_id(idx: int) → int`](../api/type-OptionButton.md#entry-bd12c513f70786) — Методы
+- [PopupMenu · `get_item_id(index: int) → int`](../api/type-PopupMenu.md#entry-6bc65c00fe2dfb) — Методы
+- [PopupMenu · `get_item_indent(index: int) → int`](../api/type-PopupMenu.md#entry-ed927f3a0c153c) — Методы
+- [NativeMenu · `get_item_indentation_level(rid: RID, idx: int) → int`](../api/type-NativeMenu.md#entry-320c274da19c48) — Методы
+- [OptionButton · `get_item_index(id: int) → int`](../api/type-OptionButton.md#entry-cf892d68155b99) — Методы
+- [PopupMenu · `get_item_index(id: int) → int`](../api/type-PopupMenu.md#entry-cf892d68155b99) — Методы
+- [NativeMenu · `get_item_key_callback(rid: RID, idx: int) → Callable`](../api/type-NativeMenu.md#entry-2f96715abbd039) — Методы
+- [ItemList · `get_item_language(idx: int) → String`](../api/type-ItemList.md#entry-d1ebedb34f048b) — Методы
+- [PopupMenu · `get_item_language(index: int) → String`](../api/type-PopupMenu.md#entry-63685a351aca37) — Методы
+- [MeshLibrary · `get_item_list() → PackedInt32Array`](../api/type-MeshLibrary.md#entry-0826ccb7ac69af) — Методы
+- [NativeMenu · `get_item_max_states(rid: RID, idx: int) → int`](../api/type-NativeMenu.md#entry-9ae066e4f255f9) — Методы
+- [MeshLibrary · `get_item_mesh(id: int) → Mesh`](../api/type-MeshLibrary.md#entry-20dddab891527c) — Методы
+- [MeshLibrary · `get_item_mesh_cast_shadow(id: int) → int`](../api/type-MeshLibrary.md#entry-162d73abc27e8e) — Методы
+- [MeshLibrary · `get_item_mesh_transform(id: int) → Transform3D`](../api/type-MeshLibrary.md#entry-3bc44805c28c79) — Методы
+- [ItemList · `get_item_metadata(idx: int) → Variant`](../api/type-ItemList.md#entry-b7c5b2304b1d19) — Методы
+- [OptionButton · `get_item_metadata(idx: int) → Variant`](../api/type-OptionButton.md#entry-b7c5b2304b1d19) — Методы
+- [PopupMenu · `get_item_metadata(index: int) → Variant`](../api/type-PopupMenu.md#entry-9f1ce2dfa46171) — Методы
+- [PopupMenu · `get_item_multistate(index: int) → int`](../api/type-PopupMenu.md#entry-f6acb78722b391) — Методы
+- [PopupMenu · `get_item_multistate_max(index: int) → int`](../api/type-PopupMenu.md#entry-d39c11f7cca88b) — Методы
+- [MeshLibrary · `get_item_name(id: int) → String`](../api/type-MeshLibrary.md#entry-673fad9a4b476a) — Методы
+- [MeshLibrary · `get_item_navigation_layers(id: int) → int`](../api/type-MeshLibrary.md#entry-075ce4673852b9) — Методы
+- [MeshLibrary · `get_item_navigation_mesh(id: int) → NavigationMesh`](../api/type-MeshLibrary.md#entry-2fe5979551cb91) — Методы
+- [MeshLibrary · `get_item_navigation_mesh_transform(id: int) → Transform3D`](../api/type-MeshLibrary.md#entry-814d64a8c45d43) — Методы
+- [MeshLibrary · `get_item_preview(id: int) → Texture2D`](../api/type-MeshLibrary.md#entry-0ffb98f210f4a9) — Методы
+- [ItemList · `get_item_rect(idx: int, expand: bool = true) → Rect2`](../api/type-ItemList.md#entry-6dd939ff28d0b5) — Методы
+- [SpriteBase3D · `get_item_rect() → Rect2`](../api/type-SpriteBase3D.md#entry-d560db6ff903ec) — Методы
+- [Light2D · `get_item_shadow_cull_mask() → int`](../api/type-Light2D.md#entry-4449a16a2a87eb) — Дополнительные методы в дампе Windows
+- [MeshLibrary · `get_item_shapes(id: int) → Array`](../api/type-MeshLibrary.md#entry-b4db5fb0468918) — Методы
+- [PopupMenu · `get_item_shortcut(index: int) → Shortcut`](../api/type-PopupMenu.md#entry-60f537ae1a83a0) — Методы
+- [NativeMenu · `get_item_state(rid: RID, idx: int) → int`](../api/type-NativeMenu.md#entry-0c7e0aa90e619b) — Методы
+- [NativeMenu · `get_item_submenu(rid: RID, idx: int) → RID`](../api/type-NativeMenu.md#entry-83be9d447d0716) — Методы
+- [PopupMenu · `get_item_submenu(index: int) → String`](../api/type-PopupMenu.md#entry-5e2647caac55ac) — Методы
+- [PopupMenu · `get_item_submenu_node(index: int) → PopupMenu`](../api/type-PopupMenu.md#entry-962e1c7986f25f) — Методы
+- [NativeMenu · `get_item_tag(rid: RID, idx: int) → Variant`](../api/type-NativeMenu.md#entry-d13c41ddb54cb6) — Методы
+- [ItemList · `get_item_text(idx: int) → String`](../api/type-ItemList.md#entry-baecbf3cde64f5) — Методы
+- [NativeMenu · `get_item_text(rid: RID, idx: int) → String`](../api/type-NativeMenu.md#entry-89bb18a6142ab3) — Методы
+- [OptionButton · `get_item_text(idx: int) → String`](../api/type-OptionButton.md#entry-baecbf3cde64f5) — Методы
+- [PopupMenu · `get_item_text(index: int) → String`](../api/type-PopupMenu.md#entry-529b2fb8d5fe6b) — Методы
+- [ItemList · `get_item_text_direction(idx: int) → int`](../api/type-ItemList.md#entry-5e77824c38ad93) — Методы
+- [PopupMenu · `get_item_text_direction(index: int) → int`](../api/type-PopupMenu.md#entry-160c86f350a136) — Методы
+- [ItemList · `get_item_tooltip(idx: int) → String`](../api/type-ItemList.md#entry-394158f151f20d) — Методы
+- [NativeMenu · `get_item_tooltip(rid: RID, idx: int) → String`](../api/type-NativeMenu.md#entry-6e98ccb65cb264) — Методы
+- [OptionButton · `get_item_tooltip(idx: int) → String`](../api/type-OptionButton.md#entry-394158f151f20d) — Методы
+- [PopupMenu · `get_item_tooltip(index: int) → String`](../api/type-PopupMenu.md#entry-34e45f70182290) — Методы
+- [AESContext · `get_iv_state() → PackedByteArray`](../api/type-AESContext.md#entry-162ab387cdd2d0) — Методы
+- [JavaObject · `get_java_class() → JavaClass`](../api/type-JavaObject.md#entry-96071cd4acd5fe) — Методы
+- [JavaClass · `get_java_class_name() → String`](../api/type-JavaClass.md#entry-40384569b168d4) — Методы
+- [JavaClass · `get_java_method_list() → Dictionary[]`](../api/type-JavaClass.md#entry-657ed2e63e1908) — Методы
+- [JavaClass · `get_java_parent_class() → JavaClass`](../api/type-JavaClass.md#entry-ca0383b68fd207) — Методы
+- [SkeletonModification2DJiggle · `get_jiggle_data_chain_length() → int`](../api/type-SkeletonModification2DJiggle.md#entry-54a09f8b188047) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DJiggle · `get_jiggle_joint_bone2d_node(joint_idx: int) → NodePath`](../api/type-SkeletonModification2DJiggle.md#entry-c25076aa52777f) — Методы
+- [SkeletonModification2DJiggle · `get_jiggle_joint_bone_index(joint_idx: int) → int`](../api/type-SkeletonModification2DJiggle.md#entry-c930c20a7376c0) — Методы
+- [SkeletonModification2DJiggle · `get_jiggle_joint_damping(joint_idx: int) → float`](../api/type-SkeletonModification2DJiggle.md#entry-60198a262daff4) — Методы
+- [SkeletonModification2DJiggle · `get_jiggle_joint_gravity(joint_idx: int) → Vector2`](../api/type-SkeletonModification2DJiggle.md#entry-8b04d94dc65369) — Методы
+- [SkeletonModification2DJiggle · `get_jiggle_joint_mass(joint_idx: int) → float`](../api/type-SkeletonModification2DJiggle.md#entry-09809afb6bd70b) — Методы
+- [SkeletonModification2DJiggle · `get_jiggle_joint_override(joint_idx: int) → bool`](../api/type-SkeletonModification2DJiggle.md#entry-e6b2166abd99c3) — Методы
+- [SkeletonModification2DJiggle · `get_jiggle_joint_stiffness(joint_idx: int) → float`](../api/type-SkeletonModification2DJiggle.md#entry-cb6b344811a229) — Методы
+- [SkeletonModification2DJiggle · `get_jiggle_joint_use_gravity(joint_idx: int) → bool`](../api/type-SkeletonModification2DJiggle.md#entry-f923bd538d219b) — Методы
+- [PhysicalBone2D · `get_joint() → Joint2D`](../api/type-PhysicalBone2D.md#entry-f19d35b1303ef1) — Методы
+- [BoneTwistDisperser3D · `get_joint_bone(index: int, joint: int) → int`](../api/type-BoneTwistDisperser3D.md#entry-28bfd8ddf42dbf) — Методы
+- [ChainIK3D · `get_joint_bone(index: int, joint: int) → int`](../api/type-ChainIK3D.md#entry-28bfd8ddf42dbf) — Методы
+- [SpringBoneSimulator3D · `get_joint_bone(index: int, joint: int) → int`](../api/type-SpringBoneSimulator3D.md#entry-28bfd8ddf42dbf) — Методы
+- [BoneTwistDisperser3D · `get_joint_bone_name(index: int, joint: int) → String`](../api/type-BoneTwistDisperser3D.md#entry-46d6dce4c18db7) — Методы
+- [ChainIK3D · `get_joint_bone_name(index: int, joint: int) → String`](../api/type-ChainIK3D.md#entry-46d6dce4c18db7) — Методы
+- [SpringBoneSimulator3D · `get_joint_bone_name(index: int, joint: int) → String`](../api/type-SpringBoneSimulator3D.md#entry-46d6dce4c18db7) — Методы
+- [BoneTwistDisperser3D · `get_joint_count(index: int) → int`](../api/type-BoneTwistDisperser3D.md#entry-eadaa3689c8d15) — Методы
+- [ChainIK3D · `get_joint_count(index: int) → int`](../api/type-ChainIK3D.md#entry-eadaa3689c8d15) — Методы
+- [SpringBoneSimulator3D · `get_joint_count(index: int) → int`](../api/type-SpringBoneSimulator3D.md#entry-eadaa3689c8d15) — Методы
+- [SpringBoneSimulator3D · `get_joint_drag(index: int, joint: int) → float`](../api/type-SpringBoneSimulator3D.md#entry-e5fafa18dfba10) — Методы
+- [XRBodyTracker · `get_joint_flags(joint: int) → int`](../api/type-XRBodyTracker.md#entry-84313c00081442) — Методы
+- [SpringBoneSimulator3D · `get_joint_gravity(index: int, joint: int) → float`](../api/type-SpringBoneSimulator3D.md#entry-dfaa540143af7a) — Методы
+- [SpringBoneSimulator3D · `get_joint_gravity_direction(index: int, joint: int) → Vector3`](../api/type-SpringBoneSimulator3D.md#entry-de805e58cbc62e) — Методы
+- [GLTFSkin · `get_joint_i_to_bone_i() → Dictionary`](../api/type-GLTFSkin.md#entry-0d2ddb2a6b0b18) — Методы
+- [GLTFSkin · `get_joint_i_to_name() → Dictionary`](../api/type-GLTFSkin.md#entry-cfde5e3e8a2296) — Методы
+- [IterateIK3D · `get_joint_limitation(index: int, joint: int) → JointLimitation3D`](../api/type-IterateIK3D.md#entry-bd06ef198c2077) — Методы
+- [IterateIK3D · `get_joint_limitation_right_axis(index: int, joint: int) → int`](../api/type-IterateIK3D.md#entry-2a6aeb03774293) — Методы
+- [IterateIK3D · `get_joint_limitation_right_axis_vector(index: int, joint: int) → Vector3`](../api/type-IterateIK3D.md#entry-46f735bbf0574f) — Методы
+- [IterateIK3D · `get_joint_limitation_rotation_offset(index: int, joint: int) → Quaternion`](../api/type-IterateIK3D.md#entry-69c4c9c6067bd8) — Методы
+- [Line2D · `get_joint_mode() → enum::Line2D.LineJointMode`](../api/type-Line2D.md#entry-dea20051a4eb32) — Дополнительные методы в дампе Windows
+- [PhysicalBone3D · `get_joint_offset() → Transform3D`](../api/type-PhysicalBone3D.md#entry-942b469dd99b79) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DTwoBoneIK · `get_joint_one_bone2d_node() → NodePath`](../api/type-SkeletonModification2DTwoBoneIK.md#entry-93084cd0822b29) — Методы
+- [SkeletonModification2DTwoBoneIK · `get_joint_one_bone_idx() → int`](../api/type-SkeletonModification2DTwoBoneIK.md#entry-1656deef8301f5) — Методы
+- [SpringBoneSimulator3D · `get_joint_radius(index: int, joint: int) → float`](../api/type-SpringBoneSimulator3D.md#entry-a182e11b66ef3d) — Методы
+- [PhysicalBone3D · `get_joint_rotation() → Vector3`](../api/type-PhysicalBone3D.md#entry-51653303de2700) — Дополнительные методы в дампе Windows
+- [IterateIK3D · `get_joint_rotation_axis(index: int, joint: int) → int`](../api/type-IterateIK3D.md#entry-67c3a323bc3178) — Методы
+- [SpringBoneSimulator3D · `get_joint_rotation_axis(index: int, joint: int) → int`](../api/type-SpringBoneSimulator3D.md#entry-67c3a323bc3178) — Методы
+- [IterateIK3D · `get_joint_rotation_axis_vector(index: int, joint: int) → Vector3`](../api/type-IterateIK3D.md#entry-d07b4aa8e2e35d) — Методы
+- [SpringBoneSimulator3D · `get_joint_rotation_axis_vector(index: int, joint: int) → Vector3`](../api/type-SpringBoneSimulator3D.md#entry-d07b4aa8e2e35d) — Методы
+- [SpringBoneSimulator3D · `get_joint_stiffness(index: int, joint: int) → float`](../api/type-SpringBoneSimulator3D.md#entry-8e8d9d5a114b11) — Методы
+- [XRBodyTracker · `get_joint_transform(joint: int) → Transform3D`](../api/type-XRBodyTracker.md#entry-718b62b3f608d6) — Методы
+- [BoneTwistDisperser3D · `get_joint_twist_amount(index: int, joint: int) → float`](../api/type-BoneTwistDisperser3D.md#entry-ea32c78f14b2b1) — Методы
+- [SkeletonModification2DTwoBoneIK · `get_joint_two_bone2d_node() → NodePath`](../api/type-SkeletonModification2DTwoBoneIK.md#entry-f272992226d4d0) — Методы
+- [SkeletonModification2DTwoBoneIK · `get_joint_two_bone_idx() → int`](../api/type-SkeletonModification2DTwoBoneIK.md#entry-3fbf8d47d6e724) — Методы
+- [PhysicalBone3D · `get_joint_type() → enum::PhysicalBone3D.JointType`](../api/type-PhysicalBone3D.md#entry-1ab81846fb5e74) — Дополнительные методы в дампе Windows
+- [GLTFSkeleton · `get_joints() → PackedInt32Array`](../api/type-GLTFSkeleton.md#entry-4148817246ba3c) — Дополнительные методы в дампе Windows
+- [GLTFSkin · `get_joints() → PackedInt32Array`](../api/type-GLTFSkin.md#entry-4148817246ba3c) — Дополнительные методы в дампе Windows
+- [GLTFSkin · `get_joints_original() → PackedInt32Array`](../api/type-GLTFSkin.md#entry-a2b8b323e2344c) — Дополнительные методы в дампе Windows
+- [Input · `get_joy_accelerometer(device: int) → Vector3`](../api/type-Input.md#entry-bde3db30f7efc6) — Методы
+- [Input · `get_joy_axis(device: int, axis: int) → float`](../api/type-Input.md#entry-12fe31b54031fe) — Методы
+- [Input · `get_joy_gravity(device: int) → Vector3`](../api/type-Input.md#entry-31b7016472c054) — Методы
+- [Input · `get_joy_guid(device: int) → String`](../api/type-Input.md#entry-9fc7a18a557708) — Методы
+- [Input · `get_joy_gyroscope(device: int) → Vector3`](../api/type-Input.md#entry-ccfef712586f6b) — Методы
+- [Input · `get_joy_info(device: int) → Dictionary`](../api/type-Input.md#entry-92ea17a2728e68) — Методы
+- [Input · `get_joy_motion_sensors_calibration(device: int) → Dictionary`](../api/type-Input.md#entry-f781f41bf6adf6) — Методы
+- [Input · `get_joy_motion_sensors_rate(device: int) → float`](../api/type-Input.md#entry-74bf0620d689d3) — Методы
+- [Input · `get_joy_name(device: int) → String`](../api/type-Input.md#entry-d3a1a719104e83) — Методы
+- [Input · `get_joy_vibration_duration(device: int) → float`](../api/type-Input.md#entry-d30305c315723d) — Методы
+- [Input · `get_joy_vibration_remaining_duration(device: int) → float`](../api/type-Input.md#entry-20fdbec35398fd) — Методы
+- [Input · `get_joy_vibration_strength(device: int) → Vector2`](../api/type-Input.md#entry-523c42b955d328) — Методы
+- [VirtualJoystick · `get_joystick_mode() → enum::VirtualJoystick.JoystickMode`](../api/type-VirtualJoystick.md#entry-da57d5a142d887) — Дополнительные методы в дампе Windows
+- [VirtualJoystick · `get_joystick_size() → float`](../api/type-VirtualJoystick.md#entry-fcb9424a6693ae) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_json() → Dictionary`](../api/type-GLTFState.md#entry-d8c8f39cc25ce5) — Дополнительные методы в дампе Windows
+- [GLTFObjectModelProperty · `get_json_pointers() → typedarray::PackedStringArray`](../api/type-GLTFObjectModelProperty.md#entry-52d35c60abadb6) — Дополнительные методы в дампе Windows
+- [Label · `get_justification_flags() → bitfield::TextServer.JustificationFlag`](../api/type-Label.md#entry-f5f05c17aee137) — Дополнительные методы в дампе Windows
+- [Label3D · `get_justification_flags() → bitfield::TextServer.JustificationFlag`](../api/type-Label3D.md#entry-f5f05c17aee137) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_justification_flags() → bitfield::TextServer.JustificationFlag`](../api/type-RichTextLabel.md#entry-f5f05c17aee137) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_justification_flags() → bitfield::TextServer.JustificationFlag`](../api/type-TextMesh.md#entry-f5f05c17aee137) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_justification_flags() → bitfield::TextServer.JustificationFlag`](../api/type-TextParagraph.md#entry-f5f05c17aee137) — Дополнительные методы в дампе Windows
+- [MobileVRInterface · `get_k1() → float`](../api/type-MobileVRInterface.md#entry-0dcafd89fe1666) — Дополнительные методы в дампе Windows
+- [MobileVRInterface · `get_k2() → float`](../api/type-MobileVRInterface.md#entry-f6d728f6905cab) — Дополнительные методы в дампе Windows
+- [Camera3D · `get_keep_aspect_mode() → enum::Camera3D.KeepAspect`](../api/type-Camera3D.md#entry-b0436d6b483641) — Дополнительные методы в дампе Windows
+- [AudioEffectDistortion · `get_keep_hf_hz() → float`](../api/type-AudioEffectDistortion.md#entry-d5e0ccb2fb6d26) — Дополнительные методы в дампе Windows
+- [FontFile · `get_keep_rounding_remainders() → bool`](../api/type-FontFile.md#entry-c8ab01a8d6c537) — Дополнительные методы в дампе Windows
+- [SystemFont · `get_keep_rounding_remainders() → bool`](../api/type-SystemFont.md#entry-c8ab01a8d6c537) — Дополнительные методы в дампе Windows
+- [Window · `get_keep_title_visible() → bool`](../api/type-Window.md#entry-009e422c796078) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_keep_y_velocity() → bool`](../api/type-NavigationAgent3D.md#entry-b460841f14b0d1) — Дополнительные методы в дампе Windows
+- [FontFile · `get_kerning(cache_index: int, size: int, glyph_pair: Vector2i) → Vector2`](../api/type-FontFile.md#entry-bd63fbf7bddb4f) — Методы
+- [FontFile · `get_kerning_list(cache_index: int, size: int) → Vector2i[]`](../api/type-FontFile.md#entry-707e275e3f3ea4) — Методы
+- [InputEventKey · `get_key_label() → enum::Key`](../api/type-InputEventKey.md#entry-1bf2b51dc00382) — Дополнительные методы в дампе Windows
+- [InputEventKey · `get_key_label_with_modifiers() → int`](../api/type-InputEventKey.md#entry-891df464a11c11) — Методы
+- [DisplayServer · `get_keyboard_focus_screen() → int`](../api/type-DisplayServer.md#entry-f0e5255f494abc) — Методы
+- [InputEventKey · `get_keycode() → enum::Key`](../api/type-InputEventKey.md#entry-2bae860c1ae275) — Дополнительные методы в дампе Windows
+- [OS · `get_keycode_string(code: int) → String`](../api/type-OS.md#entry-fe80b8ffd951b0) — Методы
+- [InputEventKey · `get_keycode_with_modifiers() → int`](../api/type-InputEventKey.md#entry-b252bdf6e76716) — Методы
+- [CodeHighlighter · `get_keyword_color(keyword: String) → Color`](../api/type-CodeHighlighter.md#entry-250632028d2ba3) — Методы
+- [CodeHighlighter · `get_keyword_colors() → Dictionary`](../api/type-CodeHighlighter.md#entry-d9447c4c1e24dc) — Дополнительные методы в дампе Windows
+- [AcceptDialog · `get_label() → Label`](../api/type-AcceptDialog.md#entry-81d5eb4127240b) — Методы
+- [EditorProperty · `get_label() → String`](../api/type-EditorProperty.md#entry-aaf10672d44955) — Дополнительные методы в дампе Windows
+- [EditorSpinSlider · `get_label() → String`](../api/type-EditorSpinSlider.md#entry-aaf10672d44955) — Дополнительные методы в дампе Windows
+- [WebRTCDataChannel · `get_label() → String`](../api/type-WebRTCDataChannel.md#entry-fa3d75188c1f32) — Методы
+- [Label · `get_label_settings() → LabelSettings`](../api/type-Label.md#entry-797911b7c6d12a) — Дополнительные методы в дампе Windows
+- [Button · `get_language() → String`](../api/type-Button.md#entry-d53e5947800fe4) — Дополнительные методы в дампе Windows
+- [FoldableContainer · `get_language() → String`](../api/type-FoldableContainer.md#entry-d53e5947800fe4) — Дополнительные методы в дампе Windows
+- [Label · `get_language() → String`](../api/type-Label.md#entry-d53e5947800fe4) — Дополнительные методы в дампе Windows
+- [Label3D · `get_language() → String`](../api/type-Label3D.md#entry-d53e5947800fe4) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_language() → String`](../api/type-LineEdit.md#entry-d53e5947800fe4) — Дополнительные методы в дампе Windows
+- [LinkButton · `get_language() → String`](../api/type-LinkButton.md#entry-d53e5947800fe4) — Дополнительные методы в дампе Windows
+- [MenuBar · `get_language() → String`](../api/type-MenuBar.md#entry-d53e5947800fe4) — Дополнительные методы в дампе Windows
+- [RDShaderSource · `get_language() → enum::RenderingDevice.ShaderLanguage`](../api/type-RDShaderSource.md#entry-044c550ed8b992) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_language() → String`](../api/type-RichTextLabel.md#entry-d53e5947800fe4) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_language() → String`](../api/type-TextEdit.md#entry-d53e5947800fe4) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_language() → String`](../api/type-TextMesh.md#entry-d53e5947800fe4) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_language(column: int) → String`](../api/type-TreeItem.md#entry-15b57d5762f843) — Методы
+- [ScriptBacktrace · `get_language_name() → String`](../api/type-ScriptBacktrace.md#entry-55f182461c1d9e) — Методы
+- [TranslationServer · `get_language_name(language: String) → String`](../api/type-TranslationServer.md#entry-a5903ed0c703c8) — Методы
+- [FontFile · `get_language_support_override(language: String) → bool`](../api/type-FontFile.md#entry-0b4471deaa40ab) — Методы
+- [FontFile · `get_language_support_overrides() → PackedStringArray`](../api/type-FontFile.md#entry-51e7e03f429c80) — Методы
+- [Node · `get_last_exclusive_window() → Window`](../api/type-Node.md#entry-48712050a764b3) — Методы
+- [TextEdit · `get_last_full_visible_line() → int`](../api/type-TextEdit.md#entry-db2e744f4987c3) — Методы
+- [TextEdit · `get_last_full_visible_line_wrap_index() → int`](../api/type-TextEdit.md#entry-bf080bacdc7ecb) — Методы
+- [CharacterBody2D · `get_last_motion() → Vector2`](../api/type-CharacterBody2D.md#entry-292a0cc7552850) — Методы
+- [CharacterBody3D · `get_last_motion() → Vector3`](../api/type-CharacterBody3D.md#entry-d6b88d586bd6d6) — Методы
+- [Input · `get_last_mouse_screen_velocity() → Vector2`](../api/type-Input.md#entry-e1cd3757e5c115) — Методы
+- [Input · `get_last_mouse_velocity() → Vector2`](../api/type-Input.md#entry-e47498ee937fdb) — Методы
+- [CharacterBody2D · `get_last_slide_collision() → KinematicCollision2D`](../api/type-CharacterBody2D.md#entry-621eea6dd0be8e) — Методы
+- [CharacterBody3D · `get_last_slide_collision() → KinematicCollision3D`](../api/type-CharacterBody3D.md#entry-565f304e7dbe61) — Методы
+- [TextEdit · `get_last_unhidden_line() → int`](../api/type-TextEdit.md#entry-9752e28553f387) — Методы
+- [MeshLibrary · `get_last_unused_item_id() → int`](../api/type-MeshLibrary.md#entry-8e0541661b6901) — Методы
+- [FlowContainer · `get_last_wrap_alignment() → enum::FlowContainer.LastWrapAlignmentMode`](../api/type-FlowContainer.md#entry-5d790db6660a9d) — Дополнительные методы в дампе Windows
+- [CanvasLayer · `get_layer() → int`](../api/type-CanvasLayer.md#entry-4b749c3dc4bad5) — Дополнительные методы в дампе Windows
+- [TextureLayered · `get_layer_data(layer: int) → Image`](../api/type-TextureLayered.md#entry-128c3b31a5e33c) — Методы
+- [TileMap · `get_layer_for_body_rid(body: RID) → int`](../api/type-TileMap.md#entry-ba0c824b7cf8cc) — Методы
+- [ImporterMeshInstance3D · `get_layer_mask() → int`](../api/type-ImporterMeshInstance3D.md#entry-878924675148ff) — Дополнительные методы в дампе Windows
+- [VisualInstance3D · `get_layer_mask() → int`](../api/type-VisualInstance3D.md#entry-878924675148ff) — Дополнительные методы в дампе Windows
+- [VisualInstance3D · `get_layer_mask_value(layer_number: int) → bool`](../api/type-VisualInstance3D.md#entry-c81eb6035e100f) — Методы
+- [TileMap · `get_layer_modulate(layer: int) → Color`](../api/type-TileMap.md#entry-654e944b5af38e) — Методы
+- [TileMap · `get_layer_name(layer: int) → String`](../api/type-TileMap.md#entry-d1cdd363ae073b) — Методы
+- [TileMap · `get_layer_navigation_map(layer: int) → RID`](../api/type-TileMap.md#entry-6b163c7dd11c1a) — Методы
+- [Light2D · `get_layer_range_max() → int`](../api/type-Light2D.md#entry-6b63e9f5402560) — Дополнительные методы в дампе Windows
+- [Light2D · `get_layer_range_min() → int`](../api/type-Light2D.md#entry-82f7f6c4670ccb) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_layer_viewport() → SubViewport`](../api/type-OpenXRCompositionLayer.md#entry-3ce242c9403976) — Дополнительные методы в дампе Windows
+- [TileMap · `get_layer_y_sort_origin(layer: int) → int`](../api/type-TileMap.md#entry-3111874a12093b) — Методы
+- [TileMap · `get_layer_z_index(layer: int) → int`](../api/type-TileMap.md#entry-db71470e9ef116) — Методы
+- [TextureLayered · `get_layered_type() → int`](../api/type-TextureLayered.md#entry-60c8712ddd2477) — Методы
+- [TextureLayered · `get_layers() → int`](../api/type-TextureLayered.md#entry-cf42ed903cb87a) — Методы
+- [TileMap · `get_layers_count() → int`](../api/type-TileMap.md#entry-1d26a4d14905d8) — Методы
+- [Control · `get_layout_direction() → enum::Control.LayoutDirection`](../api/type-Control.md#entry-a5788a17ad7c11) — Дополнительные методы в дампе Windows
+- [Window · `get_layout_direction() → int`](../api/type-Window.md#entry-b1e2ffbcba4892) — Методы
+- [EditorDock · `get_layout_key() → String`](../api/type-EditorDock.md#entry-e94fad14485c28) — Дополнительные методы в дампе Windows
+- [PrismMesh · `get_left_to_right() → float`](../api/type-PrismMesh.md#entry-a283824cb7a2e8) — Дополнительные методы в дампе Windows
+- [Animation · `get_length() → float`](../api/type-Animation.md#entry-d2d4512ae953b4) — Дополнительные методы в дампе Windows
+- [AudioStream · `get_length() → float`](../api/type-AudioStream.md#entry-1ecba5f6c7be0f) — Методы
+- [Bone2D · `get_length() → float`](../api/type-Bone2D.md#entry-1ecba5f6c7be0f) — Методы
+- [DampedSpringJoint2D · `get_length() → float`](../api/type-DampedSpringJoint2D.md#entry-d2d4512ae953b4) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_length() → int`](../api/type-FileAccess.md#entry-7932e42b546834) — Методы
+- [GrooveJoint2D · `get_length() → float`](../api/type-GrooveJoint2D.md#entry-d2d4512ae953b4) — Дополнительные методы в дампе Windows
+- [OggPacketSequence · `get_length() → float`](../api/type-OggPacketSequence.md#entry-1ecba5f6c7be0f) — Методы
+- [SeparationRayShape2D · `get_length() → float`](../api/type-SeparationRayShape2D.md#entry-d2d4512ae953b4) — Дополнительные методы в дампе Windows
+- [SeparationRayShape3D · `get_length() → float`](../api/type-SeparationRayShape3D.md#entry-d2d4512ae953b4) — Дополнительные методы в дампе Windows
+- [SpringArm3D · `get_length() → float`](../api/type-SpringArm3D.md#entry-d2d4512ae953b4) — Дополнительные методы в дампе Windows
+- [VoxelGIData · `get_level_counts() → PackedInt32Array`](../api/type-VoxelGIData.md#entry-af857ab6b559d1) — Методы
+- [Engine · `get_license_info() → Dictionary`](../api/type-Engine.md#entry-2cf5deaea8965d) — Методы
+- [Engine · `get_license_text() → String`](../api/type-Engine.md#entry-19fd09009d1d79) — Методы
+- [CPUParticles2D · `get_lifetime() → float`](../api/type-CPUParticles2D.md#entry-b57e37d1013303) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_lifetime() → float`](../api/type-CPUParticles3D.md#entry-b57e37d1013303) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_lifetime() → float`](../api/type-GPUParticles2D.md#entry-b57e37d1013303) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_lifetime() → float`](../api/type-GPUParticles3D.md#entry-b57e37d1013303) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_lifetime_randomness() → float`](../api/type-CPUParticles2D.md#entry-16f4cdb9a465e8) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_lifetime_randomness() → float`](../api/type-CPUParticles3D.md#entry-16f4cdb9a465e8) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_lifetime_randomness() → float`](../api/type-ParticleProcessMaterial.md#entry-16f4cdb9a465e8) — Дополнительные методы в дампе Windows
+- [GLTFNode · `get_light() → int`](../api/type-GLTFNode.md#entry-e3e997224f62f7) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_light_data() → LightmapGIData`](../api/type-LightmapGI.md#entry-7ed51d8cb1fddc) — Дополнительные методы в дампе Windows
+- [CanvasItem · `get_light_mask() → int`](../api/type-CanvasItem.md#entry-9e9fac209c9736) — Дополнительные методы в дампе Windows
+- [CanvasItemMaterial · `get_light_mode() → enum::CanvasItemMaterial.LightMode`](../api/type-CanvasItemMaterial.md#entry-6074d07962844b) — Дополнительные методы в дампе Windows
+- [LightmapGIData · `get_light_texture() → TextureLayered`](../api/type-LightmapGIData.md#entry-101b0c16b3c3b0) — Дополнительные методы в дампе Windows
+- [GLTFLight · `get_light_type() → String`](../api/type-GLTFLight.md#entry-a1b70bfbdcd027) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_lightmap_scale() → enum::GeometryInstance3D.LightmapScale`](../api/type-GeometryInstance3D.md#entry-6298a9da14e3f8) — Дополнительные методы в дампе Windows
+- [ImporterMesh · `get_lightmap_size_hint() → Vector2i`](../api/type-ImporterMesh.md#entry-42892c5a8323a2) — Методы
+- [Mesh · `get_lightmap_size_hint() → Vector2i`](../api/type-Mesh.md#entry-c2c89ab585969d) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_lightmap_texel_scale() → float`](../api/type-GeometryInstance3D.md#entry-239098223f2ee9) — Дополнительные методы в дампе Windows
+- [LightmapGIData · `get_lightmap_textures() → typedarray::TextureLayered`](../api/type-LightmapGIData.md#entry-c8eaaace131f34) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_lights() → GLTFLight[]`](../api/type-GLTFState.md#entry-b8ea29432579b9) — Методы
+- [Camera2D · `get_limit(margin: int) → int`](../api/type-Camera2D.md#entry-5f1fc8e6b0bcad) — Методы
+- [Parallax2D · `get_limit_begin() → Vector2`](../api/type-Parallax2D.md#entry-7f974ba1927cd4) — Дополнительные методы в дампе Windows
+- [ParallaxBackground · `get_limit_begin() → Vector2`](../api/type-ParallaxBackground.md#entry-7f974ba1927cd4) — Дополнительные методы в дампе Windows
+- [Parallax2D · `get_limit_end() → Vector2`](../api/type-Parallax2D.md#entry-179a3dd265d8e9) — Дополнительные методы в дампе Windows
+- [ParallaxBackground · `get_limit_end() → Vector2`](../api/type-ParallaxBackground.md#entry-179a3dd265d8e9) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_line() → String`](../api/type-FileAccess.md#entry-acc40b5ed6ac0d) — Методы
+- [TextEdit · `get_line(line: int) → String`](../api/type-TextEdit.md#entry-64ca680162cea6) — Методы
+- [TextLine · `get_line_ascent() → float`](../api/type-TextLine.md#entry-fb3e12fbefe72a) — Методы
+- [TextParagraph · `get_line_ascent(line: int) → float`](../api/type-TextParagraph.md#entry-00931a94d371df) — Методы
+- [TextEdit · `get_line_background_color(line: int) → Color`](../api/type-TextEdit.md#entry-98f0e33ca08da0) — Методы
+- [TextEdit · `get_line_column_at_pos(position: Vector2i, clamp_line: bool = true, clamp_column: bool = true) → Vector2i`](../api/type-TextEdit.md#entry-8901d768c0146a) — Методы
+- [FlowContainer · `get_line_count() → int`](../api/type-FlowContainer.md#entry-c0a04c25f1fbde) — Методы
+- [Label · `get_line_count() → int`](../api/type-Label.md#entry-c0a04c25f1fbde) — Методы
+- [RichTextLabel · `get_line_count() → int`](../api/type-RichTextLabel.md#entry-c0a04c25f1fbde) — Методы
+- [TextEdit · `get_line_count() → int`](../api/type-TextEdit.md#entry-c0a04c25f1fbde) — Методы
+- [TextParagraph · `get_line_count() → int`](../api/type-TextParagraph.md#entry-c0a04c25f1fbde) — Методы
+- [TextLine · `get_line_descent() → float`](../api/type-TextLine.md#entry-b6a84d30254830) — Методы
+- [TextParagraph · `get_line_descent(line: int) → float`](../api/type-TextParagraph.md#entry-5177ce7427fc94) — Методы
+- [FileDialog · `get_line_edit() → LineEdit`](../api/type-FileDialog.md#entry-80ca1f6272464e) — Методы
+- [SpinBox · `get_line_edit() → LineEdit`](../api/type-SpinBox.md#entry-80ca1f6272464e) — Методы
+- [TextEdit · `get_line_gutter_icon(line: int, gutter: int) → Texture2D`](../api/type-TextEdit.md#entry-1783a971eabbee) — Методы
+- [TextEdit · `get_line_gutter_item_color(line: int, gutter: int) → Color`](../api/type-TextEdit.md#entry-a819f47018c14d) — Методы
+- [TextEdit · `get_line_gutter_metadata(line: int, gutter: int) → Variant`](../api/type-TextEdit.md#entry-bbc5cf38f3ca50) — Методы
+- [TextEdit · `get_line_gutter_text(line: int, gutter: int) → String`](../api/type-TextEdit.md#entry-0a23b99f5153bd) — Методы
+- [Label · `get_line_height(line: int = -1) → int`](../api/type-Label.md#entry-753dffd82f2d6a) — Методы
+- [RichTextLabel · `get_line_height(line: int) → int`](../api/type-RichTextLabel.md#entry-474dc9b93bc430) — Методы
+- [TextEdit · `get_line_height() → int`](../api/type-TextEdit.md#entry-fe0b2e2b746072) — Методы
+- [CodeEdit · `get_line_length_guidelines() → typedarray::int`](../api/type-CodeEdit.md#entry-8a521872b5012c) — Дополнительные методы в дампе Windows
+- [CodeEdit · `get_line_numbers_min_digits() → int`](../api/type-CodeEdit.md#entry-7b3956be37c3b9) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_line_object_rect(line: int, key: Variant) → Rect2`](../api/type-TextParagraph.md#entry-c691455f0480b5) — Методы
+- [TextParagraph · `get_line_objects(line: int) → Array`](../api/type-TextParagraph.md#entry-ad1a588161ebdb) — Методы
+- [RichTextLabel · `get_line_offset(line: int) → float`](../api/type-RichTextLabel.md#entry-8dfa09ac2277b5) — Методы
+- [RichTextLabel · `get_line_range(line: int) → Vector2i`](../api/type-RichTextLabel.md#entry-d3bdbc871b8cb1) — Методы
+- [TextParagraph · `get_line_range(line: int) → Vector2i`](../api/type-TextParagraph.md#entry-d3bdbc871b8cb1) — Методы
+- [TextEdit · `get_line_ranges_from_carets(only_selections: bool = false, merge_adjacent: bool = true) → Vector2i[]`](../api/type-TextEdit.md#entry-aba2fd024413de) — Методы
+- [TextParagraph · `get_line_rid(line: int) → RID`](../api/type-TextParagraph.md#entry-c49effabba295d) — Методы
+- [TextParagraph · `get_line_size(line: int) → Vector2`](../api/type-TextParagraph.md#entry-eb96cd75420329) — Методы
+- [Label3D · `get_line_spacing() → float`](../api/type-Label3D.md#entry-7266e48beecbba) — Дополнительные методы в дампе Windows
+- [LabelSettings · `get_line_spacing() → float`](../api/type-LabelSettings.md#entry-7266e48beecbba) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_line_spacing() → float`](../api/type-TextMesh.md#entry-7266e48beecbba) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_line_spacing() → float`](../api/type-TextParagraph.md#entry-7266e48beecbba) — Дополнительные методы в дампе Windows
+- [SyntaxHighlighter · `get_line_syntax_highlighting(line: int) → Dictionary`](../api/type-SyntaxHighlighter.md#entry-bd6bcaf3a92946) — Методы
+- [TextLine · `get_line_underline_position() → float`](../api/type-TextLine.md#entry-c0cff9c706fa7e) — Методы
+- [TextParagraph · `get_line_underline_position(line: int) → float`](../api/type-TextParagraph.md#entry-a2c305dfb63f22) — Методы
+- [TextLine · `get_line_underline_thickness() → float`](../api/type-TextLine.md#entry-60c08cf196f250) — Методы
+- [TextParagraph · `get_line_underline_thickness(line: int) → float`](../api/type-TextParagraph.md#entry-241ff23c2c2e2a) — Методы
+- [RDPipelineRasterizationState · `get_line_width() → float`](../api/type-RDPipelineRasterizationState.md#entry-782627fef1d166) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_line_width(line: int) → int`](../api/type-RichTextLabel.md#entry-7fb96c375fee83) — Методы
+- [TextEdit · `get_line_width(line: int, wrap_index: int = -1) → int`](../api/type-TextEdit.md#entry-6999342074e342) — Методы
+- [TextLine · `get_line_width() → float`](../api/type-TextLine.md#entry-3a5b254de33a33) — Методы
+- [TextParagraph · `get_line_width(line: int) → float`](../api/type-TextParagraph.md#entry-a111a8116c8398) — Методы
+- [TextEdit · `get_line_with_ime(line: int) → String`](../api/type-TextEdit.md#entry-b98cce53cb135c) — Методы
+- [TextEdit · `get_line_wrap_count(line: int) → int`](../api/type-TextEdit.md#entry-27cc23e3b817b9) — Методы
+- [TextEdit · `get_line_wrap_index_at_column(line: int, column: int) → int`](../api/type-TextEdit.md#entry-2a798f5ee29e57) — Методы
+- [TextEdit · `get_line_wrapped_text(line: int) → PackedStringArray`](../api/type-TextEdit.md#entry-775f02c203271f) — Методы
+- [TextEdit · `get_line_wrapping_mode() → enum::TextEdit.LineWrappingMode`](../api/type-TextEdit.md#entry-61d091b3617a9f) — Дополнительные методы в дампе Windows
+- [Area2D · `get_linear_damp() → float`](../api/type-Area2D.md#entry-1f1942c6adcecc) — Дополнительные методы в дампе Windows
+- [Area3D · `get_linear_damp() → float`](../api/type-Area3D.md#entry-1f1942c6adcecc) — Дополнительные методы в дампе Windows
+- [PhysicalBone3D · `get_linear_damp() → float`](../api/type-PhysicalBone3D.md#entry-1f1942c6adcecc) — Дополнительные методы в дампе Windows
+- [RigidBody2D · `get_linear_damp() → float`](../api/type-RigidBody2D.md#entry-1f1942c6adcecc) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_linear_damp() → float`](../api/type-RigidBody3D.md#entry-1f1942c6adcecc) — Дополнительные методы в дампе Windows
+- [PhysicalBone3D · `get_linear_damp_mode() → enum::PhysicalBone3D.DampMode`](../api/type-PhysicalBone3D.md#entry-328e58417c20ec) — Дополнительные методы в дампе Windows
+- [RigidBody2D · `get_linear_damp_mode() → enum::RigidBody2D.DampMode`](../api/type-RigidBody2D.md#entry-a794f91dca80e6) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_linear_damp_mode() → enum::RigidBody3D.DampMode`](../api/type-RigidBody3D.md#entry-5d46fcb9ed61e2) — Дополнительные методы в дампе Windows
+- [Area2D · `get_linear_damp_space_override_mode() → enum::Area2D.SpaceOverride`](../api/type-Area2D.md#entry-e99b3aede6112c) — Дополнительные методы в дампе Windows
+- [Area3D · `get_linear_damp_space_override_mode() → enum::Area3D.SpaceOverride`](../api/type-Area3D.md#entry-074f6c278fc198) — Дополнительные методы в дампе Windows
+- [SoftBody3D · `get_linear_stiffness() → float`](../api/type-SoftBody3D.md#entry-8a88c80749f977) — Дополнительные методы в дампе Windows
+- [GLTFPhysicsBody · `get_linear_velocity() → Vector3`](../api/type-GLTFPhysicsBody.md#entry-6476b0b18ccc2b) — Дополнительные методы в дампе Windows
+- [PhysicalBone3D · `get_linear_velocity() → Vector3`](../api/type-PhysicalBone3D.md#entry-6476b0b18ccc2b) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState2D · `get_linear_velocity() → Vector2`](../api/type-PhysicsDirectBodyState2D.md#entry-97bf220a6deac3) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_linear_velocity() → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-6476b0b18ccc2b) — Дополнительные методы в дампе Windows
+- [RigidBody2D · `get_linear_velocity() → Vector2`](../api/type-RigidBody2D.md#entry-97bf220a6deac3) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_linear_velocity() → Vector3`](../api/type-RigidBody3D.md#entry-6476b0b18ccc2b) — Дополнительные методы в дампе Windows
+- [XRPose · `get_linear_velocity() → Vector3`](../api/type-XRPose.md#entry-6476b0b18ccc2b) — Дополнительные методы в дампе Windows
+- [EngineDebugger · `get_lines_left() → int`](../api/type-EngineDebugger.md#entry-4e5c1aaa088b83) — Методы
+- [Label · `get_lines_skipped() → int`](../api/type-Label.md#entry-81061c8e826216) — Дополнительные методы в дампе Windows
+- [AudioStreamPlaylist · `get_list_stream(stream_index: int) → AudioStream`](../api/type-AudioStreamPlaylist.md#entry-7e0abca300aa78) — Методы
+- [AudioListener3D · `get_listener_transform() → Transform3D`](../api/type-AudioListener3D.md#entry-53f4c4b575c745) — Методы
+- [CompressedTexture2D · `get_load_path() → String`](../api/type-CompressedTexture2D.md#entry-7c3cef8a8f44aa) — Дополнительные методы в дампе Windows
+- [CompressedTexture3D · `get_load_path() → String`](../api/type-CompressedTexture3D.md#entry-7c3cef8a8f44aa) — Дополнительные методы в дампе Windows
+- [CompressedTextureLayered · `get_load_path() → String`](../api/type-CompressedTextureLayered.md#entry-7c3cef8a8f44aa) — Дополнительные методы в дампе Windows
+- [GDExtensionManager · `get_loaded_extensions() → PackedStringArray`](../api/type-GDExtensionManager.md#entry-049158f91fc911) — Методы
+- [TranslationServer · `get_loaded_locales() → PackedStringArray`](../api/type-TranslationServer.md#entry-53eadfffab91f5) — Методы
+- [IP · `get_local_addresses() → PackedStringArray`](../api/type-IP.md#entry-8f99a64aebad62) — Методы
+- [IP · `get_local_interfaces() → Dictionary[]`](../api/type-IP.md#entry-bf0ec826c8771b) — Методы
+- [TextEdit · `get_local_mouse_pos() → Vector2`](../api/type-TextEdit.md#entry-dda6a94e946f81) — Методы
+- [CanvasItem · `get_local_mouse_position() → Vector2`](../api/type-CanvasItem.md#entry-737e870af791b0) — Методы
+- [ENetConnection · `get_local_port() → int`](../api/type-ENetConnection.md#entry-5cbe4b138d9b2d) — Методы
+- [PacketPeerUDP · `get_local_port() → int`](../api/type-PacketPeerUDP.md#entry-5cbe4b138d9b2d) — Методы
+- [StreamPeerTCP · `get_local_port() → int`](../api/type-StreamPeerTCP.md#entry-5cbe4b138d9b2d) — Методы
+- [TCPServer · `get_local_port() → int`](../api/type-TCPServer.md#entry-5cbe4b138d9b2d) — Методы
+- [UDPServer · `get_local_port() → int`](../api/type-UDPServer.md#entry-5cbe4b138d9b2d) — Методы
+- [Resource · `get_local_scene() → Node`](../api/type-Resource.md#entry-447ccfb0f199fd) — Методы
+- [KinematicCollision2D · `get_local_shape() → Object`](../api/type-KinematicCollision2D.md#entry-1a82aaec61c9e4) — Методы
+- [KinematicCollision3D · `get_local_shape(collision_index: int = 0) → Object`](../api/type-KinematicCollision3D.md#entry-fc07fd42a5162e) — Методы
+- [ScriptBacktrace · `get_local_variable_count(frame_index: int) → int`](../api/type-ScriptBacktrace.md#entry-1959967c98e631) — Методы
+- [ScriptBacktrace · `get_local_variable_name(frame_index: int, variable_index: int) → String`](../api/type-ScriptBacktrace.md#entry-e03e65f333ab4a) — Методы
+- [ScriptBacktrace · `get_local_variable_value(frame_index: int, variable_index: int) → Variant`](../api/type-ScriptBacktrace.md#entry-f8501818792b79) — Методы
+- [OS · `get_locale() → String`](../api/type-OS.md#entry-f4a7aaca23237a) — Методы
+- [Translation · `get_locale() → String`](../api/type-Translation.md#entry-35b4d6ee18a8de) — Дополнительные методы в дампе Windows
+- [TranslationServer · `get_locale() → String`](../api/type-TranslationServer.md#entry-f4a7aaca23237a) — Методы
+- [OS · `get_locale_language() → String`](../api/type-OS.md#entry-b8cde7ff52f4f5) — Методы
+- [TranslationServer · `get_locale_name(locale: String) → String`](../api/type-TranslationServer.md#entry-ce8bb82d0dfb97) — Методы
+- [TranslationDomain · `get_locale_override() → String`](../api/type-TranslationDomain.md#entry-c6a54b7faf883d) — Методы
+- [OpenXRAction · `get_localized_name() → String`](../api/type-OpenXRAction.md#entry-f2abce9fdad567) — Дополнительные методы в дампе Windows
+- [OpenXRActionSet · `get_localized_name() → String`](../api/type-OpenXRActionSet.md#entry-f2abce9fdad567) — Дополнительные методы в дампе Windows
+- [InputEventKey · `get_location() → enum::KeyLocation`](../api/type-InputEventKey.md#entry-2a2f805e39a897) — Дополнительные методы в дампе Windows
+- [RDVertexAttribute · `get_location() → int`](../api/type-RDVertexAttribute.md#entry-afb23161d31237) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_lod_bias() → float`](../api/type-GeometryInstance3D.md#entry-016eba1725c0a5) — Дополнительные методы в дампе Windows
+- [RDSamplerState · `get_lod_bias() → float`](../api/type-RDSamplerState.md#entry-016eba1725c0a5) — Дополнительные методы в дампе Windows
+- [Projection · `get_lod_multiplier() → float`](../api/type-Projection.md#entry-9b8f680a194bd4) — Методы
+- [RDPipelineColorBlendState · `get_logic_op() → enum::RenderingDevice.LogicOperation`](../api/type-RDPipelineColorBlendState.md#entry-0bbc6678563354) — Дополнительные методы в дампе Windows
+- [AABB · `get_longest_axis() → Vector3`](../api/type-AABB.md#entry-6b5a677ab76ae0) — Методы
+- [AABB · `get_longest_axis_index() → int`](../api/type-AABB.md#entry-e0f7e55b545b29) — Методы
+- [AABB · `get_longest_axis_size() → float`](../api/type-AABB.md#entry-01b332b2b19699) — Методы
+- [GLTFAnimation · `get_loop() → bool`](../api/type-GLTFAnimation.md#entry-28e0939c97a709) — Дополнительные методы в дампе Windows
+- [AudioStreamWAV · `get_loop_begin() → int`](../api/type-AudioStreamWAV.md#entry-97cf7ab8642dd4) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayback · `get_loop_count() → int`](../api/type-AudioStreamPlayback.md#entry-ed376ed7b29c37) — Методы
+- [AudioStreamWAV · `get_loop_end() → int`](../api/type-AudioStreamWAV.md#entry-2b8de9e53a1af8) — Дополнительные методы в дампе Windows
+- [Animation · `get_loop_mode() → enum::Animation.LoopMode`](../api/type-Animation.md#entry-30ba45c45c7579) — Дополнительные методы в дампе Windows
+- [AnimationNodeAnimation · `get_loop_mode() → enum::Animation.LoopMode`](../api/type-AnimationNodeAnimation.md#entry-30ba45c45c7579) — Дополнительные методы в дампе Windows
+- [AudioStreamWAV · `get_loop_mode() → enum::AudioStreamWAV.LoopMode`](../api/type-AudioStreamWAV.md#entry-9bb9ab127e47cf) — Дополнительные методы в дампе Windows
+- [AudioStreamMP3 · `get_loop_offset() → float`](../api/type-AudioStreamMP3.md#entry-2c4a4eb4b2389c) — Дополнительные методы в дампе Windows
+- [AudioStreamOggVorbis · `get_loop_offset() → float`](../api/type-AudioStreamOggVorbis.md#entry-2c4a4eb4b2389c) — Дополнительные методы в дампе Windows
+- [Tween · `get_loops_left() → int`](../api/type-Tween.md#entry-cda5da8b0989c1) — Методы
+- [GLTFDocument · `get_lossy_quality() → float`](../api/type-GLTFDocument.md#entry-f61a4cc91a05e4) — Дополнительные методы в дампе Windows
+- [OS · `get_low_processor_usage_mode_sleep_usec() → int`](../api/type-OS.md#entry-720bd079fcaabb) — Дополнительные методы в дампе Windows
+- [Decal · `get_lower_fade() → float`](../api/type-Decal.md#entry-d7caebfcef8f2e) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayerEquirect · `get_lower_vertical_angle() → float`](../api/type-OpenXRCompositionLayerEquirect.md#entry-e64bbeb8a258c9) — Дополнительные методы в дампе Windows
+- [Color · `get_luminance() → float`](../api/type-Color.md#entry-b6e23b4d017a0c) — Методы
+- [GLTFTextureSampler · `get_mag_filter() → int`](../api/type-GLTFTextureSampler.md#entry-a7735081ae91ff) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_mag_filter() → enum::OpenXRCompositionLayer.Filter`](../api/type-OpenXRCompositionLayer.md#entry-5f3021ca87bc45) — Дополнительные методы в дампе Windows
+- [RDSamplerState · `get_mag_filter() → enum::RenderingDevice.SamplerFilter`](../api/type-RDSamplerState.md#entry-22ce2d7db8e8df) — Дополнительные методы в дампе Windows
+- [SkeletonIK3D · `get_magnet_position() → Vector3`](../api/type-SkeletonIK3D.md#entry-52fe0d61db8596) — Дополнительные методы в дампе Windows
+- [Input · `get_magnetometer() → Vector3`](../api/type-Input.md#entry-f27ab28b33935f) — Методы
+- [AudioEffectSpectrumAnalyzerInstance · `get_magnitude_for_frequency_range(from_hz: float, to_hz: float, mode: int = 1) → Vector2`](../api/type-AudioEffectSpectrumAnalyzerInstance.md#entry-0209095defe823) — Методы
+- [Engine · `get_main_loop() → MainLoop`](../api/type-Engine.md#entry-b93060ba5d4be5) — Методы
+- [OS · `get_main_thread_id() → int`](../api/type-OS.md#entry-19143023d72a37) — Методы
+- [GLTFState · `get_major_version() → int`](../api/type-GLTFState.md#entry-b3516421f928c4) — Дополнительные методы в дампе Windows
+- [OpenXRRenderModelManager · `get_make_local_to_pose() → String`](../api/type-OpenXRRenderModelManager.md#entry-e36be1db2e68c6) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_map() → RID`](../api/type-NavigationPathQueryParameters2D.md#entry-f4f81618e12afc) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_map() → RID`](../api/type-NavigationPathQueryParameters3D.md#entry-f4f81618e12afc) — Дополнительные методы в дампе Windows
+- [HeightMapShape3D · `get_map_data() → PackedFloat32Array`](../api/type-HeightMapShape3D.md#entry-90667b4e8d8d19) — Дополнительные методы в дампе Windows
+- [HeightMapShape3D · `get_map_depth() → int`](../api/type-HeightMapShape3D.md#entry-6f7add57cbf5ad) — Дополнительные методы в дампе Windows
+- [HeightMapShape3D · `get_map_width() → int`](../api/type-HeightMapShape3D.md#entry-a833e4fbb868bf) — Дополнительные методы в дампе Windows
+- [NavigationServer2D · `get_maps() → RID[]`](../api/type-NavigationServer2D.md#entry-53bdd4b4a109bc) — Методы
+- [NavigationServer3D · `get_maps() → RID[]`](../api/type-NavigationServer3D.md#entry-53bdd4b4a109bc) — Методы
+- [AtlasTexture · `get_margin() → Rect2`](../api/type-AtlasTexture.md#entry-d1b98ca89be053) — Дополнительные методы в дампе Windows
+- [CollisionPolygon3D · `get_margin() → float`](../api/type-CollisionPolygon3D.md#entry-a59357d94accb7) — Дополнительные методы в дампе Windows
+- [PhysicsShapeQueryParameters2D · `get_margin() → float`](../api/type-PhysicsShapeQueryParameters2D.md#entry-a59357d94accb7) — Дополнительные методы в дампе Windows
+- [PhysicsShapeQueryParameters3D · `get_margin() → float`](../api/type-PhysicsShapeQueryParameters3D.md#entry-a59357d94accb7) — Дополнительные методы в дампе Windows
+- [PhysicsTestMotionParameters2D · `get_margin() → float`](../api/type-PhysicsTestMotionParameters2D.md#entry-a59357d94accb7) — Дополнительные методы в дампе Windows
+- [PhysicsTestMotionParameters3D · `get_margin() → float`](../api/type-PhysicsTestMotionParameters3D.md#entry-a59357d94accb7) — Дополнительные методы в дампе Windows
+- [Shape3D · `get_margin() → float`](../api/type-Shape3D.md#entry-a59357d94accb7) — Дополнительные методы в дампе Windows
+- [ShapeCast2D · `get_margin() → float`](../api/type-ShapeCast2D.md#entry-a59357d94accb7) — Дополнительные методы в дампе Windows
+- [ShapeCast3D · `get_margin() → float`](../api/type-ShapeCast3D.md#entry-a59357d94accb7) — Дополнительные методы в дампе Windows
+- [SpringArm3D · `get_margin() → float`](../api/type-SpringArm3D.md#entry-a59357d94accb7) — Дополнительные методы в дампе Windows
+- [StyleBox · `get_margin(margin: int) → float`](../api/type-StyleBox.md#entry-0a01a7e353bf28) — Методы
+- [TileSetAtlasSource · `get_margins() → Vector2i`](../api/type-TileSetAtlasSource.md#entry-9c19d237543273) — Дополнительные методы в дампе Windows
+- [Animation · `get_marker_at_time(time: float) → StringName`](../api/type-Animation.md#entry-b6e087e2b481a0) — Методы
+- [Animation · `get_marker_color(name: StringName) → Color`](../api/type-Animation.md#entry-eb67857c62e5db) — Методы
+- [OpenXRMarkerTracker · `get_marker_data() → Variant`](../api/type-OpenXRMarkerTracker.md#entry-acc66b17d99e49) — Методы
+- [OpenXRSpatialComponentMarkerList · `get_marker_data(snapshot: RID, index: int) → Variant`](../api/type-OpenXRSpatialComponentMarkerList.md#entry-cf7d95e6d8f7a2) — Методы
+- [OpenXRMarkerTracker · `get_marker_id() → int`](../api/type-OpenXRMarkerTracker.md#entry-d7127ca7665cee) — Дополнительные методы в дампе Windows
+- [OpenXRSpatialComponentMarkerList · `get_marker_id(index: int) → int`](../api/type-OpenXRSpatialComponentMarkerList.md#entry-1e0a2960140fbb) — Методы
+- [Animation · `get_marker_names() → PackedStringArray`](../api/type-Animation.md#entry-8633d38b13cbc4) — Методы
+- [Animation · `get_marker_time(name: StringName) → float`](../api/type-Animation.md#entry-86302d5270d5b4) — Методы
+- [OpenXRMarkerTracker · `get_marker_type() → enum::OpenXRSpatialComponentMarkerList.MarkerType`](../api/type-OpenXRMarkerTracker.md#entry-48115eecc9ad4e) — Дополнительные методы в дампе Windows
+- [OpenXRSpatialComponentMarkerList · `get_marker_type(index: int) → int`](../api/type-OpenXRSpatialComponentMarkerList.md#entry-f6e1168e16a708) — Методы
+- [RDAccelerationStructureInstance · `get_mask() → int`](../api/type-RDAccelerationStructureInstance.md#entry-50ac93dbd36c5c) — Дополнительные методы в дампе Windows
+- [GLTFPhysicsBody · `get_mass() → float`](../api/type-GLTFPhysicsBody.md#entry-a096c8bea9190e) — Дополнительные методы в дампе Windows
+- [PhysicalBone3D · `get_mass() → float`](../api/type-PhysicalBone3D.md#entry-a096c8bea9190e) — Дополнительные методы в дампе Windows
+- [RigidBody2D · `get_mass() → float`](../api/type-RigidBody2D.md#entry-a096c8bea9190e) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_mass() → float`](../api/type-RigidBody3D.md#entry-a096c8bea9190e) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DJiggle · `get_mass() → float`](../api/type-SkeletonModification2DJiggle.md#entry-a096c8bea9190e) — Дополнительные методы в дампе Windows
+- [CSGBox3D · `get_material() → Material`](../api/type-CSGBox3D.md#entry-e34fd8c08bb4b5) — Дополнительные методы в дампе Windows
+- [CSGCylinder3D · `get_material() → Material`](../api/type-CSGCylinder3D.md#entry-e34fd8c08bb4b5) — Дополнительные методы в дампе Windows
+- [CSGMesh3D · `get_material() → Material`](../api/type-CSGMesh3D.md#entry-e34fd8c08bb4b5) — Дополнительные методы в дампе Windows
+- [CSGPolygon3D · `get_material() → Material`](../api/type-CSGPolygon3D.md#entry-e34fd8c08bb4b5) — Дополнительные методы в дампе Windows
+- [CSGSphere3D · `get_material() → Material`](../api/type-CSGSphere3D.md#entry-e34fd8c08bb4b5) — Дополнительные методы в дампе Windows
+- [CSGTorus3D · `get_material() → Material`](../api/type-CSGTorus3D.md#entry-e34fd8c08bb4b5) — Дополнительные методы в дампе Windows
+- [CanvasItem · `get_material() → Material`](../api/type-CanvasItem.md#entry-e34fd8c08bb4b5) — Дополнительные методы в дампе Windows
+- [EditorNode3DGizmoPlugin · `get_material(name: String, gizmo: EditorNode3DGizmo = null) → StandardMaterial3D`](../api/type-EditorNode3DGizmoPlugin.md#entry-936de4683f9db0) — Методы
+- [FogVolume · `get_material() → Material`](../api/type-FogVolume.md#entry-e34fd8c08bb4b5) — Дополнительные методы в дампе Windows
+- [MeshDataTool · `get_material() → Material`](../api/type-MeshDataTool.md#entry-b79b68071ac5f1) — Методы
+- [PrimitiveMesh · `get_material() → Material`](../api/type-PrimitiveMesh.md#entry-e34fd8c08bb4b5) — Дополнительные методы в дампе Windows
+- [Sky · `get_material() → Material`](../api/type-Sky.md#entry-e34fd8c08bb4b5) — Дополнительные методы в дампе Windows
+- [TileData · `get_material() → Material`](../api/type-TileData.md#entry-e34fd8c08bb4b5) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_material_overlay() → Material`](../api/type-GeometryInstance3D.md#entry-c2374ea6dac075) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_material_override() → Material`](../api/type-GeometryInstance3D.md#entry-7f2770259016a1) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_materials() → Material[]`](../api/type-GLTFState.md#entry-2928e641eefe06) — Методы
+- [GLTFAccessor · `get_max() → PackedFloat64Array`](../api/type-GLTFAccessor.md#entry-0750c97499c51b) — Дополнительные методы в дампе Windows
+- [Range · `get_max() → float`](../api/type-Range.md#entry-32f027d6cf184b) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeFloatParameter · `get_max() → float`](../api/type-VisualShaderNodeFloatParameter.md#entry-32f027d6cf184b) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeIntParameter · `get_max() → int`](../api/type-VisualShaderNodeIntParameter.md#entry-9811907e59705e) — Дополнительные методы в дампе Windows
+- [LimitAngularVelocityModifier3D · `get_max_angular_velocity() → float`](../api/type-LimitAngularVelocityModifier3D.md#entry-710cface29b905) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_max_anisotropy() → float`](../api/type-OpenXRCompositionLayer.md#entry-2b1b99f28e3518) — Дополнительные методы в дампе Windows
+- [ENetConnection · `get_max_channels() → int`](../api/type-ENetConnection.md#entry-fa550e72cbe4e8) — Методы
+- [PhysicsTestMotionParameters3D · `get_max_collisions() → int`](../api/type-PhysicsTestMotionParameters3D.md#entry-e666e4e46462b2) — Дополнительные методы в дампе Windows
+- [ItemList · `get_max_columns() → int`](../api/type-ItemList.md#entry-905bf77bc24692) — Дополнительные методы в дампе Windows
+- [MeshConvexDecompositionSettings · `get_max_concavity() → float`](../api/type-MeshConvexDecompositionSettings.md#entry-ea8cb87952fc5f) — Дополнительные методы в дампе Windows
+- [RigidBody2D · `get_max_contacts_reported() → int`](../api/type-RigidBody2D.md#entry-b4a95bd65221dd) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_max_contacts_reported() → int`](../api/type-RigidBody3D.md#entry-b4a95bd65221dd) — Дополнительные методы в дампе Windows
+- [MeshConvexDecompositionSettings · `get_max_convex_hulls() → int`](../api/type-MeshConvexDecompositionSettings.md#entry-57443b79d56959) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_max_db() → float`](../api/type-AudioStreamPlayer3D.md#entry-1d931134c88412) — Дополнительные методы в дампе Windows
+- [SceneMultiplayer · `get_max_delta_packet_size() → int`](../api/type-SceneMultiplayer.md#entry-82e750b0247f0b) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer2D · `get_max_distance() → float`](../api/type-AudioStreamPlayer2D.md#entry-f17d3cd70285d7) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_max_distance() → float`](../api/type-AudioStreamPlayer3D.md#entry-f17d3cd70285d7) — Дополнительные методы в дампе Windows
+- [DirectionalLight2D · `get_max_distance() → float`](../api/type-DirectionalLight2D.md#entry-f17d3cd70285d7) — Дополнительные методы в дампе Windows
+- [ReflectionProbe · `get_max_distance() → float`](../api/type-ReflectionProbe.md#entry-f17d3cd70285d7) — Дополнительные методы в дампе Windows
+- [Curve · `get_max_domain() → float`](../api/type-Curve.md#entry-215ac15303dd04) — Дополнительные методы в дампе Windows
+- [Engine · `get_max_fps() → int`](../api/type-Engine.md#entry-7bc9eb4018c5db) — Дополнительные методы в дампе Windows
+- [HeightMapShape3D · `get_max_height() → float`](../api/type-HeightMapShape3D.md#entry-2b3fd72bd6f85c) — Методы
+- [IterateIK3D · `get_max_iterations() → int`](../api/type-IterateIK3D.md#entry-16c475ae0fc501) — Дополнительные методы в дампе Windows
+- [SkeletonIK3D · `get_max_iterations() → int`](../api/type-SkeletonIK3D.md#entry-16c475ae0fc501) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_max_length() → int`](../api/type-LineEdit.md#entry-123211c09e46e4) — Дополнительные методы в дампе Windows
+- [Label · `get_max_lines_visible() → int`](../api/type-Label.md#entry-3f6bd471f42abc) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_max_lines_visible() → int`](../api/type-TextParagraph.md#entry-3f6bd471f42abc) — Дополнительные методы в дампе Windows
+- [RDSamplerState · `get_max_lod() → float`](../api/type-RDSamplerState.md#entry-585c6a46a05c9b) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_max_neighbors() → int`](../api/type-NavigationAgent2D.md#entry-8d0b6e18e6a8de) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_max_neighbors() → int`](../api/type-NavigationAgent3D.md#entry-8d0b6e18e6a8de) — Дополнительные методы в дампе Windows
+- [MeshConvexDecompositionSettings · `get_max_num_vertices_per_convex_hull() → int`](../api/type-MeshConvexDecompositionSettings.md#entry-3b47a741721140) — Дополнительные методы в дампе Windows
+- [WebRTCDataChannel · `get_max_packet_life_time() → int`](../api/type-WebRTCDataChannel.md#entry-0b04b58abf331d) — Методы
+- [UDPServer · `get_max_pending_connections() → int`](../api/type-UDPServer.md#entry-d8b9204586a569) — Дополнительные методы в дампе Windows
+- [Engine · `get_max_physics_steps_per_frame() → int`](../api/type-Engine.md#entry-43c0ed5a8263f5) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer · `get_max_polyphony() → int`](../api/type-AudioStreamPlayer.md#entry-872fff66008493) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer2D · `get_max_polyphony() → int`](../api/type-AudioStreamPlayer2D.md#entry-872fff66008493) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_max_polyphony() → int`](../api/type-AudioStreamPlayer3D.md#entry-872fff66008493) — Дополнительные методы в дампе Windows
+- [WebSocketMultiplayerPeer · `get_max_queued_packets() → int`](../api/type-WebSocketMultiplayerPeer.md#entry-d94c95444a8347) — Дополнительные методы в дампе Windows
+- [WebSocketPeer · `get_max_queued_packets() → int`](../api/type-WebSocketPeer.md#entry-d94c95444a8347) — Дополнительные методы в дампе Windows
+- [HTTPRequest · `get_max_redirects() → int`](../api/type-HTTPRequest.md#entry-f2986197d9dc27) — Дополнительные методы в дампе Windows
+- [ShapeCast2D · `get_max_results() → int`](../api/type-ShapeCast2D.md#entry-d2f9b5321da659) — Дополнительные методы в дампе Windows
+- [ShapeCast3D · `get_max_results() → int`](../api/type-ShapeCast3D.md#entry-d2f9b5321da659) — Дополнительные методы в дампе Windows
+- [WebRTCDataChannel · `get_max_retransmits() → int`](../api/type-WebRTCDataChannel.md#entry-23c946544fe551) — Методы
+- [Window · `get_max_size() → Vector2i`](../api/type-Window.md#entry-3d19684e9587a5) — Дополнительные методы в дампе Windows
+- [CharacterBody2D · `get_max_slides() → int`](../api/type-CharacterBody2D.md#entry-b0ee3710bcbe75) — Дополнительные методы в дампе Windows
+- [CharacterBody3D · `get_max_slides() → int`](../api/type-CharacterBody3D.md#entry-b0ee3710bcbe75) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace1D · `get_max_space() → float`](../api/type-AnimationNodeBlendSpace1D.md#entry-48aa037294b7a5) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace2D · `get_max_space() → Vector2`](../api/type-AnimationNodeBlendSpace2D.md#entry-587bdf21ff9303) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_max_speed() → float`](../api/type-NavigationAgent2D.md#entry-fc51d0b5169823) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_max_speed() → float`](../api/type-NavigationAgent3D.md#entry-fc51d0b5169823) — Дополнительные методы в дампе Windows
+- [UndoRedo · `get_max_steps() → int`](../api/type-UndoRedo.md#entry-ca96783f5dfee4) — Дополнительные методы в дампе Windows
+- [SceneMultiplayer · `get_max_sync_packet_size() → int`](../api/type-SceneMultiplayer.md#entry-3d98ee9342fd66) — Дополнительные методы в дампе Windows
+- [TabBar · `get_max_tab_width() → int`](../api/type-TabBar.md#entry-dee3131dd2e1bc) — Дополнительные методы в дампе Windows
+- [ItemList · `get_max_text_lines() → int`](../api/type-ItemList.md#entry-03bcf63acf504a) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_max_texture_size() → int`](../api/type-LightmapGI.md#entry-34aebf6a3410be) — Дополнительные методы в дампе Windows
+- [Curve · `get_max_value() → float`](../api/type-Curve.md#entry-251a7e2104f0a3) — Дополнительные методы в дампе Windows
+- [Control · `get_maximum_size() → Vector2`](../api/type-Control.md#entry-892d4c73299b67) — Методы
+- [FileAccess · `get_md5(path: String) → String`](../api/type-FileAccess.md#entry-f704898de042f6) — Методы
+- [CodeHighlighter · `get_member_keyword_color(member_keyword: String) → Color`](../api/type-CodeHighlighter.md#entry-ccb1b97b83a055) — Методы
+- [CodeHighlighter · `get_member_keyword_colors() → Dictionary`](../api/type-CodeHighlighter.md#entry-6a2bc918d6209e) — Дополнительные методы в дампе Windows
+- [CodeHighlighter · `get_member_variable_color() → Color`](../api/type-CodeHighlighter.md#entry-7ea078ab8b6bc0) — Дополнительные методы в дампе Windows
+- [ScriptBacktrace · `get_member_variable_count(frame_index: int) → int`](../api/type-ScriptBacktrace.md#entry-091a44130a681f) — Методы
+- [ScriptBacktrace · `get_member_variable_name(frame_index: int, variable_index: int) → String`](../api/type-ScriptBacktrace.md#entry-6ed2bd9724b0dd) — Методы
+- [ScriptBacktrace · `get_member_variable_value(frame_index: int, variable_index: int) → Variant`](../api/type-ScriptBacktrace.md#entry-6f1deec09e3f90) — Методы
+- [OS · `get_memory_info() → Dictionary`](../api/type-OS.md#entry-e5225739f577a6) — Методы
+- [RenderingDevice · `get_memory_usage(type: int) → int`](../api/type-RenderingDevice.md#entry-3dc3911d29e989) — Методы
+- [LineEdit · `get_menu() → PopupMenu`](../api/type-LineEdit.md#entry-0ae61e3a25ca1b) — Методы
+- [RichTextLabel · `get_menu() → PopupMenu`](../api/type-RichTextLabel.md#entry-0ae61e3a25ca1b) — Методы
+- [StatusIndicator · `get_menu() → NodePath`](../api/type-StatusIndicator.md#entry-ebdef177902e99) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_menu() → PopupMenu`](../api/type-TextEdit.md#entry-0ae61e3a25ca1b) — Методы
+- [MenuBar · `get_menu_count() → int`](../api/type-MenuBar.md#entry-2907b8e093b299) — Методы
+- [GraphEdit · `get_menu_hbox() → HBoxContainer`](../api/type-GraphEdit.md#entry-ad06402c7b665c) — Методы
+- [MenuBar · `get_menu_popup(menu: int) → PopupMenu`](../api/type-MenuBar.md#entry-7cc6aeb318275a) — Методы
+- [MenuBar · `get_menu_title(menu: int) → String`](../api/type-MenuBar.md#entry-b3592c5da7af26) — Методы
+- [MenuBar · `get_menu_tooltip(menu: int) → String`](../api/type-MenuBar.md#entry-24e76d35082be0) — Методы
+- [CPUParticles3D · `get_mesh() → Mesh`](../api/type-CPUParticles3D.md#entry-f0865df0416333) — Дополнительные методы в дампе Windows
+- [CSGMesh3D · `get_mesh() → Mesh`](../api/type-CSGMesh3D.md#entry-f0865df0416333) — Дополнительные методы в дампе Windows
+- [GLTFMesh · `get_mesh() → ImporterMesh`](../api/type-GLTFMesh.md#entry-00cd3f95900a9d) — Дополнительные методы в дампе Windows
+- [GLTFNode · `get_mesh() → int`](../api/type-GLTFNode.md#entry-fb742d74d0c727) — Дополнительные методы в дампе Windows
+- [ImporterMesh · `get_mesh(base_mesh: ArrayMesh = null) → ArrayMesh`](../api/type-ImporterMesh.md#entry-add0cf12d6a026) — Методы
+- [ImporterMeshInstance3D · `get_mesh() → ImporterMesh`](../api/type-ImporterMeshInstance3D.md#entry-00cd3f95900a9d) — Дополнительные методы в дампе Windows
+- [MeshInstance2D · `get_mesh() → Mesh`](../api/type-MeshInstance2D.md#entry-f0865df0416333) — Дополнительные методы в дампе Windows
+- [MeshInstance3D · `get_mesh() → Mesh`](../api/type-MeshInstance3D.md#entry-f0865df0416333) — Дополнительные методы в дампе Windows
+- [MeshTexture · `get_mesh() → Mesh`](../api/type-MeshTexture.md#entry-f0865df0416333) — Дополнительные методы в дампе Windows
+- [MultiMesh · `get_mesh() → Mesh`](../api/type-MultiMesh.md#entry-f0865df0416333) — Дополнительные методы в дампе Windows
+- [OpenXRPlaneTracker · `get_mesh() → Mesh`](../api/type-OpenXRPlaneTracker.md#entry-8dde2eefc34ac6) — Методы
+- [OpenXRSpatialComponentMesh3DList · `get_mesh(index: int) → Mesh`](../api/type-OpenXRSpatialComponentMesh3DList.md#entry-e3b8f958a54bf2) — Методы
+- [VisualShaderNodeParticleMeshEmitter · `get_mesh() → Mesh`](../api/type-VisualShaderNodeParticleMeshEmitter.md#entry-f0865df0416333) — Дополнительные методы в дампе Windows
+- [PrimitiveMesh · `get_mesh_arrays() → Array`](../api/type-PrimitiveMesh.md#entry-f9b0d5eb0139e1) — Методы
+- [GLTFPhysicsShape · `get_mesh_index() → int`](../api/type-GLTFPhysicsShape.md#entry-1845437e294ad6) — Дополнительные методы в дампе Windows
+- [GridMap · `get_mesh_library() → MeshLibrary`](../api/type-GridMap.md#entry-ba00d74edbba90) — Дополнительные методы в дампе Windows
+- [ReflectionProbe · `get_mesh_lod_threshold() → float`](../api/type-ReflectionProbe.md#entry-8d47fe998b6acc) — Дополнительные методы в дампе Windows
+- [Viewport · `get_mesh_lod_threshold() → float`](../api/type-Viewport.md#entry-8d47fe998b6acc) — Дополнительные методы в дампе Windows
+- [OpenXRPlaneTracker · `get_mesh_offset() → Transform3D`](../api/type-OpenXRPlaneTracker.md#entry-ffadffe6d8e349) — Методы
+- [CSGShape3D · `get_meshes() → Array`](../api/type-CSGShape3D.md#entry-fe99905a67b82f) — Методы
+- [GLTFState · `get_meshes() → GLTFMesh[]`](../api/type-GLTFState.md#entry-2a4f055e16262d) — Методы
+- [GridMap · `get_meshes() → Array`](../api/type-GridMap.md#entry-fe99905a67b82f) — Методы
+- [InputEventMIDI · `get_message() → enum::MIDIMessage`](../api/type-InputEventMIDI.md#entry-1275ec5ce6f6b4) — Дополнительные методы в дампе Windows
+- [Translation · `get_message(src_message: StringName, context: StringName = &"") → StringName`](../api/type-Translation.md#entry-cf65bde79dfdb1) — Методы
+- [EditorExportPlatform · `get_message_category(index: int) → String`](../api/type-EditorExportPlatform.md#entry-2a68773a719fbd) — Методы
+- [EditorExportPlatform · `get_message_count() → int`](../api/type-EditorExportPlatform.md#entry-d55cf23a3ac533) — Методы
+- [Translation · `get_message_count() → int`](../api/type-Translation.md#entry-d55cf23a3ac533) — Методы
+- [Translation · `get_message_list() → PackedStringArray`](../api/type-Translation.md#entry-fa0a6f98a073a7) — Методы
+- [EditorExportPlatform · `get_message_text(index: int) → String`](../api/type-EditorExportPlatform.md#entry-ab99d2faea89a9) — Методы
+- [EditorExportPlatform · `get_message_type(index: int) → int`](../api/type-EditorExportPlatform.md#entry-7598d9cfa0394f) — Методы
+- [Object · `get_meta(name: StringName, default: Variant = null) → Variant`](../api/type-Object.md#entry-6a71f04f1f653a) — Методы
+- [Object · `get_meta_list() → StringName[]`](../api/type-Object.md#entry-5c0f806bd762be) — Методы
+- [TreeItem · `get_metadata(column: int) → Variant`](../api/type-TreeItem.md#entry-7450c82e5d98e2) — Методы
+- [NavigationPathQueryParameters2D · `get_metadata_flags() → bitfield::NavigationPathQueryParameters2D.PathMetadataFlags`](../api/type-NavigationPathQueryParameters2D.md#entry-d42d3d5f72bce7) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_metadata_flags() → bitfield::NavigationPathQueryParameters3D.PathMetadataFlags`](../api/type-NavigationPathQueryParameters3D.md#entry-4dceb1c2dc8350) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_metallic() → float`](../api/type-BaseMaterial3D.md#entry-b8f542c157e98e) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_metallic_texture_channel() → enum::BaseMaterial3D.TextureChannel`](../api/type-BaseMaterial3D.md#entry-3c96d77f5d8ffa) — Дополнительные методы в дампе Windows
+- [Callable · `get_method() → StringName`](../api/type-Callable.md#entry-4dd2bd3930cce5) — Методы
+- [Object · `get_method_argument_count(method: StringName) → int`](../api/type-Object.md#entry-01c66adb585722) — Методы
+- [AnimationPlayer · `get_method_call_mode() → int`](../api/type-AnimationPlayer.md#entry-18005c44cd94c9) — Методы
+- [Object · `get_method_list() → Dictionary[]`](../api/type-Object.md#entry-95ed4145e45718) — Методы
+- [CapsuleShape2D · `get_mid_height() → float`](../api/type-CapsuleShape2D.md#entry-69093e1029cf2c) — Дополнительные методы в дампе Windows
+- [CapsuleShape3D · `get_mid_height() → float`](../api/type-CapsuleShape3D.md#entry-69093e1029cf2c) — Дополнительные методы в дампе Windows
+- [SpringBoneCollisionCapsule3D · `get_mid_height() → float`](../api/type-SpringBoneCollisionCapsule3D.md#entry-69093e1029cf2c) — Дополнительные методы в дампе Windows
+- [TwoBoneIK3D · `get_middle_bone(index: int) → int`](../api/type-TwoBoneIK3D.md#entry-1e61ea6f48c0f6) — Методы
+- [TwoBoneIK3D · `get_middle_bone_name(index: int) → String`](../api/type-TwoBoneIK3D.md#entry-8cf0399024b4b2) — Методы
+- [PhysicalSkyMaterial · `get_mie_coefficient() → float`](../api/type-PhysicalSkyMaterial.md#entry-e6b69461eab239) — Дополнительные методы в дампе Windows
+- [PhysicalSkyMaterial · `get_mie_color() → Color`](../api/type-PhysicalSkyMaterial.md#entry-55a562bdc6e001) — Дополнительные методы в дампе Windows
+- [PhysicalSkyMaterial · `get_mie_eccentricity() → float`](../api/type-PhysicalSkyMaterial.md#entry-18511ba7562e44) — Дополнительные методы в дампе Windows
+- [GLTFAccessor · `get_min() → PackedFloat64Array`](../api/type-GLTFAccessor.md#entry-7c3a5a62c15a27) — Дополнительные методы в дампе Windows
+- [Range · `get_min() → float`](../api/type-Range.md#entry-782bd7ffe9a79c) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeFloatParameter · `get_min() → float`](../api/type-VisualShaderNodeFloatParameter.md#entry-782bd7ffe9a79c) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeIntParameter · `get_min() → int`](../api/type-VisualShaderNodeIntParameter.md#entry-3505e5eebaaeb1) — Дополнительные методы в дампе Windows
+- [IterateIK3D · `get_min_distance() → float`](../api/type-IterateIK3D.md#entry-6ac9f94a25727f) — Дополнительные методы в дампе Windows
+- [SkeletonIK3D · `get_min_distance() → float`](../api/type-SkeletonIK3D.md#entry-6ac9f94a25727f) — Дополнительные методы в дампе Windows
+- [Curve · `get_min_domain() → float`](../api/type-Curve.md#entry-a98b6d88cd8e74) — Дополнительные методы в дампе Windows
+- [GLTFTextureSampler · `get_min_filter() → int`](../api/type-GLTFTextureSampler.md#entry-30d67d2de1c4be) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_min_filter() → enum::OpenXRCompositionLayer.Filter`](../api/type-OpenXRCompositionLayer.md#entry-ef00c3a71921ed) — Дополнительные методы в дампе Windows
+- [RDSamplerState · `get_min_filter() → enum::RenderingDevice.SamplerFilter`](../api/type-RDSamplerState.md#entry-efc5c20ac2d6ea) — Дополнительные методы в дампе Windows
+- [HeightMapShape3D · `get_min_height() → float`](../api/type-HeightMapShape3D.md#entry-7376a43486a605) — Методы
+- [RDSamplerState · `get_min_lod() → float`](../api/type-RDSamplerState.md#entry-1f53a6bce18f65) — Дополнительные методы в дампе Windows
+- [RDPipelineMultisampleState · `get_min_sample_shading() → float`](../api/type-RDPipelineMultisampleState.md#entry-a399a1c3292050) — Дополнительные методы в дампе Windows
+- [Window · `get_min_size() → Vector2i`](../api/type-Window.md#entry-19a30c20055f84) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace1D · `get_min_space() → float`](../api/type-AnimationNodeBlendSpace1D.md#entry-6be1162600253d) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace2D · `get_min_space() → Vector2`](../api/type-AnimationNodeBlendSpace2D.md#entry-cc09444cc83eb8) — Дополнительные методы в дампе Windows
+- [Curve · `get_min_value() → float`](../api/type-Curve.md#entry-03cd916a457aeb) — Дополнительные методы в дампе Windows
+- [MeshConvexDecompositionSettings · `get_min_volume_per_convex_hull() → float`](../api/type-MeshConvexDecompositionSettings.md#entry-8d758f24240540) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_minimap_line_at_pos(position: Vector2i) → int`](../api/type-TextEdit.md#entry-381e88eb1ec7ff) — Методы
+- [GraphEdit · `get_minimap_opacity() → float`](../api/type-GraphEdit.md#entry-7153a36f906d1d) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_minimap_size() → Vector2`](../api/type-GraphEdit.md#entry-cacebcd6b0c6a5) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_minimap_visible_lines() → int`](../api/type-TextEdit.md#entry-123ccb389ace73) — Методы
+- [TextEdit · `get_minimap_width() → int`](../api/type-TextEdit.md#entry-c51240a4b08d60) — Дополнительные методы в дампе Windows
+- [GDExtension · `get_minimum_library_initialization_level() → int`](../api/type-GDExtension.md#entry-04d2297c71e06e) — Методы
+- [Control · `get_minimum_size() → Vector2`](../api/type-Control.md#entry-38499d00a3ef6b) — Методы
+- [StyleBox · `get_minimum_size() → Vector2`](../api/type-StyleBox.md#entry-38499d00a3ef6b) — Методы
+- [NativeMenu · `get_minimum_width(rid: RID) → float`](../api/type-NativeMenu.md#entry-2fb3c829e44e55) — Методы
+- [GLTFState · `get_minor_version() → int`](../api/type-GLTFState.md#entry-8373e8f2f9c595) — Дополнительные методы в дампе Windows
+- [RDSamplerState · `get_mip_filter() → enum::RenderingDevice.SamplerFilter`](../api/type-RDSamplerState.md#entry-2432f35571a30b) — Дополнительные методы в дампе Windows
+- [Image · `get_mipmap_count() → int`](../api/type-Image.md#entry-8fad3f54d7ab5c) — Методы
+- [Texture2D · `get_mipmap_count() → int`](../api/type-Texture2D.md#entry-8fad3f54d7ab5c) — Методы
+- [OpenXRCompositionLayer · `get_mipmap_mode() → enum::OpenXRCompositionLayer.MipmapMode`](../api/type-OpenXRCompositionLayer.md#entry-9e0a0d70970d14) — Дополнительные методы в дампе Windows
+- [Image · `get_mipmap_offset(mipmap: int) → int`](../api/type-Image.md#entry-8b0cc56ee08684) — Методы
+- [RDTextureFormat · `get_mipmaps() → int`](../api/type-RDTextureFormat.md#entry-cd780101ff976c) — Дополнительные методы в дампе Windows
+- [ParallaxLayer · `get_mirroring() → Vector2`](../api/type-ParallaxLayer.md#entry-f5fbf319c329e7) — Дополнительные методы в дампе Windows
+- [AudioEffectCompressor · `get_mix() → float`](../api/type-AudioEffectCompressor.md#entry-c5aef99b707b78) — Дополнительные методы в дампе Windows
+- [AnimationNodeOneShot · `get_mix_mode() → enum::AnimationNodeOneShot.MixMode`](../api/type-AnimationNodeOneShot.md#entry-357a342411aaee) — Дополнительные методы в дампе Windows
+- [AudioServer · `get_mix_rate() → float`](../api/type-AudioServer.md#entry-0ac269719e8665) — Методы
+- [AudioStreamGenerator · `get_mix_rate() → float`](../api/type-AudioStreamGenerator.md#entry-d4ca716124953d) — Дополнительные методы в дампе Windows
+- [AudioStreamWAV · `get_mix_rate() → int`](../api/type-AudioStreamWAV.md#entry-442dace3314d44) — Дополнительные методы в дампе Windows
+- [AudioStreamGenerator · `get_mix_rate_mode() → enum::AudioStreamGenerator.AudioStreamGeneratorMixRate`](../api/type-AudioStreamGenerator.md#entry-73aa127aebba5d) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer · `get_mix_target() → enum::AudioStreamPlayer.MixTarget`](../api/type-AudioStreamPlayer.md#entry-4f7053a37ea91c) — Дополнительные методы в дампе Windows
+- [AudioEffectDistortion · `get_mode() → enum::AudioEffectDistortion.Mode`](../api/type-AudioEffectDistortion.md#entry-9a02cb7342540d) — Дополнительные методы в дампе Windows
+- [CSGPolygon3D · `get_mode() → enum::CSGPolygon3D.Mode`](../api/type-CSGPolygon3D.md#entry-c6f96c42fb91dc) — Дополнительные методы в дампе Windows
+- [MeshConvexDecompositionSettings · `get_mode() → enum::MeshConvexDecompositionSettings.Mode`](../api/type-MeshConvexDecompositionSettings.md#entry-862632bd3a9cde) — Дополнительные методы в дампе Windows
+- [Shader · `get_mode() → int`](../api/type-Shader.md#entry-dc88662f459981) — Методы
+- [VisualShaderNodeParticleAccelerator · `get_mode() → enum::VisualShaderNodeParticleAccelerator.Mode`](../api/type-VisualShaderNodeParticleAccelerator.md#entry-540bb641f0ae74) — Дополнительные методы в дампе Windows
+- [Window · `get_mode() → enum::Window.Mode`](../api/type-Window.md#entry-3f6343ea3fcc33) — Дополнительные методы в дампе Windows
+- [OS · `get_model_name() → String`](../api/type-OS.md#entry-40ea4d0fc78451) — Методы
+- [SkeletonModificationStack2D · `get_modification(mod_idx: int) → SkeletonModification2D`](../api/type-SkeletonModificationStack2D.md#entry-87f83b58858b8a) — Методы
+- [SkeletonModificationStack2D · `get_modification_count() → int`](../api/type-SkeletonModificationStack2D.md#entry-9e6599f119fa72) — Дополнительные методы в дампе Windows
+- [Skeleton2D · `get_modification_stack() → SkeletonModificationStack2D`](../api/type-Skeleton2D.md#entry-04a378dd02df8a) — Методы
+- [SkeletonModification2D · `get_modification_stack() → SkeletonModificationStack2D`](../api/type-SkeletonModification2D.md#entry-04a378dd02df8a) — Методы
+- [FileAccess · `get_modified_time(file: String) → int`](../api/type-FileAccess.md#entry-eb12cf09a34bb0) — Методы
+- [Skeleton3D · `get_modifier_callback_mode_process() → enum::Skeleton3D.ModifierCallbackModeProcess`](../api/type-Skeleton3D.md#entry-a71d8f5098b482) — Дополнительные методы в дампе Windows
+- [InputEventWithModifiers · `get_modifiers_mask() → int`](../api/type-InputEventWithModifiers.md#entry-d052fea73fcdfc) — Методы
+- [CanvasItem · `get_modulate() → Color`](../api/type-CanvasItem.md#entry-cdc3011fb29cbd) — Дополнительные методы в дампе Windows
+- [Decal · `get_modulate() → Color`](../api/type-Decal.md#entry-cdc3011fb29cbd) — Дополнительные методы в дампе Windows
+- [Label3D · `get_modulate() → Color`](../api/type-Label3D.md#entry-cdc3011fb29cbd) — Дополнительные методы в дампе Windows
+- [SpriteBase3D · `get_modulate() → Color`](../api/type-SpriteBase3D.md#entry-cdc3011fb29cbd) — Дополнительные методы в дампе Windows
+- [StyleBoxTexture · `get_modulate() → Color`](../api/type-StyleBoxTexture.md#entry-cdc3011fb29cbd) — Дополнительные методы в дампе Windows
+- [TileData · `get_modulate() → Color`](../api/type-TileData.md#entry-cdc3011fb29cbd) — Дополнительные методы в дампе Windows
+- [Performance · `get_monitor(monitor: int) → float`](../api/type-Performance.md#entry-d26bc314ccedf5) — Методы
+- [Performance · `get_monitor_modification_time() → int`](../api/type-Performance.md#entry-c6344c1991f49d) — Методы
+- [PhysicsShapeQueryParameters2D · `get_motion() → Vector2`](../api/type-PhysicsShapeQueryParameters2D.md#entry-175f5729dad75d) — Дополнительные методы в дампе Windows
+- [PhysicsShapeQueryParameters3D · `get_motion() → Vector3`](../api/type-PhysicsShapeQueryParameters3D.md#entry-1f399324b1f266) — Дополнительные методы в дампе Windows
+- [PhysicsTestMotionParameters2D · `get_motion() → Vector2`](../api/type-PhysicsTestMotionParameters2D.md#entry-175f5729dad75d) — Дополнительные методы в дампе Windows
+- [PhysicsTestMotionParameters3D · `get_motion() → Vector3`](../api/type-PhysicsTestMotionParameters3D.md#entry-1f399324b1f266) — Дополнительные методы в дампе Windows
+- [CharacterBody2D · `get_motion_mode() → enum::CharacterBody2D.MotionMode`](../api/type-CharacterBody2D.md#entry-67b6d14f69a835) — Дополнительные методы в дампе Windows
+- [CharacterBody3D · `get_motion_mode() → enum::CharacterBody3D.MotionMode`](../api/type-CharacterBody3D.md#entry-ed8ba4ce68102b) — Дополнительные методы в дампе Windows
+- [ParallaxLayer · `get_motion_offset() → Vector2`](../api/type-ParallaxLayer.md#entry-bfe971d301cd45) — Дополнительные методы в дампе Windows
+- [OpenXRHand · `get_motion_range() → enum::OpenXRHand.MotionRange`](../api/type-OpenXRHand.md#entry-4ef906de82d29c) — Дополнительные методы в дампе Windows
+- [OpenXRInterface · `get_motion_range(hand: int) → int`](../api/type-OpenXRInterface.md#entry-e4cb113fb160f7) — Методы
+- [ParallaxLayer · `get_motion_scale() → Vector2`](../api/type-ParallaxLayer.md#entry-6c3a43712217f8) — Дополнительные методы в дампе Windows
+- [Skeleton3D · `get_motion_scale() → float`](../api/type-Skeleton3D.md#entry-7d4247a6d9bf14) — Дополнительные методы в дампе Windows
+- [PinJoint2D · `get_motor_target_velocity() → float`](../api/type-PinJoint2D.md#entry-da83db41819938) — Дополнительные методы в дампе Windows
+- [Control · `get_mouse_behavior_recursive() → enum::Control.MouseBehaviorRecursive`](../api/type-Control.md#entry-33730bbd04bb91) — Дополнительные методы в дампе Windows
+- [Input · `get_mouse_button_mask() → int`](../api/type-Input.md#entry-7adb6c9d01e478) — Методы
+- [Control · `get_mouse_filter() → enum::Control.MouseFilter`](../api/type-Control.md#entry-4e3d50c6eec277) — Дополнительные методы в дампе Windows
+- [Control · `get_mouse_filter_with_override() → int`](../api/type-Control.md#entry-2d81b948a51fb4) — Методы
+- [Input · `get_mouse_mode() → enum::Input.MouseMode`](../api/type-Input.md#entry-ba1650e80e97eb) — Дополнительные методы в дампе Windows
+- [Window · `get_mouse_passthrough_polygon() → PackedVector2Array`](../api/type-Window.md#entry-a3ff816ec41735) — Дополнительные методы в дампе Windows
+- [Viewport · `get_mouse_position() → Vector2`](../api/type-Viewport.md#entry-9435b7839ed3f7) — Методы
+- [Viewport · `get_msaa_2d() → enum::Viewport.MSAA`](../api/type-Viewport.md#entry-3f5072a43f15b8) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersConfiguration · `get_msaa_3d() → enum::RenderingServer.ViewportMSAA`](../api/type-RenderSceneBuffersConfiguration.md#entry-e5220cf3a66360) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_msaa_3d() → int`](../api/type-RenderSceneBuffersRD.md#entry-8aeb6f474b0cde) — Методы
+- [Viewport · `get_msaa_3d() → enum::Viewport.MSAA`](../api/type-Viewport.md#entry-75786db5b56e98) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_msdf_outline_size() → float`](../api/type-BaseMaterial3D.md#entry-20868ea48051c4) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_msdf_pixel_range() → float`](../api/type-BaseMaterial3D.md#entry-75bf1967e80cb3) — Дополнительные методы в дампе Windows
+- [FontFile · `get_msdf_pixel_range() → int`](../api/type-FontFile.md#entry-bbce36d7b4663f) — Дополнительные методы в дампе Windows
+- [SystemFont · `get_msdf_pixel_range() → int`](../api/type-SystemFont.md#entry-bbce36d7b4663f) — Дополнительные методы в дампе Windows
+- [FontFile · `get_msdf_size() → int`](../api/type-FontFile.md#entry-5158cfdc303fb9) — Дополнительные методы в дампе Windows
+- [SystemFont · `get_msdf_size() → int`](../api/type-SystemFont.md#entry-5158cfdc303fb9) — Дополнительные методы в дампе Windows
+- [Font · `get_multiline_string_size(text: String, alignment: int = 0, width: float = -1, font_size: int = 16, max_lines: int = -1, brk_flags: int = 3, justification_flags: int = 3, direction: int = 0, orientation: int = 0) → Vector2`](../api/type-Font.md#entry-c6b64c877e9551) — Методы
+- [MultiMeshInstance2D · `get_multimesh() → MultiMesh`](../api/type-MultiMeshInstance2D.md#entry-8554b77fc7b467) — Дополнительные методы в дампе Windows
+- [MultiMeshInstance3D · `get_multimesh() → MultiMesh`](../api/type-MultiMeshInstance3D.md#entry-8554b77fc7b467) — Дополнительные методы в дампе Windows
+- [Node · `get_multiplayer() → MultiplayerAPI`](../api/type-Node.md#entry-4a8de08ac97235) — Дополнительные методы в дампе Windows
+- [SceneTree · `get_multiplayer(for_path: NodePath = NodePath("")) → MultiplayerAPI`](../api/type-SceneTree.md#entry-edb964f9a31c0b) — Методы
+- [Node · `get_multiplayer_authority() → int`](../api/type-Node.md#entry-b029bee5f40d04) — Методы
+- [MultiplayerAPI · `get_multiplayer_peer() → MultiplayerPeer`](../api/type-MultiplayerAPI.md#entry-9dc232500f5bf3) — Дополнительные методы в дампе Windows
+- [CameraFeed · `get_name() → String`](../api/type-CameraFeed.md#entry-9efaa408af96c8) — Методы
+- [DisplayServer · `get_name() → String`](../api/type-DisplayServer.md#entry-9efaa408af96c8) — Методы
+- [EditorFileSystemDirectory · `get_name() → String`](../api/type-EditorFileSystemDirectory.md#entry-9efaa408af96c8) — Методы
+- [Node · `get_name() → StringName`](../api/type-Node.md#entry-8420af8a1c898f) — Дополнительные методы в дампе Windows
+- [NodePath · `get_name(idx: int) → StringName`](../api/type-NodePath.md#entry-44238d40eb9d44) — Методы
+- [OS · `get_name() → String`](../api/type-OS.md#entry-9efaa408af96c8) — Методы
+- [Resource · `get_name() → String`](../api/type-Resource.md#entry-ffc1a25c2d4f67) — Дополнительные методы в дампе Windows
+- [Signal · `get_name() → StringName`](../api/type-Signal.md#entry-1a031186944685) — Методы
+- [TextServer · `get_name() → String`](../api/type-TextServer.md#entry-9efaa408af96c8) — Методы
+- [XRInterface · `get_name() → StringName`](../api/type-XRInterface.md#entry-1a031186944685) — Методы
+- [XRPose · `get_name() → StringName`](../api/type-XRPose.md#entry-8420af8a1c898f) — Дополнительные методы в дампе Windows
+- [NodePath · `get_name_count() → int`](../api/type-NodePath.md#entry-762f902fa8c89a) — Методы
+- [EditorProperty · `get_name_split_ratio() → float`](../api/type-EditorProperty.md#entry-bf86ac8d11ecf2) — Дополнительные методы в дампе Windows
+- [XMLParser · `get_named_attribute_value(name: String) → String`](../api/type-XMLParser.md#entry-46f20a41cdbad2) — Методы
+- [XMLParser · `get_named_attribute_value_safe(name: String) → String`](../api/type-XMLParser.md#entry-5b5040b567ff8f) — Методы
+- [RegEx · `get_names() → PackedStringArray`](../api/type-RegEx.md#entry-8b03ff278759d9) — Методы
+- [RegExMatch · `get_names() → Dictionary`](../api/type-RegExMatch.md#entry-40fedb7c4d7a90) — Дополнительные методы в дампе Windows
+- [TileSet · `get_navigation_layer_layer_value(layer_index: int, layer_number: int) → bool`](../api/type-TileSet.md#entry-eec433d05e1cd6) — Методы
+- [TileSet · `get_navigation_layer_layers(layer_index: int) → int`](../api/type-TileSet.md#entry-ac685b898bfaa6) — Методы
+- [NavigationAgent2D · `get_navigation_layer_value(layer_number: int) → bool`](../api/type-NavigationAgent2D.md#entry-cfa6a03e0ddb90) — Методы
+- [NavigationAgent3D · `get_navigation_layer_value(layer_number: int) → bool`](../api/type-NavigationAgent3D.md#entry-cfa6a03e0ddb90) — Методы
+- [NavigationLink2D · `get_navigation_layer_value(layer_number: int) → bool`](../api/type-NavigationLink2D.md#entry-cfa6a03e0ddb90) — Методы
+- [NavigationLink3D · `get_navigation_layer_value(layer_number: int) → bool`](../api/type-NavigationLink3D.md#entry-cfa6a03e0ddb90) — Методы
+- [NavigationRegion2D · `get_navigation_layer_value(layer_number: int) → bool`](../api/type-NavigationRegion2D.md#entry-cfa6a03e0ddb90) — Методы
+- [NavigationRegion3D · `get_navigation_layer_value(layer_number: int) → bool`](../api/type-NavigationRegion3D.md#entry-cfa6a03e0ddb90) — Методы
+- [NavigationAgent2D · `get_navigation_layers() → int`](../api/type-NavigationAgent2D.md#entry-fc8a7bd0b73049) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_navigation_layers() → int`](../api/type-NavigationAgent3D.md#entry-fc8a7bd0b73049) — Дополнительные методы в дампе Windows
+- [NavigationLink2D · `get_navigation_layers() → int`](../api/type-NavigationLink2D.md#entry-fc8a7bd0b73049) — Дополнительные методы в дампе Windows
+- [NavigationLink3D · `get_navigation_layers() → int`](../api/type-NavigationLink3D.md#entry-fc8a7bd0b73049) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_navigation_layers() → int`](../api/type-NavigationPathQueryParameters2D.md#entry-fc8a7bd0b73049) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_navigation_layers() → int`](../api/type-NavigationPathQueryParameters3D.md#entry-fc8a7bd0b73049) — Дополнительные методы в дампе Windows
+- [NavigationRegion2D · `get_navigation_layers() → int`](../api/type-NavigationRegion2D.md#entry-fc8a7bd0b73049) — Дополнительные методы в дампе Windows
+- [NavigationRegion3D · `get_navigation_layers() → int`](../api/type-NavigationRegion3D.md#entry-fc8a7bd0b73049) — Дополнительные методы в дампе Windows
+- [TileSet · `get_navigation_layers_count() → int`](../api/type-TileSet.md#entry-d0220695d89d78) — Методы
+- [GridMap · `get_navigation_map() → RID`](../api/type-GridMap.md#entry-a53dad11e5eb12) — Методы
+- [NavigationAgent2D · `get_navigation_map() → RID`](../api/type-NavigationAgent2D.md#entry-a53dad11e5eb12) — Методы
+- [NavigationAgent3D · `get_navigation_map() → RID`](../api/type-NavigationAgent3D.md#entry-a53dad11e5eb12) — Методы
+- [NavigationLink2D · `get_navigation_map() → RID`](../api/type-NavigationLink2D.md#entry-a53dad11e5eb12) — Методы
+- [NavigationLink3D · `get_navigation_map() → RID`](../api/type-NavigationLink3D.md#entry-a53dad11e5eb12) — Методы
+- [NavigationObstacle2D · `get_navigation_map() → RID`](../api/type-NavigationObstacle2D.md#entry-a53dad11e5eb12) — Методы
+- [NavigationObstacle3D · `get_navigation_map() → RID`](../api/type-NavigationObstacle3D.md#entry-a53dad11e5eb12) — Методы
+- [NavigationRegion2D · `get_navigation_map() → RID`](../api/type-NavigationRegion2D.md#entry-a53dad11e5eb12) — Методы
+- [NavigationRegion3D · `get_navigation_map() → RID`](../api/type-NavigationRegion3D.md#entry-a53dad11e5eb12) — Методы
+- [TileMap · `get_navigation_map(layer: int) → RID`](../api/type-TileMap.md#entry-1052085d882d67) — Методы
+- [TileMapLayer · `get_navigation_map() → RID`](../api/type-TileMapLayer.md#entry-a53dad11e5eb12) — Методы
+- [World2D · `get_navigation_map() → RID`](../api/type-World2D.md#entry-612799525c718b) — Дополнительные методы в дампе Windows
+- [World3D · `get_navigation_map() → RID`](../api/type-World3D.md#entry-612799525c718b) — Дополнительные методы в дампе Windows
+- [NavigationPolygon · `get_navigation_mesh() → NavigationMesh`](../api/type-NavigationPolygon.md#entry-a3d41bce13e561) — Методы
+- [NavigationRegion3D · `get_navigation_mesh() → NavigationMesh`](../api/type-NavigationRegion3D.md#entry-5cbeccca9cb851) — Дополнительные методы в дампе Windows
+- [NavigationRegion2D · `get_navigation_polygon() → NavigationPolygon`](../api/type-NavigationRegion2D.md#entry-575d5bf98c29b9) — Дополнительные методы в дампе Windows
+- [TileData · `get_navigation_polygon(layer_id: int, flip_h: bool = false, flip_v: bool = false, transpose: bool = false) → NavigationPolygon`](../api/type-TileData.md#entry-ecc2b42ca635c5) — Методы
+- [TileMap · `get_navigation_visibility_mode() → enum::TileMap.VisibilityMode`](../api/type-TileMap.md#entry-afcc32cb023f79) — Дополнительные методы в дампе Windows
+- [TileMapLayer · `get_navigation_visibility_mode() → enum::TileMapLayer.DebugVisibilityMode`](../api/type-TileMapLayer.md#entry-1f3ceadad02caa) — Дополнительные методы в дампе Windows
+- [Camera3D · `get_near() → float`](../api/type-Camera3D.md#entry-c4c19a7c3689e7) — Дополнительные методы в дампе Windows
+- [CameraAttributesPhysical · `get_near() → float`](../api/type-CameraAttributesPhysical.md#entry-c4c19a7c3689e7) — Дополнительные методы в дампе Windows
+- [CompositorEffect · `get_needs_motion_vectors() → bool`](../api/type-CompositorEffect.md#entry-f7c1ac847d61df) — Дополнительные методы в дампе Windows
+- [CompositorEffect · `get_needs_normal_roughness() → bool`](../api/type-CompositorEffect.md#entry-38470dd221e1ec) — Дополнительные методы в дампе Windows
+- [CompositorEffect · `get_needs_separate_specular() → bool`](../api/type-CompositorEffect.md#entry-8b30e47f74e90f) — Дополнительные методы в дампе Windows
+- [TileMap · `get_neighbor_cell(coords: Vector2i, neighbor: int) → Vector2i`](../api/type-TileMap.md#entry-ccde642f3dd3d3) — Методы
+- [TileMapLayer · `get_neighbor_cell(coords: Vector2i, neighbor: int) → Vector2i`](../api/type-TileMapLayer.md#entry-ccde642f3dd3d3) — Методы
+- [NavigationAgent2D · `get_neighbor_distance() → float`](../api/type-NavigationAgent2D.md#entry-975ab46d58772a) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_neighbor_distance() → float`](../api/type-NavigationAgent3D.md#entry-975ab46d58772a) — Дополнительные методы в дампе Windows
+- [DirAccess · `get_next() → String`](../api/type-DirAccess.md#entry-3389d7aeea2c85) — Методы
+- [OpenXRSpatialEntityTracker · `get_next() → OpenXRStructureBase`](../api/type-OpenXRSpatialEntityTracker.md#entry-5be5fc308b179f) — Методы
+- [OpenXRStructureBase · `get_next() → OpenXRStructureBase`](../api/type-OpenXRStructureBase.md#entry-222b3240b8779b) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_next() → TreeItem`](../api/type-TreeItem.md#entry-bd6a7d8a956f47) — Методы
+- [TileSetAtlasSource · `get_next_alternative_tile_id(atlas_coords: Vector2i) → int`](../api/type-TileSetAtlasSource.md#entry-543c71b95520ce) — Методы
+- [LineEdit · `get_next_composite_character_column(column: int) → int`](../api/type-LineEdit.md#entry-5f086b9ae2d844) — Методы
+- [TextEdit · `get_next_composite_character_column(line: int, column: int) → int`](../api/type-TextEdit.md#entry-0742343e17c342) — Методы
+- [OpenXRAPIExtension · `get_next_frame_time() → int`](../api/type-OpenXRAPIExtension.md#entry-5b774f0dd22b83) — Методы
+- [TreeItem · `get_next_in_tree(wrap: bool = false) → TreeItem`](../api/type-TreeItem.md#entry-5a1f7a9350ee6a) — Методы
+- [Animation · `get_next_marker(time: float) → StringName`](../api/type-Animation.md#entry-b1dc9c5da05d0b) — Методы
+- [Material · `get_next_pass() → Material`](../api/type-Material.md#entry-d5f2431db32023) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_next_path_position() → Vector2`](../api/type-NavigationAgent2D.md#entry-8268b2048ef020) — Методы
+- [NavigationAgent3D · `get_next_path_position() → Vector3`](../api/type-NavigationAgent3D.md#entry-796a53465d05bd) — Методы
+- [TileSetScenesCollectionSource · `get_next_scene_tile_id() → int`](../api/type-TileSetScenesCollectionSource.md#entry-887583c3a39876) — Методы
+- [Tree · `get_next_selected(from: TreeItem) → TreeItem`](../api/type-Tree.md#entry-c6325bb8e02680) — Методы
+- [TileSet · `get_next_source_id() → int`](../api/type-TileSet.md#entry-12375b541626e3) — Методы
+- [TreeItem · `get_next_visible(wrap: bool = false) → TreeItem`](../api/type-TreeItem.md#entry-137763df637ef3) — Методы
+- [TextEdit · `get_next_visible_line_index_offset_from(line: int, wrap_index: int, visible_amount: int) → Vector2i`](../api/type-TextEdit.md#entry-ec80ddda03cc00) — Методы
+- [TextEdit · `get_next_visible_line_offset_from(line: int, visible_amount: int) → int`](../api/type-TextEdit.md#entry-ecd08303e2dde4) — Методы
+- [PhysicalSkyMaterial · `get_night_sky() → Texture2D`](../api/type-PhysicalSkyMaterial.md#entry-ffc6988b7003bc) — Дополнительные методы в дампе Windows
+- [TextureProgressBar · `get_nine_patch_stretch() → bool`](../api/type-TextureProgressBar.md#entry-f019989eb43186) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendTree · `get_node(name: StringName) → AnimationNode`](../api/type-AnimationNodeBlendTree.md#entry-e4afc34cbed348) — Методы
+- [AnimationNodeStateMachine · `get_node(name: StringName) → AnimationNode`](../api/type-AnimationNodeStateMachine.md#entry-e4afc34cbed348) — Методы
+- [Node · `get_node(path: NodePath) → Node`](../api/type-Node.md#entry-8f2596e2412e96) — Методы
+- [VisualShader · `get_node(type: int, id: int) → VisualShaderNode`](../api/type-VisualShader.md#entry-a1dfea206e0440) — Методы
+- [EditorNode3DGizmo · `get_node_3d() → Node3D`](../api/type-EditorNode3DGizmo.md#entry-4dd8e9aa103dd3) — Методы
+- [EditorInterface · `get_node_3d_rotate_snap() → float`](../api/type-EditorInterface.md#entry-994eb58c0af466) — Методы
+- [EditorInterface · `get_node_3d_scale_snap() → float`](../api/type-EditorInterface.md#entry-d0345d8033032f) — Методы
+- [EditorInterface · `get_node_3d_translate_snap() → float`](../api/type-EditorInterface.md#entry-a34d7444445348) — Методы
+- [Joint2D · `get_node_a() → NodePath`](../api/type-Joint2D.md#entry-6165a7f6bb33fa) — Дополнительные методы в дампе Windows
+- [Joint3D · `get_node_a() → NodePath`](../api/type-Joint3D.md#entry-6165a7f6bb33fa) — Дополнительные методы в дампе Windows
+- [Node · `get_node_and_resource(path: NodePath) → Array`](../api/type-Node.md#entry-968a0bcc3d9011) — Методы
+- [Joint2D · `get_node_b() → NodePath`](../api/type-Joint2D.md#entry-6f9bb8d1c017e4) — Дополнительные методы в дампе Windows
+- [Joint3D · `get_node_b() → NodePath`](../api/type-Joint3D.md#entry-6f9bb8d1c017e4) — Дополнительные методы в дампе Windows
+- [VisualShader · `get_node_connections(type: int) → Dictionary[]`](../api/type-VisualShader.md#entry-3b2e9cad0254b8) — Методы
+- [SceneState · `get_node_count() → int`](../api/type-SceneState.md#entry-258fb26dca18f2) — Методы
+- [SceneTree · `get_node_count() → int`](../api/type-SceneTree.md#entry-258fb26dca18f2) — Методы
+- [SceneTree · `get_node_count_in_group(group: StringName) → int`](../api/type-SceneTree.md#entry-5313db99b8ccb2) — Методы
+- [XMLParser · `get_node_data() → String`](../api/type-XMLParser.md#entry-abd2e109f5743b) — Методы
+- [SceneState · `get_node_groups(idx: int) → PackedStringArray`](../api/type-SceneState.md#entry-9cb7d1c7ad1bef) — Методы
+- [GLTFState · `get_node_index(scene_node: Node) → int`](../api/type-GLTFState.md#entry-e3b33112b5e7a1) — Методы
+- [SceneState · `get_node_index(idx: int) → int`](../api/type-SceneState.md#entry-b21a4b09624200) — Методы
+- [SceneState · `get_node_instance(idx: int) → PackedScene`](../api/type-SceneState.md#entry-f2bcf963ecab8d) — Методы
+- [SceneState · `get_node_instance_placeholder(idx: int) → String`](../api/type-SceneState.md#entry-a9c0dd0c97c421) — Методы
+- [AnimationNodeBlendTree · `get_node_list() → StringName[]`](../api/type-AnimationNodeBlendTree.md#entry-cfa9b29513953c) — Методы
+- [AnimationNodeStateMachine · `get_node_list() → StringName[]`](../api/type-AnimationNodeStateMachine.md#entry-cfa9b29513953c) — Методы
+- [VisualShader · `get_node_list(type: int) → PackedInt32Array`](../api/type-VisualShader.md#entry-89f68c6b609e7d) — Методы
+- [AnimationNodeStateMachine · `get_node_name(node: AnimationNode) → StringName`](../api/type-AnimationNodeStateMachine.md#entry-cd2f39494f7597) — Методы
+- [SceneState · `get_node_name(idx: int) → StringName`](../api/type-SceneState.md#entry-5e53bad70567f8) — Методы
+- [XMLParser · `get_node_name() → String`](../api/type-XMLParser.md#entry-74122ad28855e0) — Методы
+- [XMLParser · `get_node_offset() → int`](../api/type-XMLParser.md#entry-d1818e205ea239) — Методы
+- [Node · `get_node_or_null(path: NodePath) → Node`](../api/type-Node.md#entry-04d6564df4390b) — Методы
+- [SceneState · `get_node_owner_path(idx: int) → NodePath`](../api/type-SceneState.md#entry-8a7e7932699b8c) — Методы
+- [SceneState · `get_node_path(idx: int, for_parent: bool = false) → NodePath`](../api/type-SceneState.md#entry-2ff0df17074262) — Методы
+- [GLTFObjectModelProperty · `get_node_paths() → typedarray::NodePath`](../api/type-GLTFObjectModelProperty.md#entry-c7bccabbbfbeb7) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendTree · `get_node_position(name: StringName) → Vector2`](../api/type-AnimationNodeBlendTree.md#entry-e149a16fa34447) — Методы
+- [AnimationNodeStateMachine · `get_node_position(name: StringName) → Vector2`](../api/type-AnimationNodeStateMachine.md#entry-e149a16fa34447) — Методы
+- [VisualShader · `get_node_position(type: int, id: int) → Vector2`](../api/type-VisualShader.md#entry-3ea78636535a26) — Методы
+- [SceneState · `get_node_property_count(idx: int) → int`](../api/type-SceneState.md#entry-3b9a991cbc7258) — Методы
+- [SceneState · `get_node_property_name(idx: int, prop_idx: int) → StringName`](../api/type-SceneState.md#entry-6a0435a952cbe8) — Методы
+- [SceneState · `get_node_property_value(idx: int, prop_idx: int) → Variant`](../api/type-SceneState.md#entry-a002b835c3507d) — Методы
+- [Node · `get_node_rpc_config() → Variant`](../api/type-Node.md#entry-b40940234e4096) — Методы
+- [SceneState · `get_node_type(idx: int) → StringName`](../api/type-SceneState.md#entry-f5970dc52ee617) — Методы
+- [XMLParser · `get_node_type() → int`](../api/type-XMLParser.md#entry-864af315812b77) — Методы
+- [GLTFState · `get_nodes() → GLTFNode[]`](../api/type-GLTFState.md#entry-badd4e5ad0afb7) — Методы
+- [SceneTree · `get_nodes_in_group(group: StringName) → Node[]`](../api/type-SceneTree.md#entry-ff758050759edb) — Методы
+- [NoiseTexture2D · `get_noise() → Noise`](../api/type-NoiseTexture2D.md#entry-600f305244acb2) — Дополнительные методы в дампе Windows
+- [NoiseTexture3D · `get_noise() → Noise`](../api/type-NoiseTexture3D.md#entry-600f305244acb2) — Дополнительные методы в дампе Windows
+- [Noise · `get_noise_1d(x: float) → float`](../api/type-Noise.md#entry-7e1a8d6a454e3f) — Методы
+- [Noise · `get_noise_2d(x: float, y: float) → float`](../api/type-Noise.md#entry-a688d6d7a7e548) — Методы
+- [Noise · `get_noise_2dv(v: Vector2) → float`](../api/type-Noise.md#entry-9717ae7a7f4505) — Методы
+- [Noise · `get_noise_3d(x: float, y: float, z: float) → float`](../api/type-Noise.md#entry-27621027d855e5) — Методы
+- [Noise · `get_noise_3dv(v: Vector3) → float`](../api/type-Noise.md#entry-18dbc8213f2173) — Методы
+- [FastNoiseLite · `get_noise_type() → enum::FastNoiseLite.NoiseType`](../api/type-FastNoiseLite.md#entry-b1b8a25ec8fe85) — Дополнительные методы в дампе Windows
+- [GLTFSkin · `get_non_joints() → PackedInt32Array`](../api/type-GLTFSkin.md#entry-c1ea0e6330404f) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_non_wrapped_size() → Vector2`](../api/type-TextParagraph.md#entry-2dcbb20acaf901) — Методы
+- [Window · `get_nonclient_area() → Rect2i`](../api/type-Window.md#entry-dbfb204adc26a9) — Дополнительные методы в дампе Windows
+- [KinematicCollision2D · `get_normal() → Vector2`](../api/type-KinematicCollision2D.md#entry-a33200c25f62f5) — Методы
+- [KinematicCollision3D · `get_normal(collision_index: int = 0) → Vector3`](../api/type-KinematicCollision3D.md#entry-8eeb6e1ca53999) — Методы
+- [WorldBoundaryShape2D · `get_normal() → Vector2`](../api/type-WorldBoundaryShape2D.md#entry-5786ce9ce7ac6b) — Дополнительные методы в дампе Windows
+- [VoxelGIData · `get_normal_bias() → float`](../api/type-VoxelGIData.md#entry-aab4a373275477) — Дополнительные методы в дампе Windows
+- [Decal · `get_normal_fade() → float`](../api/type-Decal.md#entry-2de9f75a4c783a) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_normal_scale() → float`](../api/type-BaseMaterial3D.md#entry-41e4ecc6eda1cf) — Дополнительные методы в дампе Windows
+- [CanvasTexture · `get_normal_texture() → Texture2D`](../api/type-CanvasTexture.md#entry-95b872e16c1167) — Дополнительные методы в дампе Windows
+- [MeshConvexDecompositionSettings · `get_normalize_mesh() → bool`](../api/type-MeshConvexDecompositionSettings.md#entry-55b8475a73c412) — Дополнительные методы в дампе Windows
+- [GLTFAccessor · `get_normalized() → bool`](../api/type-GLTFAccessor.md#entry-61bd0cec3c90f9) — Дополнительные методы в дампе Windows
+- [CodeHighlighter · `get_number_color() → Color`](../api/type-CodeHighlighter.md#entry-ba0d5ab7f513c9) — Дополнительные методы в дампе Windows
+- [Callable · `get_object() → Object`](../api/type-Callable.md#entry-a90e7a85e4c366) — Методы
+- [Signal · `get_object() → Object`](../api/type-Signal.md#entry-a90e7a85e4c366) — Методы
+- [EditorUndoRedoManager · `get_object_history_id(object: Object) → int`](../api/type-EditorUndoRedoManager.md#entry-7456dfde6f6b35) — Методы
+- [Callable · `get_object_id() → int`](../api/type-Callable.md#entry-a5d1f264e4fd99) — Методы
+- [EncodedObjectAsID · `get_object_id() → int`](../api/type-EncodedObjectAsID.md#entry-f32cabae5eee27) — Дополнительные методы в дампе Windows
+- [Signal · `get_object_id() → int`](../api/type-Signal.md#entry-a5d1f264e4fd99) — Методы
+- [GLTFObjectModelProperty · `get_object_model_type() → enum::GLTFObjectModelProperty.GLTFObjectModelType`](../api/type-GLTFObjectModelProperty.md#entry-36a8320e55ba51) — Дополнительные методы в дампе Windows
+- [TextLine · `get_object_rect(key: Variant) → Rect2`](../api/type-TextLine.md#entry-4d4a802122d25f) — Методы
+- [TextLine · `get_objects() → Array`](../api/type-TextLine.md#entry-8c0dd0c43c88c3) — Методы
+- [NavigationMeshSourceGeometryData2D · `get_obstruction_outlines() → PackedVector2Array[]`](../api/type-NavigationMeshSourceGeometryData2D.md#entry-4e29ddef4e2cd8) — Методы
+- [OccluderInstance3D · `get_occluder() → Occluder3D`](../api/type-OccluderInstance3D.md#entry-d20bb371f25918) — Дополнительные методы в дампе Windows
+- [TileData · `get_occluder(layer_id: int, flip_h: bool = false, flip_v: bool = false, transpose: bool = false) → OccluderPolygon2D`](../api/type-TileData.md#entry-05c1f540183030) — Методы
+- [LightOccluder2D · `get_occluder_light_mask() → int`](../api/type-LightOccluder2D.md#entry-59cf2b9a13a5ea) — Дополнительные методы в дампе Windows
+- [LightOccluder2D · `get_occluder_polygon() → OccluderPolygon2D`](../api/type-LightOccluder2D.md#entry-8e01d20e7274e7) — Дополнительные методы в дампе Windows
+- [TileData · `get_occluder_polygon(layer_id: int, polygon_index: int, flip_h: bool = false, flip_v: bool = false, transpose: bool = false) → OccluderPolygon2D`](../api/type-TileData.md#entry-8be38c5b021847) — Методы
+- [TileData · `get_occluder_polygons_count(layer_id: int) → int`](../api/type-TileData.md#entry-43539b8eaae51d) — Методы
+- [TileSet · `get_occlusion_layer_light_mask(layer_index: int) → int`](../api/type-TileSet.md#entry-2de69d1213180f) — Методы
+- [TileSet · `get_occlusion_layer_sdf_collision(layer_index: int) → bool`](../api/type-TileSet.md#entry-5a2bcd75e0884f) — Методы
+- [TileSet · `get_occlusion_layers_count() → int`](../api/type-TileSet.md#entry-0c044763a8bd25) — Методы
+- [GridMap · `get_octant_coords_from_cell_coords(cell_coords: Vector3i) → Vector3i`](../api/type-GridMap.md#entry-6d4123a7c5b727) — Методы
+- [GridMap · `get_octant_size() → int`](../api/type-GridMap.md#entry-3f82477bc60ab8) — Дополнительные методы в дампе Windows
+- [GridMap · `get_octants_in_bounds(bounds: AABB) → Vector3i[]`](../api/type-GridMap.md#entry-df263f24249761) — Методы
+- [VoxelGIData · `get_octree_cells() → PackedByteArray`](../api/type-VoxelGIData.md#entry-dcd6f56047ddaa) — Методы
+- [VoxelGIData · `get_octree_size() → Vector3`](../api/type-VoxelGIData.md#entry-a54f8f7ed0f259) — Методы
+- [OpenXRAnalogThresholdModifier · `get_off_haptic() → OpenXRHapticBase`](../api/type-OpenXRAnalogThresholdModifier.md#entry-0a013a08778e85) — Дополнительные методы в дампе Windows
+- [OpenXRDpadBindingModifier · `get_off_haptic() → OpenXRHapticBase`](../api/type-OpenXRDpadBindingModifier.md#entry-0a013a08778e85) — Дополнительные методы в дампе Windows
+- [OpenXRAnalogThresholdModifier · `get_off_threshold() → float`](../api/type-OpenXRAnalogThresholdModifier.md#entry-1223642094ab14) — Дополнительные методы в дампе Windows
+- [AStarGrid2D · `get_offset() → Vector2`](../api/type-AStarGrid2D.md#entry-6e5df15c6ede7f) — Дополнительные методы в дампе Windows
+- [AnimatedSprite2D · `get_offset() → Vector2`](../api/type-AnimatedSprite2D.md#entry-6e5df15c6ede7f) — Дополнительные методы в дампе Windows
+- [Camera2D · `get_offset() → Vector2`](../api/type-Camera2D.md#entry-6e5df15c6ede7f) — Дополнительные методы в дампе Windows
+- [CanvasLayer · `get_offset() → Vector2`](../api/type-CanvasLayer.md#entry-6e5df15c6ede7f) — Дополнительные методы в дампе Windows
+- [CharFXTransform · `get_offset() → Vector2`](../api/type-CharFXTransform.md#entry-6e5df15c6ede7f) — Дополнительные методы в дампе Windows
+- [Control · `get_offset(offset: int) → float`](../api/type-Control.md#entry-0eb8c46a5b2851) — Методы
+- [FastNoiseLite · `get_offset() → Vector3`](../api/type-FastNoiseLite.md#entry-748516d37187b3) — Дополнительные методы в дампе Windows
+- [Gradient · `get_offset(point: int) → float`](../api/type-Gradient.md#entry-55a3cd55e93ad9) — Методы
+- [Label3D · `get_offset() → Vector2`](../api/type-Label3D.md#entry-6e5df15c6ede7f) — Дополнительные методы в дампе Windows
+- [Polygon2D · `get_offset() → Vector2`](../api/type-Polygon2D.md#entry-6e5df15c6ede7f) — Дополнительные методы в дампе Windows
+- [RDVertexAttribute · `get_offset() → int`](../api/type-RDVertexAttribute.md#entry-21947a10b30637) — Дополнительные методы в дампе Windows
+- [Sprite2D · `get_offset() → Vector2`](../api/type-Sprite2D.md#entry-6e5df15c6ede7f) — Дополнительные методы в дампе Windows
+- [SpriteBase3D · `get_offset() → Vector2`](../api/type-SpriteBase3D.md#entry-6e5df15c6ede7f) — Дополнительные методы в дампе Windows
+- [StyleBox · `get_offset() → Vector2`](../api/type-StyleBox.md#entry-2372ee06af45ab) — Методы
+- [TextMesh · `get_offset() → Vector2`](../api/type-TextMesh.md#entry-6e5df15c6ede7f) — Дополнительные методы в дампе Windows
+- [TabBar · `get_offset_buttons_visible() → bool`](../api/type-TabBar.md#entry-0e5678f905a988) — Методы
+- [MobileVRInterface · `get_offset_rect() → Rect2`](../api/type-MobileVRInterface.md#entry-5b540197800703) — Дополнительные методы в дампе Windows
+- [Time · `get_offset_string_from_offset_minutes(offset_minutes: int) → String`](../api/type-Time.md#entry-2d014fe5b3d1f0) — Методы
+- [Control · `get_offset_transform_pivot() → Vector2`](../api/type-Control.md#entry-84b15ad4957722) — Дополнительные методы в дампе Windows
+- [Control · `get_offset_transform_pivot_ratio() → Vector2`](../api/type-Control.md#entry-aad3284824bcd6) — Дополнительные методы в дампе Windows
+- [Control · `get_offset_transform_position() → Vector2`](../api/type-Control.md#entry-0fcd91f3396c2e) — Дополнительные методы в дампе Windows
+- [Control · `get_offset_transform_position_ratio() → Vector2`](../api/type-Control.md#entry-e93e578c33adfc) — Дополнительные методы в дампе Windows
+- [Control · `get_offset_transform_rotation() → float`](../api/type-Control.md#entry-daf807b4604efc) — Дополнительные методы в дампе Windows
+- [Control · `get_offset_transform_scale() → Vector2`](../api/type-Control.md#entry-ef2359f5511cba) — Дополнительные методы в дампе Windows
+- [Gradient · `get_offsets() → PackedFloat32Array`](../api/type-Gradient.md#entry-3cb40ce910f18d) — Дополнительные методы в дампе Windows
+- [AcceptDialog · `get_ok_button() → Button`](../api/type-AcceptDialog.md#entry-151f4747462132) — Методы
+- [AcceptDialog · `get_ok_button_text() → String`](../api/type-AcceptDialog.md#entry-b5497f9a759029) — Дополнительные методы в дампе Windows
+- [OpenXRAnalogThresholdModifier · `get_on_haptic() → OpenXRHapticBase`](../api/type-OpenXRAnalogThresholdModifier.md#entry-53bba165533673) — Дополнительные методы в дампе Windows
+- [OpenXRDpadBindingModifier · `get_on_haptic() → OpenXRHapticBase`](../api/type-OpenXRDpadBindingModifier.md#entry-53bba165533673) — Дополнительные методы в дампе Windows
+- [OpenXRAnalogThresholdModifier · `get_on_threshold() → float`](../api/type-OpenXRAnalogThresholdModifier.md#entry-8d28ad1704874d) — Дополнительные методы в дампе Windows
+- [AnimatedTexture · `get_one_shot() → bool`](../api/type-AnimatedTexture.md#entry-94323b37171e7b) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_one_shot() → bool`](../api/type-CPUParticles2D.md#entry-94323b37171e7b) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_one_shot() → bool`](../api/type-CPUParticles3D.md#entry-94323b37171e7b) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_one_shot() → bool`](../api/type-GPUParticles2D.md#entry-94323b37171e7b) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_one_shot() → bool`](../api/type-GPUParticles3D.md#entry-94323b37171e7b) — Дополнительные методы в дампе Windows
+- [CollisionPolygon2D · `get_one_way_collision_direction() → Vector2`](../api/type-CollisionPolygon2D.md#entry-1f7c78ab3ace3a) — Дополнительные методы в дампе Windows
+- [CollisionShape2D · `get_one_way_collision_direction() → Vector2`](../api/type-CollisionShape2D.md#entry-1f7c78ab3ace3a) — Дополнительные методы в дампе Windows
+- [CollisionPolygon2D · `get_one_way_collision_margin() → float`](../api/type-CollisionPolygon2D.md#entry-ecfc1c9264f98c) — Дополнительные методы в дампе Windows
+- [CollisionShape2D · `get_one_way_collision_margin() → float`](../api/type-CollisionShape2D.md#entry-ecfc1c9264f98c) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeClamp · `get_op_type() → enum::VisualShaderNodeClamp.OpType`](../api/type-VisualShaderNodeClamp.md#entry-638a699a5ab455) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeDerivativeFunc · `get_op_type() → enum::VisualShaderNodeDerivativeFunc.OpType`](../api/type-VisualShaderNodeDerivativeFunc.md#entry-35415d04ba2d41) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeMix · `get_op_type() → enum::VisualShaderNodeMix.OpType`](../api/type-VisualShaderNodeMix.md#entry-ba73adec1bfcba) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeMultiplyAdd · `get_op_type() → enum::VisualShaderNodeMultiplyAdd.OpType`](../api/type-VisualShaderNodeMultiplyAdd.md#entry-fa132ba957f713) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeParticleRandomness · `get_op_type() → enum::VisualShaderNodeParticleRandomness.OpType`](../api/type-VisualShaderNodeParticleRandomness.md#entry-9f65df919033df) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeRemap · `get_op_type() → enum::VisualShaderNodeRemap.OpType`](../api/type-VisualShaderNodeRemap.md#entry-0ff908f25f9681) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeSmoothStep · `get_op_type() → enum::VisualShaderNodeSmoothStep.OpType`](../api/type-VisualShaderNodeSmoothStep.md#entry-fdaab236647393) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeStep · `get_op_type() → enum::VisualShaderNodeStep.OpType`](../api/type-VisualShaderNodeStep.md#entry-b7dcb0fec99159) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeSwitch · `get_op_type() → enum::VisualShaderNodeSwitch.OpType`](../api/type-VisualShaderNodeSwitch.md#entry-4a380bf27a7f92) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeVectorBase · `get_op_type() → enum::VisualShaderNodeVectorBase.OpType`](../api/type-VisualShaderNodeVectorBase.md#entry-5ea7d41d42ac37) — Дополнительные методы в дампе Windows
+- [DirAccess · `get_open_error() → int`](../api/type-DirAccess.md#entry-107b39b337079e) — Методы
+- [FileAccess · `get_open_error() → int`](../api/type-FileAccess.md#entry-107b39b337079e) — Методы
+- [EditorInterface · `get_open_scene_roots() → Node[]`](../api/type-EditorInterface.md#entry-8092e46f004fcb) — Методы
+- [EditorInterface · `get_open_scenes() → PackedStringArray`](../api/type-EditorInterface.md#entry-7a00ee314e6fe8) — Методы
+- [ScriptEditor · `get_open_script_editors() → ScriptEditorBase[]`](../api/type-ScriptEditor.md#entry-420ea34e7821f0) — Методы
+- [ScriptEditor · `get_open_scripts() → Script[]`](../api/type-ScriptEditor.md#entry-8a1c068587cde7) — Методы
+- [FontFile · `get_opentype_feature_overrides() → Dictionary`](../api/type-FontFile.md#entry-5bec8ebba79d87) — Дополнительные методы в дампе Windows
+- [Font · `get_opentype_features() → Dictionary`](../api/type-Font.md#entry-4df93af1cb4d24) — Методы
+- [OpenXRExtensionWrapper · `get_openxr_api() → OpenXRAPIExtension`](../api/type-OpenXRExtensionWrapper.md#entry-f3bdf6f4226ae6) — Методы
+- [OpenXRAPIExtension · `get_openxr_version() → int`](../api/type-OpenXRAPIExtension.md#entry-0d24ee42bcc783) — Методы
+- [CSGShape3D · `get_operation() → enum::CSGShape3D.Operation`](../api/type-CSGShape3D.md#entry-1d99a058734e47) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeColorOp · `get_operator() → enum::VisualShaderNodeColorOp.Operator`](../api/type-VisualShaderNodeColorOp.md#entry-9ac84b6c3cd746) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeFloatOp · `get_operator() → enum::VisualShaderNodeFloatOp.Operator`](../api/type-VisualShaderNodeFloatOp.md#entry-c8dccd4ccaddbc) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeIntOp · `get_operator() → enum::VisualShaderNodeIntOp.Operator`](../api/type-VisualShaderNodeIntOp.md#entry-24e36525ec1c8c) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTransformOp · `get_operator() → enum::VisualShaderNodeTransformOp.Operator`](../api/type-VisualShaderNodeTransformOp.md#entry-f396c02347ec0b) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTransformVecMult · `get_operator() → enum::VisualShaderNodeTransformVecMult.Operator`](../api/type-VisualShaderNodeTransformVecMult.md#entry-c064f128423d1c) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeUIntOp · `get_operator() → enum::VisualShaderNodeUIntOp.Operator`](../api/type-VisualShaderNodeUIntOp.md#entry-3c9e817fdd584b) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeVectorOp · `get_operator() → enum::VisualShaderNodeVectorOp.Operator`](../api/type-VisualShaderNodeVectorOp.md#entry-a62d6a51865653) — Дополнительные методы в дампе Windows
+- [EditorExportPlugin · `get_option(name: StringName) → Variant`](../api/type-EditorExportPlugin.md#entry-2703951b75a8ae) — Методы
+- [FileDialog · `get_option_count() → int`](../api/type-FileDialog.md#entry-9fdfc33267c33e) — Дополнительные методы в дампе Windows
+- [FileDialog · `get_option_default(option: int) → int`](../api/type-FileDialog.md#entry-3a035b476afc70) — Методы
+- [VisualShaderNodeCustom · `get_option_index(option: int) → int`](../api/type-VisualShaderNodeCustom.md#entry-23c4b5f580b61a) — Методы
+- [FileDialog · `get_option_name(option: int) → String`](../api/type-FileDialog.md#entry-4a0c7ed75e631f) — Методы
+- [EditorScenePostImportPlugin · `get_option_value(name: StringName) → Variant`](../api/type-EditorScenePostImportPlugin.md#entry-58693c1493b0d4) — Методы
+- [FileDialog · `get_option_values(option: int) → PackedStringArray`](../api/type-FileDialog.md#entry-fc814c50159918) — Методы
+- [WebXRInterface · `get_optional_features() → String`](../api/type-WebXRInterface.md#entry-ebc88009138d09) — Дополнительные методы в дампе Windows
+- [Dictionary · `get_or_add(key: Variant, default: Variant = null) → Variant`](../api/type-Dictionary.md#entry-1046048d3a46b6) — Методы
+- [TranslationServer · `get_or_add_domain(domain: StringName) → TranslationDomain`](../api/type-TranslationServer.md#entry-f4f02494c814e2) — Методы
+- [EditorExportPreset · `get_or_env(name: StringName, env_var: String) → Variant`](../api/type-EditorExportPreset.md#entry-b9f7968e22c91f) — Методы
+- [ProjectSettings · `get_order(name: String) → int`](../api/type-ProjectSettings.md#entry-5f86b5bcb1f001) — Методы
+- [PlaneMesh · `get_orientation() → enum::PlaneMesh.Orientation`](../api/type-PlaneMesh.md#entry-187df38de5cfad) — Дополнительные методы в дампе Windows
+- [TextLine · `get_orientation() → enum::TextServer.Orientation`](../api/type-TextLine.md#entry-1fa45f4673d8f3) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_orientation() → enum::TextServer.Orientation`](../api/type-TextParagraph.md#entry-1fa45f4673d8f3) — Дополнительные методы в дампе Windows
+- [Transform2D · `get_origin() → Vector2`](../api/type-Transform2D.md#entry-0d0a81ee317213) — Методы
+- [LookAtModifier3D · `get_origin_bone() → int`](../api/type-LookAtModifier3D.md#entry-0de341634693af) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_origin_bone_name() → String`](../api/type-LookAtModifier3D.md#entry-32705eae1ae9e1) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_origin_external_node() → NodePath`](../api/type-LookAtModifier3D.md#entry-cfff0346eabd7b) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_origin_from() → enum::LookAtModifier3D.OriginFrom`](../api/type-LookAtModifier3D.md#entry-3f4d647eb5cb90) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_origin_offset() → Vector3`](../api/type-LookAtModifier3D.md#entry-ba407a544e1cf3) — Дополнительные методы в дампе Windows
+- [ReflectionProbe · `get_origin_offset() → Vector3`](../api/type-ReflectionProbe.md#entry-ba407a544e1cf3) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_origin_safe_margin() → float`](../api/type-LookAtModifier3D.md#entry-c3dddc8dd55f77) — Дополнительные методы в дампе Windows
+- [MissingNode · `get_original_class() → String`](../api/type-MissingNode.md#entry-15488afde5dc51) — Дополнительные методы в дампе Windows
+- [MissingResource · `get_original_class() → String`](../api/type-MissingResource.md#entry-15488afde5dc51) — Дополнительные методы в дампе Windows
+- [GLTFAnimation · `get_original_name() → String`](../api/type-GLTFAnimation.md#entry-a5b96c0d0033ae) — Дополнительные методы в дампе Windows
+- [GLTFMesh · `get_original_name() → String`](../api/type-GLTFMesh.md#entry-a5b96c0d0033ae) — Дополнительные методы в дампе Windows
+- [GLTFNode · `get_original_name() → String`](../api/type-GLTFNode.md#entry-a5b96c0d0033ae) — Дополнительные методы в дампе Windows
+- [MissingNode · `get_original_scene() → String`](../api/type-MissingNode.md#entry-7fd4d932857681) — Дополнительные методы в дампе Windows
+- [Node · `get_orphan_node_ids() → int[]`](../api/type-Node.md#entry-233d0c35cd5648) — Методы
+- [GridMap · `get_orthogonal_index_from_basis(basis: Basis) → int`](../api/type-GridMap.md#entry-338df6c0d877e1) — Методы
+- [EditorExportPlatform · `get_os_name() → String`](../api/type-EditorExportPlatform.md#entry-0cad18babb500d) — Методы
+- [Font · `get_ot_name_strings() → Dictionary`](../api/type-Font.md#entry-69230c76ae638c) — Методы
+- [WebSocketMultiplayerPeer · `get_outbound_buffer_size() → int`](../api/type-WebSocketMultiplayerPeer.md#entry-22d5855769e0e8) — Дополнительные методы в дампе Windows
+- [WebSocketPeer · `get_outbound_buffer_size() → int`](../api/type-WebSocketPeer.md#entry-22d5855769e0e8) — Дополнительные методы в дампе Windows
+- [GLTFLight · `get_outer_cone_angle() → float`](../api/type-GLTFLight.md#entry-68344ea76fe5b3) — Дополнительные методы в дампе Windows
+- [CSGTorus3D · `get_outer_radius() → float`](../api/type-CSGTorus3D.md#entry-507402604246c7) — Дополнительные методы в дампе Windows
+- [TorusMesh · `get_outer_radius() → float`](../api/type-TorusMesh.md#entry-507402604246c7) — Дополнительные методы в дампе Windows
+- [NavigationPolygon · `get_outline(idx: int) → PackedVector2Array`](../api/type-NavigationPolygon.md#entry-c49bbc0b7ddf4d) — Методы
+- [LabelSettings · `get_outline_color() → Color`](../api/type-LabelSettings.md#entry-ae4f78653e2426) — Дополнительные методы в дампе Windows
+- [NavigationPolygon · `get_outline_count() → int`](../api/type-NavigationPolygon.md#entry-386b5c6458ef65) — Методы
+- [Label3D · `get_outline_modulate() → Color`](../api/type-Label3D.md#entry-cd30fa92325e20) — Дополнительные методы в дампе Windows
+- [Label3D · `get_outline_render_priority() → int`](../api/type-Label3D.md#entry-49e074dde2ca0a) — Дополнительные методы в дампе Windows
+- [Label3D · `get_outline_size() → int`](../api/type-Label3D.md#entry-9e01b9c0789b31) — Дополнительные методы в дампе Windows
+- [LabelSettings · `get_outline_size() → int`](../api/type-LabelSettings.md#entry-9e01b9c0789b31) — Дополнительные методы в дампе Windows
+- [PacketPeerStream · `get_output_buffer_max_size() → int`](../api/type-PacketPeerStream.md#entry-648c37f306a161) — Дополнительные методы в дампе Windows
+- [AudioServer · `get_output_device() → String`](../api/type-AudioServer.md#entry-3abcb3a6c0a3fc) — Дополнительные методы в дампе Windows
+- [AudioServer · `get_output_device_list() → PackedStringArray`](../api/type-AudioServer.md#entry-e73c60c17c9169) — Методы
+- [AudioServer · `get_output_latency() → float`](../api/type-AudioServer.md#entry-7efe0eec585897) — Методы
+- [Window · `get_output_max_linear_value() → float`](../api/type-Window.md#entry-b3aa3b7e05694c) — Методы
+- [GraphNode · `get_output_port_color(port_idx: int) → Color`](../api/type-GraphNode.md#entry-c5a554d33b0577) — Методы
+- [GraphNode · `get_output_port_count() → int`](../api/type-GraphNode.md#entry-2b8d952b234334) — Методы
+- [VisualShaderNodeGroupBase · `get_output_port_count() → int`](../api/type-VisualShaderNodeGroupBase.md#entry-2b8d952b234334) — Методы
+- [VisualShaderNode · `get_output_port_for_preview() → int`](../api/type-VisualShaderNode.md#entry-29168d4434de8b) — Дополнительные методы в дампе Windows
+- [GraphNode · `get_output_port_position(port_idx: int) → Vector2`](../api/type-GraphNode.md#entry-4c0ae432b449bd) — Методы
+- [GraphNode · `get_output_port_slot(port_idx: int) → int`](../api/type-GraphNode.md#entry-37eaffce82bb85) — Методы
+- [GraphNode · `get_output_port_type(port_idx: int) → int`](../api/type-GraphNode.md#entry-4b7aca3b6de34c) — Методы
+- [VisualShaderNodeGroupBase · `get_outputs() → String`](../api/type-VisualShaderNodeGroupBase.md#entry-afe7ae41055d28) — Методы
+- [TextureProgressBar · `get_over_texture() → Texture2D`](../api/type-TextureProgressBar.md#entry-317b89883b1ade) — Дополнительные методы в дампе Windows
+- [Area2D · `get_overlapping_areas() → Area2D[]`](../api/type-Area2D.md#entry-a13fb53de1d5aa) — Методы
+- [Area3D · `get_overlapping_areas() → Area3D[]`](../api/type-Area3D.md#entry-d7d374f5f6ea78) — Методы
+- [Area2D · `get_overlapping_bodies() → Node2D[]`](../api/type-Area2D.md#entry-aeabb5423c5a02) — Методы
+- [Area3D · `get_overlapping_bodies() → Node3D[]`](../api/type-Area3D.md#entry-740d6a7e239ca9) — Методы
+- [BoneAttachment3D · `get_override_pose() → bool`](../api/type-BoneAttachment3D.md#entry-0d68498a6a4606) — Дополнительные методы в дампе Windows
+- [MobileVRInterface · `get_oversample() → float`](../api/type-MobileVRInterface.md#entry-2960c522cefe9f) — Дополнительные методы в дампе Windows
+- [AudioEffectPitchShift · `get_oversampling() → int`](../api/type-AudioEffectPitchShift.md#entry-d4e19e5e0ba0e6) — Дополнительные методы в дампе Windows
+- [FontFile · `get_oversampling() → float`](../api/type-FontFile.md#entry-b6cc918883ec5b) — Дополнительные методы в дампе Windows
+- [SystemFont · `get_oversampling() → float`](../api/type-SystemFont.md#entry-b6cc918883ec5b) — Дополнительные методы в дампе Windows
+- [Viewport · `get_oversampling() → float`](../api/type-Viewport.md#entry-3f3639c70e2bf1) — Методы
+- [Viewport · `get_oversampling_override() → float`](../api/type-Viewport.md#entry-ab49d9395111f8) — Дополнительные методы в дампе Windows
+- [CanvasItem · `get_oversampling_with_scale() → enum::CanvasItem.OversamplingWithScale`](../api/type-CanvasItem.md#entry-7c8a5cbed6bc21) — Дополнительные методы в дампе Windows
+- [TLSOptions · `get_own_certificate() → X509Certificate`](../api/type-TLSOptions.md#entry-f94cf2766f44bf) — Методы
+- [Node · `get_owner() → Node`](../api/type-Node.md#entry-a0d56a8b40106b) — Дополнительные методы в дампе Windows
+- [PacketPeer · `get_packet() → PackedByteArray`](../api/type-PacketPeer.md#entry-7eb7c3c75bd9af) — Методы
+- [MultiplayerPeer · `get_packet_channel() → int`](../api/type-MultiplayerPeer.md#entry-b211466a63d5e2) — Методы
+- [OggPacketSequence · `get_packet_data() → typedarray::Array`](../api/type-OggPacketSequence.md#entry-db7836019d5641) — Дополнительные методы в дампе Windows
+- [PacketPeer · `get_packet_error() → int`](../api/type-PacketPeer.md#entry-9e332d0b3314d7) — Методы
+- [ENetPacketPeer · `get_packet_flags() → int`](../api/type-ENetPacketPeer.md#entry-1379e90d2bc909) — Методы
+- [OggPacketSequence · `get_packet_granule_positions() → PackedInt64Array`](../api/type-OggPacketSequence.md#entry-00a9b41fd980bf) — Дополнительные методы в дампе Windows
+- [PacketPeerUDP · `get_packet_ip() → String`](../api/type-PacketPeerUDP.md#entry-c9ea15ad9617c6) — Методы
+- [MultiplayerPeer · `get_packet_mode() → int`](../api/type-MultiplayerPeer.md#entry-1ae498bcbe5273) — Методы
+- [MultiplayerPeer · `get_packet_peer() → int`](../api/type-MultiplayerPeer.md#entry-0cbea3f8158386) — Методы
+- [PacketPeerUDP · `get_packet_port() → int`](../api/type-PacketPeerUDP.md#entry-301d265f3c2b3a) — Методы
+- [AudioStreamOggVorbis · `get_packet_sequence() → OggPacketSequence`](../api/type-AudioStreamOggVorbis.md#entry-321e1d7a2f019d) — Дополнительные методы в дампе Windows
+- [Range · `get_page() → float`](../api/type-Range.md#entry-94cb9dfb5ac4b5) — Дополнительные методы в дампе Windows
+- [Font · `get_palette_colors(index: int) → PackedColorArray`](../api/type-Font.md#entry-74e30fb24d6354) — Методы
+- [Font · `get_palette_count() → int`](../api/type-Font.md#entry-e49be77349f856) — Методы
+- [FontVariation · `get_palette_custom_colors() → PackedColorArray`](../api/type-FontVariation.md#entry-10f19603f5a060) — Дополнительные методы в дампе Windows
+- [FontVariation · `get_palette_index() → int`](../api/type-FontVariation.md#entry-2e1ae69ad336e8) — Дополнительные методы в дампе Windows
+- [Font · `get_palette_name(index: int) → String`](../api/type-Font.md#entry-6200d6f609a77e) — Методы
+- [AudioEffectPanner · `get_pan() → float`](../api/type-AudioEffectPanner.md#entry-48a028244d81e4) — Дополнительные методы в дампе Windows
+- [AudioEffectStereoEnhance · `get_pan_pullout() → float`](../api/type-AudioEffectStereoEnhance.md#entry-eeb28a49349d14) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_panning_scheme() → enum::GraphEdit.PanningScheme`](../api/type-GraphEdit.md#entry-7a03d247ace3e5) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer2D · `get_panning_strength() → float`](../api/type-AudioStreamPlayer2D.md#entry-bb8ff439875f9e) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_panning_strength() → float`](../api/type-AudioStreamPlayer3D.md#entry-bb8ff439875f9e) — Дополнительные методы в дампе Windows
+- [PanoramaSkyMaterial · `get_panorama() → Texture2D`](../api/type-PanoramaSkyMaterial.md#entry-ff87a762788782) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_paragraph_count() → int`](../api/type-RichTextLabel.md#entry-b2bc7f7a253494) — Методы
+- [RichTextLabel · `get_paragraph_offset(paragraph: int) → float`](../api/type-RichTextLabel.md#entry-92eaec5c4aed09) — Методы
+- [Label · `get_paragraph_separator() → String`](../api/type-Label.md#entry-164cf57f0c05d0) — Дополнительные методы в дампе Windows
+- [LabelSettings · `get_paragraph_spacing() → float`](../api/type-LabelSettings.md#entry-1492625b3d9e35) — Дополнительные методы в дампе Windows
+- [ConeTwistJoint3D · `get_param(param: int) → float`](../api/type-ConeTwistJoint3D.md#entry-b83b159f2414cd) — Методы
+- [HingeJoint3D · `get_param(param: int) → float`](../api/type-HingeJoint3D.md#entry-b83b159f2414cd) — Методы
+- [Light3D · `get_param(param: int) → float`](../api/type-Light3D.md#entry-b83b159f2414cd) — Методы
+- [ParticleProcessMaterial · `get_param(param: int) → Vector2`](../api/type-ParticleProcessMaterial.md#entry-025f6de2c048b2) — Методы
+- [PinJoint3D · `get_param(param: int) → float`](../api/type-PinJoint3D.md#entry-b83b159f2414cd) — Методы
+- [SliderJoint3D · `get_param(param: int) → float`](../api/type-SliderJoint3D.md#entry-b83b159f2414cd) — Методы
+- [CPUParticles2D · `get_param_curve(param: int) → Curve`](../api/type-CPUParticles2D.md#entry-19759984fd93e9) — Методы
+- [CPUParticles3D · `get_param_curve(param: int) → Curve`](../api/type-CPUParticles3D.md#entry-19759984fd93e9) — Методы
+- [CPUParticles2D · `get_param_max(param: int) → float`](../api/type-CPUParticles2D.md#entry-6ff25dd0d8b87b) — Методы
+- [CPUParticles3D · `get_param_max(param: int) → float`](../api/type-CPUParticles3D.md#entry-6ff25dd0d8b87b) — Методы
+- [ParticleProcessMaterial · `get_param_max(param: int) → float`](../api/type-ParticleProcessMaterial.md#entry-6ff25dd0d8b87b) — Методы
+- [CPUParticles2D · `get_param_min(param: int) → float`](../api/type-CPUParticles2D.md#entry-1052df004cce9a) — Методы
+- [CPUParticles3D · `get_param_min(param: int) → float`](../api/type-CPUParticles3D.md#entry-1052df004cce9a) — Методы
+- [ParticleProcessMaterial · `get_param_min(param: int) → float`](../api/type-ParticleProcessMaterial.md#entry-1052df004cce9a) — Методы
+- [ParticleProcessMaterial · `get_param_texture(param: int) → Texture2D`](../api/type-ParticleProcessMaterial.md#entry-017d529ee518f4) — Методы
+- [Generic6DOFJoint3D · `get_param_x(param: int) → float`](../api/type-Generic6DOFJoint3D.md#entry-09caf7373139a2) — Методы
+- [Generic6DOFJoint3D · `get_param_y(param: int) → float`](../api/type-Generic6DOFJoint3D.md#entry-e62c9045254c25) — Методы
+- [Generic6DOFJoint3D · `get_param_z(param: int) → float`](../api/type-Generic6DOFJoint3D.md#entry-c64f742dcb8711) — Методы
+- [AnimationNode · `get_parameter(name: StringName) → Variant`](../api/type-AnimationNode.md#entry-0e6580ddc3ba5c) — Методы
+- [VisualShaderNodeParameter · `get_parameter_name() → String`](../api/type-VisualShaderNodeParameter.md#entry-40161dc4e42607) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeParameterRef · `get_parameter_name() → String`](../api/type-VisualShaderNodeParameterRef.md#entry-40161dc4e42607) — Дополнительные методы в дампе Windows
+- [EditorFileSystemDirectory · `get_parent() → EditorFileSystemDirectory`](../api/type-EditorFileSystemDirectory.md#entry-da54a4e53d14ec) — Методы
+- [GLTFNode · `get_parent() → int`](../api/type-GLTFNode.md#entry-b140ff5b63e9c7) — Дополнительные методы в дампе Windows
+- [Node · `get_parent() → Node`](../api/type-Node.md#entry-a9744f121a645a) — Методы
+- [OpenXRSpatialComponentParentList · `get_parent(index: int) → RID`](../api/type-OpenXRSpatialComponentParentList.md#entry-372e7b68287c70) — Методы
+- [TreeItem · `get_parent() → TreeItem`](../api/type-TreeItem.md#entry-2a20ed30057862) — Методы
+- [Control · `get_parent_area_size() → Vector2`](../api/type-Control.md#entry-f2e564336f784e) — Методы
+- [ClassDB · `get_parent_class(class: StringName) → StringName`](../api/type-ClassDB.md#entry-33f82c582d28c6) — Методы
+- [SoftBody3D · `get_parent_collision_ignore() → NodePath`](../api/type-SoftBody3D.md#entry-6287269dc7ecb4) — Дополнительные методы в дампе Windows
+- [Control · `get_parent_control() → Control`](../api/type-Control.md#entry-33ed94004fc9af) — Методы
+- [Node3D · `get_parent_node_3d() → Node3D`](../api/type-Node3D.md#entry-89920ce123b33e) — Методы
+- [SkeletonIK3D · `get_parent_skeleton() → Skeleton3D`](../api/type-SkeletonIK3D.md#entry-8349f711bb188a) — Методы
+- [Skeleton3D · `get_parentless_bones() → PackedInt32Array`](../api/type-Skeleton3D.md#entry-6cffaa38057bc1) — Методы
+- [NavigationPolygon · `get_parsed_collision_mask() → int`](../api/type-NavigationPolygon.md#entry-f9ac135b494d91) — Дополнительные методы в дампе Windows
+- [NavigationPolygon · `get_parsed_collision_mask_value(layer_number: int) → bool`](../api/type-NavigationPolygon.md#entry-8dfd5ac098f144) — Методы
+- [NavigationMesh · `get_parsed_geometry_type() → enum::NavigationMesh.ParsedGeometryType`](../api/type-NavigationMesh.md#entry-26a7ed8059bd29) — Дополнительные методы в дампе Windows
+- [NavigationPolygon · `get_parsed_geometry_type() → enum::NavigationPolygon.ParsedGeometryType`](../api/type-NavigationPolygon.md#entry-816bfbd03c7f72) — Дополнительные методы в дампе Windows
+- [JSON · `get_parsed_text() → String`](../api/type-JSON.md#entry-e1aa6cb12daf09) — Методы
+- [RichTextLabel · `get_parsed_text() → String`](../api/type-RichTextLabel.md#entry-e1aa6cb12daf09) — Методы
+- [StreamPeer · `get_partial_data(bytes: int) → Array`](../api/type-StreamPeer.md#entry-bf18a9ec48c986) — Методы
+- [CPUParticles2D · `get_particle_flag(particle_flag: int) → bool`](../api/type-CPUParticles2D.md#entry-3762215e960c7f) — Методы
+- [CPUParticles3D · `get_particle_flag(particle_flag: int) → bool`](../api/type-CPUParticles3D.md#entry-3762215e960c7f) — Методы
+- [ParticleProcessMaterial · `get_particle_flag(particle_flag: int) → bool`](../api/type-ParticleProcessMaterial.md#entry-3762215e960c7f) — Методы
+- [BaseMaterial3D · `get_particles_anim_h_frames() → int`](../api/type-BaseMaterial3D.md#entry-24583f9eac7436) — Дополнительные методы в дампе Windows
+- [CanvasItemMaterial · `get_particles_anim_h_frames() → int`](../api/type-CanvasItemMaterial.md#entry-24583f9eac7436) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_particles_anim_loop() → bool`](../api/type-BaseMaterial3D.md#entry-2f4f4ae181bb22) — Дополнительные методы в дампе Windows
+- [CanvasItemMaterial · `get_particles_anim_loop() → bool`](../api/type-CanvasItemMaterial.md#entry-2f4f4ae181bb22) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_particles_anim_v_frames() → int`](../api/type-BaseMaterial3D.md#entry-c9f8184cd47e89) — Дополнительные методы в дампе Windows
+- [CanvasItemMaterial · `get_particles_anim_v_frames() → int`](../api/type-CanvasItemMaterial.md#entry-c9f8184cd47e89) — Дополнительные методы в дампе Windows
+- [CanvasItemMaterial · `get_particles_animation() → bool`](../api/type-CanvasItemMaterial.md#entry-b18fd4506bb5c0) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_pascal_string() → String`](../api/type-FileAccess.md#entry-d35ea6b24be724) — Методы
+- [RDPipelineRasterizationState · `get_patch_control_points() → int`](../api/type-RDPipelineRasterizationState.md#entry-a5753d3523f569) — Дополнительные методы в дампе Windows
+- [NinePatchRect · `get_patch_margin(margin: int) → int`](../api/type-NinePatchRect.md#entry-79a74599b52a7f) — Методы
+- [EditorExportPreset · `get_patches() → PackedStringArray`](../api/type-EditorExportPreset.md#entry-8db384f4d221da) — Методы
+- [EditorFileSystemDirectory · `get_path() → String`](../api/type-EditorFileSystemDirectory.md#entry-90c7e91e0e1e2a) — Методы
+- [FileAccess · `get_path() → String`](../api/type-FileAccess.md#entry-90c7e91e0e1e2a) — Методы
+- [NavigationPathQueryResult2D · `get_path() → PackedVector2Array`](../api/type-NavigationPathQueryResult2D.md#entry-4dcb21aba59f2e) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryResult3D · `get_path() → PackedVector3Array`](../api/type-NavigationPathQueryResult3D.md#entry-c0146c3bdff557) — Дополнительные методы в дампе Windows
+- [Node · `get_path() → NodePath`](../api/type-Node.md#entry-0c551e538e335e) — Методы
+- [Resource · `get_path() → String`](../api/type-Resource.md#entry-c4f3ee428d77ac) — Дополнительные методы в дампе Windows
+- [SceneState · `get_path() → String`](../api/type-SceneState.md#entry-90c7e91e0e1e2a) — Методы
+- [SplineIK3D · `get_path_3d(index: int) → NodePath`](../api/type-SplineIK3D.md#entry-4c180ecb3296c1) — Методы
+- [FileAccess · `get_path_absolute() → String`](../api/type-FileAccess.md#entry-e473ccdb3931d2) — Методы
+- [OpenXRIPBinding · `get_path_count() → int`](../api/type-OpenXRIPBinding.md#entry-b16dd4d12d7874) — Методы
+- [NavigationAgent2D · `get_path_desired_distance() → float`](../api/type-NavigationAgent2D.md#entry-1bba7a4b67b817) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_path_desired_distance() → float`](../api/type-NavigationAgent3D.md#entry-1bba7a4b67b817) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_path_height_offset() → float`](../api/type-NavigationAgent3D.md#entry-b212d478842d87) — Дополнительные методы в дампе Windows
+- [CSGPolygon3D · `get_path_interval() → float`](../api/type-CSGPolygon3D.md#entry-47dd16729d2fe7) — Дополнительные методы в дампе Windows
+- [CSGPolygon3D · `get_path_interval_type() → enum::CSGPolygon3D.PathIntervalType`](../api/type-CSGPolygon3D.md#entry-8937cc8a473a1b) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_path_length() → float`](../api/type-NavigationAgent2D.md#entry-8c93103a9becee) — Методы
+- [NavigationAgent3D · `get_path_length() → float`](../api/type-NavigationAgent3D.md#entry-8c93103a9becee) — Методы
+- [NavigationPathQueryResult2D · `get_path_length() → float`](../api/type-NavigationPathQueryResult2D.md#entry-38e2008e821003) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryResult3D · `get_path_length() → float`](../api/type-NavigationPathQueryResult3D.md#entry-38e2008e821003) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_path_max_distance() → float`](../api/type-NavigationAgent2D.md#entry-7eb7121d7acb1b) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_path_max_distance() → float`](../api/type-NavigationAgent3D.md#entry-7eb7121d7acb1b) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_path_metadata_flags() → bitfield::NavigationPathQueryParameters2D.PathMetadataFlags`](../api/type-NavigationAgent2D.md#entry-a12dfd6d991164) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_path_metadata_flags() → bitfield::NavigationPathQueryParameters3D.PathMetadataFlags`](../api/type-NavigationAgent3D.md#entry-b6efb1f36841bf) — Дополнительные методы в дампе Windows
+- [CSGPolygon3D · `get_path_node() → NodePath`](../api/type-CSGPolygon3D.md#entry-9d12308b57b599) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryResult2D · `get_path_owner_ids() → PackedInt64Array`](../api/type-NavigationPathQueryResult2D.md#entry-8157dde399b727) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryResult3D · `get_path_owner_ids() → PackedInt64Array`](../api/type-NavigationPathQueryResult3D.md#entry-8157dde399b727) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_path_postprocessing() → enum::NavigationPathQueryParameters2D.PathPostProcessing`](../api/type-NavigationAgent2D.md#entry-f767f4e786f1b8) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_path_postprocessing() → enum::NavigationPathQueryParameters3D.PathPostProcessing`](../api/type-NavigationAgent3D.md#entry-eb1f91b889a581) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_path_postprocessing() → enum::NavigationPathQueryParameters2D.PathPostProcessing`](../api/type-NavigationPathQueryParameters2D.md#entry-f767f4e786f1b8) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_path_postprocessing() → enum::NavigationPathQueryParameters3D.PathPostProcessing`](../api/type-NavigationPathQueryParameters3D.md#entry-eb1f91b889a581) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_path_return_max_length() → float`](../api/type-NavigationAgent2D.md#entry-92434c755b006d) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_path_return_max_length() → float`](../api/type-NavigationAgent3D.md#entry-92434c755b006d) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_path_return_max_length() → float`](../api/type-NavigationPathQueryParameters2D.md#entry-92434c755b006d) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_path_return_max_length() → float`](../api/type-NavigationPathQueryParameters3D.md#entry-92434c755b006d) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_path_return_max_radius() → float`](../api/type-NavigationAgent2D.md#entry-c044ce2eabdddb) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_path_return_max_radius() → float`](../api/type-NavigationAgent3D.md#entry-c044ce2eabdddb) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_path_return_max_radius() → float`](../api/type-NavigationPathQueryParameters2D.md#entry-c044ce2eabdddb) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_path_return_max_radius() → float`](../api/type-NavigationPathQueryParameters3D.md#entry-c044ce2eabdddb) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryResult2D · `get_path_rids() → typedarray::RID`](../api/type-NavigationPathQueryResult2D.md#entry-b29d97238567a0) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryResult3D · `get_path_rids() → typedarray::RID`](../api/type-NavigationPathQueryResult3D.md#entry-b29d97238567a0) — Дополнительные методы в дампе Windows
+- [CSGPolygon3D · `get_path_rotation() → enum::CSGPolygon3D.PathRotation`](../api/type-CSGPolygon3D.md#entry-bf1bf9864e7e99) — Дополнительные методы в дампе Windows
+- [CSGPolygon3D · `get_path_rotation_accurate() → bool`](../api/type-CSGPolygon3D.md#entry-fd5148985f0f43) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_path_search_max_distance() → float`](../api/type-NavigationAgent2D.md#entry-e64a6a3e2e19d6) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_path_search_max_distance() → float`](../api/type-NavigationAgent3D.md#entry-e64a6a3e2e19d6) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_path_search_max_distance() → float`](../api/type-NavigationPathQueryParameters2D.md#entry-e64a6a3e2e19d6) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_path_search_max_distance() → float`](../api/type-NavigationPathQueryParameters3D.md#entry-e64a6a3e2e19d6) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_path_search_max_polygons() → int`](../api/type-NavigationAgent2D.md#entry-fd465071bef317) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_path_search_max_polygons() → int`](../api/type-NavigationAgent3D.md#entry-fd465071bef317) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_path_search_max_polygons() → int`](../api/type-NavigationPathQueryParameters2D.md#entry-fd465071bef317) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_path_search_max_polygons() → int`](../api/type-NavigationPathQueryParameters3D.md#entry-fd465071bef317) — Дополнительные методы в дампе Windows
+- [CSGPolygon3D · `get_path_simplify_angle() → float`](../api/type-CSGPolygon3D.md#entry-69030f071cdc4b) — Дополнительные методы в дампе Windows
+- [Node · `get_path_to(node: Node, use_unique_path: bool = false) → NodePath`](../api/type-Node.md#entry-7bd43c661c9aae) — Методы
+- [NavigationPathQueryResult2D · `get_path_types() → PackedInt32Array`](../api/type-NavigationPathQueryResult2D.md#entry-9de2526cf6727b) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryResult3D · `get_path_types() → PackedInt32Array`](../api/type-NavigationPathQueryResult3D.md#entry-9de2526cf6727b) — Дополнительные методы в дампе Windows
+- [CSGPolygon3D · `get_path_u_distance() → float`](../api/type-CSGPolygon3D.md#entry-ef683dd158b3cf) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_pathfinding_algorithm() → enum::NavigationPathQueryParameters2D.PathfindingAlgorithm`](../api/type-NavigationAgent2D.md#entry-51e437ab41ccaf) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_pathfinding_algorithm() → enum::NavigationPathQueryParameters3D.PathfindingAlgorithm`](../api/type-NavigationAgent3D.md#entry-a880d4e80c4c1c) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_pathfinding_algorithm() → enum::NavigationPathQueryParameters2D.PathfindingAlgorithm`](../api/type-NavigationPathQueryParameters2D.md#entry-51e437ab41ccaf) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_pathfinding_algorithm() → enum::NavigationPathQueryParameters3D.PathfindingAlgorithm`](../api/type-NavigationPathQueryParameters3D.md#entry-a880d4e80c4c1c) — Дополнительные методы в дампе Windows
+- [OpenXRIPBinding · `get_paths() → PackedStringArray`](../api/type-OpenXRIPBinding.md#entry-d06976b3f318a5) — Дополнительные методы в дампе Windows
+- [RegEx · `get_pattern() → String`](../api/type-RegEx.md#entry-a3b578449394c8) — Методы
+- [TileMap · `get_pattern(layer: int, coords_array: Vector2i[]) → TileMapPattern`](../api/type-TileMap.md#entry-6110a0b38c99e6) — Методы
+- [TileMapLayer · `get_pattern(coords_array: Vector2i[]) → TileMapPattern`](../api/type-TileMapLayer.md#entry-4595262e7d820e) — Методы
+- [TileSet · `get_pattern(index: int = -1) → TileMapPattern`](../api/type-TileSet.md#entry-1bcb88249180f9) — Методы
+- [TileSet · `get_patterns_count() → int`](../api/type-TileSet.md#entry-e324b52772b113) — Методы
+- [AnimatedTexture · `get_pause() → bool`](../api/type-AnimatedTexture.md#entry-ca71e2500d690e) — Дополнительные методы в дампе Windows
+- [ENetMultiplayerPeer · `get_peer(id: int) → ENetPacketPeer`](../api/type-ENetMultiplayerPeer.md#entry-b0e5dc4af6fb00) — Методы
+- [WebRTCMultiplayerPeer · `get_peer(peer_id: int) → Dictionary`](../api/type-WebRTCMultiplayerPeer.md#entry-71b374c41f868f) — Методы
+- [WebSocketMultiplayerPeer · `get_peer(peer_id: int) → WebSocketPeer`](../api/type-WebSocketMultiplayerPeer.md#entry-18e02363453064) — Методы
+- [WebSocketMultiplayerPeer · `get_peer_address(id: int) → String`](../api/type-WebSocketMultiplayerPeer.md#entry-6b65cd89bdf289) — Методы
+- [WebSocketMultiplayerPeer · `get_peer_port(id: int) → int`](../api/type-WebSocketMultiplayerPeer.md#entry-71a1e63dc3f7f0) — Методы
+- [ENetConnection · `get_peers() → ENetPacketPeer[]`](../api/type-ENetConnection.md#entry-01f240619f8152) — Методы
+- [MultiplayerAPI · `get_peers() → PackedInt32Array`](../api/type-MultiplayerAPI.md#entry-b57a4aae254af0) — Методы
+- [WebRTCMultiplayerPeer · `get_peers() → Dictionary`](../api/type-WebRTCMultiplayerPeer.md#entry-392c00ba48e351) — Методы
+- [InputEventMouseMotion · `get_pen_inverted() → bool`](../api/type-InputEventMouseMotion.md#entry-da46bf5b061197) — Дополнительные методы в дампе Windows
+- [InputEventScreenDrag · `get_pen_inverted() → bool`](../api/type-InputEventScreenDrag.md#entry-da46bf5b061197) — Дополнительные методы в дампе Windows
+- [TranslationServer · `get_percent_sign(locale: String) → String`](../api/type-TranslationServer.md#entry-c63809f42599df) — Методы
+- [RenderingDevice · `get_perf_report() → String`](../api/type-RenderingDevice.md#entry-c21803ff04bbb2) — Методы
+- [OpenXRSpatialAnchorCapability · `get_persistence_context_handle(persistence_context: RID) → int`](../api/type-OpenXRSpatialAnchorCapability.md#entry-9732d6e52529b8) — Методы
+- [OpenXRSpatialContextPersistenceConfig · `get_persistence_contexts() → Array`](../api/type-OpenXRSpatialContextPersistenceConfig.md#entry-af277d56c3f022) — Методы
+- [OpenXRSpatialComponentPersistenceList · `get_persistent_state(index: int) → int`](../api/type-OpenXRSpatialComponentPersistenceList.md#entry-9cddea69a6f921) — Методы
+- [OpenXRSpatialComponentPersistenceList · `get_persistent_uuid(index: int) → String`](../api/type-OpenXRSpatialComponentPersistenceList.md#entry-eae186d13855d2) — Методы
+- [GLTFCamera · `get_perspective() → bool`](../api/type-GLTFCamera.md#entry-2fb41f0730471d) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DPhysicalBones · `get_physical_bone_chain_length() → int`](../api/type-SkeletonModification2DPhysicalBones.md#entry-dceb5e1d1142fb) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DPhysicalBones · `get_physical_bone_node(joint_idx: int) → NodePath`](../api/type-SkeletonModification2DPhysicalBones.md#entry-d01f8b84dc50f2) — Методы
+- [InputEventKey · `get_physical_keycode() → enum::Key`](../api/type-InputEventKey.md#entry-f7b5a58b5c452f) — Дополнительные методы в дампе Windows
+- [InputEventKey · `get_physical_keycode_with_modifiers() → int`](../api/type-InputEventKey.md#entry-56845004d7f922) — Методы
+- [Engine · `get_physics_frames() → int`](../api/type-Engine.md#entry-9c2117a70acaa5) — Методы
+- [Engine · `get_physics_interpolation_fraction() → float`](../api/type-Engine.md#entry-2debe88d5acd3d) — Методы
+- [Node · `get_physics_interpolation_mode() → enum::Node.PhysicsInterpolationMode`](../api/type-Node.md#entry-0c2dfad63a9741) — Дополнительные методы в дампе Windows
+- [MultiMesh · `get_physics_interpolation_quality() → enum::MultiMesh.PhysicsInterpolationQuality`](../api/type-MultiMesh.md#entry-0491d8ba945102) — Дополнительные методы в дампе Windows
+- [Engine · `get_physics_jitter_fix() → float`](../api/type-Engine.md#entry-b4c69f4a1cc5d6) — Дополнительные методы в дампе Windows
+- [TileSet · `get_physics_layer_collision_layer(layer_index: int) → int`](../api/type-TileSet.md#entry-293c3045c74ac8) — Методы
+- [TileSet · `get_physics_layer_collision_mask(layer_index: int) → int`](../api/type-TileSet.md#entry-4bda5f8f9f69f9) — Методы
+- [TileSet · `get_physics_layer_collision_priority(layer_index: int) → float`](../api/type-TileSet.md#entry-71b7a65201af7d) — Методы
+- [TileSet · `get_physics_layer_physics_material(layer_index: int) → PhysicsMaterial`](../api/type-TileSet.md#entry-46569c17f67e03) — Методы
+- [TileSet · `get_physics_layers_count() → int`](../api/type-TileSet.md#entry-b871a80f481cb8) — Методы
+- [GridMap · `get_physics_material() → PhysicsMaterial`](../api/type-GridMap.md#entry-7db3b5c033566e) — Дополнительные методы в дампе Windows
+- [RigidBody2D · `get_physics_material_override() → PhysicsMaterial`](../api/type-RigidBody2D.md#entry-1e273cbf47055f) — Дополнительные методы в дампе Windows
+- [RigidBody3D · `get_physics_material_override() → PhysicsMaterial`](../api/type-RigidBody3D.md#entry-1e273cbf47055f) — Дополнительные методы в дампе Windows
+- [StaticBody2D · `get_physics_material_override() → PhysicsMaterial`](../api/type-StaticBody2D.md#entry-1e273cbf47055f) — Дополнительные методы в дампе Windows
+- [StaticBody3D · `get_physics_material_override() → PhysicsMaterial`](../api/type-StaticBody3D.md#entry-1e273cbf47055f) — Дополнительные методы в дампе Windows
+- [Viewport · `get_physics_object_picking() → bool`](../api/type-Viewport.md#entry-9622aaa75c8107) — Дополнительные методы в дампе Windows
+- [Viewport · `get_physics_object_picking_first_only() → bool`](../api/type-Viewport.md#entry-454f31f302d2eb) — Дополнительные методы в дампе Windows
+- [Viewport · `get_physics_object_picking_sort() → bool`](../api/type-Viewport.md#entry-01f4fe0ca8abae) — Дополнительные методы в дампе Windows
+- [Node · `get_physics_process_delta_time() → float`](../api/type-Node.md#entry-8a81861c47253f) — Методы
+- [Node · `get_physics_process_priority() → int`](../api/type-Node.md#entry-dfea9de55d0346) — Дополнительные методы в дампе Windows
+- [TileMapLayer · `get_physics_quadrant_size() → int`](../api/type-TileMapLayer.md#entry-d2cb87836b9935) — Дополнительные методы в дампе Windows
+- [SoftBody3D · `get_physics_rid() → RID`](../api/type-SoftBody3D.md#entry-5e826991a98b53) — Методы
+- [Engine · `get_physics_ticks_per_second() → int`](../api/type-Engine.md#entry-cee14cca585f80) — Дополнительные методы в дампе Windows
+- [ColorPicker · `get_pick_color() → Color`](../api/type-ColorPicker.md#entry-439c694ce8f8bb) — Дополнительные методы в дампе Windows
+- [ColorPickerButton · `get_pick_color() → Color`](../api/type-ColorPickerButton.md#entry-439c694ce8f8bb) — Дополнительные методы в дампе Windows
+- [ColorPickerButton · `get_picker() → ColorPicker`](../api/type-ColorPickerButton.md#entry-430a644a78009f) — Методы
+- [ColorPicker · `get_picker_shape() → enum::ColorPicker.PickerShapeType`](../api/type-ColorPicker.md#entry-423db9ad093e23) — Дополнительные методы в дампе Windows
+- [InputEventMIDI · `get_pitch() → int`](../api/type-InputEventMIDI.md#entry-659f229de1312a) — Дополнительные методы в дампе Windows
+- [AudioEffectPitchShift · `get_pitch_scale() → float`](../api/type-AudioEffectPitchShift.md#entry-445fee1a4294e6) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer · `get_pitch_scale() → float`](../api/type-AudioStreamPlayer.md#entry-445fee1a4294e6) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer2D · `get_pitch_scale() → float`](../api/type-AudioStreamPlayer2D.md#entry-445fee1a4294e6) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_pitch_scale() → float`](../api/type-AudioStreamPlayer3D.md#entry-445fee1a4294e6) — Дополнительные методы в дампе Windows
+- [Control · `get_pivot_offset() → Vector2`](../api/type-Control.md#entry-5c4b3915dff26f) — Дополнительные методы в дампе Windows
+- [Control · `get_pivot_offset_ratio() → Vector2`](../api/type-Control.md#entry-eb0dae0240ee02) — Дополнительные методы в дампе Windows
+- [Image · `get_pixel(x: int, y: int) → Color`](../api/type-Image.md#entry-4cd50ec5b46b4e) — Методы
+- [Label3D · `get_pixel_size() → float`](../api/type-Label3D.md#entry-83626ba90cc3f9) — Дополнительные методы в дампе Windows
+- [SpriteBase3D · `get_pixel_size() → float`](../api/type-SpriteBase3D.md#entry-83626ba90cc3f9) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_pixel_size() → float`](../api/type-TextMesh.md#entry-83626ba90cc3f9) — Дополнительные методы в дампе Windows
+- [Projection · `get_pixels_per_meter(for_pixel_width: int) → int`](../api/type-Projection.md#entry-ba833de0cd3c54) — Методы
+- [Image · `get_pixelv(point: Vector2i) → Color`](../api/type-Image.md#entry-9f4c1012356bab) — Методы
+- [LineEdit · `get_placeholder() → String`](../api/type-LineEdit.md#entry-2d0847ba517c34) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_placeholder() → String`](../api/type-TextEdit.md#entry-2d0847ba517c34) — Дополнительные методы в дампе Windows
+- [WorldBoundaryShape3D · `get_plane() → Plane`](../api/type-WorldBoundaryShape3D.md#entry-e15d8d1aacdd0c) — Дополнительные методы в дампе Windows
+- [XRAnchor3D · `get_plane() → Plane`](../api/type-XRAnchor3D.md#entry-ac84d7b3420c0b) — Методы
+- [OpenXRPlaneTracker · `get_plane_alignment() → enum::OpenXRSpatialComponentPlaneAlignmentList.PlaneAlignment`](../api/type-OpenXRPlaneTracker.md#entry-99a5ec4cd5a983) — Дополнительные методы в дампе Windows
+- [OpenXRSpatialComponentPlaneAlignmentList · `get_plane_alignment(index: int) → int`](../api/type-OpenXRSpatialComponentPlaneAlignmentList.md#entry-4183f8454625da) — Методы
+- [MeshConvexDecompositionSettings · `get_plane_downsampling() → int`](../api/type-MeshConvexDecompositionSettings.md#entry-7555494db27567) — Дополнительные методы в дампе Windows
+- [OpenXRPlaneTracker · `get_plane_label() → String`](../api/type-OpenXRPlaneTracker.md#entry-eb438a8cadb020) — Дополнительные методы в дампе Windows
+- [OpenXRSpatialComponentPlaneSemanticLabelList · `get_plane_semantic_label(index: int) → int`](../api/type-OpenXRSpatialComponentPlaneSemanticLabelList.md#entry-43dc4c162415a9) — Методы
+- [CharacterBody3D · `get_platform_angular_velocity() → Vector3`](../api/type-CharacterBody3D.md#entry-da30026f600063) — Методы
+- [CharacterBody2D · `get_platform_floor_layers() → int`](../api/type-CharacterBody2D.md#entry-56f53e1b30ccb0) — Дополнительные методы в дампе Windows
+- [CharacterBody3D · `get_platform_floor_layers() → int`](../api/type-CharacterBody3D.md#entry-56f53e1b30ccb0) — Дополнительные методы в дампе Windows
+- [CharacterBody2D · `get_platform_on_leave() → enum::CharacterBody2D.PlatformOnLeave`](../api/type-CharacterBody2D.md#entry-0d27c8f9881301) — Дополнительные методы в дампе Windows
+- [CharacterBody3D · `get_platform_on_leave() → enum::CharacterBody3D.PlatformOnLeave`](../api/type-CharacterBody3D.md#entry-77558705cb8dbb) — Дополнительные методы в дампе Windows
+- [CharacterBody2D · `get_platform_velocity() → Vector2`](../api/type-CharacterBody2D.md#entry-17a70f925a533a) — Методы
+- [CharacterBody3D · `get_platform_velocity() → Vector3`](../api/type-CharacterBody3D.md#entry-13a5762841769b) — Методы
+- [CharacterBody2D · `get_platform_wall_layers() → int`](../api/type-CharacterBody2D.md#entry-c8e45a8d0d33cb) — Дополнительные методы в дампе Windows
+- [CharacterBody3D · `get_platform_wall_layers() → int`](../api/type-CharacterBody3D.md#entry-c8e45a8d0d33cb) — Дополнительные методы в дампе Windows
+- [XRInterface · `get_play_area() → PackedVector3Array`](../api/type-XRInterface.md#entry-301b4b49492bf7) — Методы
+- [XRInterface · `get_play_area_mode() → enum::XRInterface.PlayAreaMode`](../api/type-XRInterface.md#entry-e3fbcc9ca75879) — Дополнительные методы в дампе Windows
+- [AnimationNodeAnimation · `get_play_mode() → enum::AnimationNodeAnimation.PlayMode`](../api/type-AnimationNodeAnimation.md#entry-ae3c3f43df67f0) — Дополнительные методы в дампе Windows
+- [OpenXRAPIExtension · `get_play_space() → int`](../api/type-OpenXRAPIExtension.md#entry-0aef562e29124e) — Методы
+- [AudioStreamRandomizer · `get_playback_mode() → enum::AudioStreamRandomizer.PlaybackMode`](../api/type-AudioStreamRandomizer.md#entry-a8c95135a47ca8) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayback · `get_playback_position() → float`](../api/type-AudioStreamPlayback.md#entry-abdde94b6d6c8a) — Методы
+- [AudioStreamPlayer · `get_playback_position() → float`](../api/type-AudioStreamPlayer.md#entry-abdde94b6d6c8a) — Методы
+- [AudioStreamPlayer2D · `get_playback_position() → float`](../api/type-AudioStreamPlayer2D.md#entry-abdde94b6d6c8a) — Методы
+- [AudioStreamPlayer3D · `get_playback_position() → float`](../api/type-AudioStreamPlayer3D.md#entry-abdde94b6d6c8a) — Методы
+- [AudioServer · `get_playback_speed_scale() → float`](../api/type-AudioServer.md#entry-d954af85d94604) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer · `get_playback_type() → enum::AudioServer.PlaybackType`](../api/type-AudioStreamPlayer.md#entry-09cf4af15ac9ac) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer2D · `get_playback_type() → enum::AudioServer.PlaybackType`](../api/type-AudioStreamPlayer2D.md#entry-09cf4af15ac9ac) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_playback_type() → enum::AudioServer.PlaybackType`](../api/type-AudioStreamPlayer3D.md#entry-09cf4af15ac9ac) — Дополнительные методы в дампе Windows
+- [EditorInterface · `get_playing_scene() → String`](../api/type-EditorInterface.md#entry-266bfb0bcc95d7) — Методы
+- [AnimatedSprite2D · `get_playing_speed() → float`](../api/type-AnimatedSprite2D.md#entry-e027de20c3ab88) — Методы
+- [AnimatedSprite3D · `get_playing_speed() → float`](../api/type-AnimatedSprite3D.md#entry-e027de20c3ab88) — Методы
+- [AnimationPlayer · `get_playing_speed() → float`](../api/type-AnimationPlayer.md#entry-e027de20c3ab88) — Методы
+- [EditorNode3DGizmo · `get_plugin() → EditorNode3DGizmoPlugin`](../api/type-EditorNode3DGizmo.md#entry-be8dc507d93d29) — Методы
+- [EditorPlugin · `get_plugin_version() → String`](../api/type-EditorPlugin.md#entry-e05d378221e48f) — Методы
+- [Translation · `get_plural_message(src_message: StringName, src_plural_message: StringName, n: int, context: StringName = &"") → StringName`](../api/type-Translation.md#entry-3aeb2be200472c) — Методы
+- [TranslationServer · `get_plural_rules(locale: String) → String`](../api/type-TranslationServer.md#entry-e51ead3cc0ae19) — Методы
+- [Translation · `get_plural_rules_override() → String`](../api/type-Translation.md#entry-9847fc29917938) — Дополнительные методы в дампе Windows
+- [AStar2D · `get_point_capacity() → int`](../api/type-AStar2D.md#entry-36124981f2a90c) — Методы
+- [AStar3D · `get_point_capacity() → int`](../api/type-AStar3D.md#entry-36124981f2a90c) — Методы
+- [AStar2D · `get_point_connections(id: int) → PackedInt64Array`](../api/type-AStar2D.md#entry-ea3a1698610b60) — Методы
+- [AStar3D · `get_point_connections(id: int) → PackedInt64Array`](../api/type-AStar3D.md#entry-ea3a1698610b60) — Методы
+- [AStar2D · `get_point_count() → int`](../api/type-AStar2D.md#entry-2343ebf51d6402) — Методы
+- [AStar3D · `get_point_count() → int`](../api/type-AStar3D.md#entry-2343ebf51d6402) — Методы
+- [Curve · `get_point_count() → int`](../api/type-Curve.md#entry-02bc39f84e2c30) — Дополнительные методы в дампе Windows
+- [Curve2D · `get_point_count() → int`](../api/type-Curve2D.md#entry-02bc39f84e2c30) — Дополнительные методы в дампе Windows
+- [Curve3D · `get_point_count() → int`](../api/type-Curve3D.md#entry-02bc39f84e2c30) — Дополнительные методы в дампе Windows
+- [Gradient · `get_point_count() → int`](../api/type-Gradient.md#entry-2343ebf51d6402) — Методы
+- [Line2D · `get_point_count() → int`](../api/type-Line2D.md#entry-2343ebf51d6402) — Методы
+- [AStarGrid2D · `get_point_data_in_region(region: Rect2i) → Dictionary[]`](../api/type-AStarGrid2D.md#entry-272f6066cd3fda) — Методы
+- [AStar2D · `get_point_ids() → PackedInt64Array`](../api/type-AStar2D.md#entry-361081c7296436) — Методы
+- [AStar3D · `get_point_ids() → PackedInt64Array`](../api/type-AStar3D.md#entry-361081c7296436) — Методы
+- [Curve2D · `get_point_in(idx: int) → Vector2`](../api/type-Curve2D.md#entry-bd3085c2ce0363) — Методы
+- [Curve3D · `get_point_in(idx: int) → Vector3`](../api/type-Curve3D.md#entry-029dcb4e1d892c) — Методы
+- [Curve · `get_point_left_mode(index: int) → int`](../api/type-Curve.md#entry-71b00ec09f6077) — Методы
+- [Curve · `get_point_left_tangent(index: int) → float`](../api/type-Curve.md#entry-90ac236c18df06) — Методы
+- [Curve2D · `get_point_out(idx: int) → Vector2`](../api/type-Curve2D.md#entry-413920211411c4) — Методы
+- [Curve3D · `get_point_out(idx: int) → Vector3`](../api/type-Curve3D.md#entry-f78162a7491825) — Методы
+- [AStar2D · `get_point_path(from_id: int, to_id: int, allow_partial_path: bool = false) → PackedVector2Array`](../api/type-AStar2D.md#entry-6187c97b471193) — Методы
+- [AStar3D · `get_point_path(from_id: int, to_id: int, allow_partial_path: bool = false) → PackedVector3Array`](../api/type-AStar3D.md#entry-f62d1a126519b9) — Методы
+- [AStarGrid2D · `get_point_path(from_id: Vector2i, to_id: Vector2i, allow_partial_path: bool = false) → PackedVector2Array`](../api/type-AStarGrid2D.md#entry-77e26c3c723dd9) — Методы
+- [PolygonPathFinder · `get_point_penalty(idx: int) → float`](../api/type-PolygonPathFinder.md#entry-f1b4d0c3f8e428) — Методы
+- [AStar2D · `get_point_position(id: int) → Vector2`](../api/type-AStar2D.md#entry-3155c3fda0f7e0) — Методы
+- [AStar3D · `get_point_position(id: int) → Vector3`](../api/type-AStar3D.md#entry-11e577734cee02) — Методы
+- [AStarGrid2D · `get_point_position(id: Vector2i) → Vector2`](../api/type-AStarGrid2D.md#entry-ec76521324fdf6) — Методы
+- [Curve · `get_point_position(index: int) → Vector2`](../api/type-Curve.md#entry-4f0d881727e0f6) — Методы
+- [Curve2D · `get_point_position(idx: int) → Vector2`](../api/type-Curve2D.md#entry-9ccc3517ea35c6) — Методы
+- [Curve3D · `get_point_position(idx: int) → Vector3`](../api/type-Curve3D.md#entry-20f04a2cb1095c) — Методы
+- [Line2D · `get_point_position(index: int) → Vector2`](../api/type-Line2D.md#entry-4f0d881727e0f6) — Методы
+- [Curve · `get_point_right_mode(index: int) → int`](../api/type-Curve.md#entry-f41b3144a7fa29) — Методы
+- [Curve · `get_point_right_tangent(index: int) → float`](../api/type-Curve.md#entry-a8fd6ceaf29a7f) — Методы
+- [BaseMaterial3D · `get_point_size() → float`](../api/type-BaseMaterial3D.md#entry-ae43fc16919847) — Дополнительные методы в дампе Windows
+- [Curve3D · `get_point_tilt(idx: int) → float`](../api/type-Curve3D.md#entry-bae91af3319df1) — Методы
+- [SoftBody3D · `get_point_transform(point_index: int) → Vector3`](../api/type-SoftBody3D.md#entry-0da0d675475f41) — Методы
+- [AStar2D · `get_point_weight_scale(id: int) → float`](../api/type-AStar2D.md#entry-99ec387ca6f7cf) — Методы
+- [AStar3D · `get_point_weight_scale(id: int) → float`](../api/type-AStar3D.md#entry-99ec387ca6f7cf) — Методы
+- [AStarGrid2D · `get_point_weight_scale(id: Vector2i) → float`](../api/type-AStarGrid2D.md#entry-84a30ebe52f427) — Методы
+- [ConvexPolygonShape2D · `get_points() → PackedVector2Array`](../api/type-ConvexPolygonShape2D.md#entry-eca6c915353760) — Дополнительные методы в дампе Windows
+- [ConvexPolygonShape3D · `get_points() → PackedVector3Array`](../api/type-ConvexPolygonShape3D.md#entry-b73a2e3926e720) — Дополнительные методы в дампе Windows
+- [Line2D · `get_points() → PackedVector2Array`](../api/type-Line2D.md#entry-eca6c915353760) — Дополнительные методы в дампе Windows
+- [TwoBoneIK3D · `get_pole_direction(index: int) → int`](../api/type-TwoBoneIK3D.md#entry-92fb56f6de4274) — Методы
+- [TwoBoneIK3D · `get_pole_direction_vector(index: int) → Vector3`](../api/type-TwoBoneIK3D.md#entry-a7ba7b4274daf1) — Методы
+- [TwoBoneIK3D · `get_pole_node(index: int) → NodePath`](../api/type-TwoBoneIK3D.md#entry-09b1deecebf414) — Методы
+- [CSGPolygon3D · `get_polygon() → PackedVector2Array`](../api/type-CSGPolygon3D.md#entry-903384ed5b42fd) — Дополнительные методы в дампе Windows
+- [CollisionPolygon2D · `get_polygon() → PackedVector2Array`](../api/type-CollisionPolygon2D.md#entry-903384ed5b42fd) — Дополнительные методы в дампе Windows
+- [CollisionPolygon3D · `get_polygon() → PackedVector2Array`](../api/type-CollisionPolygon3D.md#entry-903384ed5b42fd) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_polygon(idx: int) → PackedInt32Array`](../api/type-NavigationMesh.md#entry-cbb9abb29478ec) — Методы
+- [NavigationPolygon · `get_polygon(idx: int) → PackedInt32Array`](../api/type-NavigationPolygon.md#entry-cbb9abb29478ec) — Методы
+- [OccluderPolygon2D · `get_polygon() → PackedVector2Array`](../api/type-OccluderPolygon2D.md#entry-903384ed5b42fd) — Дополнительные методы в дампе Windows
+- [Polygon2D · `get_polygon() → PackedVector2Array`](../api/type-Polygon2D.md#entry-903384ed5b42fd) — Дополнительные методы в дампе Windows
+- [PolygonOccluder3D · `get_polygon() → PackedVector2Array`](../api/type-PolygonOccluder3D.md#entry-903384ed5b42fd) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_polygon_count() → int`](../api/type-NavigationMesh.md#entry-c7e3840d1fb83b) — Методы
+- [NavigationPolygon · `get_polygon_count() → int`](../api/type-NavigationPolygon.md#entry-c7e3840d1fb83b) — Методы
+- [Polygon2D · `get_polygons() → Array`](../api/type-Polygon2D.md#entry-1fd0194f47d89b) — Дополнительные методы в дампе Windows
+- [AudioStreamPolyphonic · `get_polyphony() → int`](../api/type-AudioStreamPolyphonic.md#entry-bc27345d9179e8) — Дополнительные методы в дампе Windows
+- [ColorPickerButton · `get_popup() → PopupPanel`](../api/type-ColorPickerButton.md#entry-4ae0118260a9cc) — Методы
+- [MenuButton · `get_popup() → PopupMenu`](../api/type-MenuButton.md#entry-0b23c97e7b4bc9) — Методы
+- [OptionButton · `get_popup() → PopupMenu`](../api/type-OptionButton.md#entry-0b23c97e7b4bc9) — Методы
+- [TabContainer · `get_popup() → Popup`](../api/type-TabContainer.md#entry-5192db895c61df) — Методы
+- [NativeMenu · `get_popup_close_callback(rid: RID) → Callable`](../api/type-NativeMenu.md#entry-839cb04b39c32d) — Методы
+- [NativeMenu · `get_popup_open_callback(rid: RID) → Callable`](../api/type-NativeMenu.md#entry-949eee8a27350a) — Методы
+- [VisualShaderNodeReroute · `get_port_type() → int`](../api/type-VisualShaderNodeReroute.md#entry-0c38d1199b9b93) — Методы
+- [TextEdit · `get_pos_at_line_column(line: int, column: int) → Vector2i`](../api/type-TextEdit.md#entry-cad3ec7c2bc6b3) — Методы
+- [XRNode3D · `get_pose() → XRPose`](../api/type-XRNode3D.md#entry-9821ec3f2347ad) — Методы
+- [XRPositionalTracker · `get_pose(name: StringName) → XRPose`](../api/type-XRPositionalTracker.md#entry-d4b689f9ead1c9) — Методы
+- [XRNode3D · `get_pose_name() → StringName`](../api/type-XRNode3D.md#entry-6571baa3d1ca10) — Дополнительные методы в дампе Windows
+- [CameraFeed · `get_position() → int`](../api/type-CameraFeed.md#entry-d6134bc5f1dfbe) — Методы
+- [Control · `get_position() → Vector2`](../api/type-Control.md#entry-00dc35fe223535) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_position() → int`](../api/type-FileAccess.md#entry-d6134bc5f1dfbe) — Методы
+- [GLTFNode · `get_position() → Vector3`](../api/type-GLTFNode.md#entry-a1f26b27eb3e53) — Дополнительные методы в дампе Windows
+- [InputEventGesture · `get_position() → Vector2`](../api/type-InputEventGesture.md#entry-00dc35fe223535) — Дополнительные методы в дампе Windows
+- [InputEventMouse · `get_position() → Vector2`](../api/type-InputEventMouse.md#entry-00dc35fe223535) — Дополнительные методы в дампе Windows
+- [InputEventScreenDrag · `get_position() → Vector2`](../api/type-InputEventScreenDrag.md#entry-00dc35fe223535) — Дополнительные методы в дампе Windows
+- [InputEventScreenTouch · `get_position() → Vector2`](../api/type-InputEventScreenTouch.md#entry-00dc35fe223535) — Дополнительные методы в дампе Windows
+- [KinematicCollision2D · `get_position() → Vector2`](../api/type-KinematicCollision2D.md#entry-3945438b1d0c42) — Методы
+- [KinematicCollision3D · `get_position(collision_index: int = 0) → Vector3`](../api/type-KinematicCollision3D.md#entry-23dd9e94abac24) — Методы
+- [Node2D · `get_position() → Vector2`](../api/type-Node2D.md#entry-00dc35fe223535) — Дополнительные методы в дампе Windows
+- [Node3D · `get_position() → Vector3`](../api/type-Node3D.md#entry-a1f26b27eb3e53) — Дополнительные методы в дампе Windows
+- [PhysicsPointQueryParameters2D · `get_position() → Vector2`](../api/type-PhysicsPointQueryParameters2D.md#entry-00dc35fe223535) — Дополнительные методы в дампе Windows
+- [PhysicsPointQueryParameters3D · `get_position() → Vector3`](../api/type-PhysicsPointQueryParameters3D.md#entry-a1f26b27eb3e53) — Дополнительные методы в дампе Windows
+- [StreamPeerBuffer · `get_position() → int`](../api/type-StreamPeerBuffer.md#entry-d6134bc5f1dfbe) — Методы
+- [Window · `get_position() → Vector2i`](../api/type-Window.md#entry-db428f33488db4) — Дополнительные методы в дампе Windows
+- [CharacterBody2D · `get_position_delta() → Vector2`](../api/type-CharacterBody2D.md#entry-5276b336070657) — Методы
+- [CharacterBody3D · `get_position_delta() → Vector3`](../api/type-CharacterBody3D.md#entry-50fc13b3a84ff5) — Методы
+- [GraphElement · `get_position_offset() → Vector2`](../api/type-GraphElement.md#entry-540562fc09037a) — Дополнительные методы в дампе Windows
+- [SpringBoneCollision3D · `get_position_offset() → Vector3`](../api/type-SpringBoneCollision3D.md#entry-c2ba30def9dad6) — Дополнительные методы в дампе Windows
+- [Camera2D · `get_position_smoothing_speed() → float`](../api/type-Camera2D.md#entry-1c40b5f6934af8) — Дополнительные методы в дампе Windows
+- [Window · `get_position_with_decorations() → Vector2i`](../api/type-Window.md#entry-8fe28541cb071b) — Методы
+- [Viewport · `get_positional_shadow_atlas_16_bits() → bool`](../api/type-Viewport.md#entry-024ad591fddd27) — Дополнительные методы в дампе Windows
+- [Viewport · `get_positional_shadow_atlas_quadrant_subdiv(quadrant: int) → int`](../api/type-Viewport.md#entry-8b058c013fb9bb) — Методы
+- [Viewport · `get_positional_shadow_atlas_size() → int`](../api/type-Viewport.md#entry-be00c37fb91c0f) — Дополнительные методы в дампе Windows
+- [AudioEffectDistortion · `get_post_gain() → float`](../api/type-AudioEffectDistortion.md#entry-fe10a1f8933d5d) — Дополнительные методы в дампе Windows
+- [AudioEffectDistortion · `get_pre_gain() → float`](../api/type-AudioEffectDistortion.md#entry-3d43a1da684435) — Дополнительные методы в дампе Windows
+- [AudioEffectHardLimiter · `get_pre_gain_db() → float`](../api/type-AudioEffectHardLimiter.md#entry-5d64d634d2be58) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_pre_process_time() → float`](../api/type-CPUParticles2D.md#entry-89464699aebd98) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_pre_process_time() → float`](../api/type-CPUParticles3D.md#entry-89464699aebd98) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_pre_process_time() → float`](../api/type-GPUParticles2D.md#entry-89464699aebd98) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_pre_process_time() → float`](../api/type-GPUParticles3D.md#entry-89464699aebd98) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeDerivativeFunc · `get_precision() → enum::VisualShaderNodeDerivativeFunc.Precision`](../api/type-VisualShaderNodeDerivativeFunc.md#entry-2fa7550a967019) — Дополнительные методы в дампе Windows
+- [AudioEffectReverb · `get_predelay_feedback() → float`](../api/type-AudioEffectReverb.md#entry-c8661bd0a1c084) — Дополнительные методы в дампе Windows
+- [AudioEffectReverb · `get_predelay_msec() → float`](../api/type-AudioEffectReverb.md#entry-14e2d25f6e30c7) — Дополнительные методы в дампе Windows
+- [OpenXRAPIExtension · `get_predicted_display_time() → int`](../api/type-OpenXRAPIExtension.md#entry-4183f33f58fa58) — Методы
+- [SpinBox · `get_prefix() → String`](../api/type-SpinBox.md#entry-8e5f3bd2e04b27) — Дополнительные методы в дампе Windows
+- [DPITexture · `get_premult_alpha() → bool`](../api/type-DPITexture.md#entry-b11f030e009f38) — Дополнительные методы в дампе Windows
+- [RDFramebufferPass · `get_preserve_attachments() → PackedInt32Array`](../api/type-RDFramebufferPass.md#entry-1e28f52ca946df) — Дополнительные методы в дампе Windows
+- [TextLine · `get_preserve_control() → bool`](../api/type-TextLine.md#entry-c4de812769b80f) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_preserve_control() → bool`](../api/type-TextParagraph.md#entry-c4de812769b80f) — Дополнительные методы в дампе Windows
+- [TextLine · `get_preserve_invalid() → bool`](../api/type-TextLine.md#entry-6fbf381a5c3e9a) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_preserve_invalid() → bool`](../api/type-TextParagraph.md#entry-6fbf381a5c3e9a) — Дополнительные методы в дампе Windows
+- [EditorExportPreset · `get_preset_name() → String`](../api/type-EditorExportPreset.md#entry-b10d9010b0b537) — Методы
+- [ColorPicker · `get_presets() → PackedColorArray`](../api/type-ColorPicker.md#entry-a7a95034c2b021) — Методы
+- [ButtonGroup · `get_pressed_button() → BaseButton`](../api/type-ButtonGroup.md#entry-1cefc9e6edb7fb) — Методы
+- [Tree · `get_pressed_button() → int`](../api/type-Tree.md#entry-ffdab73e261091) — Методы
+- [InputEventJoypadButton · `get_pressure() → float`](../api/type-InputEventJoypadButton.md#entry-9a82d0f0499ae9) — Дополнительные методы в дампе Windows
+- [InputEventMIDI · `get_pressure() → int`](../api/type-InputEventMIDI.md#entry-70e35c837ab47a) — Дополнительные методы в дампе Windows
+- [InputEventMouseMotion · `get_pressure() → float`](../api/type-InputEventMouseMotion.md#entry-9a82d0f0499ae9) — Дополнительные методы в дампе Windows
+- [InputEventScreenDrag · `get_pressure() → float`](../api/type-InputEventScreenDrag.md#entry-9a82d0f0499ae9) — Дополнительные методы в дампе Windows
+- [SoftBody3D · `get_pressure_coefficient() → float`](../api/type-SoftBody3D.md#entry-0def90feb5659b) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_prev() → TreeItem`](../api/type-TreeItem.md#entry-1f2b3a92465def) — Методы
+- [TreeItem · `get_prev_in_tree(wrap: bool = false) → TreeItem`](../api/type-TreeItem.md#entry-aee94cb4e05f76) — Методы
+- [Animation · `get_prev_marker(time: float) → StringName`](../api/type-Animation.md#entry-6cfc017e29db50) — Методы
+- [TreeItem · `get_prev_visible(wrap: bool = false) → TreeItem`](../api/type-TreeItem.md#entry-10b07d8da4a303) — Методы
+- [LineEdit · `get_previous_composite_character_column(column: int) → int`](../api/type-LineEdit.md#entry-c880a998ebd6b6) — Методы
+- [TextEdit · `get_previous_composite_character_column(line: int, column: int) → int`](../api/type-TextEdit.md#entry-da2da59cc79b6e) — Методы
+- [TabBar · `get_previous_tab() → int`](../api/type-TabBar.md#entry-ed83c15051316d) — Методы
+- [TabContainer · `get_previous_tab() → int`](../api/type-TabContainer.md#entry-ed83c15051316d) — Методы
+- [LookAtModifier3D · `get_primary_damp_threshold() → float`](../api/type-LookAtModifier3D.md#entry-2f07bd4a7ea7d3) — Дополнительные методы в дампе Windows
+- [TextServerManager · `get_primary_interface() → TextServer`](../api/type-TextServerManager.md#entry-340694e11a94b2) — Методы
+- [XRServer · `get_primary_interface() → XRInterface`](../api/type-XRServer.md#entry-89151089ae388a) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_primary_limit_angle() → float`](../api/type-LookAtModifier3D.md#entry-3dc7b97b5b6ee4) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_primary_negative_damp_threshold() → float`](../api/type-LookAtModifier3D.md#entry-4495286715065e) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_primary_negative_limit_angle() → float`](../api/type-LookAtModifier3D.md#entry-840dfa9c419174) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_primary_positive_damp_threshold() → float`](../api/type-LookAtModifier3D.md#entry-e009a6c6a0041e) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_primary_positive_limit_angle() → float`](../api/type-LookAtModifier3D.md#entry-f6c3e6a71e51ef) — Дополнительные методы в дампе Windows
+- [AimModifier3D · `get_primary_rotation_axis(index: int) → int`](../api/type-AimModifier3D.md#entry-faa36c31e7ff8b) — Методы
+- [LookAtModifier3D · `get_primary_rotation_axis() → enum::Vector3.Axis`](../api/type-LookAtModifier3D.md#entry-a98d75e4445aaf) — Дополнительные методы в дампе Windows
+- [DisplayServer · `get_primary_screen() → int`](../api/type-DisplayServer.md#entry-59f15c9d341896) — Методы
+- [SurfaceTool · `get_primitive_type() → int`](../api/type-SurfaceTool.md#entry-a615cdc12c30b5) — Методы
+- [PhysicsDirectBodyState3D · `get_principal_inertia_axes() → Basis`](../api/type-PhysicsDirectBodyState3D.md#entry-fd531ca307e3f1) — Дополнительные методы в дампе Windows
+- [AnimationNodeStateMachineTransition · `get_priority() → int`](../api/type-AnimationNodeStateMachineTransition.md#entry-f43bedd46ae6db) — Дополнительные методы в дампе Windows
+- [Area2D · `get_priority() → int`](../api/type-Area2D.md#entry-f43bedd46ae6db) — Дополнительные методы в дампе Windows
+- [Area3D · `get_priority() → int`](../api/type-Area3D.md#entry-f43bedd46ae6db) — Дополнительные методы в дампе Windows
+- [OpenXRActionSet · `get_priority() → int`](../api/type-OpenXRActionSet.md#entry-f43bedd46ae6db) — Дополнительные методы в дампе Windows
+- [TLSOptions · `get_private_key() → CryptoKey`](../api/type-TLSOptions.md#entry-5cbb45e3d96948) — Методы
+- [TileData · `get_probability() → float`](../api/type-TileData.md#entry-2f13e61ca3a5d1) — Дополнительные методы в дампе Windows
+- [VoxelGI · `get_probe_data() → VoxelGIData`](../api/type-VoxelGI.md#entry-e96082a6f23ec4) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_process_callback() → int`](../api/type-AnimationPlayer.md#entry-bc8e53b27f29f1) — Методы
+- [AnimationTree · `get_process_callback() → int`](../api/type-AnimationTree.md#entry-bc8e53b27f29f1) — Методы
+- [Camera2D · `get_process_callback() → enum::Camera2D.Camera2DProcessCallback`](../api/type-Camera2D.md#entry-d247f77c6ca942) — Дополнительные методы в дампе Windows
+- [Node · `get_process_delta_time() → float`](../api/type-Node.md#entry-ca54102a874209) — Методы
+- [OS · `get_process_exit_code(pid: int) → int`](../api/type-OS.md#entry-05de1a28598ecf) — Методы
+- [Engine · `get_process_frames() → int`](../api/type-Engine.md#entry-4647a80646524b) — Методы
+- [OS · `get_process_id() → int`](../api/type-OS.md#entry-e8d225bec95760) — Методы
+- [NavigationServer2D · `get_process_info(process_info: int) → int`](../api/type-NavigationServer2D.md#entry-e6479504dd2439) — Методы
+- [NavigationServer3D · `get_process_info(process_info: int) → int`](../api/type-NavigationServer3D.md#entry-e6479504dd2439) — Методы
+- [PhysicsServer2D · `get_process_info(process_info: int) → int`](../api/type-PhysicsServer2D.md#entry-e6479504dd2439) — Методы
+- [PhysicsServer3D · `get_process_info(process_info: int) → int`](../api/type-PhysicsServer3D.md#entry-e6479504dd2439) — Методы
+- [GPUParticles2D · `get_process_material() → Material`](../api/type-GPUParticles2D.md#entry-50806aadb8255c) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_process_material() → Material`](../api/type-GPUParticles3D.md#entry-50806aadb8255c) — Дополнительные методы в дампе Windows
+- [Node · `get_process_mode() → enum::Node.ProcessMode`](../api/type-Node.md#entry-bd12ccfadd1156) — Дополнительные методы в дампе Windows
+- [Sky · `get_process_mode() → enum::Sky.ProcessMode`](../api/type-Sky.md#entry-11d4593263c306) — Дополнительные методы в дампе Windows
+- [Node · `get_process_priority() → int`](../api/type-Node.md#entry-c12940a613b6da) — Дополнительные методы в дампе Windows
+- [Node · `get_process_thread_group() → enum::Node.ProcessThreadGroup`](../api/type-Node.md#entry-135854a8dcb75d) — Дополнительные методы в дампе Windows
+- [Node · `get_process_thread_group_order() → int`](../api/type-Node.md#entry-40660d16c37375) — Дополнительные методы в дампе Windows
+- [Node · `get_process_thread_messages() → bitfield::Node.ProcessThreadMessages`](../api/type-Node.md#entry-3f95492abe6f67) — Дополнительные методы в дампе Windows
+- [SceneTree · `get_processed_tweens() → Tween[]`](../api/type-SceneTree.md#entry-b26d8809e752a9) — Методы
+- [AnimationNode · `get_processing_animation_tree_instance_id() → int`](../api/type-AnimationNode.md#entry-eeb689499f9b09) — Методы
+- [OS · `get_processor_count() → int`](../api/type-OS.md#entry-1139ed0f14f074) — Методы
+- [OS · `get_processor_name() → String`](../api/type-OS.md#entry-c76d33c60c2625) — Методы
+- [BoneMap · `get_profile() → SkeletonProfile`](../api/type-BoneMap.md#entry-a4c059c6ed4ce9) — Дополнительные методы в дампе Windows
+- [RetargetModifier3D · `get_profile() → SkeletonProfile`](../api/type-RetargetModifier3D.md#entry-a4c059c6ed4ce9) — Дополнительные методы в дампе Windows
+- [PathFollow2D · `get_progress() → float`](../api/type-PathFollow2D.md#entry-bddcce8434a8aa) — Дополнительные методы в дампе Windows
+- [PathFollow3D · `get_progress() → float`](../api/type-PathFollow3D.md#entry-bddcce8434a8aa) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_progress_bar_delay() → int`](../api/type-RichTextLabel.md#entry-0a6c16221e0f51) — Дополнительные методы в дампе Windows
+- [PathFollow2D · `get_progress_ratio() → float`](../api/type-PathFollow2D.md#entry-18eb80cd69cb95) — Дополнительные методы в дампе Windows
+- [PathFollow3D · `get_progress_ratio() → float`](../api/type-PathFollow3D.md#entry-18eb80cd69cb95) — Дополнительные методы в дампе Windows
+- [TextureProgressBar · `get_progress_texture() → Texture2D`](../api/type-TextureProgressBar.md#entry-816b5f125123b1) — Дополнительные методы в дампе Windows
+- [MeshConvexDecompositionSettings · `get_project_hull_vertices() → bool`](../api/type-MeshConvexDecompositionSettings.md#entry-e5e88e744d787e) — Дополнительные методы в дампе Windows
+- [EditorSettings · `get_project_metadata(section: String, key: String, default: Variant = null) → Variant`](../api/type-EditorSettings.md#entry-053016f1a4012e) — Методы
+- [EditorExportPreset · `get_project_setting(name: StringName) → Variant`](../api/type-EditorExportPreset.md#entry-4a30922779a51a) — Методы
+- [EditorPaths · `get_project_settings_dir() → String`](../api/type-EditorPaths.md#entry-f255fce73085b5) — Методы
+- [ThemeDB · `get_project_theme() → Theme`](../api/type-ThemeDB.md#entry-de1eddcd528e78) — Методы
+- [NavigationMeshSourceGeometryData2D · `get_projected_obstructions() → Array`](../api/type-NavigationMeshSourceGeometryData2D.md#entry-efe6962c99e30a) — Методы
+- [NavigationMeshSourceGeometryData3D · `get_projected_obstructions() → Array`](../api/type-NavigationMeshSourceGeometryData3D.md#entry-efe6962c99e30a) — Методы
+- [Camera3D · `get_projection() → enum::Camera3D.ProjectionType`](../api/type-Camera3D.md#entry-c63cf0f3b07096) — Дополнительные методы в дампе Windows
+- [XRInterface · `get_projection_for_view(view: int, aspect: float, near: float, far: float) → Projection`](../api/type-XRInterface.md#entry-bb7b62f36fa474) — Методы
+- [OpenXRAPIExtension · `get_projection_layer() → int`](../api/type-OpenXRAPIExtension.md#entry-a75a440b80d9ab) — Методы
+- [Projection · `get_projection_plane(plane: int) → Plane`](../api/type-Projection.md#entry-1d5518fbe5ad27) — Методы
+- [Light3D · `get_projector() → Texture2D`](../api/type-Light3D.md#entry-8e95b40991795c) — Дополнительные методы в дампе Windows
+- [VoxelGIData · `get_propagation() → float`](../api/type-VoxelGIData.md#entry-8d49eab28137f1) — Дополнительные методы в дампе Windows
+- [SceneReplicationConfig · `get_properties() → NodePath[]`](../api/type-SceneReplicationConfig.md#entry-340150b7d5767d) — Методы
+- [Script · `get_property_default_value(property: StringName) → Variant`](../api/type-Script.md#entry-045fdb56336aa7) — Методы
+- [Object · `get_property_list() → Dictionary[]`](../api/type-Object.md#entry-49bd48045caece) — Методы
+- [WebRTCDataChannel · `get_protocol() → String`](../api/type-WebRTCDataChannel.md#entry-ded7c614b1c890) — Методы
+- [BaseMaterial3D · `get_proximity_fade_distance() → float`](../api/type-BaseMaterial3D.md#entry-01ca276aa5f568) — Дополнительные методы в дампе Windows
+- [TranslationDomain · `get_pseudolocalization_expansion_ratio() → float`](../api/type-TranslationDomain.md#entry-1482171f4e281a) — Дополнительные методы в дампе Windows
+- [TranslationDomain · `get_pseudolocalization_prefix() → String`](../api/type-TranslationDomain.md#entry-536dcf01065e6f) — Дополнительные методы в дампе Windows
+- [TranslationDomain · `get_pseudolocalization_suffix() → String`](../api/type-TranslationDomain.md#entry-68fc1070c9cb73) — Дополнительные методы в дампе Windows
+- [AudioEffectCapture · `get_pushed_frames() → int`](../api/type-AudioEffectCapture.md#entry-a07a5175dcddd8) — Методы
+- [Camera3D · `get_pyramid_shape_rid() → RID`](../api/type-Camera3D.md#entry-e06545f4fbcdc4) — Методы
+- [OpenXRCompositionLayerQuad · `get_quad_size() → Vector2`](../api/type-OpenXRCompositionLayerQuad.md#entry-3ee5c9ba1a33d2) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeParameter · `get_qualifier() → enum::VisualShaderNodeParameter.Qualifier`](../api/type-VisualShaderNodeParameter.md#entry-2511073b37e3af) — Дополнительные методы в дампе Windows
+- [Node3D · `get_quaternion() → Quaternion`](../api/type-Node3D.md#entry-f553d22c739436) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_queue() → StringName[]`](../api/type-AnimationPlayer.md#entry-3f76e8783fa48b) — Методы
+- [TextureProgressBar · `get_radial_center_offset() → Vector2`](../api/type-TextureProgressBar.md#entry-ab2c1d7eb551c0) — Дополнительные методы в дампе Windows
+- [TextureProgressBar · `get_radial_initial_angle() → float`](../api/type-TextureProgressBar.md#entry-598f13798e3454) — Дополнительные методы в дампе Windows
+- [CSGSphere3D · `get_radial_segments() → int`](../api/type-CSGSphere3D.md#entry-eb33abcb8e8312) — Дополнительные методы в дампе Windows
+- [CapsuleMesh · `get_radial_segments() → int`](../api/type-CapsuleMesh.md#entry-eb33abcb8e8312) — Дополнительные методы в дампе Windows
+- [CylinderMesh · `get_radial_segments() → int`](../api/type-CylinderMesh.md#entry-eb33abcb8e8312) — Дополнительные методы в дампе Windows
+- [SphereMesh · `get_radial_segments() → int`](../api/type-SphereMesh.md#entry-eb33abcb8e8312) — Дополнительные методы в дампе Windows
+- [TubeTrailMesh · `get_radial_steps() → int`](../api/type-TubeTrailMesh.md#entry-6e51f90b038589) — Дополнительные методы в дампе Windows
+- [Sky · `get_radiance_size() → enum::Sky.RadianceSize`](../api/type-Sky.md#entry-319f7a8376842c) — Дополнительные методы в дампе Windows
+- [CSGCylinder3D · `get_radius() → float`](../api/type-CSGCylinder3D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [CSGSphere3D · `get_radius() → float`](../api/type-CSGSphere3D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [CapsuleMesh · `get_radius() → float`](../api/type-CapsuleMesh.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [CapsuleShape2D · `get_radius() → float`](../api/type-CapsuleShape2D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [CapsuleShape3D · `get_radius() → float`](../api/type-CapsuleShape3D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [CircleShape2D · `get_radius() → float`](../api/type-CircleShape2D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [CylinderShape3D · `get_radius() → float`](../api/type-CylinderShape3D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [GLTFPhysicsShape · `get_radius() → float`](../api/type-GLTFPhysicsShape.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [GPUParticlesAttractorSphere3D · `get_radius() → float`](../api/type-GPUParticlesAttractorSphere3D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollisionSphere3D · `get_radius() → float`](../api/type-GPUParticlesCollisionSphere3D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_radius() → float`](../api/type-NavigationAgent2D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_radius() → float`](../api/type-NavigationAgent3D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [NavigationObstacle2D · `get_radius() → float`](../api/type-NavigationObstacle2D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [NavigationObstacle3D · `get_radius() → float`](../api/type-NavigationObstacle3D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayerCylinder · `get_radius() → float`](../api/type-OpenXRCompositionLayerCylinder.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayerEquirect · `get_radius() → float`](../api/type-OpenXRCompositionLayerEquirect.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [RootMotionView · `get_radius() → float`](../api/type-RootMotionView.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [SphereMesh · `get_radius() → float`](../api/type-SphereMesh.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [SphereOccluder3D · `get_radius() → float`](../api/type-SphereOccluder3D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [SphereShape3D · `get_radius() → float`](../api/type-SphereShape3D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [SpringBoneCollisionCapsule3D · `get_radius() → float`](../api/type-SpringBoneCollisionCapsule3D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [SpringBoneCollisionSphere3D · `get_radius() → float`](../api/type-SpringBoneCollisionSphere3D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [SpringBoneSimulator3D · `get_radius(index: int) → float`](../api/type-SpringBoneSimulator3D.md#entry-842be0b739d210) — Методы
+- [TubeTrailMesh · `get_radius() → float`](../api/type-TubeTrailMesh.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [VehicleWheel3D · `get_radius() → float`](../api/type-VehicleWheel3D.md#entry-b3da3fa1833972) — Дополнительные методы в дампе Windows
+- [SpringBoneSimulator3D · `get_radius_damping_curve(index: int) → Curve`](../api/type-SpringBoneSimulator3D.md#entry-a27580cd47764d) — Методы
+- [AudioStreamRandomizer · `get_random_pitch() → float`](../api/type-AudioStreamRandomizer.md#entry-978e64ea7084ff) — Дополнительные методы в дампе Windows
+- [AudioStreamRandomizer · `get_random_pitch_semitones() → float`](../api/type-AudioStreamRandomizer.md#entry-d8eb4b6734a659) — Дополнительные методы в дампе Windows
+- [AudioStreamRandomizer · `get_random_volume_offset_db() → float`](../api/type-AudioStreamRandomizer.md#entry-c037da8cd903c8) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_randomness_ratio() → float`](../api/type-CPUParticles2D.md#entry-7732bddcd0e21a) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_randomness_ratio() → float`](../api/type-CPUParticles3D.md#entry-7732bddcd0e21a) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_randomness_ratio() → float`](../api/type-GPUParticles2D.md#entry-7732bddcd0e21a) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_randomness_ratio() → float`](../api/type-GPUParticles3D.md#entry-7732bddcd0e21a) — Дополнительные методы в дампе Windows
+- [CharFXTransform · `get_range() → Vector2i`](../api/type-CharFXTransform.md#entry-c580857da78380) — Дополнительные методы в дампе Windows
+- [GLTFLight · `get_range() → float`](../api/type-GLTFLight.md#entry-218b35e9fd98fe) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_range() → Vector2i`](../api/type-TextParagraph.md#entry-81173bde8ce417) — Методы
+- [TreeItem · `get_range(column: int) → float`](../api/type-TreeItem.md#entry-c4a16d06625371) — Методы
+- [TreeItem · `get_range_config(column: int) → Dictionary`](../api/type-TreeItem.md#entry-b15e6c857958f0) — Методы
+- [AudioEffectPhaser · `get_range_max_hz() → float`](../api/type-AudioEffectPhaser.md#entry-1de333313dee84) — Дополнительные методы в дампе Windows
+- [AudioEffectPhaser · `get_range_min_hz() → float`](../api/type-AudioEffectPhaser.md#entry-157ad0266881b7) — Дополнительные методы в дампе Windows
+- [AudioEffectPhaser · `get_rate_hz() → float`](../api/type-AudioEffectPhaser.md#entry-4937859240be28) — Дополнительные методы в дампе Windows
+- [AspectRatioContainer · `get_ratio() → float`](../api/type-AspectRatioContainer.md#entry-4182bac18ddcc9) — Дополнительные методы в дампе Windows
+- [AudioEffectCompressor · `get_ratio() → float`](../api/type-AudioEffectCompressor.md#entry-4182bac18ddcc9) — Дополнительные методы в дампе Windows
+- [PhysicalSkyMaterial · `get_rayleigh_coefficient() → float`](../api/type-PhysicalSkyMaterial.md#entry-cc9fe8348b1244) — Дополнительные методы в дампе Windows
+- [PhysicalSkyMaterial · `get_rayleigh_color() → Color`](../api/type-PhysicalSkyMaterial.md#entry-22d186fbad62e8) — Дополнительные методы в дампе Windows
+- [HTTPClient · `get_read_chunk_size() → int`](../api/type-HTTPClient.md#entry-5dc660833f96cc) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_read_only_attribute(file: String) → bool`](../api/type-FileAccess.md#entry-4208ec9b87e3d6) — Методы
+- [WebRTCDataChannel · `get_ready_state() → int`](../api/type-WebRTCDataChannel.md#entry-46f2b343b71eae) — Методы
+- [WebSocketPeer · `get_ready_state() → int`](../api/type-WebSocketPeer.md#entry-46f2b343b71eae) — Методы
+- [FileAccess · `get_real() → float`](../api/type-FileAccess.md#entry-f8a30bee955f35) — Методы
+- [CharacterBody2D · `get_real_velocity() → Vector2`](../api/type-CharacterBody2D.md#entry-81cdf0d8b895b2) — Методы
+- [CharacterBody3D · `get_real_velocity() → Vector3`](../api/type-CharacterBody3D.md#entry-b88a50d6712b31) — Методы
+- [EditorSettings · `get_recent_dirs() → PackedStringArray`](../api/type-EditorSettings.md#entry-9718445c497e94) — Методы
+- [FileDialog · `get_recent_list() → PackedStringArray`](../api/type-FileDialog.md#entry-362d00f755f784) — Методы
+- [ColorPicker · `get_recent_presets() → PackedColorArray`](../api/type-ColorPicker.md#entry-f6984475eed3fe) — Методы
+- [ResourceSaver · `get_recognized_extensions(type: Resource) → PackedStringArray`](../api/type-ResourceSaver.md#entry-470bfa63a5bc73) — Методы
+- [ResourceLoader · `get_recognized_extensions_for_type(type: String) → PackedStringArray`](../api/type-ResourceLoader.md#entry-d09ce6eefe991d) — Методы
+- [AudioEffectRecord · `get_recording() → AudioStreamWAV`](../api/type-AudioEffectRecord.md#entry-6094e58dfa4275) — Методы
+- [BackBufferCopy · `get_rect() → Rect2`](../api/type-BackBufferCopy.md#entry-80e81a5471ea98) — Дополнительные методы в дампе Windows
+- [Control · `get_rect() → Rect2`](../api/type-Control.md#entry-7e0472bf397443) — Методы
+- [Shape2D · `get_rect() → Rect2`](../api/type-Shape2D.md#entry-7e0472bf397443) — Методы
+- [Sprite2D · `get_rect() → Rect2`](../api/type-Sprite2D.md#entry-7e0472bf397443) — Методы
+- [StatusIndicator · `get_rect() → Rect2`](../api/type-StatusIndicator.md#entry-7e0472bf397443) — Методы
+- [VisibleOnScreenNotifier2D · `get_rect() → Rect2`](../api/type-VisibleOnScreenNotifier2D.md#entry-80e81a5471ea98) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_rect_at_line_column(line: int, column: int) → Rect2i`](../api/type-TextEdit.md#entry-b26887d4031f98) — Методы
+- [OpenXRCompositionLayer · `get_red_swizzle() → enum::OpenXRCompositionLayer.Swizzle`](../api/type-OpenXRCompositionLayer.md#entry-aecc7f8c3901df) — Дополнительные методы в дампе Windows
+- [WeakRef · `get_ref() → Variant`](../api/type-WeakRef.md#entry-b41b310a8b4bea) — Методы
+- [ConvertTransformModifier3D · `get_reference_axis(index: int) → int`](../api/type-ConvertTransformModifier3D.md#entry-ed28b5b3edd462) — Методы
+- [BoneConstraint3D · `get_reference_bone(index: int) → int`](../api/type-BoneConstraint3D.md#entry-7a7d89cedc980b) — Методы
+- [BoneTwistDisperser3D · `get_reference_bone(index: int) → int`](../api/type-BoneTwistDisperser3D.md#entry-7a7d89cedc980b) — Методы
+- [BoneConstraint3D · `get_reference_bone_name(index: int) → String`](../api/type-BoneConstraint3D.md#entry-ebf9aeed0a5ec3) — Методы
+- [BoneTwistDisperser3D · `get_reference_bone_name(index: int) → String`](../api/type-BoneTwistDisperser3D.md#entry-ebf9aeed0a5ec3) — Методы
+- [RefCounted · `get_reference_count() → int`](../api/type-RefCounted.md#entry-eceb4b0349ffb4) — Методы
+- [XRServer · `get_reference_frame() → Transform3D`](../api/type-XRServer.md#entry-925a3061d34672) — Методы
+- [BoneConstraint3D · `get_reference_node(index: int) → NodePath`](../api/type-BoneConstraint3D.md#entry-ab4533feca454c) — Методы
+- [SkeletonProfile · `get_reference_pose(bone_idx: int) → Transform3D`](../api/type-SkeletonProfile.md#entry-2f74b40c154e6e) — Методы
+- [ConvertTransformModifier3D · `get_reference_range_max(index: int) → float`](../api/type-ConvertTransformModifier3D.md#entry-07c63b9fe6de19) — Методы
+- [ConvertTransformModifier3D · `get_reference_range_min(index: int) → float`](../api/type-ConvertTransformModifier3D.md#entry-70b01afb0f0505) — Методы
+- [WebXRInterface · `get_reference_space_type() → String`](../api/type-WebXRInterface.md#entry-5604265a086719) — Дополнительные методы в дампе Windows
+- [ConvertTransformModifier3D · `get_reference_transform_mode(index: int) → int`](../api/type-ConvertTransformModifier3D.md#entry-9eae36bf484366) — Методы
+- [BoneConstraint3D · `get_reference_type(index: int) → int`](../api/type-BoneConstraint3D.md#entry-9d8f042778e260) — Методы
+- [ReflectionProbe · `get_reflection_mask() → int`](../api/type-ReflectionProbe.md#entry-2b4d4c8da7178c) — Дополнительные методы в дампе Windows
+- [Environment · `get_reflection_source() → enum::Environment.ReflectionSource`](../api/type-Environment.md#entry-45b2ff710a9484) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_refraction() → float`](../api/type-BaseMaterial3D.md#entry-e78b337b793fb6) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_refraction_texture_channel() → enum::BaseMaterial3D.TextureChannel`](../api/type-BaseMaterial3D.md#entry-f0803a36b6b868) — Дополнительные методы в дампе Windows
+- [AStarGrid2D · `get_region() → Rect2i`](../api/type-AStarGrid2D.md#entry-d5568099cd4f2b) — Дополнительные методы в дампе Windows
+- [AtlasTexture · `get_region() → Rect2`](../api/type-AtlasTexture.md#entry-b6a080ebb8ca8c) — Дополнительные методы в дампе Windows
+- [Image · `get_region(region: Rect2i) → Image`](../api/type-Image.md#entry-493f4e9a807c09) — Методы
+- [NavigationMesh · `get_region_merge_size() → float`](../api/type-NavigationMesh.md#entry-b2f7940c027ae8) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_region_min_size() → float`](../api/type-NavigationMesh.md#entry-a97d459241fc81) — Дополнительные методы в дампе Windows
+- [NinePatchRect · `get_region_rect() → Rect2`](../api/type-NinePatchRect.md#entry-d1e3dcf23f3a95) — Дополнительные методы в дампе Windows
+- [Sprite2D · `get_region_rect() → Rect2`](../api/type-Sprite2D.md#entry-d1e3dcf23f3a95) — Дополнительные методы в дампе Windows
+- [Sprite3D · `get_region_rect() → Rect2`](../api/type-Sprite3D.md#entry-d1e3dcf23f3a95) — Дополнительные методы в дампе Windows
+- [StyleBoxTexture · `get_region_rect() → Rect2`](../api/type-StyleBoxTexture.md#entry-d1e3dcf23f3a95) — Дополнительные методы в дампе Windows
+- [NavigationRegion2D · `get_region_rid() → RID`](../api/type-NavigationRegion2D.md#entry-18df19b2f642f2) — Методы
+- [NavigationRegion3D · `get_region_rid() → RID`](../api/type-NavigationRegion3D.md#entry-18df19b2f642f2) — Методы
+- [InputEventMouseMotion · `get_relative() → Vector2`](../api/type-InputEventMouseMotion.md#entry-e4309880bcd6fa) — Дополнительные методы в дампе Windows
+- [InputEventScreenDrag · `get_relative() → Vector2`](../api/type-InputEventScreenDrag.md#entry-e4309880bcd6fa) — Дополнительные методы в дампе Windows
+- [CharFXTransform · `get_relative_index() → int`](../api/type-CharFXTransform.md#entry-b28e2c0cda98a5) — Дополнительные методы в дампе Windows
+- [Node2D · `get_relative_transform_to_parent(parent: Node) → Transform2D`](../api/type-Node2D.md#entry-9609a7931e525c) — Методы
+- [OpenXRFrameSynthesisExtension · `get_relax_frame_interval() → bool`](../api/type-OpenXRFrameSynthesisExtension.md#entry-13c4fd3bcdf051) — Дополнительные методы в дампе Windows
+- [AudioEffectHardLimiter · `get_release() → float`](../api/type-AudioEffectHardLimiter.md#entry-ccb3110480759d) — Дополнительные методы в дампе Windows
+- [AudioEffectCompressor · `get_release_ms() → float`](../api/type-AudioEffectCompressor.md#entry-ab05cf9c91162f) — Дополнительные методы в дампе Windows
+- [KinematicCollision2D · `get_remainder() → Vector2`](../api/type-KinematicCollision2D.md#entry-7f5ce80042ae0e) — Методы
+- [KinematicCollision3D · `get_remainder() → Vector3`](../api/type-KinematicCollision3D.md#entry-80ac42ee736777) — Методы
+- [PhysicsTestMotionResult2D · `get_remainder() → Vector2`](../api/type-PhysicsTestMotionResult2D.md#entry-7f5ce80042ae0e) — Методы
+- [PhysicsTestMotionResult3D · `get_remainder() → Vector3`](../api/type-PhysicsTestMotionResult3D.md#entry-80ac42ee736777) — Методы
+- [AnimationNodeExtension · `get_remaining_time(node_info: PackedFloat32Array, break_loop: bool) → float`](../api/type-AnimationNodeExtension.md#entry-deb35252c7b8b0) — Методы
+- [ENetPacketPeer · `get_remote_address() → String`](../api/type-ENetPacketPeer.md#entry-e5fd61b944c635) — Методы
+- [RemoteTransform2D · `get_remote_node() → NodePath`](../api/type-RemoteTransform2D.md#entry-4cb9b34ac1dc47) — Дополнительные методы в дампе Windows
+- [RemoteTransform3D · `get_remote_node() → NodePath`](../api/type-RemoteTransform3D.md#entry-4cb9b34ac1dc47) — Дополнительные методы в дампе Windows
+- [ENetPacketPeer · `get_remote_port() → int`](../api/type-ENetPacketPeer.md#entry-3b95d79fd0ad45) — Методы
+- [MultiplayerAPI · `get_remote_sender_id() → int`](../api/type-MultiplayerAPI.md#entry-6ab752b6ecc221) — Методы
+- [Viewport · `get_render_info(type: int, info: int) → int`](../api/type-Viewport.md#entry-43b4ebc5918aa6) — Методы
+- [OpenXRRenderModel · `get_render_model() → RID`](../api/type-OpenXRRenderModel.md#entry-eba6caae40a61c) — Дополнительные методы в дампе Windows
+- [Label3D · `get_render_priority() → int`](../api/type-Label3D.md#entry-700631d002b264) — Дополнительные методы в дампе Windows
+- [Material · `get_render_priority() → int`](../api/type-Material.md#entry-700631d002b264) — Дополнительные методы в дампе Windows
+- [SpriteBase3D · `get_render_priority() → int`](../api/type-SpriteBase3D.md#entry-700631d002b264) — Дополнительные методы в дампе Windows
+- [RenderData · `get_render_scene_buffers() → RenderSceneBuffers`](../api/type-RenderData.md#entry-a6cb8c0d554a79) — Методы
+- [RenderData · `get_render_scene_data() → RenderSceneData`](../api/type-RenderData.md#entry-8d3d723704e2c0) — Методы
+- [OpenXRAPIExtension · `get_render_state_z_far() → float`](../api/type-OpenXRAPIExtension.md#entry-e0af5e40223f37) — Методы
+- [OpenXRAPIExtension · `get_render_state_z_near() → float`](../api/type-OpenXRAPIExtension.md#entry-70f39d6ed6b4fd) — Методы
+- [RenderSceneBuffersConfiguration · `get_render_target() → RID`](../api/type-RenderSceneBuffersConfiguration.md#entry-40f8a75ae19331) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_render_target() → RID`](../api/type-RenderSceneBuffersRD.md#entry-d982835998a659) — Методы
+- [XRInterface · `get_render_target_size() → Vector2`](../api/type-XRInterface.md#entry-75e2ed764ec06a) — Методы
+- [OpenXRInterface · `get_render_target_size_multiplier() → float`](../api/type-OpenXRInterface.md#entry-898b81766ac6b6) — Дополнительные методы в дампе Windows
+- [XRInterfaceExtension · `get_render_target_texture(render_target: RID) → RID`](../api/type-XRInterfaceExtension.md#entry-1c3062fbeaf3c9) — Методы
+- [RenderingServer · `get_rendering_device() → RenderingDevice`](../api/type-RenderingServer.md#entry-734f87837a8192) — Методы
+- [RenderingServer · `get_rendering_info(info: int) → int`](../api/type-RenderingServer.md#entry-dcdc3f3aaa36dd) — Методы
+- [TileMap · `get_rendering_quadrant_size() → int`](../api/type-TileMap.md#entry-5503de357bc7dc) — Дополнительные методы в дампе Windows
+- [TileMapLayer · `get_rendering_quadrant_size() → int`](../api/type-TileMapLayer.md#entry-5503de357bc7dc) — Дополнительные методы в дампе Windows
+- [GradientTexture2D · `get_repeat() → enum::GradientTexture2D.Repeat`](../api/type-GradientTexture2D.md#entry-253367c4028e8c) — Дополнительные методы в дампе Windows
+- [Parallax2D · `get_repeat_size() → Vector2`](../api/type-Parallax2D.md#entry-a40fc5ef7fbf97) — Дополнительные методы в дампе Windows
+- [Parallax2D · `get_repeat_times() → int`](../api/type-Parallax2D.md#entry-1ab8a046859931) — Дополнительные методы в дампе Windows
+- [RDSamplerState · `get_repeat_u() → enum::RenderingDevice.SamplerRepeatMode`](../api/type-RDSamplerState.md#entry-3b95ee4f449117) — Дополнительные методы в дампе Windows
+- [RDSamplerState · `get_repeat_v() → enum::RenderingDevice.SamplerRepeatMode`](../api/type-RDSamplerState.md#entry-b2798ab47a8d75) — Дополнительные методы в дампе Windows
+- [RDSamplerState · `get_repeat_w() → enum::RenderingDevice.SamplerRepeatMode`](../api/type-RDSamplerState.md#entry-f14e4a08ce8930) — Дополнительные методы в дампе Windows
+- [MultiplayerSynchronizer · `get_replication_config() → SceneReplicationConfig`](../api/type-MultiplayerSynchronizer.md#entry-1f92108bb4715e) — Дополнительные методы в дампе Windows
+- [MultiplayerSynchronizer · `get_replication_interval() → float`](../api/type-MultiplayerSynchronizer.md#entry-3e2f40c833ec4b) — Дополнительные методы в дампе Windows
+- [WebXRInterface · `get_requested_reference_space_types() → String`](../api/type-WebXRInterface.md#entry-ce817b407c774e) — Дополнительные методы в дампе Windows
+- [WebSocketPeer · `get_requested_url() → String`](../api/type-WebSocketPeer.md#entry-4c3288dd6b02d6) — Методы
+- [WebXRInterface · `get_required_features() → String`](../api/type-WebXRInterface.md#entry-d2a8ab9d622e5c) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollisionHeightField3D · `get_resolution() → enum::GPUParticlesCollisionHeightField3D.Resolution`](../api/type-GPUParticlesCollisionHeightField3D.md#entry-da5843e2a0b245) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollisionSDF3D · `get_resolution() → enum::GPUParticlesCollisionSDF3D.Resolution`](../api/type-GPUParticlesCollisionSDF3D.md#entry-bd0bf2b80d9430) — Дополнительные методы в дампе Windows
+- [MeshConvexDecompositionSettings · `get_resolution() → int`](../api/type-MeshConvexDecompositionSettings.md#entry-544a6c66176d21) — Дополнительные методы в дампе Windows
+- [RDFramebufferPass · `get_resolve_attachments() → PackedInt32Array`](../api/type-RDFramebufferPass.md#entry-7231eae4dce149) — Дополнительные методы в дампе Windows
+- [IP · `get_resolve_item_address(id: int) → String`](../api/type-IP.md#entry-d4d93d8cb6b669) — Методы
+- [IP · `get_resolve_item_addresses(id: int) → Array`](../api/type-IP.md#entry-417064b43a4ff7) — Методы
+- [IP · `get_resolve_item_status(id: int) → int`](../api/type-IP.md#entry-510bebfa73c911) — Методы
+- [AudioEffectFilter · `get_resonance() → float`](../api/type-AudioEffectFilter.md#entry-144c64fb5dc5b7) — Дополнительные методы в дампе Windows
+- [ResourcePreloader · `get_resource(name: StringName) → Resource`](../api/type-ResourcePreloader.md#entry-06784c92713b06) — Методы
+- [EditorInterface · `get_resource_filesystem() → EditorFileSystem`](../api/type-EditorInterface.md#entry-6e67ac8a44045d) — Методы
+- [ResourceSaver · `get_resource_id_for_path(path: String, generate: bool = false) → int`](../api/type-ResourceSaver.md#entry-ac71aae3762f96) — Методы
+- [ResourcePreloader · `get_resource_list() → PackedStringArray`](../api/type-ResourcePreloader.md#entry-30181ae54bb774) — Методы
+- [EditorInterface · `get_resource_previewer() → EditorResourcePreview`](../api/type-EditorInterface.md#entry-b94a495e10c6ca) — Методы
+- [ResourceLoader · `get_resource_uid(path: String) → int`](../api/type-ResourceLoader.md#entry-63d88f595c8679) — Методы
+- [HTTPClient · `get_response_body_length() → int`](../api/type-HTTPClient.md#entry-a471c2d0e9b46e) — Методы
+- [HTTPClient · `get_response_code() → int`](../api/type-HTTPClient.md#entry-81dae16374cfcb) — Методы
+- [HTTPClient · `get_response_headers() → PackedStringArray`](../api/type-HTTPClient.md#entry-098e56f185f5e3) — Методы
+- [HTTPClient · `get_response_headers_as_dictionary() → Dictionary`](../api/type-HTTPClient.md#entry-e06de2cfe32072) — Методы
+- [Bone2D · `get_rest() → Transform2D`](../api/type-Bone2D.md#entry-bc919ac80a6b73) — Дополнительные методы в дампе Windows
+- [PhysicsDirectSpaceState2D · `get_rest_info(parameters: PhysicsShapeQueryParameters2D) → Dictionary`](../api/type-PhysicsDirectSpaceState2D.md#entry-2df2e9f1fe2174) — Методы
+- [PhysicsDirectSpaceState3D · `get_rest_info(parameters: PhysicsShapeQueryParameters3D) → Dictionary`](../api/type-PhysicsDirectSpaceState3D.md#entry-aaaff534ddd317) — Методы
+- [DampedSpringJoint2D · `get_rest_length() → float`](../api/type-DampedSpringJoint2D.md#entry-6e7da61d7b9c33) — Дополнительные методы в дампе Windows
+- [OS · `get_restart_on_exit_arguments() → PackedStringArray`](../api/type-OS.md#entry-5acf7e57300c96) — Методы
+- [OpenXRFutureResult · `get_result_value() → Variant`](../api/type-OpenXRFutureResult.md#entry-52c7c120a46b1f) — Методы
+- [Area3D · `get_reverb_amount() → float`](../api/type-Area3D.md#entry-6715349a425c75) — Дополнительные методы в дампе Windows
+- [Area3D · `get_reverb_bus_name() → StringName`](../api/type-Area3D.md#entry-9e193b457df2c9) — Дополнительные методы в дампе Windows
+- [Area3D · `get_reverb_uniformity() → float`](../api/type-Area3D.md#entry-6b2a707d45096d) — Дополнительные методы в дампе Windows
+- [MeshConvexDecompositionSettings · `get_revolution_axes_clipping_bias() → float`](../api/type-MeshConvexDecompositionSettings.md#entry-95367885eddcdd) — Дополнительные методы в дампе Windows
+- [CollisionObject2D · `get_rid() → RID`](../api/type-CollisionObject2D.md#entry-4824f8ab28bb94) — Методы
+- [CollisionObject3D · `get_rid() → RID`](../api/type-CollisionObject3D.md#entry-4824f8ab28bb94) — Методы
+- [Joint2D · `get_rid() → RID`](../api/type-Joint2D.md#entry-4824f8ab28bb94) — Методы
+- [Joint3D · `get_rid() → RID`](../api/type-Joint3D.md#entry-4824f8ab28bb94) — Методы
+- [NavigationAgent2D · `get_rid() → RID`](../api/type-NavigationAgent2D.md#entry-4824f8ab28bb94) — Методы
+- [NavigationAgent3D · `get_rid() → RID`](../api/type-NavigationAgent3D.md#entry-4824f8ab28bb94) — Методы
+- [NavigationLink2D · `get_rid() → RID`](../api/type-NavigationLink2D.md#entry-4824f8ab28bb94) — Методы
+- [NavigationLink3D · `get_rid() → RID`](../api/type-NavigationLink3D.md#entry-4824f8ab28bb94) — Методы
+- [NavigationObstacle2D · `get_rid() → RID`](../api/type-NavigationObstacle2D.md#entry-4824f8ab28bb94) — Методы
+- [NavigationObstacle3D · `get_rid() → RID`](../api/type-NavigationObstacle3D.md#entry-4824f8ab28bb94) — Методы
+- [NavigationRegion2D · `get_rid() → RID`](../api/type-NavigationRegion2D.md#entry-4824f8ab28bb94) — Методы
+- [NavigationRegion3D · `get_rid() → RID`](../api/type-NavigationRegion3D.md#entry-4824f8ab28bb94) — Методы
+- [Resource · `get_rid() → RID`](../api/type-Resource.md#entry-4824f8ab28bb94) — Методы
+- [TextLine · `get_rid() → RID`](../api/type-TextLine.md#entry-4824f8ab28bb94) — Методы
+- [TextParagraph · `get_rid() → RID`](../api/type-TextParagraph.md#entry-4824f8ab28bb94) — Методы
+- [Font · `get_rids() → RID[]`](../api/type-Font.md#entry-8f858e8f8a3756) — Методы
+- [LineEdit · `get_right_icon() → Texture2D`](../api/type-LineEdit.md#entry-3d89ba42294cb6) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_right_icon_scale() → float`](../api/type-LineEdit.md#entry-f2a2897439b27c) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_rim() → float`](../api/type-BaseMaterial3D.md#entry-0c50da61d62577) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_rim_tint() → float`](../api/type-BaseMaterial3D.md#entry-039ee240a5aded) — Дополнительные методы в дампе Windows
+- [TorusMesh · `get_ring_segments() → int`](../api/type-TorusMesh.md#entry-4b0ed6205fff1f) — Дополнительные методы в дампе Windows
+- [CSGTorus3D · `get_ring_sides() → int`](../api/type-CSGTorus3D.md#entry-447dfedffc05d3) — Дополнительные методы в дампе Windows
+- [CSGSphere3D · `get_rings() → int`](../api/type-CSGSphere3D.md#entry-d1c6885a560eeb) — Дополнительные методы в дампе Windows
+- [CapsuleMesh · `get_rings() → int`](../api/type-CapsuleMesh.md#entry-d1c6885a560eeb) — Дополнительные методы в дампе Windows
+- [CylinderMesh · `get_rings() → int`](../api/type-CylinderMesh.md#entry-d1c6885a560eeb) — Дополнительные методы в дампе Windows
+- [SphereMesh · `get_rings() → int`](../api/type-SphereMesh.md#entry-d1c6885a560eeb) — Дополнительные методы в дампе Windows
+- [TorusMesh · `get_rings() → int`](../api/type-TorusMesh.md#entry-d1c6885a560eeb) — Дополнительные методы в дампе Windows
+- [VehicleWheel3D · `get_roll_influence() → float`](../api/type-VehicleWheel3D.md#entry-f3fc81f0e96c37) — Дополнительные методы в дампе Windows
+- [AudioEffectReverb · `get_room_size() → float`](../api/type-AudioEffectReverb.md#entry-b14f121f68fd5a) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_root() → NodePath`](../api/type-AnimationPlayer.md#entry-9557ec53644850) — Методы
+- [SceneTree · `get_root() → Window`](../api/type-SceneTree.md#entry-7aa5f97ff8a9d2) — Дополнительные методы в дампе Windows
+- [Tree · `get_root() → TreeItem`](../api/type-Tree.md#entry-48a0f9475ebace) — Методы
+- [BoneTwistDisperser3D · `get_root_bone(index: int) → int`](../api/type-BoneTwistDisperser3D.md#entry-88ddd4f1f5d46b) — Методы
+- [ChainIK3D · `get_root_bone(index: int) → int`](../api/type-ChainIK3D.md#entry-88ddd4f1f5d46b) — Методы
+- [LimitAngularVelocityModifier3D · `get_root_bone(index: int) → int`](../api/type-LimitAngularVelocityModifier3D.md#entry-88ddd4f1f5d46b) — Методы
+- [SkeletonIK3D · `get_root_bone() → StringName`](../api/type-SkeletonIK3D.md#entry-1c4d3b4d94e1d5) — Дополнительные методы в дампе Windows
+- [SkeletonProfile · `get_root_bone() → StringName`](../api/type-SkeletonProfile.md#entry-1c4d3b4d94e1d5) — Дополнительные методы в дампе Windows
+- [SpringBoneSimulator3D · `get_root_bone(index: int) → int`](../api/type-SpringBoneSimulator3D.md#entry-88ddd4f1f5d46b) — Методы
+- [TwoBoneIK3D · `get_root_bone(index: int) → int`](../api/type-TwoBoneIK3D.md#entry-88ddd4f1f5d46b) — Методы
+- [BoneTwistDisperser3D · `get_root_bone_name(index: int) → String`](../api/type-BoneTwistDisperser3D.md#entry-bb1b0cfe3d98e6) — Методы
+- [ChainIK3D · `get_root_bone_name(index: int) → String`](../api/type-ChainIK3D.md#entry-bb1b0cfe3d98e6) — Методы
+- [LimitAngularVelocityModifier3D · `get_root_bone_name(index: int) → String`](../api/type-LimitAngularVelocityModifier3D.md#entry-bb1b0cfe3d98e6) — Методы
+- [SpringBoneSimulator3D · `get_root_bone_name(index: int) → String`](../api/type-SpringBoneSimulator3D.md#entry-bb1b0cfe3d98e6) — Методы
+- [TwoBoneIK3D · `get_root_bone_name(index: int) → String`](../api/type-TwoBoneIK3D.md#entry-bb1b0cfe3d98e6) — Методы
+- [AnimationMixer · `get_root_motion_position() → Vector3`](../api/type-AnimationMixer.md#entry-d378a8120b77aa) — Методы
+- [AnimationMixer · `get_root_motion_position_accumulator() → Vector3`](../api/type-AnimationMixer.md#entry-8d8a43c0303ae5) — Методы
+- [AnimationMixer · `get_root_motion_rotation() → Quaternion`](../api/type-AnimationMixer.md#entry-71b667250d9679) — Методы
+- [AnimationMixer · `get_root_motion_rotation_accumulator() → Quaternion`](../api/type-AnimationMixer.md#entry-797fe3850e4d58) — Методы
+- [AnimationMixer · `get_root_motion_scale() → Vector3`](../api/type-AnimationMixer.md#entry-dbda5d52eb179f) — Методы
+- [AnimationMixer · `get_root_motion_scale_accumulator() → Vector3`](../api/type-AnimationMixer.md#entry-ab92d626853392) — Методы
+- [AnimationMixer · `get_root_motion_track() → NodePath`](../api/type-AnimationMixer.md#entry-bb0e3475f9deca) — Дополнительные методы в дампе Windows
+- [AnimationMixer · `get_root_node() → NodePath`](../api/type-AnimationMixer.md#entry-ee4fda75d3208a) — Дополнительные методы в дампе Windows
+- [GLTFDocument · `get_root_node_mode() → enum::GLTFDocument.RootNodeMode`](../api/type-GLTFDocument.md#entry-9c9a4ae624e897) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_root_nodes() → PackedInt32Array`](../api/type-GLTFState.md#entry-8006066a99d450) — Дополнительные методы в дампе Windows
+- [MultiplayerSynchronizer · `get_root_path() → NodePath`](../api/type-MultiplayerSynchronizer.md#entry-0091c24124e5ce) — Дополнительные методы в дампе Windows
+- [SceneMultiplayer · `get_root_path() → NodePath`](../api/type-SceneMultiplayer.md#entry-0091c24124e5ce) — Дополнительные методы в дампе Windows
+- [FileDialog · `get_root_subfolder() → String`](../api/type-FileDialog.md#entry-6b584fe7d0eca7) — Дополнительные методы в дампе Windows
+- [GLTFSkeleton · `get_roots() → PackedInt32Array`](../api/type-GLTFSkeleton.md#entry-22dd40a498faa6) — Дополнительные методы в дампе Windows
+- [GLTFSkin · `get_roots() → PackedInt32Array`](../api/type-GLTFSkin.md#entry-22dd40a498faa6) — Дополнительные методы в дампе Windows
+- [CanvasLayer · `get_rotation() → float`](../api/type-CanvasLayer.md#entry-c3258c766a7352) — Дополнительные методы в дампе Windows
+- [Control · `get_rotation() → float`](../api/type-Control.md#entry-c3258c766a7352) — Дополнительные методы в дампе Windows
+- [GLTFNode · `get_rotation() → Quaternion`](../api/type-GLTFNode.md#entry-2aeb77b7697f20) — Дополнительные методы в дампе Windows
+- [Node2D · `get_rotation() → float`](../api/type-Node2D.md#entry-c3258c766a7352) — Дополнительные методы в дампе Windows
+- [Node3D · `get_rotation() → Vector3`](../api/type-Node3D.md#entry-a3f6282d2f26c3) — Дополнительные методы в дампе Windows
+- [Transform2D · `get_rotation() → float`](../api/type-Transform2D.md#entry-6e2cccd114017b) — Методы
+- [ParticleProcessMaterial · `get_rotation_3d_max() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-ce8a44389458b1) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_rotation_3d_min() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-0a94077d9abd0b) — Дополнительные методы в дампе Windows
+- [SpringBoneSimulator3D · `get_rotation_axis(index: int) → int`](../api/type-SpringBoneSimulator3D.md#entry-9a9adfc8dcf14a) — Методы
+- [SpringBoneSimulator3D · `get_rotation_axis_vector(index: int) → Vector3`](../api/type-SpringBoneSimulator3D.md#entry-9dd1c486ebba1b) — Методы
+- [Control · `get_rotation_degrees() → float`](../api/type-Control.md#entry-c851e5b0ec4425) — Дополнительные методы в дампе Windows
+- [Node2D · `get_rotation_degrees() → float`](../api/type-Node2D.md#entry-c851e5b0ec4425) — Дополнительные методы в дампе Windows
+- [Node3D · `get_rotation_degrees() → Vector3`](../api/type-Node3D.md#entry-70178ecfe59794) — Дополнительные методы в дампе Windows
+- [Node3D · `get_rotation_edit_mode() → enum::Node3D.RotationEditMode`](../api/type-Node3D.md#entry-4669f0a7fdce33) — Дополнительные методы в дампе Windows
+- [PathFollow3D · `get_rotation_mode() → enum::PathFollow3D.RotationMode`](../api/type-PathFollow3D.md#entry-744dc1f18ef95f) — Дополнительные методы в дампе Windows
+- [SpringBoneCollision3D · `get_rotation_offset() → Quaternion`](../api/type-SpringBoneCollision3D.md#entry-e7c82071bf40a5) — Дополнительные методы в дампе Windows
+- [Node3D · `get_rotation_order() → enum::EulerOrder`](../api/type-Node3D.md#entry-0a37cc76a4cafa) — Дополнительные методы в дампе Windows
+- [Basis · `get_rotation_quaternion() → Quaternion`](../api/type-Basis.md#entry-f94cc0797f5cb8) — Методы
+- [Camera2D · `get_rotation_smoothing_speed() → float`](../api/type-Camera2D.md#entry-951ebfa6ae07af) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_rotation_velocity_3d_curve() → Texture2D`](../api/type-ParticleProcessMaterial.md#entry-4d1b44e9481e23) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_rotation_velocity_3d_max() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-cf0885065800cd) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_rotation_velocity_3d_min() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-82e2cc4616583b) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_roughness() → float`](../api/type-BaseMaterial3D.md#entry-a0079a64803d08) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_roughness_texture_channel() → enum::BaseMaterial3D.TextureChannel`](../api/type-BaseMaterial3D.md#entry-6e0efa0a07f4e1) — Дополнительные методы в дампе Windows
+- [Line2D · `get_round_precision() → int`](../api/type-Line2D.md#entry-0d754ffc2d3c2c) — Дополнительные методы в дампе Windows
+- [Script · `get_rpc_config() → Variant`](../api/type-Script.md#entry-00c68fca4adf38) — Методы
+- [VehicleWheel3D · `get_rpm() → float`](../api/type-VehicleWheel3D.md#entry-b0d16a25afac5c) — Методы
+- [TileSetAtlasSource · `get_runtime_texture() → Texture2D`](../api/type-TileSetAtlasSource.md#entry-406d76e6691e3c) — Методы
+- [TileSetAtlasSource · `get_runtime_tile_texture_region(atlas_coords: Vector2i, frame: int) → Rect2i`](../api/type-TileSetAtlasSource.md#entry-64488695b14985) — Методы
+- [CharacterBody2D · `get_safe_margin() → float`](../api/type-CharacterBody2D.md#entry-dd094ad0fca851) — Дополнительные методы в дампе Windows
+- [CharacterBody3D · `get_safe_margin() → float`](../api/type-CharacterBody3D.md#entry-dd094ad0fca851) — Дополнительные методы в дампе Windows
+- [RDPipelineMultisampleState · `get_sample_count() → enum::RenderingDevice.TextureSamples`](../api/type-RDPipelineMultisampleState.md#entry-d6cd91d0a3afa7) — Дополнительные методы в дампе Windows
+- [RDPipelineMultisampleState · `get_sample_masks() → typedarray::int`](../api/type-RDPipelineMultisampleState.md#entry-5e6cd4b1e8b7df) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_sample_partition_type() → enum::NavigationMesh.SamplePartitionType`](../api/type-NavigationMesh.md#entry-df7ef8f6a9521e) — Дополнительные методы в дампе Windows
+- [NavigationPolygon · `get_sample_partition_type() → enum::NavigationPolygon.SamplePartitionType`](../api/type-NavigationPolygon.md#entry-5dd10d525275c3) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayback · `get_sample_playback() → AudioSamplePlayback`](../api/type-AudioStreamPlayback.md#entry-73e5def9f47cac) — Методы
+- [GLTFTexture · `get_sampler() → int`](../api/type-GLTFTexture.md#entry-7864f47c2d7bbd) — Дополнительные методы в дампе Windows
+- [RDAttachmentFormat · `get_samples() → enum::RenderingDevice.TextureSamples`](../api/type-RDAttachmentFormat.md#entry-9435102b5d038a) — Дополнительные методы в дампе Windows
+- [RDTextureFormat · `get_samples() → enum::RenderingDevice.TextureSamples`](../api/type-RDTextureFormat.md#entry-9435102b5d038a) — Дополнительные методы в дампе Windows
+- [OggPacketSequence · `get_sampling_rate() → float`](../api/type-OggPacketSequence.md#entry-46ce49fd7581fe) — Дополнительные методы в дампе Windows
+- [DPITexture · `get_saturation() → float`](../api/type-DPITexture.md#entry-86dccc6240064d) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_saved_version() → int`](../api/type-TextEdit.md#entry-cb90fcf0f308b9) — Методы
+- [Basis · `get_scale() → Vector3`](../api/type-Basis.md#entry-c03292cd4f3258) — Методы
+- [CanvasLayer · `get_scale() → Vector2`](../api/type-CanvasLayer.md#entry-c9bbbf68155d2e) — Дополнительные методы в дампе Windows
+- [Control · `get_scale() → Vector2`](../api/type-Control.md#entry-c9bbbf68155d2e) — Дополнительные методы в дампе Windows
+- [GLTFNode · `get_scale() → Vector3`](../api/type-GLTFNode.md#entry-2fe970515d08f4) — Дополнительные методы в дампе Windows
+- [Node2D · `get_scale() → Vector2`](../api/type-Node2D.md#entry-c9bbbf68155d2e) — Дополнительные методы в дампе Windows
+- [Node3D · `get_scale() → Vector3`](../api/type-Node3D.md#entry-2fe970515d08f4) — Дополнительные методы в дампе Windows
+- [Transform2D · `get_scale() → Vector2`](../api/type-Transform2D.md#entry-cc8a4e45f7864f) — Методы
+- [ParticleProcessMaterial · `get_scale_3d_max() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-4eeaad7fb88af2) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_scale_3d_min() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-40ff6b882d383b) — Дополнительные методы в дампе Windows
+- [SkeletonProfile · `get_scale_base_bone() → StringName`](../api/type-SkeletonProfile.md#entry-2df20797c40eb0) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_scale_curve_x() → Curve`](../api/type-CPUParticles2D.md#entry-c6272aeac607e5) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_scale_curve_x() → Curve`](../api/type-CPUParticles3D.md#entry-c6272aeac607e5) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_scale_curve_y() → Curve`](../api/type-CPUParticles2D.md#entry-98352e756ed038) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_scale_curve_y() → Curve`](../api/type-CPUParticles3D.md#entry-98352e756ed038) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_scale_curve_z() → Curve`](../api/type-CPUParticles3D.md#entry-1e171f4dc565e6) — Дополнительные методы в дампе Windows
+- [DPITexture · `get_scaled_rid() → RID`](../api/type-DPITexture.md#entry-b63d833144b53d) — Методы
+- [RenderSceneBuffersConfiguration · `get_scaling_3d_mode() → enum::RenderingServer.ViewportScaling3DMode`](../api/type-RenderSceneBuffersConfiguration.md#entry-0a7a86e235ccfc) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_scaling_3d_mode() → int`](../api/type-RenderSceneBuffersRD.md#entry-f1aa37fc9aba70) — Методы
+- [Viewport · `get_scaling_3d_mode() → enum::Viewport.Scaling3DMode`](../api/type-Viewport.md#entry-b43ab91962f931) — Дополнительные методы в дампе Windows
+- [Viewport · `get_scaling_3d_scale() → float`](../api/type-Viewport.md#entry-acf336d74f347a) — Дополнительные методы в дампе Windows
+- [EditorFileSystem · `get_scanning_progress() → float`](../api/type-EditorFileSystem.md#entry-fbe5240a064c28) — Методы
+- [World3D · `get_scenario() → RID`](../api/type-World3D.md#entry-e14b1fdfd0d97a) — Дополнительные методы в дампе Windows
+- [EditorScript · `get_scene() → Node`](../api/type-EditorScript.md#entry-36aaec056a0250) — Методы
+- [Node · `get_scene_file_path() → String`](../api/type-Node.md#entry-a0a5949cb16fe6) — Дополнительные методы в дампе Windows
+- [Node · `get_scene_instance_load_placeholder() → bool`](../api/type-Node.md#entry-5b4ea81abd4943) — Методы
+- [GLTFState · `get_scene_name() → String`](../api/type-GLTFState.md#entry-c036793ea117d7) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_scene_node(gltf_node_index: int) → Node`](../api/type-GLTFState.md#entry-d9cbaf6b3700ef) — Методы
+- [GLTFNode · `get_scene_node_path(gltf_state: GLTFState, handle_skeletons: bool = true) → NodePath`](../api/type-GLTFNode.md#entry-fae83e002b9216) — Методы
+- [TileSetScenesCollectionSource · `get_scene_tile_display_placeholder(id: int) → bool`](../api/type-TileSetScenesCollectionSource.md#entry-aab8d64d0532ca) — Методы
+- [TileSetScenesCollectionSource · `get_scene_tile_id(index: int) → int`](../api/type-TileSetScenesCollectionSource.md#entry-9c6ec3cce8707d) — Методы
+- [TileSetScenesCollectionSource · `get_scene_tile_scene(id: int) → PackedScene`](../api/type-TileSetScenesCollectionSource.md#entry-8133f9c6601f2d) — Методы
+- [TileSetScenesCollectionSource · `get_scene_tiles_count() → int`](../api/type-TileSetScenesCollectionSource.md#entry-dff80847c7793b) — Методы
+- [Resource · `get_scene_unique_id() → String`](../api/type-Resource.md#entry-c7b0c239203a18) — Дополнительные методы в дампе Windows
+- [Camera2D · `get_screen_center_position() → Vector2`](../api/type-Camera2D.md#entry-d87d6e2f836c00) — Методы
+- [DisplayServer · `get_screen_count() → int`](../api/type-DisplayServer.md#entry-baeef8e6152705) — Методы
+- [DisplayServer · `get_screen_from_rect(rect: Rect2) → int`](../api/type-DisplayServer.md#entry-fb53169a57799e) — Методы
+- [Parallax2D · `get_screen_offset() → Vector2`](../api/type-Parallax2D.md#entry-62d725f7c6bda0) — Дополнительные методы в дампе Windows
+- [Control · `get_screen_position() → Vector2`](../api/type-Control.md#entry-5923e18d41279d) — Методы
+- [InputEventMouseMotion · `get_screen_relative() → Vector2`](../api/type-InputEventMouseMotion.md#entry-6a396cb94974aa) — Дополнительные методы в дампе Windows
+- [InputEventScreenDrag · `get_screen_relative() → Vector2`](../api/type-InputEventScreenDrag.md#entry-6a396cb94974aa) — Дополнительные методы в дампе Windows
+- [Camera2D · `get_screen_rotation() → float`](../api/type-Camera2D.md#entry-4ac439cf3e6d40) — Методы
+- [RenderSceneBuffersConfiguration · `get_screen_space_aa() → enum::RenderingServer.ViewportScreenSpaceAA`](../api/type-RenderSceneBuffersConfiguration.md#entry-2624b60d7162a0) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_screen_space_aa() → int`](../api/type-RenderSceneBuffersRD.md#entry-87e610d1842fff) — Методы
+- [Viewport · `get_screen_space_aa() → enum::Viewport.ScreenSpaceAA`](../api/type-Viewport.md#entry-e325c5c2ce410f) — Дополнительные методы в дампе Windows
+- [CanvasItem · `get_screen_transform() → Transform2D`](../api/type-CanvasItem.md#entry-91a3141513a5a3) — Методы
+- [Viewport · `get_screen_transform() → Transform2D`](../api/type-Viewport.md#entry-91a3141513a5a3) — Методы
+- [InputEventMouseMotion · `get_screen_velocity() → Vector2`](../api/type-InputEventMouseMotion.md#entry-bab7a892929d98) — Дополнительные методы в дампе Windows
+- [InputEventScreenDrag · `get_screen_velocity() → Vector2`](../api/type-InputEventScreenDrag.md#entry-bab7a892929d98) — Дополнительные методы в дампе Windows
+- [Object · `get_script() → Variant`](../api/type-Object.md#entry-98039c1e78fb2a) — Методы
+- [Script · `get_script_constant_map() → Dictionary`](../api/type-Script.md#entry-f1b16bf667e848) — Методы
+- [EditorPlugin · `get_script_create_dialog() → ScriptCreateDialog`](../api/type-EditorPlugin.md#entry-a316f8c7fd265f) — Методы
+- [EditorInterface · `get_script_editor() → ScriptEditor`](../api/type-EditorInterface.md#entry-f957d61a51572c) — Методы
+- [EditorExportPreset · `get_script_export_mode() → int`](../api/type-EditorExportPreset.md#entry-78cd7a22db4101) — Методы
+- [Engine · `get_script_language(index: int) → ScriptLanguage`](../api/type-Engine.md#entry-66e812f4d7f4eb) — Методы
+- [Engine · `get_script_language_count() → int`](../api/type-Engine.md#entry-7bdeed6aaaaf6d) — Методы
+- [Script · `get_script_method_list() → Dictionary[]`](../api/type-Script.md#entry-7a25d627aa39da) — Методы
+- [TranslationServer · `get_script_name(script: String) → String`](../api/type-TranslationServer.md#entry-fad9f52bd0055b) — Методы
+- [EditorScriptPicker · `get_script_owner() → Node`](../api/type-EditorScriptPicker.md#entry-8e44fd9b445ddf) — Дополнительные методы в дампе Windows
+- [Script · `get_script_property_list() → Dictionary[]`](../api/type-Script.md#entry-10b3cbf7511f0d) — Методы
+- [Script · `get_script_signal_list() → Dictionary[]`](../api/type-Script.md#entry-ddfb216229d25d) — Методы
+- [FontFile · `get_script_support_override(script: String) → bool`](../api/type-FontFile.md#entry-5d63d0232bb88d) — Методы
+- [FontFile · `get_script_support_overrides() → PackedStringArray`](../api/type-FontFile.md#entry-680cb25dd451fc) — Методы
+- [Tree · `get_scroll() → Vector2`](../api/type-Tree.md#entry-a1acc0a561f16a) — Методы
+- [ParallaxBackground · `get_scroll_base_offset() → Vector2`](../api/type-ParallaxBackground.md#entry-9acb9dfe189a4b) — Дополнительные методы в дампе Windows
+- [ParallaxBackground · `get_scroll_base_scale() → Vector2`](../api/type-ParallaxBackground.md#entry-62d98904572b46) — Дополнительные методы в дампе Windows
+- [ItemList · `get_scroll_hint_mode() → enum::ItemList.ScrollHintMode`](../api/type-ItemList.md#entry-d5eb940b372422) — Дополнительные методы в дампе Windows
+- [ScrollContainer · `get_scroll_hint_mode() → enum::ScrollContainer.ScrollHintMode`](../api/type-ScrollContainer.md#entry-d69484d762954c) — Дополнительные методы в дампе Windows
+- [Tree · `get_scroll_hint_mode() → enum::Tree.ScrollHintMode`](../api/type-Tree.md#entry-2ae9339f16cf1b) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_scroll_offset() → Vector2`](../api/type-GraphEdit.md#entry-44e3e4043688ee) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_scroll_offset() → float`](../api/type-LineEdit.md#entry-fd4fe75408cc33) — Методы
+- [Parallax2D · `get_scroll_offset() → Vector2`](../api/type-Parallax2D.md#entry-44e3e4043688ee) — Дополнительные методы в дампе Windows
+- [ParallaxBackground · `get_scroll_offset() → Vector2`](../api/type-ParallaxBackground.md#entry-44e3e4043688ee) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_scroll_pos_for_line(line: int, wrap_index: int = 0) → float`](../api/type-TextEdit.md#entry-c7667dcd951db2) — Методы
+- [Parallax2D · `get_scroll_scale() → Vector2`](../api/type-Parallax2D.md#entry-5d6931d961e21d) — Дополнительные методы в дампе Windows
+- [TabBar · `get_scroll_to_selected() → bool`](../api/type-TabBar.md#entry-168f726bb93db3) — Дополнительные методы в дампе Windows
+- [TabBar · `get_scrolling_enabled() → bool`](../api/type-TabBar.md#entry-143639ab21d8ea) — Дополнительные методы в дампе Windows
+- [Viewport · `get_sdf_oversize() → enum::Viewport.SDFOversize`](../api/type-Viewport.md#entry-28bfaba5a81a36) — Дополнительные методы в дампе Windows
+- [Viewport · `get_sdf_scale() → enum::Viewport.SDFScale`](../api/type-Viewport.md#entry-2a5fc3fd1abd36) — Дополнительные методы в дампе Windows
+- [Environment · `get_sdfgi_bounce_feedback() → float`](../api/type-Environment.md#entry-eeba71471bff8e) — Дополнительные методы в дампе Windows
+- [Environment · `get_sdfgi_cascade0_distance() → float`](../api/type-Environment.md#entry-796883ef6759e6) — Дополнительные методы в дампе Windows
+- [Environment · `get_sdfgi_cascades() → int`](../api/type-Environment.md#entry-0c1cba72f483e8) — Дополнительные методы в дампе Windows
+- [Environment · `get_sdfgi_energy() → float`](../api/type-Environment.md#entry-3159002bd085da) — Дополнительные методы в дампе Windows
+- [Environment · `get_sdfgi_max_distance() → float`](../api/type-Environment.md#entry-6ec35ea01cc094) — Дополнительные методы в дампе Windows
+- [Environment · `get_sdfgi_min_cell_size() → float`](../api/type-Environment.md#entry-9af1a7d9ca519b) — Дополнительные методы в дампе Windows
+- [Environment · `get_sdfgi_normal_bias() → float`](../api/type-Environment.md#entry-fb24621760fb94) — Дополнительные методы в дампе Windows
+- [Environment · `get_sdfgi_probe_bias() → float`](../api/type-Environment.md#entry-0d35aef0fdc450) — Дополнительные методы в дампе Windows
+- [Environment · `get_sdfgi_y_scale() → enum::Environment.SDFGIYScale`](../api/type-Environment.md#entry-6ac7aec6690be6) — Дополнительные методы в дампе Windows
+- [NoiseTexture2D · `get_seamless() → bool`](../api/type-NoiseTexture2D.md#entry-c0dadaa9b96977) — Дополнительные методы в дампе Windows
+- [NoiseTexture3D · `get_seamless() → bool`](../api/type-NoiseTexture3D.md#entry-c0dadaa9b96977) — Дополнительные методы в дампе Windows
+- [NoiseTexture2D · `get_seamless_blend_skirt() → float`](../api/type-NoiseTexture2D.md#entry-655ecfcb1ac749) — Дополнительные методы в дампе Windows
+- [NoiseTexture3D · `get_seamless_blend_skirt() → float`](../api/type-NoiseTexture3D.md#entry-655ecfcb1ac749) — Дополнительные методы в дампе Windows
+- [Noise · `get_seamless_image(width: int, height: int, invert: bool = false, in_3d_space: bool = false, skirt: float = 0.1, normalize: bool = true) → Image`](../api/type-Noise.md#entry-c9c44e2d2961fd) — Методы
+- [Noise · `get_seamless_image_3d(width: int, height: int, depth: int, invert: bool = false, skirt: float = 0.1, normalize: bool = true) → Image[]`](../api/type-Noise.md#entry-1d3abefa0ca1bf) — Методы
+- [OptionButton · `get_search_bar_fuzzy_search_max_misses() → int`](../api/type-OptionButton.md#entry-c41e3f25dac569) — Дополнительные методы в дампе Windows
+- [PopupMenu · `get_search_bar_fuzzy_search_max_misses() → int`](../api/type-PopupMenu.md#entry-c41e3f25dac569) — Дополнительные методы в дампе Windows
+- [OptionButton · `get_search_bar_min_item_count() → int`](../api/type-OptionButton.md#entry-f57d8b4ec8d2b6) — Дополнительные методы в дампе Windows
+- [PopupMenu · `get_search_bar_min_item_count() → int`](../api/type-PopupMenu.md#entry-f57d8b4ec8d2b6) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_secondary_damp_threshold() → float`](../api/type-LookAtModifier3D.md#entry-18ce3e46c3327b) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_secondary_limit_angle() → float`](../api/type-LookAtModifier3D.md#entry-688ecc7e5b9435) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_secondary_negative_damp_threshold() → float`](../api/type-LookAtModifier3D.md#entry-a7d79b6e0a1a41) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_secondary_negative_limit_angle() → float`](../api/type-LookAtModifier3D.md#entry-13bb95bf2aa2da) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_secondary_positive_damp_threshold() → float`](../api/type-LookAtModifier3D.md#entry-439477ad60345d) — Дополнительные методы в дампе Windows
+- [LookAtModifier3D · `get_secondary_positive_limit_angle() → float`](../api/type-LookAtModifier3D.md#entry-5ab52ee1976f79) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_secret_character() → String`](../api/type-LineEdit.md#entry-cc1938ef0d057b) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_section_end_time() → float`](../api/type-AnimationPlayer.md#entry-5cb8e044f989cf) — Методы
+- [ConfigFile · `get_section_keys(section: String) → PackedStringArray`](../api/type-ConfigFile.md#entry-f547b8f7e2057b) — Методы
+- [RibbonTrailMesh · `get_section_length() → float`](../api/type-RibbonTrailMesh.md#entry-41dff8767d3842) — Дополнительные методы в дампе Windows
+- [TubeTrailMesh · `get_section_length() → float`](../api/type-TubeTrailMesh.md#entry-41dff8767d3842) — Дополнительные методы в дампе Windows
+- [TubeTrailMesh · `get_section_rings() → int`](../api/type-TubeTrailMesh.md#entry-c57f2f6a906d11) — Дополнительные методы в дампе Windows
+- [RibbonTrailMesh · `get_section_segments() → int`](../api/type-RibbonTrailMesh.md#entry-df4cc0d9932743) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_section_start_time() → float`](../api/type-AnimationPlayer.md#entry-1b79257c10aa4e) — Методы
+- [ConfigFile · `get_sections() → PackedStringArray`](../api/type-ConfigFile.md#entry-65f704b21aec8d) — Методы
+- [RibbonTrailMesh · `get_sections() → int`](../api/type-RibbonTrailMesh.md#entry-60b5d6b79ba570) — Дополнительные методы в дампе Windows
+- [TubeTrailMesh · `get_sections() → int`](../api/type-TubeTrailMesh.md#entry-60b5d6b79ba570) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_seed() → int`](../api/type-CPUParticles2D.md#entry-32aff93e1394d8) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_seed() → int`](../api/type-CPUParticles3D.md#entry-32aff93e1394d8) — Дополнительные методы в дампе Windows
+- [FastNoiseLite · `get_seed() → int`](../api/type-FastNoiseLite.md#entry-32aff93e1394d8) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_seed() → int`](../api/type-GPUParticles2D.md#entry-32aff93e1394d8) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_seed() → int`](../api/type-GPUParticles3D.md#entry-32aff93e1394d8) — Дополнительные методы в дампе Windows
+- [RandomNumberGenerator · `get_seed() → int`](../api/type-RandomNumberGenerator.md#entry-32aff93e1394d8) — Дополнительные методы в дампе Windows
+- [ConcavePolygonShape2D · `get_segments() → PackedVector2Array`](../api/type-ConcavePolygonShape2D.md#entry-f1fb71c9a393b5) — Дополнительные методы в дампе Windows
+- [ItemList · `get_select_mode() → enum::ItemList.SelectMode`](../api/type-ItemList.md#entry-364755258e63d4) — Дополнительные методы в дампе Windows
+- [Tree · `get_select_mode() → enum::Tree.SelectMode`](../api/type-Tree.md#entry-ec55bb29776976) — Дополнительные методы в дампе Windows
+- [TabBar · `get_select_with_rmb() → bool`](../api/type-TabBar.md#entry-cf9fd29428fd67) — Дополнительные методы в дампе Windows
+- [OptionButton · `get_selectable_item(from_last: bool = false) → int`](../api/type-OptionButton.md#entry-0256927fe0e8cc) — Методы
+- [OptionButton · `get_selected() → int`](../api/type-OptionButton.md#entry-f9240f0478a6ef) — Дополнительные методы в дампе Windows
+- [Tree · `get_selected() → TreeItem`](../api/type-Tree.md#entry-257dff23698271) — Методы
+- [GridMapEditorPlugin · `get_selected_cells() → Array`](../api/type-GridMapEditorPlugin.md#entry-6c5e280e753bb4) — Методы
+- [Tree · `get_selected_column() → int`](../api/type-Tree.md#entry-e8b9c966cac512) — Методы
+- [OptionButton · `get_selected_id() → int`](../api/type-OptionButton.md#entry-6cbc6f8e1e2910) — Методы
+- [ItemList · `get_selected_items() → PackedInt32Array`](../api/type-ItemList.md#entry-d17ef20c281718) — Методы
+- [OptionButton · `get_selected_metadata() → Variant`](../api/type-OptionButton.md#entry-04121b38ba652d) — Методы
+- [EditorSelection · `get_selected_nodes() → Node[]`](../api/type-EditorSelection.md#entry-5c4731c980aeca) — Методы
+- [FileDialog · `get_selected_options() → Dictionary`](../api/type-FileDialog.md#entry-a2cab38ab0c224) — Методы
+- [GridMapEditorPlugin · `get_selected_palette_item() → int`](../api/type-GridMapEditorPlugin.md#entry-840331227192e5) — Методы
+- [EditorInspector · `get_selected_path() → String`](../api/type-EditorInspector.md#entry-eb0d0cafcf35b7) — Методы
+- [EditorInterface · `get_selected_paths() → PackedStringArray`](../api/type-EditorInterface.md#entry-1258ec9a636f0e) — Методы
+- [WebSocketPeer · `get_selected_protocol() → String`](../api/type-WebSocketPeer.md#entry-ee319c33a4395d) — Методы
+- [LineEdit · `get_selected_text() → String`](../api/type-LineEdit.md#entry-873863b29cf1ec) — Методы
+- [RichTextLabel · `get_selected_text() → String`](../api/type-RichTextLabel.md#entry-873863b29cf1ec) — Методы
+- [TextEdit · `get_selected_text(caret_index: int = -1) → String`](../api/type-TextEdit.md#entry-7b8e097a65a85c) — Методы
+- [EditorInterface · `get_selection() → EditorSelection`](../api/type-EditorInterface.md#entry-b755e9b3e5f6f6) — Методы
+- [GridMapEditorPlugin · `get_selection() → AABB`](../api/type-GridMapEditorPlugin.md#entry-0e086c21310a2a) — Методы
+- [TextEdit · `get_selection_at_line_column(line: int, column: int, include_edges: bool = true, only_selections: bool = true) → int`](../api/type-TextEdit.md#entry-3f6c48fcccdaef) — Методы
+- [TextEdit · `get_selection_column(caret_index: int = 0) → int`](../api/type-TextEdit.md#entry-f352404c4c324f) — Методы
+- [RichTextLabel · `get_selection_from() → int`](../api/type-RichTextLabel.md#entry-e8e874d90f6a5c) — Методы
+- [LineEdit · `get_selection_from_column() → int`](../api/type-LineEdit.md#entry-7e4a843c07c8df) — Методы
+- [TextEdit · `get_selection_from_column(caret_index: int = 0) → int`](../api/type-TextEdit.md#entry-d643a53ad2fe0b) — Методы
+- [TextEdit · `get_selection_from_line(caret_index: int = 0) → int`](../api/type-TextEdit.md#entry-f8086589b3f058) — Методы
+- [TextEdit · `get_selection_line(caret_index: int = 0) → int`](../api/type-TextEdit.md#entry-21a57a244355e7) — Методы
+- [RichTextLabel · `get_selection_line_offset() → float`](../api/type-RichTextLabel.md#entry-93480f154bdc19) — Методы
+- [TextEdit · `get_selection_mode() → int`](../api/type-TextEdit.md#entry-099d96021bd10c) — Методы
+- [TextEdit · `get_selection_origin_column(caret_index: int = 0) → int`](../api/type-TextEdit.md#entry-e43dfb0f3e10ce) — Методы
+- [TextEdit · `get_selection_origin_line(caret_index: int = 0) → int`](../api/type-TextEdit.md#entry-fa4686fc6c3715) — Методы
+- [RichTextLabel · `get_selection_to() → int`](../api/type-RichTextLabel.md#entry-a793b0188a5c5f) — Методы
+- [LineEdit · `get_selection_to_column() → int`](../api/type-LineEdit.md#entry-f9dce8599b7916) — Методы
+- [TextEdit · `get_selection_to_column(caret_index: int = 0) → int`](../api/type-TextEdit.md#entry-c63e0f2bd31237) — Методы
+- [TextEdit · `get_selection_to_line(caret_index: int = 0) → int`](../api/type-TextEdit.md#entry-88c263b1b64168) — Методы
+- [EditorPaths · `get_self_contained_file() → String`](../api/type-EditorPaths.md#entry-66670034537be4) — Методы
+- [CanvasItem · `get_self_modulate() → Color`](../api/type-CanvasItem.md#entry-abcc6c1363a317) — Дополнительные методы в дампе Windows
+- [TileSetAtlasSource · `get_separation() → Vector2i`](../api/type-TileSetAtlasSource.md#entry-f1d98fbd80e47e) — Дополнительные методы в дампе Windows
+- [UPNPDevice · `get_service_type() → String`](../api/type-UPNPDevice.md#entry-417e2bf75b8f13) — Дополнительные методы в дампе Windows
+- [EditorDebuggerPlugin · `get_session(id: int) → EditorDebuggerSession`](../api/type-EditorDebuggerPlugin.md#entry-59652d9f8958a2) — Методы
+- [OpenXRAPIExtension · `get_session() → int`](../api/type-OpenXRAPIExtension.md#entry-d8762da4fb75df) — Методы
+- [WebXRInterface · `get_session_mode() → String`](../api/type-WebXRInterface.md#entry-23d9581bf8c430) — Дополнительные методы в дампе Windows
+- [OpenXRInterface · `get_session_state() → int`](../api/type-OpenXRInterface.md#entry-3a55a208b872d2) — Методы
+- [EditorDebuggerPlugin · `get_sessions() → Array`](../api/type-EditorDebuggerPlugin.md#entry-69c72312bb6179) — Методы
+- [EditorSettings · `get_setting(name: String) → Variant`](../api/type-EditorSettings.md#entry-c570a70596560f) — Методы
+- [ProjectSettings · `get_setting(name: String, default_value: Variant = null) → Variant`](../api/type-ProjectSettings.md#entry-78ebc8e58a0d92) — Методы
+- [BoneConstraint3D · `get_setting_count() → int`](../api/type-BoneConstraint3D.md#entry-0bde975aea3f98) — Методы
+- [BoneTwistDisperser3D · `get_setting_count() → int`](../api/type-BoneTwistDisperser3D.md#entry-d03b955d3a272f) — Дополнительные методы в дампе Windows
+- [IKModifier3D · `get_setting_count() → int`](../api/type-IKModifier3D.md#entry-0bde975aea3f98) — Методы
+- [SpringBoneSimulator3D · `get_setting_count() → int`](../api/type-SpringBoneSimulator3D.md#entry-d03b955d3a272f) — Дополнительные методы в дампе Windows
+- [ProjectSettings · `get_setting_with_override(name: StringName) → Variant`](../api/type-ProjectSettings.md#entry-99a9c077577ced) — Методы
+- [ProjectSettings · `get_setting_with_override_and_custom_features(name: StringName, features: PackedStringArray) → Variant`](../api/type-ProjectSettings.md#entry-801fdb2f176fe9) — Методы
+- [FileAccess · `get_sha256(path: String) → String`](../api/type-FileAccess.md#entry-7c3935dc1b6c3a) — Методы
+- [RDPipelineShader · `get_shader() → RID`](../api/type-RDPipelineShader.md#entry-7c9fdff7e5e3fe) — Дополнительные методы в дампе Windows
+- [ShaderMaterial · `get_shader() → Shader`](../api/type-ShaderMaterial.md#entry-948a79fb10b545) — Дополнительные методы в дампе Windows
+- [ShaderMaterial · `get_shader_parameter(param: StringName) → Variant`](../api/type-ShaderMaterial.md#entry-18f6ead7dd0763) — Методы
+- [RenderingServer · `get_shader_parameter_list(shader: RID) → Dictionary[]`](../api/type-RenderingServer.md#entry-15dc0381ab02e3) — Методы
+- [Shader · `get_shader_uniform_list(get_groups: bool = false) → Array`](../api/type-Shader.md#entry-853a89f1480d52) — Методы
+- [BaseMaterial3D · `get_shading_mode() → enum::BaseMaterial3D.ShadingMode`](../api/type-BaseMaterial3D.md#entry-fb26b643390558) — Дополнительные методы в дампе Windows
+- [Light3D · `get_shadow_caster_mask() → int`](../api/type-Light3D.md#entry-4e95d51c9c7410) — Дополнительные методы в дампе Windows
+- [LabelSettings · `get_shadow_color() → Color`](../api/type-LabelSettings.md#entry-fa5265836e5579) — Дополнительные методы в дампе Windows
+- [Light2D · `get_shadow_color() → Color`](../api/type-Light2D.md#entry-fa5265836e5579) — Дополнительные методы в дампе Windows
+- [StyleBoxFlat · `get_shadow_color() → Color`](../api/type-StyleBoxFlat.md#entry-fa5265836e5579) — Дополнительные методы в дампе Windows
+- [Light2D · `get_shadow_filter() → enum::Light2D.ShadowFilter`](../api/type-Light2D.md#entry-263e07ce14cd98) — Дополнительные методы в дампе Windows
+- [ArrayMesh · `get_shadow_mesh() → ArrayMesh`](../api/type-ArrayMesh.md#entry-5daf011b436ca7) — Дополнительные методы в дампе Windows
+- [DirectionalLight3D · `get_shadow_mode() → enum::DirectionalLight3D.ShadowMode`](../api/type-DirectionalLight3D.md#entry-18ae7f96220bc2) — Дополнительные методы в дампе Windows
+- [OmniLight3D · `get_shadow_mode() → enum::OmniLight3D.ShadowMode`](../api/type-OmniLight3D.md#entry-9080633d738790) — Дополнительные методы в дампе Windows
+- [LabelSettings · `get_shadow_offset() → Vector2`](../api/type-LabelSettings.md#entry-dcbab7151c6e8c) — Дополнительные методы в дампе Windows
+- [StyleBoxFlat · `get_shadow_offset() → Vector2`](../api/type-StyleBoxFlat.md#entry-dcbab7151c6e8c) — Дополнительные методы в дампе Windows
+- [Light3D · `get_shadow_reverse_cull_face() → bool`](../api/type-Light3D.md#entry-7c3c68bb68ec09) — Дополнительные методы в дампе Windows
+- [LabelSettings · `get_shadow_size() → int`](../api/type-LabelSettings.md#entry-32d7f9319c9d8b) — Дополнительные методы в дампе Windows
+- [StyleBoxFlat · `get_shadow_size() → int`](../api/type-StyleBoxFlat.md#entry-32d7f9319c9d8b) — Дополнительные методы в дампе Windows
+- [Light2D · `get_shadow_smooth() → float`](../api/type-Light2D.md#entry-917b060dd81729) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_shadowmask_mode() → enum::LightmapGIData.ShadowmaskMode`](../api/type-LightmapGI.md#entry-05d5a044149aa6) — Дополнительные методы в дампе Windows
+- [LightmapGIData · `get_shadowmask_textures() → typedarray::TextureLayered`](../api/type-LightmapGIData.md#entry-3e29e93e4f2678) — Дополнительные методы в дампе Windows
+- [CollisionShape2D · `get_shape() → Shape2D`](../api/type-CollisionShape2D.md#entry-c8204a943bb76f) — Дополнительные методы в дампе Windows
+- [CollisionShape3D · `get_shape() → Shape3D`](../api/type-CollisionShape3D.md#entry-49af4a9f5d2411) — Дополнительные методы в дампе Windows
+- [FogVolume · `get_shape() → enum::RenderingServer.FogVolumeShape`](../api/type-FogVolume.md#entry-f2f29572730646) — Дополнительные методы в дампе Windows
+- [OpenXRPlaneTracker · `get_shape(thickness: float = 0.01) → Shape3D`](../api/type-OpenXRPlaneTracker.md#entry-1dad36ff915784) — Методы
+- [PhysicsShapeQueryParameters2D · `get_shape() → Resource`](../api/type-PhysicsShapeQueryParameters2D.md#entry-ca16dbf45d08e4) — Дополнительные методы в дампе Windows
+- [PhysicsShapeQueryParameters3D · `get_shape() → Resource`](../api/type-PhysicsShapeQueryParameters3D.md#entry-ca16dbf45d08e4) — Дополнительные методы в дампе Windows
+- [RibbonTrailMesh · `get_shape() → enum::RibbonTrailMesh.Shape`](../api/type-RibbonTrailMesh.md#entry-e693065de110ae) — Дополнительные методы в дампе Windows
+- [ShapeCast2D · `get_shape() → Shape2D`](../api/type-ShapeCast2D.md#entry-c8204a943bb76f) — Дополнительные методы в дампе Windows
+- [ShapeCast3D · `get_shape() → Shape3D`](../api/type-ShapeCast3D.md#entry-49af4a9f5d2411) — Дополнительные методы в дампе Windows
+- [SpringArm3D · `get_shape() → Shape3D`](../api/type-SpringArm3D.md#entry-49af4a9f5d2411) — Дополнительные методы в дампе Windows
+- [TouchScreenButton · `get_shape() → Shape2D`](../api/type-TouchScreenButton.md#entry-c8204a943bb76f) — Дополнительные методы в дампе Windows
+- [CollisionObject2D · `get_shape_owner_one_way_collision_direction(owner_id: int) → Vector2`](../api/type-CollisionObject2D.md#entry-56accc59813d8d) — Методы
+- [CollisionObject2D · `get_shape_owner_one_way_collision_margin(owner_id: int) → float`](../api/type-CollisionObject2D.md#entry-4b3cebdc3447e0) — Методы
+- [CollisionObject2D · `get_shape_owners() → PackedInt32Array`](../api/type-CollisionObject2D.md#entry-9c47b4e3a76b22) — Методы
+- [CollisionObject3D · `get_shape_owners() → PackedInt32Array`](../api/type-CollisionObject3D.md#entry-9c47b4e3a76b22) — Методы
+- [PhysicsShapeQueryParameters2D · `get_shape_rid() → RID`](../api/type-PhysicsShapeQueryParameters2D.md#entry-763faad7c4dfe7) — Дополнительные методы в дампе Windows
+- [PhysicsShapeQueryParameters3D · `get_shape_rid() → RID`](../api/type-PhysicsShapeQueryParameters3D.md#entry-763faad7c4dfe7) — Дополнительные методы в дампе Windows
+- [GLTFPhysicsShape · `get_shape_type() → String`](../api/type-GLTFPhysicsShape.md#entry-86eee1b5cf4f32) — Дополнительные методы в дампе Windows
+- [Line2D · `get_sharp_limit() → float`](../api/type-Line2D.md#entry-573cfeb05d9032) — Дополнительные методы в дампе Windows
+- [BaseButton · `get_shortcut() → Shortcut`](../api/type-BaseButton.md#entry-1eae191d291962) — Дополнительные методы в дампе Windows
+- [EditorSettings · `get_shortcut(path: String) → Shortcut`](../api/type-EditorSettings.md#entry-7afd6b275bea5b) — Методы
+- [InputEventShortcut · `get_shortcut() → Shortcut`](../api/type-InputEventShortcut.md#entry-1eae191d291962) — Дополнительные методы в дампе Windows
+- [Control · `get_shortcut_context() → Node`](../api/type-Control.md#entry-25efb31efb6e47) — Дополнительные методы в дампе Windows
+- [EditorSettings · `get_shortcut_list() → PackedStringArray`](../api/type-EditorSettings.md#entry-16e93881df7b50) — Методы
+- [AABB · `get_shortest_axis() → Vector3`](../api/type-AABB.md#entry-0efc555f74edc2) — Методы
+- [AABB · `get_shortest_axis_index() → int`](../api/type-AABB.md#entry-a9be5520ce1987) — Методы
+- [AABB · `get_shortest_axis_size() → float`](../api/type-AABB.md#entry-0f6febfd188d6a) — Методы
+- [XRNode3D · `get_show_when_tracked() → bool`](../api/type-XRNode3D.md#entry-bfbd1854c3a7da) — Дополнительные методы в дампе Windows
+- [PopupMenu · `get_shrink_height() → bool`](../api/type-PopupMenu.md#entry-545844cbc935c6) — Дополнительные методы в дампе Windows
+- [PopupMenu · `get_shrink_width() → bool`](../api/type-PopupMenu.md#entry-9bb5a605df3dc9) — Дополнительные методы в дампе Windows
+- [SoftBody3D · `get_shrinking_factor() → float`](../api/type-SoftBody3D.md#entry-13169d5a90e531) — Дополнительные методы в дампе Windows
+- [AudioStreamPlaylist · `get_shuffle() → bool`](../api/type-AudioStreamPlaylist.md#entry-cbbdab5d79fe87) — Дополнительные методы в дампе Windows
+- [CameraAttributesPhysical · `get_shutter_speed() → float`](../api/type-CameraAttributesPhysical.md#entry-f8849cd9d79ca4) — Дополнительные методы в дампе Windows
+- [AudioEffectCompressor · `get_sidechain() → StringName`](../api/type-AudioEffectCompressor.md#entry-0ffc3c104c7072) — Дополнительные методы в дампе Windows
+- [CSGCylinder3D · `get_sides() → int`](../api/type-CSGCylinder3D.md#entry-49f822bb2035d9) — Дополнительные методы в дампе Windows
+- [CSGTorus3D · `get_sides() → int`](../api/type-CSGTorus3D.md#entry-49f822bb2035d9) — Дополнительные методы в дампе Windows
+- [Object · `get_signal_connection_list(signal: StringName) → Dictionary[]`](../api/type-Object.md#entry-585d294f37971f) — Методы
+- [Object · `get_signal_list() → Dictionary[]`](../api/type-Object.md#entry-8c70ebf777b5fb) — Методы
+- [WebRTCPeerConnection · `get_signaling_state() → int`](../api/type-WebRTCPeerConnection.md#entry-90b7883bbb599e) — Методы
+- [NavigationAgent2D · `get_simplify_epsilon() → float`](../api/type-NavigationAgent2D.md#entry-cd3f14ae978396) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_simplify_epsilon() → float`](../api/type-NavigationAgent3D.md#entry-cd3f14ae978396) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_simplify_epsilon() → float`](../api/type-NavigationPathQueryParameters2D.md#entry-cd3f14ae978396) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_simplify_epsilon() → float`](../api/type-NavigationPathQueryParameters3D.md#entry-cd3f14ae978396) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_simplify_path() → bool`](../api/type-NavigationAgent2D.md#entry-c5448571d30e09) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_simplify_path() → bool`](../api/type-NavigationAgent3D.md#entry-c5448571d30e09) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_simplify_path() → bool`](../api/type-NavigationPathQueryParameters2D.md#entry-c5448571d30e09) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_simplify_path() → bool`](../api/type-NavigationPathQueryParameters3D.md#entry-c5448571d30e09) — Дополнительные методы в дампе Windows
+- [PhysicalBone2D · `get_simulate_physics() → bool`](../api/type-PhysicalBone2D.md#entry-e518df817b8ea9) — Дополнительные методы в дампе Windows
+- [PhysicalBone3D · `get_simulate_physics() → bool`](../api/type-PhysicalBone3D.md#entry-adb956b1f17b5a) — Методы
+- [SoftBody3D · `get_simulation_precision() → int`](../api/type-SoftBody3D.md#entry-8821acbfb81f54) — Дополнительные методы в дампе Windows
+- [Engine · `get_singleton(name: StringName) → Object`](../api/type-Engine.md#entry-f1fefeb3f14736) — Методы
+- [Engine · `get_singleton_list() → PackedStringArray`](../api/type-Engine.md#entry-b745d3f6b11024) — Методы
+- [AStarGrid2D · `get_size() → Vector2i`](../api/type-AStarGrid2D.md#entry-99ef2bd0fa3bb0) — Дополнительные методы в дампе Windows
+- [BitMap · `get_size() → Vector2i`](../api/type-BitMap.md#entry-d35ee42b7740da) — Методы
+- [BoxMesh · `get_size() → Vector3`](../api/type-BoxMesh.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [BoxOccluder3D · `get_size() → Vector3`](../api/type-BoxOccluder3D.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [BoxShape3D · `get_size() → Vector3`](../api/type-BoxShape3D.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [CSGBox3D · `get_size() → Vector3`](../api/type-CSGBox3D.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [Camera3D · `get_size() → float`](../api/type-Camera3D.md#entry-2c5fac924f572a) — Дополнительные методы в дампе Windows
+- [Control · `get_size() → Vector2`](../api/type-Control.md#entry-a6aa39f0f65aba) — Дополнительные методы в дампе Windows
+- [Decal · `get_size() → Vector3`](../api/type-Decal.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_size(file: String) → int`](../api/type-FileAccess.md#entry-429d60ec61d637) — Методы
+- [FogVolume · `get_size() → Vector3`](../api/type-FogVolume.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [GLTFPhysicsShape · `get_size() → Vector3`](../api/type-GLTFPhysicsShape.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [GPUParticlesAttractorBox3D · `get_size() → Vector3`](../api/type-GPUParticlesAttractorBox3D.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [GPUParticlesAttractorVectorField3D · `get_size() → Vector3`](../api/type-GPUParticlesAttractorVectorField3D.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollisionBox3D · `get_size() → Vector3`](../api/type-GPUParticlesCollisionBox3D.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollisionHeightField3D · `get_size() → Vector3`](../api/type-GPUParticlesCollisionHeightField3D.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollisionSDF3D · `get_size() → Vector3`](../api/type-GPUParticlesCollisionSDF3D.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [Image · `get_size() → Vector2i`](../api/type-Image.md#entry-d35ee42b7740da) — Методы
+- [NativeMenu · `get_size(rid: RID) → Vector2`](../api/type-NativeMenu.md#entry-c0973c98886eb1) — Методы
+- [OpenXRSpatialComponentBounded2DList · `get_size(index: int) → Vector2`](../api/type-OpenXRSpatialComponentBounded2DList.md#entry-0e0693b52db02a) — Методы
+- [OpenXRSpatialComponentBounded3DList · `get_size(index: int) → Vector3`](../api/type-OpenXRSpatialComponentBounded3DList.md#entry-38563a856dcf8a) — Методы
+- [PlaceholderTexture3D · `get_size() → Vector3i`](../api/type-PlaceholderTexture3D.md#entry-d8faaa8f7e1c85) — Дополнительные методы в дампе Windows
+- [PlaceholderTextureLayered · `get_size() → Vector2i`](../api/type-PlaceholderTextureLayered.md#entry-99ef2bd0fa3bb0) — Дополнительные методы в дампе Windows
+- [PlaneMesh · `get_size() → Vector2`](../api/type-PlaneMesh.md#entry-a6aa39f0f65aba) — Дополнительные методы в дампе Windows
+- [PrismMesh · `get_size() → Vector3`](../api/type-PrismMesh.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [QuadOccluder3D · `get_size() → Vector2`](../api/type-QuadOccluder3D.md#entry-a6aa39f0f65aba) — Дополнительные методы в дампе Windows
+- [RectangleShape2D · `get_size() → Vector2`](../api/type-RectangleShape2D.md#entry-a6aa39f0f65aba) — Дополнительные методы в дампе Windows
+- [ReflectionProbe · `get_size() → Vector3`](../api/type-ReflectionProbe.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [RibbonTrailMesh · `get_size() → float`](../api/type-RibbonTrailMesh.md#entry-2c5fac924f572a) — Дополнительные методы в дампе Windows
+- [StreamPeerBuffer · `get_size() → int`](../api/type-StreamPeerBuffer.md#entry-9e4ca694c5872c) — Методы
+- [SubViewport · `get_size() → Vector2i`](../api/type-SubViewport.md#entry-99ef2bd0fa3bb0) — Дополнительные методы в дампе Windows
+- [TextLine · `get_size() → Vector2`](../api/type-TextLine.md#entry-083eaa2c80d1a6) — Методы
+- [TextParagraph · `get_size() → Vector2`](../api/type-TextParagraph.md#entry-083eaa2c80d1a6) — Методы
+- [Texture2D · `get_size() → Vector2`](../api/type-Texture2D.md#entry-083eaa2c80d1a6) — Методы
+- [TileMapPattern · `get_size() → Vector2i`](../api/type-TileMapPattern.md#entry-d35ee42b7740da) — Методы
+- [VisualShaderNodeResizableBase · `get_size() → Vector2`](../api/type-VisualShaderNodeResizableBase.md#entry-a6aa39f0f65aba) — Дополнительные методы в дампе Windows
+- [VoxelGI · `get_size() → Vector3`](../api/type-VoxelGI.md#entry-2ec199b3361a6a) — Дополнительные методы в дампе Windows
+- [Window · `get_size() → Vector2i`](../api/type-Window.md#entry-99ef2bd0fa3bb0) — Дополнительные методы в дампе Windows
+- [XRAnchor3D · `get_size() → Vector3`](../api/type-XRAnchor3D.md#entry-d54011779de95f) — Методы
+- [SubViewport · `get_size_2d_override() → Vector2i`](../api/type-SubViewport.md#entry-0c504ac8922b91) — Дополнительные методы в дампе Windows
+- [FontFile · `get_size_cache_list(cache_index: int) → Vector2i[]`](../api/type-FontFile.md#entry-ec9721d765bb62) — Методы
+- [GLTFCamera · `get_size_mag() → float`](../api/type-GLTFCamera.md#entry-de9c8028eebd4a) — Дополнительные методы в дампе Windows
+- [PortableCompressedTexture2D · `get_size_override() → Vector2`](../api/type-PortableCompressedTexture2D.md#entry-eb6c385546919d) — Дополнительные методы в дампе Windows
+- [Window · `get_size_with_decorations() → Vector2i`](../api/type-Window.md#entry-6d8750048098ed) — Методы
+- [BoneAttachment3D · `get_skeleton() → Skeleton3D`](../api/type-BoneAttachment3D.md#entry-0a480107172a60) — Методы
+- [GLTFNode · `get_skeleton() → int`](../api/type-GLTFNode.md#entry-0d5f4f86610b25) — Дополнительные методы в дампе Windows
+- [GLTFSkin · `get_skeleton() → int`](../api/type-GLTFSkin.md#entry-0d5f4f86610b25) — Дополнительные методы в дампе Windows
+- [Polygon2D · `get_skeleton() → NodePath`](../api/type-Polygon2D.md#entry-54093604455ff4) — Дополнительные методы в дампе Windows
+- [Skeleton2D · `get_skeleton() → RID`](../api/type-Skeleton2D.md#entry-8fa51487cef1bd) — Методы
+- [SkeletonModificationStack2D · `get_skeleton() → Skeleton2D`](../api/type-SkeletonModificationStack2D.md#entry-08085390925bfa) — Методы
+- [SkeletonModifier3D · `get_skeleton() → Skeleton3D`](../api/type-SkeletonModifier3D.md#entry-0a480107172a60) — Методы
+- [SkinReference · `get_skeleton() → RID`](../api/type-SkinReference.md#entry-8fa51487cef1bd) — Методы
+- [SpringBoneCollision3D · `get_skeleton() → Skeleton3D`](../api/type-SpringBoneCollision3D.md#entry-0a480107172a60) — Методы
+- [BoneMap · `get_skeleton_bone_name(profile_bone_name: StringName) → StringName`](../api/type-BoneMap.md#entry-e99d135d126be6) — Методы
+- [ImporterMeshInstance3D · `get_skeleton_path() → NodePath`](../api/type-ImporterMeshInstance3D.md#entry-c077e040495ef0) — Дополнительные методы в дампе Windows
+- [MeshInstance3D · `get_skeleton_path() → NodePath`](../api/type-MeshInstance3D.md#entry-c077e040495ef0) — Дополнительные методы в дампе Windows
+- [Bone2D · `get_skeleton_rest() → Transform2D`](../api/type-Bone2D.md#entry-be13060cfca45a) — Методы
+- [OpenXRHand · `get_skeleton_rig() → enum::OpenXRHand.SkeletonRig`](../api/type-OpenXRHand.md#entry-3f0ef5e1fb1f20) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_skeletons() → GLTFSkeleton[]`](../api/type-GLTFState.md#entry-0003349cda028e) — Методы
+- [Node2D · `get_skew() → float`](../api/type-Node2D.md#entry-66842b3c2342db) — Дополнительные методы в дампе Windows
+- [StyleBoxFlat · `get_skew() → Vector2`](../api/type-StyleBoxFlat.md#entry-02913d3a9c0c8d) — Дополнительные методы в дампе Windows
+- [Transform2D · `get_skew() → float`](../api/type-Transform2D.md#entry-326e0a965dcebe) — Методы
+- [VehicleWheel3D · `get_skidinfo() → float`](../api/type-VehicleWheel3D.md#entry-beb38052f919be) — Методы
+- [GLTFNode · `get_skin() → int`](../api/type-GLTFNode.md#entry-d99d43d0b3d2d2) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_skin() → Skin`](../api/type-GPUParticles3D.md#entry-0be2de238f571b) — Дополнительные методы в дампе Windows
+- [ImporterMeshInstance3D · `get_skin() → Skin`](../api/type-ImporterMeshInstance3D.md#entry-0be2de238f571b) — Дополнительные методы в дампе Windows
+- [MeshInstance3D · `get_skin() → Skin`](../api/type-MeshInstance3D.md#entry-0be2de238f571b) — Дополнительные методы в дампе Windows
+- [SkinReference · `get_skin() → Skin`](../api/type-SkinReference.md#entry-8fc9401a7dd50c) — Методы
+- [MeshInstance3D · `get_skin_reference() → SkinReference`](../api/type-MeshInstance3D.md#entry-c23a28f6f672a4) — Методы
+- [GLTFSkin · `get_skin_root() → int`](../api/type-GLTFSkin.md#entry-b35b4e4d7fe90a) — Дополнительные методы в дампе Windows
+- [SurfaceTool · `get_skin_weight_count() → int`](../api/type-SurfaceTool.md#entry-9e7137bf1126ab) — Методы
+- [GLTFState · `get_skins() → GLTFSkin[]`](../api/type-GLTFState.md#entry-303f5104e851ab) — Методы
+- [AudioStreamGeneratorPlayback · `get_skips() → int`](../api/type-AudioStreamGeneratorPlayback.md#entry-25838b352b3724) — Методы
+- [Environment · `get_sky() → Sky`](../api/type-Environment.md#entry-2986181c328dc7) — Дополнительные методы в дампе Windows
+- [ProceduralSkyMaterial · `get_sky_cover() → Texture2D`](../api/type-ProceduralSkyMaterial.md#entry-b6da96dc956740) — Дополнительные методы в дампе Windows
+- [ProceduralSkyMaterial · `get_sky_cover_modulate() → Color`](../api/type-ProceduralSkyMaterial.md#entry-4491590b458558) — Дополнительные методы в дампе Windows
+- [ProceduralSkyMaterial · `get_sky_curve() → float`](../api/type-ProceduralSkyMaterial.md#entry-1a80ef67eab3a3) — Дополнительные методы в дампе Windows
+- [Environment · `get_sky_custom_fov() → float`](../api/type-Environment.md#entry-c302b75c5fd218) — Дополнительные методы в дампе Windows
+- [ProceduralSkyMaterial · `get_sky_energy_multiplier() → float`](../api/type-ProceduralSkyMaterial.md#entry-6085dd27cdd64e) — Дополнительные методы в дампе Windows
+- [ProceduralSkyMaterial · `get_sky_horizon_color() → Color`](../api/type-ProceduralSkyMaterial.md#entry-617f3ca3a24f0a) — Дополнительные методы в дампе Windows
+- [DirectionalLight3D · `get_sky_mode() → enum::DirectionalLight3D.SkyMode`](../api/type-DirectionalLight3D.md#entry-3275e8c1a26ab4) — Дополнительные методы в дампе Windows
+- [Environment · `get_sky_rotation() → Vector3`](../api/type-Environment.md#entry-1f5c906be2186d) — Дополнительные методы в дампе Windows
+- [ProceduralSkyMaterial · `get_sky_top_color() → Color`](../api/type-ProceduralSkyMaterial.md#entry-4833e1b37a5f76) — Дополнительные методы в дампе Windows
+- [String · `get_slice(delimiter: String, slice: int) → String`](../api/type-String.md#entry-a33cb792952d0c) — Методы
+- [StringName · `get_slice(delimiter: String, slice: int) → String`](../api/type-StringName.md#entry-a33cb792952d0c) — Методы
+- [String · `get_slice_count(delimiter: String) → int`](../api/type-String.md#entry-95f7425c41e35d) — Методы
+- [StringName · `get_slice_count(delimiter: String) → int`](../api/type-StringName.md#entry-95f7425c41e35d) — Методы
+- [String · `get_slicec(delimiter: int, slice: int) → String`](../api/type-String.md#entry-84cc42d858baa7) — Методы
+- [StringName · `get_slicec(delimiter: int, slice: int) → String`](../api/type-StringName.md#entry-84cc42d858baa7) — Методы
+- [CharacterBody2D · `get_slide_collision(slide_idx: int) → KinematicCollision2D`](../api/type-CharacterBody2D.md#entry-873abdde3d717a) — Методы
+- [CharacterBody3D · `get_slide_collision(slide_idx: int) → KinematicCollision3D`](../api/type-CharacterBody3D.md#entry-c2914eef2ad8d6) — Методы
+- [CharacterBody2D · `get_slide_collision_count() → int`](../api/type-CharacterBody2D.md#entry-d81c58b4c5e73e) — Методы
+- [CharacterBody3D · `get_slide_collision_count() → int`](../api/type-CharacterBody3D.md#entry-d81c58b4c5e73e) — Методы
+- [SeparationRayShape2D · `get_slide_on_slope() → bool`](../api/type-SeparationRayShape2D.md#entry-7e4d6880ebe29b) — Дополнительные методы в дампе Windows
+- [SeparationRayShape3D · `get_slide_on_slope() → bool`](../api/type-SeparationRayShape3D.md#entry-7e4d6880ebe29b) — Дополнительные методы в дампе Windows
+- [GraphNode · `get_slot_color_left(slot_index: int) → Color`](../api/type-GraphNode.md#entry-b3cbeca0beb778) — Методы
+- [GraphNode · `get_slot_color_right(slot_index: int) → Color`](../api/type-GraphNode.md#entry-af93c508ee73f5) — Методы
+- [GraphNode · `get_slot_custom_icon_left(slot_index: int) → Texture2D`](../api/type-GraphNode.md#entry-ea35cd30e143c0) — Методы
+- [GraphNode · `get_slot_custom_icon_right(slot_index: int) → Texture2D`](../api/type-GraphNode.md#entry-a1b6ea8ae5f173) — Методы
+- [GraphNode · `get_slot_metadata_left(slot_index: int) → Variant`](../api/type-GraphNode.md#entry-495b497bed96c9) — Методы
+- [GraphNode · `get_slot_metadata_right(slot_index: int) → Variant`](../api/type-GraphNode.md#entry-580c8251054322) — Методы
+- [GraphNode · `get_slot_type_left(slot_index: int) → int`](../api/type-GraphNode.md#entry-b70329a6770311) — Методы
+- [GraphNode · `get_slot_type_right(slot_index: int) → int`](../api/type-GraphNode.md#entry-49318a9d95ae2f) — Методы
+- [GraphNode · `get_slots_focus_mode() → enum::Control.FocusMode`](../api/type-GraphNode.md#entry-20eefe56b31c57) — Дополнительные методы в дампе Windows
+- [CSGCylinder3D · `get_smooth_faces() → bool`](../api/type-CSGCylinder3D.md#entry-276906db353fc7) — Дополнительные методы в дампе Windows
+- [CSGPolygon3D · `get_smooth_faces() → bool`](../api/type-CSGPolygon3D.md#entry-276906db353fc7) — Дополнительные методы в дампе Windows
+- [CSGSphere3D · `get_smooth_faces() → bool`](../api/type-CSGSphere3D.md#entry-276906db353fc7) — Дополнительные методы в дампе Windows
+- [CSGTorus3D · `get_smooth_faces() → bool`](../api/type-CSGTorus3D.md#entry-276906db353fc7) — Дополнительные методы в дампе Windows
+- [CSGShape3D · `get_smoothing_angle() → float`](../api/type-CSGShape3D.md#entry-8b03c557909168) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace1D · `get_snap() → float`](../api/type-AnimationNodeBlendSpace1D.md#entry-d914e0c41fb64a) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace2D · `get_snap() → Vector2`](../api/type-AnimationNodeBlendSpace2D.md#entry-b4d1c20006f803) — Дополнительные методы в дампе Windows
+- [CSGShape3D · `get_snap() → float`](../api/type-CSGShape3D.md#entry-d914e0c41fb64a) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_snapping_distance() → int`](../api/type-GraphEdit.md#entry-4e258953856f00) — Дополнительные методы в дампе Windows
+- [AudioEffectLimiter · `get_soft_clip_db() → float`](../api/type-AudioEffectLimiter.md#entry-8f88d2f21340d4) — Дополнительные методы в дампе Windows
+- [AudioEffectLimiter · `get_soft_clip_ratio() → float`](../api/type-AudioEffectLimiter.md#entry-24c6382b420cd0) — Дополнительные методы в дампе Windows
+- [PinJoint2D · `get_softness() → float`](../api/type-PinJoint2D.md#entry-3172099fb854c4) — Дополнительные методы в дампе Windows
+- [Joint3D · `get_solver_priority() → int`](../api/type-Joint3D.md#entry-572057f1981aef) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_sort_order() → int`](../api/type-OpenXRCompositionLayer.md#entry-d832d509f4ac61) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_sorted_carets(include_ignored_carets: bool = false) → PackedInt32Array`](../api/type-TextEdit.md#entry-7e9739dc3f30b6) — Методы
+- [VisualInstance3D · `get_sorting_offset() → float`](../api/type-VisualInstance3D.md#entry-19185ca752ee17) — Дополнительные методы в дампе Windows
+- [DPITexture · `get_source() → String`](../api/type-DPITexture.md#entry-3e573046908992) — Методы
+- [TileSet · `get_source(source_id: int) → TileSetSource`](../api/type-TileSet.md#entry-a827c99eb8056e) — Методы
+- [VisualShaderNodeCubemap · `get_source() → enum::VisualShaderNodeCubemap.Source`](../api/type-VisualShaderNodeCubemap.md#entry-4d076c95c449d3) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeSample3D · `get_source() → enum::VisualShaderNodeSample3D.Source`](../api/type-VisualShaderNodeSample3D.md#entry-e01183d961daee) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTexture · `get_source() → enum::VisualShaderNodeTexture.Source`](../api/type-VisualShaderNodeTexture.md#entry-95f42c05b1eedf) — Дополнительные методы в дампе Windows
+- [Script · `get_source_code() → String`](../api/type-Script.md#entry-44d21b9fa73fac) — Дополнительные методы в дампе Windows
+- [TileSet · `get_source_count() → int`](../api/type-TileSet.md#entry-43c351ca198bf4) — Методы
+- [EditorScenePostImport · `get_source_file() → String`](../api/type-EditorScenePostImport.md#entry-ae24b12fad0a64) — Методы
+- [NavigationPolygon · `get_source_geometry_group_name() → StringName`](../api/type-NavigationPolygon.md#entry-b8c113b77658dc) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_source_geometry_mode() → enum::NavigationMesh.SourceGeometryMode`](../api/type-NavigationMesh.md#entry-dc1e1e0526d192) — Дополнительные методы в дампе Windows
+- [NavigationPolygon · `get_source_geometry_mode() → enum::NavigationPolygon.SourceGeometryMode`](../api/type-NavigationPolygon.md#entry-93e52f5e5a4e85) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_source_group_name() → StringName`](../api/type-NavigationMesh.md#entry-5a2f429ed219a0) — Дополнительные методы в дампе Windows
+- [TileSet · `get_source_id(index: int) → int`](../api/type-TileSet.md#entry-e368af40754989) — Методы
+- [TileSet · `get_source_level_tile_proxy(source_from: int) → int`](../api/type-TileSet.md#entry-69bc4b5031ca09) — Методы
+- [World2D · `get_space() → RID`](../api/type-World2D.md#entry-f943b94405f2af) — Дополнительные методы в дампе Windows
+- [World3D · `get_space() → RID`](../api/type-World3D.md#entry-f943b94405f2af) — Дополнительные методы в дампе Windows
+- [DirAccess · `get_space_left() → int`](../api/type-DirAccess.md#entry-000cb54be5c8af) — Методы
+- [PhysicsDirectBodyState2D · `get_space_state() → PhysicsDirectSpaceState2D`](../api/type-PhysicsDirectBodyState2D.md#entry-8997b5796d27af) — Методы
+- [PhysicsDirectBodyState3D · `get_space_state() → PhysicsDirectSpaceState3D`](../api/type-PhysicsDirectBodyState3D.md#entry-9e3892316c195e) — Методы
+- [Font · `get_spacing(spacing: int) → int`](../api/type-Font.md#entry-cdca11b7a84fb2) — Методы
+- [GLTFAccessor · `get_sparse_count() → int`](../api/type-GLTFAccessor.md#entry-00e9596e98523f) — Дополнительные методы в дампе Windows
+- [GLTFAccessor · `get_sparse_indices_buffer_view() → int`](../api/type-GLTFAccessor.md#entry-d00bc0d7d7774e) — Дополнительные методы в дампе Windows
+- [GLTFAccessor · `get_sparse_indices_byte_offset() → int`](../api/type-GLTFAccessor.md#entry-e16d58dae000fa) — Дополнительные методы в дампе Windows
+- [GLTFAccessor · `get_sparse_indices_component_type() → enum::GLTFAccessor.GLTFComponentType`](../api/type-GLTFAccessor.md#entry-2b723033b9a7b1) — Дополнительные методы в дампе Windows
+- [GLTFAccessor · `get_sparse_values_buffer_view() → int`](../api/type-GLTFAccessor.md#entry-1de044b9c52776) — Дополнительные методы в дампе Windows
+- [GLTFAccessor · `get_sparse_values_byte_offset() → int`](../api/type-GLTFAccessor.md#entry-8d965e2ba3d35d) — Дополнительные методы в дампе Windows
+- [OpenXRSpatialEntityTracker · `get_spatial_context() → RID`](../api/type-OpenXRSpatialEntityTracker.md#entry-17ce8266d105f7) — Методы
+- [OpenXRSpatialEntityExtension · `get_spatial_context_handle(spatial_context: RID) → int`](../api/type-OpenXRSpatialEntityExtension.md#entry-44bd25cd3066a6) — Методы
+- [OpenXRSpatialEntityExtension · `get_spatial_context_ready(spatial_context: RID) → bool`](../api/type-OpenXRSpatialEntityExtension.md#entry-566be79577bf12) — Методы
+- [OpenXRSpatialEntityExtension · `get_spatial_entity_context(entity: RID) → RID`](../api/type-OpenXRSpatialEntityExtension.md#entry-b6c8ff1fdc9126) — Методы
+- [OpenXRSpatialEntityExtension · `get_spatial_entity_id(entity: RID) → int`](../api/type-OpenXRSpatialEntityExtension.md#entry-ef5a8fba88cd36) — Методы
+- [OpenXRSpatialEntityExtension · `get_spatial_snapshot_context(spatial_snapshot: RID) → RID`](../api/type-OpenXRSpatialEntityExtension.md#entry-55c5eb820f0c38) — Методы
+- [OpenXRSpatialEntityExtension · `get_spatial_snapshot_handle(spatial_snapshot: RID) → int`](../api/type-OpenXRSpatialEntityExtension.md#entry-49029fbff622ce) — Методы
+- [OpenXRSpatialEntityTracker · `get_spatial_tracking_state() → enum::OpenXRSpatialEntityTracker.EntityTrackingState`](../api/type-OpenXRSpatialEntityTracker.md#entry-b6be2b4258d06d) — Дополнительные методы в дампе Windows
+- [MultiplayerSpawner · `get_spawn_function() → Callable`](../api/type-MultiplayerSpawner.md#entry-8491aab0f6c428) — Дополнительные методы в дампе Windows
+- [MultiplayerSpawner · `get_spawn_limit() → int`](../api/type-MultiplayerSpawner.md#entry-65b05cbdc454bc) — Дополнительные методы в дампе Windows
+- [MultiplayerSpawner · `get_spawn_path() → NodePath`](../api/type-MultiplayerSpawner.md#entry-d4c8cae4208c0b) — Дополнительные методы в дампе Windows
+- [MultiplayerSpawner · `get_spawnable_scene(index: int) → String`](../api/type-MultiplayerSpawner.md#entry-77dd7317e56fb7) — Методы
+- [MultiplayerSpawner · `get_spawnable_scene_count() → int`](../api/type-MultiplayerSpawner.md#entry-0de40c062d4456) — Методы
+- [AudioServer · `get_speaker_mode() → int`](../api/type-AudioServer.md#entry-b63290632dcaf8) — Методы
+- [GLTFSpecGloss · `get_spec_gloss_img() → Image`](../api/type-GLTFSpecGloss.md#entry-94bc497f321ae4) — Дополнительные методы в дампе Windows
+- [RDPipelineShader · `get_specialization_constants() → typedarray::RDPipelineSpecializationConstant`](../api/type-RDPipelineShader.md#entry-9d0645fd5c2e7b) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_specular() → float`](../api/type-BaseMaterial3D.md#entry-cd55b04b33daa8) — Дополнительные методы в дампе Windows
+- [CanvasTexture · `get_specular_color() → Color`](../api/type-CanvasTexture.md#entry-f3354a5cca3d4e) — Дополнительные методы в дампе Windows
+- [GLTFSpecGloss · `get_specular_factor() → Color`](../api/type-GLTFSpecGloss.md#entry-2c85bde2f4a122) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_specular_mode() → enum::BaseMaterial3D.SpecularMode`](../api/type-BaseMaterial3D.md#entry-6ab952c7a87234) — Дополнительные методы в дампе Windows
+- [CanvasTexture · `get_specular_shininess() → float`](../api/type-CanvasTexture.md#entry-2ecaa5e7767578) — Дополнительные методы в дампе Windows
+- [CanvasTexture · `get_specular_texture() → Texture2D`](../api/type-CanvasTexture.md#entry-e3df0f7ad83ec0) — Дополнительные методы в дампе Windows
+- [AnimatedSprite2D · `get_speed_scale() → float`](../api/type-AnimatedSprite2D.md#entry-85cecab657a7ef) — Дополнительные методы в дампе Windows
+- [AnimatedSprite3D · `get_speed_scale() → float`](../api/type-AnimatedSprite3D.md#entry-85cecab657a7ef) — Дополнительные методы в дампе Windows
+- [AnimatedTexture · `get_speed_scale() → float`](../api/type-AnimatedTexture.md#entry-85cecab657a7ef) — Дополнительные методы в дампе Windows
+- [AnimationPlayer · `get_speed_scale() → float`](../api/type-AnimationPlayer.md#entry-85cecab657a7ef) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_speed_scale() → float`](../api/type-CPUParticles2D.md#entry-85cecab657a7ef) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_speed_scale() → float`](../api/type-CPUParticles3D.md#entry-85cecab657a7ef) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_speed_scale() → float`](../api/type-GPUParticles2D.md#entry-85cecab657a7ef) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_speed_scale() → float`](../api/type-GPUParticles3D.md#entry-85cecab657a7ef) — Дополнительные методы в дампе Windows
+- [VideoStreamPlayer · `get_speed_scale() → float`](../api/type-VideoStreamPlayer.md#entry-85cecab657a7ef) — Дополнительные методы в дампе Windows
+- [CSGPolygon3D · `get_spin_degrees() → float`](../api/type-CSGPolygon3D.md#entry-d4ee6c50c97bb5) — Дополнительные методы в дампе Windows
+- [CSGPolygon3D · `get_spin_sides() → int`](../api/type-CSGPolygon3D.md#entry-18f95da6af3e9e) — Дополнительные методы в дампе Windows
+- [RDShaderFile · `get_spirv(version: StringName = &"") → RDShaderSPIRV`](../api/type-RDShaderFile.md#entry-c25f60342fcbf5) — Методы
+- [SplitContainer · `get_split_offset() → int`](../api/type-SplitContainer.md#entry-d0556bac0d26e1) — Дополнительные методы в дампе Windows
+- [SplitContainer · `get_split_offsets() → PackedInt32Array`](../api/type-SplitContainer.md#entry-40134009450de2) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_split_scale() → bool`](../api/type-CPUParticles2D.md#entry-adc7fdbdc58ed6) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_split_scale() → bool`](../api/type-CPUParticles3D.md#entry-adc7fdbdc58ed6) — Дополнительные методы в дампе Windows
+- [AudioEffectReverb · `get_spread() → float`](../api/type-AudioEffectReverb.md#entry-3c62e6489a7a1e) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_spread() → float`](../api/type-CPUParticles2D.md#entry-3c62e6489a7a1e) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_spread() → float`](../api/type-CPUParticles3D.md#entry-3c62e6489a7a1e) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_spread() → float`](../api/type-ParticleProcessMaterial.md#entry-3c62e6489a7a1e) — Дополнительные методы в дампе Windows
+- [AnimatedSprite2D · `get_sprite_frames() → SpriteFrames`](../api/type-AnimatedSprite2D.md#entry-b801cbc15696f0) — Дополнительные методы в дампе Windows
+- [AnimatedSprite3D · `get_sprite_frames() → SpriteFrames`](../api/type-AnimatedSprite3D.md#entry-b801cbc15696f0) — Дополнительные методы в дампе Windows
+- [RDPipelineColorBlendStateAttachment · `get_src_alpha_blend_factor() → enum::RenderingDevice.BlendFactor`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-b2967d0e1865be) — Дополнительные методы в дампе Windows
+- [RDPipelineColorBlendStateAttachment · `get_src_color_blend_factor() → enum::RenderingDevice.BlendFactor`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-052080700ce1be) — Дополнительные методы в дампе Windows
+- [GLTFTexture · `get_src_image() → int`](../api/type-GLTFTexture.md#entry-14e3778efb26f3) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssao_ao_channel_affect() → float`](../api/type-Environment.md#entry-57a74ef6c87b18) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssao_detail() → float`](../api/type-Environment.md#entry-82e65832572ce2) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssao_direct_light_affect() → float`](../api/type-Environment.md#entry-0fce4e3445d464) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssao_horizon() → float`](../api/type-Environment.md#entry-19368c3a95a566) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssao_intensity() → float`](../api/type-Environment.md#entry-70475f5346c8bf) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssao_power() → float`](../api/type-Environment.md#entry-28cb15142a8c78) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssao_radius() → float`](../api/type-Environment.md#entry-14ca240b54e52e) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssao_sharpness() → float`](../api/type-Environment.md#entry-1b51bd3889ae8f) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssil_intensity() → float`](../api/type-Environment.md#entry-1806b4b92c2dbc) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssil_normal_rejection() → float`](../api/type-Environment.md#entry-7556a0106590c5) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssil_radius() → float`](../api/type-Environment.md#entry-0217feab7b91b1) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssil_sharpness() → float`](../api/type-Environment.md#entry-11d38019556be6) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssr_depth_tolerance() → float`](../api/type-Environment.md#entry-ed7315d78191d5) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssr_fade_in() → float`](../api/type-Environment.md#entry-c7d777d5594e78) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssr_fade_out() → float`](../api/type-Environment.md#entry-595238c09b7f56) — Дополнительные методы в дампе Windows
+- [Environment · `get_ssr_max_steps() → int`](../api/type-Environment.md#entry-90775279b85b36) — Дополнительные методы в дампе Windows
+- [@GDScript · `get_stack() → Array`](../api/type-@GDScript.md#entry-81698333142595) — Методы
+- [LabelSettings · `get_stacked_outline_color(index: int) → Color`](../api/type-LabelSettings.md#entry-7fa8cead052721) — Методы
+- [LabelSettings · `get_stacked_outline_count() → int`](../api/type-LabelSettings.md#entry-dbd8a6c8f2ca50) — Дополнительные методы в дампе Windows
+- [LabelSettings · `get_stacked_outline_size(index: int) → int`](../api/type-LabelSettings.md#entry-ef3d3d052ac0f7) — Методы
+- [LabelSettings · `get_stacked_shadow_color(index: int) → Color`](../api/type-LabelSettings.md#entry-815b05200a5e18) — Методы
+- [LabelSettings · `get_stacked_shadow_count() → int`](../api/type-LabelSettings.md#entry-6c98492e46b62b) — Дополнительные методы в дампе Windows
+- [LabelSettings · `get_stacked_shadow_offset(index: int) → Vector2`](../api/type-LabelSettings.md#entry-1328aac90db9f6) — Методы
+- [LabelSettings · `get_stacked_shadow_outline_size(index: int) → int`](../api/type-LabelSettings.md#entry-67f0af48e7537a) — Методы
+- [RDShaderSPIRV · `get_stage_bytecode(stage: int) → PackedByteArray`](../api/type-RDShaderSPIRV.md#entry-ee147f5e04337e) — Методы
+- [RDShaderSPIRV · `get_stage_compile_error(stage: int) → String`](../api/type-RDShaderSPIRV.md#entry-ec16e0688a7abc) — Методы
+- [RDShaderSource · `get_stage_source(stage: int) → String`](../api/type-RDShaderSource.md#entry-1c1d4a71c3d479) — Методы
+- [RegExMatch · `get_start(name: Variant = 0) → int`](../api/type-RegExMatch.md#entry-46905f94d9387d) — Методы
+- [MenuBar · `get_start_index() → int`](../api/type-MenuBar.md#entry-0089e37a7abce9) — Дополнительные методы в дампе Windows
+- [AnimationNodeAnimation · `get_start_offset() → float`](../api/type-AnimationNodeAnimation.md#entry-8957afbf980ec7) — Дополнительные методы в дампе Windows
+- [NavigationLink2D · `get_start_position() → Vector2`](../api/type-NavigationLink2D.md#entry-12fd957e5bce2c) — Дополнительные методы в дампе Windows
+- [NavigationLink3D · `get_start_position() → Vector3`](../api/type-NavigationLink3D.md#entry-e5ae17e367d578) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_start_position() → Vector2`](../api/type-NavigationPathQueryParameters2D.md#entry-12fd957e5bce2c) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_start_position() → Vector3`](../api/type-NavigationPathQueryParameters3D.md#entry-e5ae17e367d578) — Дополнительные методы в дампе Windows
+- [ENetPacketPeer · `get_state() → int`](../api/type-ENetPacketPeer.md#entry-f9521d247e6fe3) — Методы
+- [PackedScene · `get_state() → SceneState`](../api/type-PackedScene.md#entry-435594a483f22c) — Методы
+- [RandomNumberGenerator · `get_state() → int`](../api/type-RandomNumberGenerator.md#entry-5a04336fa32d3a) — Дополнительные методы в дампе Windows
+- [AnimationNodeStateMachine · `get_state_machine_type() → enum::AnimationNodeStateMachine.StateMachineType`](../api/type-AnimationNodeStateMachine.md#entry-0f8cf2d5a948e7) — Дополнительные методы в дампе Windows
+- [OS · `get_static_memory_peak_usage() → int`](../api/type-OS.md#entry-128e85c7d134fa) — Методы
+- [OS · `get_static_memory_usage() → int`](../api/type-OS.md#entry-3767c8b1126cda) — Методы
+- [ENetPacketPeer · `get_statistic(statistic: int) → float`](../api/type-ENetPacketPeer.md#entry-7b6facb13f005f) — Методы
+- [HTTPClient · `get_status() → int`](../api/type-HTTPClient.md#entry-65ca05cb5945dd) — Методы
+- [OpenXRFutureResult · `get_status() → int`](../api/type-OpenXRFutureResult.md#entry-65ca05cb5945dd) — Методы
+- [PacketPeerDTLS · `get_status() → int`](../api/type-PacketPeerDTLS.md#entry-65ca05cb5945dd) — Методы
+- [StreamPeerSocket · `get_status() → int`](../api/type-StreamPeerSocket.md#entry-65ca05cb5945dd) — Методы
+- [StreamPeerTLS · `get_status() → int`](../api/type-StreamPeerTLS.md#entry-65ca05cb5945dd) — Методы
+- [OS · `get_stderr_type() → int`](../api/type-OS.md#entry-759ee580f86f19) — Методы
+- [OS · `get_stdin_type() → int`](../api/type-OS.md#entry-57fec898eba7c1) — Методы
+- [OS · `get_stdout_type() → int`](../api/type-OS.md#entry-206dacb45a1997) — Методы
+- [VehicleBody3D · `get_steering() → float`](../api/type-VehicleBody3D.md#entry-589070c50a333f) — Дополнительные методы в дампе Windows
+- [VehicleWheel3D · `get_steering() → float`](../api/type-VehicleWheel3D.md#entry-589070c50a333f) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_stencil_compare() → enum::BaseMaterial3D.StencilCompare`](../api/type-BaseMaterial3D.md#entry-283fef8da9e376) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_stencil_effect_color() → Color`](../api/type-BaseMaterial3D.md#entry-fe487bd8e2b4e1) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_stencil_effect_outline_thickness() → float`](../api/type-BaseMaterial3D.md#entry-af068d71e76e9b) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_stencil_flags() → int`](../api/type-BaseMaterial3D.md#entry-6bf1b49542cb59) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_stencil_mode() → enum::BaseMaterial3D.StencilMode`](../api/type-BaseMaterial3D.md#entry-9153a771502087) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_stencil_reference() → int`](../api/type-BaseMaterial3D.md#entry-2003d0f86f30e9) — Дополнительные методы в дампе Windows
+- [Animation · `get_step() → float`](../api/type-Animation.md#entry-d10f1ce50fee30) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState2D · `get_step() → float`](../api/type-PhysicsDirectBodyState2D.md#entry-d10f1ce50fee30) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_step() → float`](../api/type-PhysicsDirectBodyState3D.md#entry-d10f1ce50fee30) — Дополнительные методы в дампе Windows
+- [Range · `get_step() → float`](../api/type-Range.md#entry-d10f1ce50fee30) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeFloatParameter · `get_step() → float`](../api/type-VisualShaderNodeFloatParameter.md#entry-d10f1ce50fee30) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeIntParameter · `get_step() → int`](../api/type-VisualShaderNodeIntParameter.md#entry-0cdac71a9cb03f) — Дополнительные методы в дампе Windows
+- [DampedSpringJoint2D · `get_stiffness() → float`](../api/type-DampedSpringJoint2D.md#entry-d1ce7bd2e39245) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DJiggle · `get_stiffness() → float`](../api/type-SkeletonModification2DJiggle.md#entry-d1ce7bd2e39245) — Дополнительные методы в дампе Windows
+- [SpringBoneSimulator3D · `get_stiffness(index: int) → float`](../api/type-SpringBoneSimulator3D.md#entry-c0f892db467ee8) — Методы
+- [SpringBoneSimulator3D · `get_stiffness_damping_curve(index: int) → Curve`](../api/type-SpringBoneSimulator3D.md#entry-041ddeb0f849d9) — Методы
+- [InstancePlaceholder · `get_stored_values(with_order: bool = false) → Dictionary`](../api/type-InstancePlaceholder.md#entry-d0ad95c4190e1b) — Методы
+- [AudioStreamPlayer · `get_stream() → AudioStream`](../api/type-AudioStreamPlayer.md#entry-6297fd8f2b7ac1) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer2D · `get_stream() → AudioStream`](../api/type-AudioStreamPlayer2D.md#entry-6297fd8f2b7ac1) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_stream() → AudioStream`](../api/type-AudioStreamPlayer3D.md#entry-6297fd8f2b7ac1) — Дополнительные методы в дампе Windows
+- [AudioStreamRandomizer · `get_stream(index: int) → AudioStream`](../api/type-AudioStreamRandomizer.md#entry-a122116b9e3ac1) — Методы
+- [StreamPeerTLS · `get_stream() → StreamPeer`](../api/type-StreamPeerTLS.md#entry-604b3fd267ba6a) — Методы
+- [VideoStreamPlayer · `get_stream() → VideoStream`](../api/type-VideoStreamPlayer.md#entry-6056a5c00f605e) — Дополнительные методы в дампе Windows
+- [AudioStreamPlaylist · `get_stream_count() → int`](../api/type-AudioStreamPlaylist.md#entry-65f6f04ca6f888) — Дополнительные методы в дампе Windows
+- [AudioStreamSynchronized · `get_stream_count() → int`](../api/type-AudioStreamSynchronized.md#entry-65f6f04ca6f888) — Дополнительные методы в дампе Windows
+- [VideoStreamPlayer · `get_stream_length() → float`](../api/type-VideoStreamPlayer.md#entry-a2cc6bf7138d30) — Методы
+- [VideoStreamPlayer · `get_stream_name() → String`](../api/type-VideoStreamPlayer.md#entry-8a5494228474fd) — Методы
+- [AudioStreamPlayer · `get_stream_paused() → bool`](../api/type-AudioStreamPlayer.md#entry-967c334de5fe36) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer2D · `get_stream_paused() → bool`](../api/type-AudioStreamPlayer2D.md#entry-967c334de5fe36) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_stream_paused() → bool`](../api/type-AudioStreamPlayer3D.md#entry-967c334de5fe36) — Дополнительные методы в дампе Windows
+- [PacketPeerStream · `get_stream_peer() → StreamPeer`](../api/type-PacketPeerStream.md#entry-44cc77c3fd2d1c) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer · `get_stream_playback() → AudioStreamPlayback`](../api/type-AudioStreamPlayer.md#entry-58174d73dd7043) — Методы
+- [AudioStreamPlayer2D · `get_stream_playback() → AudioStreamPlayback`](../api/type-AudioStreamPlayer2D.md#entry-58174d73dd7043) — Методы
+- [AudioStreamPlayer3D · `get_stream_playback() → AudioStreamPlayback`](../api/type-AudioStreamPlayer3D.md#entry-58174d73dd7043) — Методы
+- [VideoStreamPlayer · `get_stream_position() → float`](../api/type-VideoStreamPlayer.md#entry-f2261697ce7b9d) — Дополнительные методы в дампе Windows
+- [AudioStreamRandomizer · `get_stream_probability_weight(index: int) → float`](../api/type-AudioStreamRandomizer.md#entry-57ebb6fefdf0db) — Методы
+- [AudioStreamRandomizer · `get_streams_count() → int`](../api/type-AudioStreamRandomizer.md#entry-02fc7fcd25ac07) — Дополнительные методы в дампе Windows
+- [GPUParticlesAttractor3D · `get_strength() → float`](../api/type-GPUParticlesAttractor3D.md#entry-47dbafe4245477) — Дополнительные методы в дампе Windows
+- [InputEventAction · `get_strength() → float`](../api/type-InputEventAction.md#entry-47dbafe4245477) — Дополнительные методы в дампе Windows
+- [SkeletonModificationStack2D · `get_strength() → float`](../api/type-SkeletonModificationStack2D.md#entry-47dbafe4245477) — Дополнительные методы в дампе Windows
+- [TextureProgressBar · `get_stretch_margin(margin: int) → int`](../api/type-TextureProgressBar.md#entry-987547ab45463d) — Методы
+- [AspectRatioContainer · `get_stretch_mode() → enum::AspectRatioContainer.StretchMode`](../api/type-AspectRatioContainer.md#entry-2bbb39e8f91f0e) — Дополнительные методы в дампе Windows
+- [TextureButton · `get_stretch_mode() → enum::TextureButton.StretchMode`](../api/type-TextureButton.md#entry-1f22a8f396e262) — Дополнительные методы в дампе Windows
+- [TextureRect · `get_stretch_mode() → enum::TextureRect.StretchMode`](../api/type-TextureRect.md#entry-74d877fc043ec9) — Дополнительные методы в дампе Windows
+- [Control · `get_stretch_ratio() → float`](../api/type-Control.md#entry-62032035015425) — Дополнительные методы в дампе Windows
+- [SubViewportContainer · `get_stretch_shrink() → int`](../api/type-SubViewportContainer.md#entry-079235af1260b8) — Дополнительные методы в дампе Windows
+- [Viewport · `get_stretch_transform() → Transform2D`](../api/type-Viewport.md#entry-f1060e1ecbf34a) — Методы
+- [RDVertexAttribute · `get_stride() → int`](../api/type-RDVertexAttribute.md#entry-9b8a5fe21f9df4) — Дополнительные методы в дампе Windows
+- [OpenXRSpatialEntityExtension · `get_string(spatial_snapshot: RID, buffer_id: int) → String`](../api/type-OpenXRSpatialEntityExtension.md#entry-6683ff6785fe0c) — Методы
+- [RegExMatch · `get_string(name: Variant = 0) → String`](../api/type-RegExMatch.md#entry-7ebf88ac044a56) — Методы
+- [StreamPeer · `get_string(bytes: int = -1) → String`](../api/type-StreamPeer.md#entry-6d057268eff047) — Методы
+- [CodeEdit · `get_string_delimiters() → typedarray::String`](../api/type-CodeEdit.md#entry-3d5b44f15de2bc) — Дополнительные методы в дампе Windows
+- [PackedByteArray · `get_string_from_ascii() → String`](../api/type-PackedByteArray.md#entry-5042ef2aad6833) — Методы
+- [PackedByteArray · `get_string_from_multibyte_char(encoding: String = "") → String`](../api/type-PackedByteArray.md#entry-edf421e1eb99cf) — Методы
+- [PackedByteArray · `get_string_from_utf16() → String`](../api/type-PackedByteArray.md#entry-9eabd35de6104a) — Методы
+- [PackedByteArray · `get_string_from_utf32() → String`](../api/type-PackedByteArray.md#entry-17e75e0e4c69e1) — Методы
+- [PackedByteArray · `get_string_from_utf8() → String`](../api/type-PackedByteArray.md#entry-81e8609df06caf) — Методы
+- [PackedByteArray · `get_string_from_wchar() → String`](../api/type-PackedByteArray.md#entry-2f1564b1830caf) — Методы
+- [Font · `get_string_size(text: String, alignment: int = 0, width: float = -1, font_size: int = 16, justification_flags: int = 3, direction: int = 0, orientation: int = 0) → Vector2`](../api/type-Font.md#entry-61974b8ce4bf99) — Методы
+- [RegExMatch · `get_strings() → PackedStringArray`](../api/type-RegExMatch.md#entry-1bfc24b9cb6efc) — Дополнительные методы в дампе Windows
+- [OpenXRStructureBase · `get_structure_type() → int`](../api/type-OpenXRStructureBase.md#entry-ae29d88c366593) — Методы
+- [Label · `get_structured_text_bidi_override() → enum::TextServer.StructuredTextParser`](../api/type-Label.md#entry-7bab62e5d82604) — Дополнительные методы в дампе Windows
+- [Label3D · `get_structured_text_bidi_override() → enum::TextServer.StructuredTextParser`](../api/type-Label3D.md#entry-7bab62e5d82604) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_structured_text_bidi_override() → enum::TextServer.StructuredTextParser`](../api/type-LineEdit.md#entry-7bab62e5d82604) — Дополнительные методы в дампе Windows
+- [LinkButton · `get_structured_text_bidi_override() → enum::TextServer.StructuredTextParser`](../api/type-LinkButton.md#entry-7bab62e5d82604) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_structured_text_bidi_override() → enum::TextServer.StructuredTextParser`](../api/type-RichTextLabel.md#entry-7bab62e5d82604) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_structured_text_bidi_override() → enum::TextServer.StructuredTextParser`](../api/type-TextEdit.md#entry-7bab62e5d82604) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_structured_text_bidi_override() → enum::TextServer.StructuredTextParser`](../api/type-TextMesh.md#entry-7bab62e5d82604) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_structured_text_bidi_override(column: int) → int`](../api/type-TreeItem.md#entry-f6cebf88004d4d) — Методы
+- [Label · `get_structured_text_bidi_override_options() → Array`](../api/type-Label.md#entry-d1964c909961c3) — Дополнительные методы в дампе Windows
+- [Label3D · `get_structured_text_bidi_override_options() → Array`](../api/type-Label3D.md#entry-d1964c909961c3) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_structured_text_bidi_override_options() → Array`](../api/type-LineEdit.md#entry-d1964c909961c3) — Дополнительные методы в дампе Windows
+- [LinkButton · `get_structured_text_bidi_override_options() → Array`](../api/type-LinkButton.md#entry-d1964c909961c3) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_structured_text_bidi_override_options() → Array`](../api/type-RichTextLabel.md#entry-d1964c909961c3) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_structured_text_bidi_override_options() → Array`](../api/type-TextEdit.md#entry-d1964c909961c3) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_structured_text_bidi_override_options() → Array`](../api/type-TextMesh.md#entry-d1964c909961c3) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_structured_text_bidi_override_options(column: int) → Array`](../api/type-TreeItem.md#entry-197e8c1f2c4835) — Методы
+- [Theme · `get_stylebox(name: StringName, theme_type: StringName) → StyleBox`](../api/type-Theme.md#entry-946ef19f394848) — Методы
+- [Theme · `get_stylebox_list(theme_type: String) → PackedStringArray`](../api/type-Theme.md#entry-4179d111a971fa) — Методы
+- [Theme · `get_stylebox_type_list() → PackedStringArray`](../api/type-Theme.md#entry-26177a9847a5e0) — Методы
+- [GPUParticles2D · `get_sub_emitter() → NodePath`](../api/type-GPUParticles2D.md#entry-59aae3ff30fb00) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_sub_emitter() → NodePath`](../api/type-GPUParticles3D.md#entry-59aae3ff30fb00) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_sub_emitter_amount_at_collision() → int`](../api/type-ParticleProcessMaterial.md#entry-4bd6857b9c1924) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_sub_emitter_amount_at_end() → int`](../api/type-ParticleProcessMaterial.md#entry-8f77a113c9fea9) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_sub_emitter_amount_at_start() → int`](../api/type-ParticleProcessMaterial.md#entry-5bbce91144966d) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_sub_emitter_frequency() → float`](../api/type-ParticleProcessMaterial.md#entry-6788155f6b3a2f) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_sub_emitter_keep_velocity() → bool`](../api/type-ParticleProcessMaterial.md#entry-2d1a183019d9ce) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_sub_emitter_mode() → enum::ParticleProcessMaterial.SubEmitterMode`](../api/type-ParticleProcessMaterial.md#entry-0b50bdd0918771) — Дополнительные методы в дампе Windows
+- [EditorFileSystemDirectory · `get_subdir(idx: int) → EditorFileSystemDirectory`](../api/type-EditorFileSystemDirectory.md#entry-61394e70e0269a) — Методы
+- [EditorFileSystemDirectory · `get_subdir_count() → int`](../api/type-EditorFileSystemDirectory.md#entry-865a18461b37b9) — Методы
+- [VoxelGI · `get_subdiv() → enum::VoxelGI.Subdiv`](../api/type-VoxelGI.md#entry-44aacec44e0588) — Дополнительные методы в дампе Windows
+- [BoxMesh · `get_subdivide_depth() → int`](../api/type-BoxMesh.md#entry-b5a0cfaea00c00) — Дополнительные методы в дампе Windows
+- [PlaneMesh · `get_subdivide_depth() → int`](../api/type-PlaneMesh.md#entry-b5a0cfaea00c00) — Дополнительные методы в дампе Windows
+- [PrismMesh · `get_subdivide_depth() → int`](../api/type-PrismMesh.md#entry-b5a0cfaea00c00) — Дополнительные методы в дампе Windows
+- [BoxMesh · `get_subdivide_height() → int`](../api/type-BoxMesh.md#entry-fa5ed1975f332e) — Дополнительные методы в дампе Windows
+- [PrismMesh · `get_subdivide_height() → int`](../api/type-PrismMesh.md#entry-fa5ed1975f332e) — Дополнительные методы в дампе Windows
+- [BoxMesh · `get_subdivide_width() → int`](../api/type-BoxMesh.md#entry-22f3c97a5a7dd2) — Дополнительные методы в дампе Windows
+- [PlaneMesh · `get_subdivide_width() → int`](../api/type-PlaneMesh.md#entry-22f3c97a5a7dd2) — Дополнительные методы в дампе Windows
+- [PrismMesh · `get_subdivide_width() → int`](../api/type-PrismMesh.md#entry-22f3c97a5a7dd2) — Дополнительные методы в дампе Windows
+- [EditorNode3DGizmo · `get_subgizmo_selection() → PackedInt32Array`](../api/type-EditorNode3DGizmo.md#entry-c742022cf74665) — Методы
+- [RegExMatch · `get_subject() → String`](../api/type-RegExMatch.md#entry-d65dc0f26cc3d6) — Дополнительные методы в дампе Windows
+- [PopupMenu · `get_submenu_popup_delay() → float`](../api/type-PopupMenu.md#entry-ce590c46497bb5) — Дополнительные методы в дампе Windows
+- [NodePath · `get_subname(idx: int) → StringName`](../api/type-NodePath.md#entry-1aecca6bad610c) — Методы
+- [NodePath · `get_subname_count() → int`](../api/type-NodePath.md#entry-fe92ef825221dc) — Методы
+- [FontFile · `get_subpixel_positioning() → enum::TextServer.SubpixelPositioning`](../api/type-FontFile.md#entry-d1acef211494e7) — Дополнительные методы в дампе Windows
+- [SystemFont · `get_subpixel_positioning() → enum::TextServer.SubpixelPositioning`](../api/type-SystemFont.md#entry-d1acef211494e7) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_subsurface_scattering_strength() → float`](../api/type-BaseMaterial3D.md#entry-2b5ccb039d9842) — Дополнительные методы в дампе Windows
+- [EditorSpinSlider · `get_suffix() → String`](../api/type-EditorSpinSlider.md#entry-d510b8569fd2b1) — Дополнительные методы в дампе Windows
+- [SpinBox · `get_suffix() → String`](../api/type-SpinBox.md#entry-d510b8569fd2b1) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_suffix(column: int) → String`](../api/type-TreeItem.md#entry-31b4a5db6bfca1) — Методы
+- [ProceduralSkyMaterial · `get_sun_angle_max() → float`](../api/type-ProceduralSkyMaterial.md#entry-3edff0d348879b) — Дополнительные методы в дампе Windows
+- [ProceduralSkyMaterial · `get_sun_curve() → float`](../api/type-ProceduralSkyMaterial.md#entry-e4471aa048b7a9) — Дополнительные методы в дампе Windows
+- [PhysicalSkyMaterial · `get_sun_disk_scale() → float`](../api/type-PhysicalSkyMaterial.md#entry-d2847c34fefdb2) — Дополнительные методы в дампе Windows
+- [LightmapGI · `get_supersampling_factor() → float`](../api/type-LightmapGI.md#entry-d30806eff9058d) — Дополнительные методы в дампе Windows
+- [AABB · `get_support(direction: Vector3) → Vector3`](../api/type-AABB.md#entry-c5d30bbee2b0e0) — Методы
+- [Rect2 · `get_support(direction: Vector2) → Vector2`](../api/type-Rect2.md#entry-72db47fd9d7d62) — Методы
+- [TextServer · `get_support_data() → PackedByteArray`](../api/type-TextServer.md#entry-7c218a2bbdcaaf) — Методы
+- [TextServer · `get_support_data_filename() → String`](../api/type-TextServer.md#entry-9d32082708f00a) — Методы
+- [TextServer · `get_support_data_info() → String`](../api/type-TextServer.md#entry-1d5648fc9cedbf) — Методы
+- [Font · `get_supported_chars() → String`](../api/type-Font.md#entry-60530f8ff81061) — Методы
+- [XRInterface · `get_supported_environment_blend_modes() → Array`](../api/type-XRInterface.md#entry-ab653b6a2b4d4f) — Методы
+- [Font · `get_supported_feature_list() → Dictionary`](../api/type-Font.md#entry-7bb8e6af37e41d) — Методы
+- [GLTFDocument · `get_supported_gltf_extensions() → PackedStringArray`](../api/type-GLTFDocument.md#entry-66fea161c787d5) — Методы
+- [WebSocketMultiplayerPeer · `get_supported_protocols() → PackedStringArray`](../api/type-WebSocketMultiplayerPeer.md#entry-447e8d7e9264b4) — Дополнительные методы в дампе Windows
+- [WebSocketPeer · `get_supported_protocols() → PackedStringArray`](../api/type-WebSocketPeer.md#entry-447e8d7e9264b4) — Дополнительные методы в дампе Windows
+- [OpenXRAPIExtension · `get_supported_swapchain_formats() → PackedInt64Array`](../api/type-OpenXRAPIExtension.md#entry-b54d19ec815d20) — Методы
+- [Font · `get_supported_variation_list() → Dictionary`](../api/type-Font.md#entry-e4f3877ee1abec) — Методы
+- [ImporterMesh · `get_surface_arrays(surface_idx: int) → Array`](../api/type-ImporterMesh.md#entry-c1066a440d09a5) — Методы
+- [ImporterMesh · `get_surface_blend_shape_arrays(surface_idx: int, blend_shape_idx: int) → Array`](../api/type-ImporterMesh.md#entry-58a5b0d64c45b4) — Методы
+- [ImporterMesh · `get_surface_count() → int`](../api/type-ImporterMesh.md#entry-6de463dd80c439) — Методы
+- [Mesh · `get_surface_count() → int`](../api/type-Mesh.md#entry-6de463dd80c439) — Методы
+- [ImporterMesh · `get_surface_format(surface_idx: int) → int`](../api/type-ImporterMesh.md#entry-2c995f30e8a77f) — Методы
+- [VisualShaderNodeParticleMeshEmitter · `get_surface_index() → int`](../api/type-VisualShaderNodeParticleMeshEmitter.md#entry-ad4b05323ea53c) — Дополнительные методы в дампе Windows
+- [ImporterMesh · `get_surface_lod_count(surface_idx: int) → int`](../api/type-ImporterMesh.md#entry-3f95a2a7893d1b) — Методы
+- [ImporterMesh · `get_surface_lod_indices(surface_idx: int, lod_idx: int) → PackedInt32Array`](../api/type-ImporterMesh.md#entry-35f7e84fe1b4cb) — Методы
+- [ImporterMesh · `get_surface_lod_size(surface_idx: int, lod_idx: int) → float`](../api/type-ImporterMesh.md#entry-ed80cb81c0b063) — Методы
+- [ImporterMesh · `get_surface_material(surface_idx: int) → Material`](../api/type-ImporterMesh.md#entry-6e7e94211df9f1) — Методы
+- [ImporterMesh · `get_surface_name(surface_idx: int) → String`](../api/type-ImporterMesh.md#entry-bc0da6ad106a0f) — Методы
+- [MeshInstance3D · `get_surface_override_material(surface: int) → Material`](../api/type-MeshInstance3D.md#entry-debd8399b8d4ad) — Методы
+- [MeshInstance3D · `get_surface_override_material_count() → int`](../api/type-MeshInstance3D.md#entry-f1fb65a67656eb) — Методы
+- [ImporterMesh · `get_surface_primitive_type(surface_idx: int) → int`](../api/type-ImporterMesh.md#entry-79068146e1c97f) — Методы
+- [AudioEffectStereoEnhance · `get_surround() → float`](../api/type-AudioEffectStereoEnhance.md#entry-c91b3801104dc8) — Дополнительные методы в дампе Windows
+- [TileMap · `get_surrounding_cells(coords: Vector2i) → Vector2i[]`](../api/type-TileMap.md#entry-e5c4df208ea943) — Методы
+- [TileMapLayer · `get_surrounding_cells(coords: Vector2i) → Vector2i[]`](../api/type-TileMapLayer.md#entry-e5c4df208ea943) — Методы
+- [VehicleWheel3D · `get_suspension_max_force() → float`](../api/type-VehicleWheel3D.md#entry-4db03997fded39) — Дополнительные методы в дампе Windows
+- [VehicleWheel3D · `get_suspension_rest_length() → float`](../api/type-VehicleWheel3D.md#entry-7dba1aee2b7732) — Дополнительные методы в дампе Windows
+- [VehicleWheel3D · `get_suspension_stiffness() → float`](../api/type-VehicleWheel3D.md#entry-d87eaf94ce8735) — Дополнительные методы в дампе Windows
+- [VehicleWheel3D · `get_suspension_travel() → float`](../api/type-VehicleWheel3D.md#entry-e880bc7acaf034) — Дополнительные методы в дампе Windows
+- [DisplayServer · `get_swap_cancel_ok() → bool`](../api/type-DisplayServer.md#entry-5f17e4702ae68b) — Методы
+- [OpenXRAPIExtension · `get_swapchain_format_name(swapchain_format: int) → String`](../api/type-OpenXRAPIExtension.md#entry-7adf4b6478e150) — Методы
+- [AnimationNodeStateMachineTransition · `get_switch_mode() → enum::AnimationNodeStateMachineTransition.SwitchMode`](../api/type-AnimationNodeStateMachineTransition.md#entry-44f1d160a3d798) — Дополнительные методы в дампе Windows
+- [TabBar · `get_switch_on_drag_hover() → bool`](../api/type-TabBar.md#entry-da359a08c7e596) — Дополнительные методы в дампе Windows
+- [TabContainer · `get_switch_on_drag_hover() → bool`](../api/type-TabContainer.md#entry-da359a08c7e596) — Дополнительные методы в дампе Windows
+- [RDTextureView · `get_swizzle_a() → enum::RenderingDevice.TextureSwizzle`](../api/type-RDTextureView.md#entry-3fefccf4b78844) — Дополнительные методы в дампе Windows
+- [RDTextureView · `get_swizzle_b() → enum::RenderingDevice.TextureSwizzle`](../api/type-RDTextureView.md#entry-5cc80fc09cbcf5) — Дополнительные методы в дампе Windows
+- [RDTextureView · `get_swizzle_g() → enum::RenderingDevice.TextureSwizzle`](../api/type-RDTextureView.md#entry-ff0d48356afda8) — Дополнительные методы в дампе Windows
+- [RDTextureView · `get_swizzle_r() → enum::RenderingDevice.TextureSwizzle`](../api/type-RDTextureView.md#entry-e4857525ce03ea) — Дополнительные методы в дампе Windows
+- [CodeHighlighter · `get_symbol_color() → Color`](../api/type-CodeHighlighter.md#entry-f91e452d6dc313) — Дополнительные методы в дампе Windows
+- [MeshConvexDecompositionSettings · `get_symmetry_planes_clipping_bias() → float`](../api/type-MeshConvexDecompositionSettings.md#entry-14de42b3da3a43) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace1D · `get_sync_mode() → enum::AnimationNodeBlendSpace1D.SyncMode`](../api/type-AnimationNodeBlendSpace1D.md#entry-b2959be258c3fe) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace2D · `get_sync_mode() → enum::AnimationNodeBlendSpace2D.SyncMode`](../api/type-AnimationNodeBlendSpace2D.md#entry-6a2a7a8c81e8b7) — Дополнительные методы в дампе Windows
+- [AudioStreamSynchronized · `get_sync_stream(stream_index: int) → AudioStream`](../api/type-AudioStreamSynchronized.md#entry-28c1fb8f3a1c1c) — Методы
+- [AudioStreamSynchronized · `get_sync_stream_volume(stream_index: int) → float`](../api/type-AudioStreamSynchronized.md#entry-6b94eb5ecbdf3b) — Методы
+- [TextEdit · `get_syntax_highlighter() → SyntaxHighlighter`](../api/type-TextEdit.md#entry-4f8a07efe12dbb) — Дополнительные методы в дампе Windows
+- [OS · `get_system_ca_certificates() → String`](../api/type-OS.md#entry-73dc66b777cdf2) — Методы
+- [OS · `get_system_dir(dir: int, shared_storage: bool = true) → String`](../api/type-OS.md#entry-14b8f1197294e3) — Методы
+- [OS · `get_system_font_path(font_name: String, weight: int = 400, stretch: int = 100, italic: bool = false) → String`](../api/type-OS.md#entry-4cfa7a11cf9268) — Методы
+- [OS · `get_system_font_path_for_text(font_name: String, text: String, locale: String = "", script: String = "", weight: int = 400, stretch: int = 100, italic: bool = false) → PackedStringArray`](../api/type-OS.md#entry-fae4b10d961512) — Методы
+- [OS · `get_system_fonts() → PackedStringArray`](../api/type-OS.md#entry-6fdf897a1e85fd) — Методы
+- [OpenXRAPIExtension · `get_system_id() → int`](../api/type-OpenXRAPIExtension.md#entry-ae883e477092e4) — Методы
+- [XRInterface · `get_system_info() → Dictionary`](../api/type-XRInterface.md#entry-67e3d08a254edf) — Методы
+- [NativeMenu · `get_system_menu(menu_id: int) → RID`](../api/type-NativeMenu.md#entry-5626a2016f7b9e) — Методы
+- [PopupMenu · `get_system_menu() → enum::NativeMenu.SystemMenus`](../api/type-PopupMenu.md#entry-ff85d5b27a5b65) — Дополнительные методы в дампе Windows
+- [NativeMenu · `get_system_menu_name(menu_id: int) → String`](../api/type-NativeMenu.md#entry-433571d0524d0a) — Методы
+- [NativeMenu · `get_system_menu_text(menu_id: int) → String`](../api/type-NativeMenu.md#entry-ff360f20f30fd3) — Методы
+- [TabBar · `get_tab_alignment() → enum::TabBar.AlignmentMode`](../api/type-TabBar.md#entry-d90603b0327a55) — Дополнительные методы в дампе Windows
+- [TabContainer · `get_tab_alignment() → enum::TabBar.AlignmentMode`](../api/type-TabContainer.md#entry-d90603b0327a55) — Дополнительные методы в дампе Windows
+- [TabContainer · `get_tab_bar() → TabBar`](../api/type-TabContainer.md#entry-b2b74f6c94867a) — Методы
+- [TabBar · `get_tab_button_icon(tab_idx: int) → Texture2D`](../api/type-TabBar.md#entry-fe8f2a7dd2425a) — Методы
+- [TabContainer · `get_tab_button_icon(tab_idx: int) → Texture2D`](../api/type-TabContainer.md#entry-fe8f2a7dd2425a) — Методы
+- [TabBar · `get_tab_close_display_policy() → enum::TabBar.CloseButtonDisplayPolicy`](../api/type-TabBar.md#entry-232c3ef4be13e8) — Дополнительные методы в дампе Windows
+- [TabContainer · `get_tab_control(tab_idx: int) → Control`](../api/type-TabContainer.md#entry-509a34cb9cd4b9) — Методы
+- [TabBar · `get_tab_count() → int`](../api/type-TabBar.md#entry-f9e93558d87031) — Дополнительные методы в дампе Windows
+- [TabContainer · `get_tab_count() → int`](../api/type-TabContainer.md#entry-208d57fefdf232) — Методы
+- [TabContainer · `get_tab_focus_mode() → enum::Control.FocusMode`](../api/type-TabContainer.md#entry-bd5649c29db69a) — Дополнительные методы в дампе Windows
+- [TabBar · `get_tab_icon(tab_idx: int) → Texture2D`](../api/type-TabBar.md#entry-86716f127321ee) — Методы
+- [TabContainer · `get_tab_icon(tab_idx: int) → Texture2D`](../api/type-TabContainer.md#entry-86716f127321ee) — Методы
+- [TabBar · `get_tab_icon_max_width(tab_idx: int) → int`](../api/type-TabBar.md#entry-8e668fc4262594) — Методы
+- [TabContainer · `get_tab_icon_max_width(tab_idx: int) → int`](../api/type-TabContainer.md#entry-8e668fc4262594) — Методы
+- [TabBar · `get_tab_idx_at_point(point: Vector2) → int`](../api/type-TabBar.md#entry-e4555339d99020) — Методы
+- [TabContainer · `get_tab_idx_at_point(point: Vector2) → int`](../api/type-TabContainer.md#entry-e4555339d99020) — Методы
+- [TabContainer · `get_tab_idx_from_control(control: Control) → int`](../api/type-TabContainer.md#entry-04250f49d4423c) — Методы
+- [TextEdit · `get_tab_input_mode() → bool`](../api/type-TextEdit.md#entry-337e5dc35e9319) — Дополнительные методы в дампе Windows
+- [TabBar · `get_tab_language(tab_idx: int) → String`](../api/type-TabBar.md#entry-9ddcc25572fb4c) — Методы
+- [TabBar · `get_tab_metadata(tab_idx: int) → Variant`](../api/type-TabBar.md#entry-2cdcc6808be2bc) — Методы
+- [TabContainer · `get_tab_metadata(tab_idx: int) → Variant`](../api/type-TabContainer.md#entry-2cdcc6808be2bc) — Методы
+- [TabBar · `get_tab_offset() → int`](../api/type-TabBar.md#entry-95613408511c5c) — Методы
+- [TabBar · `get_tab_rect(tab_idx: int) → Rect2`](../api/type-TabBar.md#entry-d7c2ad989042fb) — Методы
+- [RichTextLabel · `get_tab_size() → int`](../api/type-RichTextLabel.md#entry-94da31c8b489b1) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_tab_size() → int`](../api/type-TextEdit.md#entry-9aed89bb57da5f) — Методы
+- [Label · `get_tab_stops() → PackedFloat32Array`](../api/type-Label.md#entry-d8d6cde69a6c94) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_tab_stops() → PackedFloat32Array`](../api/type-RichTextLabel.md#entry-d8d6cde69a6c94) — Дополнительные методы в дампе Windows
+- [TabBar · `get_tab_text_direction(tab_idx: int) → int`](../api/type-TabBar.md#entry-77fbdbd67d1489) — Методы
+- [TabBar · `get_tab_title(tab_idx: int) → String`](../api/type-TabBar.md#entry-04ef8e69072ee1) — Методы
+- [TabContainer · `get_tab_title(tab_idx: int) → String`](../api/type-TabContainer.md#entry-04ef8e69072ee1) — Методы
+- [TabBar · `get_tab_tooltip(tab_idx: int) → String`](../api/type-TabBar.md#entry-143e0cb9d7b7b5) — Методы
+- [TabContainer · `get_tab_tooltip(tab_idx: int) → String`](../api/type-TabContainer.md#entry-143e0cb9d7b7b5) — Методы
+- [TabContainer · `get_tabs_position() → enum::TabContainer.TabPosition`](../api/type-TabContainer.md#entry-ec31907be3c23c) — Дополнительные методы в дампе Windows
+- [TabBar · `get_tabs_rearrange_group() → int`](../api/type-TabBar.md#entry-ef7b0ec7070635) — Дополнительные методы в дампе Windows
+- [TabContainer · `get_tabs_rearrange_group() → int`](../api/type-TabContainer.md#entry-ef7b0ec7070635) — Дополнительные методы в дампе Windows
+- [AudioStreamOggVorbis · `get_tags() → Dictionary`](../api/type-AudioStreamOggVorbis.md#entry-3a6a60e432e0cb) — Дополнительные методы в дампе Windows
+- [AudioStreamWAV · `get_tags() → Dictionary`](../api/type-AudioStreamWAV.md#entry-3a6a60e432e0cb) — Дополнительные методы в дампе Windows
+- [SkeletonProfile · `get_tail_direction(bone_idx: int) → int`](../api/type-SkeletonProfile.md#entry-4cd87cdde11469) — Методы
+- [AudioEffectDelay · `get_tap1_delay_ms() → float`](../api/type-AudioEffectDelay.md#entry-c357d5343b9b86) — Дополнительные методы в дампе Windows
+- [AudioEffectDelay · `get_tap1_level_db() → float`](../api/type-AudioEffectDelay.md#entry-864a1077c74efa) — Дополнительные методы в дампе Windows
+- [AudioEffectDelay · `get_tap1_pan() → float`](../api/type-AudioEffectDelay.md#entry-88ac7749786346) — Дополнительные методы в дампе Windows
+- [AudioEffectDelay · `get_tap2_delay_ms() → float`](../api/type-AudioEffectDelay.md#entry-b96a5eaa2b6579) — Дополнительные методы в дампе Windows
+- [AudioEffectDelay · `get_tap2_level_db() → float`](../api/type-AudioEffectDelay.md#entry-93c9aa72cce6d3) — Дополнительные методы в дампе Windows
+- [AudioEffectDelay · `get_tap2_pan() → float`](../api/type-AudioEffectDelay.md#entry-4c27f8015dc973) — Дополнительные методы в дампе Windows
+- [XRFaceModifier3D · `get_target() → NodePath`](../api/type-XRFaceModifier3D.md#entry-5e1d0af3915c28) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_target_desired_distance() → float`](../api/type-NavigationAgent2D.md#entry-e61ada74ad6d86) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_target_desired_distance() → float`](../api/type-NavigationAgent3D.md#entry-e61ada74ad6d86) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DTwoBoneIK · `get_target_maximum_distance() → float`](../api/type-SkeletonModification2DTwoBoneIK.md#entry-34f43fed7c6cc8) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DTwoBoneIK · `get_target_minimum_distance() → float`](../api/type-SkeletonModification2DTwoBoneIK.md#entry-83ce7ceff60235) — Дополнительные методы в дампе Windows
+- [IterateIK3D · `get_target_node(index: int) → NodePath`](../api/type-IterateIK3D.md#entry-cafb9ef161a13a) — Методы
+- [LookAtModifier3D · `get_target_node() → NodePath`](../api/type-LookAtModifier3D.md#entry-59a457204b4886) — Дополнительные методы в дампе Windows
+- [SkeletonIK3D · `get_target_node() → NodePath`](../api/type-SkeletonIK3D.md#entry-59a457204b4886) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DCCDIK · `get_target_node() → NodePath`](../api/type-SkeletonModification2DCCDIK.md#entry-59a457204b4886) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DFABRIK · `get_target_node() → NodePath`](../api/type-SkeletonModification2DFABRIK.md#entry-59a457204b4886) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DJiggle · `get_target_node() → NodePath`](../api/type-SkeletonModification2DJiggle.md#entry-59a457204b4886) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DLookAt · `get_target_node() → NodePath`](../api/type-SkeletonModification2DLookAt.md#entry-59a457204b4886) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DTwoBoneIK · `get_target_node() → NodePath`](../api/type-SkeletonModification2DTwoBoneIK.md#entry-59a457204b4886) — Дополнительные методы в дампе Windows
+- [TwoBoneIK3D · `get_target_node(index: int) → NodePath`](../api/type-TwoBoneIK3D.md#entry-cafb9ef161a13a) — Методы
+- [Camera2D · `get_target_position() → Vector2`](../api/type-Camera2D.md#entry-c37739a06a3bc7) — Методы
+- [NavigationAgent2D · `get_target_position() → Vector2`](../api/type-NavigationAgent2D.md#entry-b9aa881a9d5e77) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_target_position() → Vector3`](../api/type-NavigationAgent3D.md#entry-637342244e79a7) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters2D · `get_target_position() → Vector2`](../api/type-NavigationPathQueryParameters2D.md#entry-b9aa881a9d5e77) — Дополнительные методы в дампе Windows
+- [NavigationPathQueryParameters3D · `get_target_position() → Vector3`](../api/type-NavigationPathQueryParameters3D.md#entry-637342244e79a7) — Дополнительные методы в дампе Windows
+- [RayCast2D · `get_target_position() → Vector2`](../api/type-RayCast2D.md#entry-b9aa881a9d5e77) — Дополнительные методы в дампе Windows
+- [RayCast3D · `get_target_position() → Vector3`](../api/type-RayCast3D.md#entry-637342244e79a7) — Дополнительные методы в дампе Windows
+- [ShapeCast2D · `get_target_position() → Vector2`](../api/type-ShapeCast2D.md#entry-b9aa881a9d5e77) — Дополнительные методы в дампе Windows
+- [ShapeCast3D · `get_target_position() → Vector3`](../api/type-ShapeCast3D.md#entry-637342244e79a7) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersConfiguration · `get_target_size() → Vector2i`](../api/type-RenderSceneBuffersConfiguration.md#entry-b418f0024ad80f) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_target_size() → Vector2i`](../api/type-RenderSceneBuffersRD.md#entry-848ee2edf76606) — Методы
+- [SkeletonIK3D · `get_target_transform() → Transform3D`](../api/type-SkeletonIK3D.md#entry-9b0d00bef5bb90) — Дополнительные методы в дампе Windows
+- [OS · `get_temp_dir() → String`](../api/type-OS.md#entry-76b45fdf11a197) — Методы
+- [Light3D · `get_temperature() → float`](../api/type-Light3D.md#entry-ee1fe61d7c2ac2) — Дополнительные методы в дампе Windows
+- [TileData · `get_terrain() → int`](../api/type-TileData.md#entry-eb5a85d63f0a0b) — Дополнительные методы в дампе Windows
+- [TileSet · `get_terrain_color(terrain_set: int, terrain_index: int) → Color`](../api/type-TileSet.md#entry-ce5fed70d0ea8f) — Методы
+- [TileSet · `get_terrain_name(terrain_set: int, terrain_index: int) → String`](../api/type-TileSet.md#entry-35281f391db264) — Методы
+- [TileData · `get_terrain_peering_bit(peering_bit: int) → int`](../api/type-TileData.md#entry-8ea9bd410ae196) — Методы
+- [TileData · `get_terrain_set() → int`](../api/type-TileData.md#entry-bffce8d70ef2ad) — Дополнительные методы в дампе Windows
+- [TileSet · `get_terrain_set_mode(terrain_set: int) → int`](../api/type-TileSet.md#entry-b0a6aa806c7790) — Методы
+- [TileSet · `get_terrain_sets_count() → int`](../api/type-TileSet.md#entry-8bb58a0f44fd4b) — Методы
+- [TileSet · `get_terrains_count(terrain_set: int) → int`](../api/type-TileSet.md#entry-e78849cfa92dc2) — Методы
+- [RenderingServer · `get_test_cube() → RID`](../api/type-RenderingServer.md#entry-650b72f7392801) — Методы
+- [RenderingServer · `get_test_texture() → RID`](../api/type-RenderingServer.md#entry-68f6c69e3ba704) — Методы
+- [LightmapGI · `get_texel_scale() → float`](../api/type-LightmapGI.md#entry-ae87840c3d100d) — Дополнительные методы в дампе Windows
+- [AcceptDialog · `get_text() → String`](../api/type-AcceptDialog.md#entry-20bf1ad53ba313) — Дополнительные методы в дампе Windows
+- [Button · `get_text() → String`](../api/type-Button.md#entry-20bf1ad53ba313) — Дополнительные методы в дампе Windows
+- [Label · `get_text() → String`](../api/type-Label.md#entry-20bf1ad53ba313) — Дополнительные методы в дампе Windows
+- [Label3D · `get_text() → String`](../api/type-Label3D.md#entry-20bf1ad53ba313) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_text() → String`](../api/type-LineEdit.md#entry-20bf1ad53ba313) — Дополнительные методы в дампе Windows
+- [LinkButton · `get_text() → String`](../api/type-LinkButton.md#entry-20bf1ad53ba313) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_text() → String`](../api/type-RichTextLabel.md#entry-20bf1ad53ba313) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_text() → String`](../api/type-TextEdit.md#entry-20bf1ad53ba313) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_text() → String`](../api/type-TextMesh.md#entry-20bf1ad53ba313) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_text(column: int) → String`](../api/type-TreeItem.md#entry-9fd971a6eecde6) — Методы
+- [Button · `get_text_alignment() → enum::HorizontalAlignment`](../api/type-Button.md#entry-02aeffa6933bbf) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_text_alignment(column: int) → int`](../api/type-TreeItem.md#entry-eb93368732f099) — Методы
+- [Button · `get_text_direction() → enum::Control.TextDirection`](../api/type-Button.md#entry-1916ae04c67d1e) — Дополнительные методы в дампе Windows
+- [Label · `get_text_direction() → enum::Control.TextDirection`](../api/type-Label.md#entry-1916ae04c67d1e) — Дополнительные методы в дампе Windows
+- [Label3D · `get_text_direction() → enum::TextServer.Direction`](../api/type-Label3D.md#entry-6ff8512d10b390) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_text_direction() → enum::Control.TextDirection`](../api/type-LineEdit.md#entry-1916ae04c67d1e) — Дополнительные методы в дампе Windows
+- [LinkButton · `get_text_direction() → enum::Control.TextDirection`](../api/type-LinkButton.md#entry-1916ae04c67d1e) — Дополнительные методы в дампе Windows
+- [MenuBar · `get_text_direction() → enum::Control.TextDirection`](../api/type-MenuBar.md#entry-1916ae04c67d1e) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_text_direction() → enum::Control.TextDirection`](../api/type-RichTextLabel.md#entry-1916ae04c67d1e) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_text_direction() → enum::Control.TextDirection`](../api/type-TextEdit.md#entry-1916ae04c67d1e) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_text_direction() → enum::TextServer.Direction`](../api/type-TextMesh.md#entry-6ff8512d10b390) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_text_direction(column: int) → int`](../api/type-TreeItem.md#entry-1949965eeafa9a) — Методы
+- [GDScriptLanguageProtocol · `get_text_document() → GDScriptTextDocument`](../api/type-GDScriptLanguageProtocol.md#entry-e9a5f27052c39e) — Методы
+- [SyntaxHighlighter · `get_text_edit() → TextEdit`](../api/type-SyntaxHighlighter.md#entry-32ec1a8965da10) — Методы
+- [CodeEdit · `get_text_for_code_completion() → String`](../api/type-CodeEdit.md#entry-baf884c12c6c66) — Методы
+- [CodeEdit · `get_text_for_symbol_lookup() → String`](../api/type-CodeEdit.md#entry-efc933a17fa785) — Методы
+- [Button · `get_text_overrun_behavior() → enum::TextServer.OverrunBehavior`](../api/type-Button.md#entry-4967d8c85ff72b) — Дополнительные методы в дампе Windows
+- [ItemList · `get_text_overrun_behavior() → enum::TextServer.OverrunBehavior`](../api/type-ItemList.md#entry-4967d8c85ff72b) — Дополнительные методы в дампе Windows
+- [Label · `get_text_overrun_behavior() → enum::TextServer.OverrunBehavior`](../api/type-Label.md#entry-4967d8c85ff72b) — Дополнительные методы в дампе Windows
+- [LinkButton · `get_text_overrun_behavior() → enum::TextServer.OverrunBehavior`](../api/type-LinkButton.md#entry-4967d8c85ff72b) — Дополнительные методы в дампе Windows
+- [TextLine · `get_text_overrun_behavior() → enum::TextServer.OverrunBehavior`](../api/type-TextLine.md#entry-4967d8c85ff72b) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_text_overrun_behavior() → enum::TextServer.OverrunBehavior`](../api/type-TextParagraph.md#entry-4967d8c85ff72b) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_text_overrun_behavior(column: int) → int`](../api/type-TreeItem.md#entry-f3060bd769a953) — Методы
+- [CodeEdit · `get_text_with_cursor_char(line: int, column: int) → String`](../api/type-CodeEdit.md#entry-d62f538bcc634c) — Методы
+- [BaseMaterial3D · `get_texture(param: int) → Texture2D`](../api/type-BaseMaterial3D.md#entry-bd9a4938e5ce8a) — Методы
+- [CPUParticles2D · `get_texture() → Texture2D`](../api/type-CPUParticles2D.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [Decal · `get_texture(type: int) → Texture2D`](../api/type-Decal.md#entry-c2dc0f52257a23) — Методы
+- [GPUParticles2D · `get_texture() → Texture2D`](../api/type-GPUParticles2D.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [GPUParticlesAttractorVectorField3D · `get_texture() → Texture3D`](../api/type-GPUParticlesAttractorVectorField3D.md#entry-2163b6f85cd157) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollisionSDF3D · `get_texture() → Texture3D`](../api/type-GPUParticlesCollisionSDF3D.md#entry-2163b6f85cd157) — Дополнительные методы в дампе Windows
+- [Line2D · `get_texture() → Texture2D`](../api/type-Line2D.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [MeshInstance2D · `get_texture() → Texture2D`](../api/type-MeshInstance2D.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [MultiMeshInstance2D · `get_texture() → Texture2D`](../api/type-MultiMeshInstance2D.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [NinePatchRect · `get_texture() → Texture2D`](../api/type-NinePatchRect.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [PointLight2D · `get_texture() → Texture2D`](../api/type-PointLight2D.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [Polygon2D · `get_texture() → Texture2D`](../api/type-Polygon2D.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_texture(context: StringName, name: StringName) → RID`](../api/type-RenderSceneBuffersRD.md#entry-aae382d1ff5e5e) — Методы
+- [SkeletonProfile · `get_texture(group_idx: int) → Texture2D`](../api/type-SkeletonProfile.md#entry-5134cd35a6143b) — Методы
+- [Sprite2D · `get_texture() → Texture2D`](../api/type-Sprite2D.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [Sprite3D · `get_texture() → Texture2D`](../api/type-Sprite3D.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [StyleBoxTexture · `get_texture() → Texture2D`](../api/type-StyleBoxTexture.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [TextureRect · `get_texture() → Texture2D`](../api/type-TextureRect.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [TileSetAtlasSource · `get_texture() → Texture2D`](../api/type-TileSetAtlasSource.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [Viewport · `get_texture() → ViewportTexture`](../api/type-Viewport.md#entry-9fdbf52f871dc0) — Методы
+- [VisualShaderNodeCurveTexture · `get_texture() → CurveTexture`](../api/type-VisualShaderNodeCurveTexture.md#entry-c1238984114adc) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeCurveXYZTexture · `get_texture() → CurveXYZTexture`](../api/type-VisualShaderNodeCurveXYZTexture.md#entry-071c9e482a5da1) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTexture · `get_texture() → Texture2D`](../api/type-VisualShaderNodeTexture.md#entry-cd8d485624faab) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTexture3D · `get_texture() → Texture3D`](../api/type-VisualShaderNodeTexture3D.md#entry-2163b6f85cd157) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTexture2DArray · `get_texture_array() → TextureLayered`](../api/type-VisualShaderNodeTexture2DArray.md#entry-36c13481bf140f) — Дополнительные методы в дампе Windows
+- [FontFile · `get_texture_count(cache_index: int, size: Vector2i) → int`](../api/type-FontFile.md#entry-0bab7807c4c65a) — Методы
+- [TextureButton · `get_texture_disabled() → Texture2D`](../api/type-TextureButton.md#entry-067c50eccc191b) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_texture_filter() → enum::BaseMaterial3D.TextureFilter`](../api/type-BaseMaterial3D.md#entry-7107a136c69d88) — Дополнительные методы в дампе Windows
+- [CanvasItem · `get_texture_filter() → enum::CanvasItem.TextureFilter`](../api/type-CanvasItem.md#entry-b65e4a1a62f98e) — Дополнительные методы в дампе Windows
+- [CanvasTexture · `get_texture_filter() → enum::CanvasItem.TextureFilter`](../api/type-CanvasTexture.md#entry-b65e4a1a62f98e) — Дополнительные методы в дампе Windows
+- [Label3D · `get_texture_filter() → enum::BaseMaterial3D.TextureFilter`](../api/type-Label3D.md#entry-7107a136c69d88) — Дополнительные методы в дампе Windows
+- [SpriteBase3D · `get_texture_filter() → enum::BaseMaterial3D.TextureFilter`](../api/type-SpriteBase3D.md#entry-7107a136c69d88) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTextureParameter · `get_texture_filter() → enum::VisualShaderNodeTextureParameter.TextureFilter`](../api/type-VisualShaderNodeTextureParameter.md#entry-8e8ad7f729dad1) — Дополнительные методы в дампе Windows
+- [TextureButton · `get_texture_focused() → Texture2D`](../api/type-TextureButton.md#entry-34a3604e514b0e) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_texture_format(context: StringName, name: StringName) → RDTextureFormat`](../api/type-RenderSceneBuffersRD.md#entry-6b4712a6693645) — Методы
+- [TextureButton · `get_texture_hover() → Texture2D`](../api/type-TextureButton.md#entry-d82dc47e3cade6) — Дополнительные методы в дампе Windows
+- [FontFile · `get_texture_image(cache_index: int, size: Vector2i, texture_index: int) → Image`](../api/type-FontFile.md#entry-9c72dd025a40ac) — Методы
+- [GLTFDocument · `get_texture_map_mode() → enum::GLTFDocument.TextureMapMode`](../api/type-GLTFDocument.md#entry-9ccd9b460c9a26) — Дополнительные методы в дампе Windows
+- [StyleBoxTexture · `get_texture_margin(margin: int) → float`](../api/type-StyleBoxTexture.md#entry-9eeea7aec8d16a) — Методы
+- [RenderSceneBuffersConfiguration · `get_texture_mipmap_bias() → float`](../api/type-RenderSceneBuffersConfiguration.md#entry-8367d1e9076d66) — Дополнительные методы в дампе Windows
+- [Viewport · `get_texture_mipmap_bias() → float`](../api/type-Viewport.md#entry-8367d1e9076d66) — Дополнительные методы в дампе Windows
+- [CurveTexture · `get_texture_mode() → enum::CurveTexture.TextureMode`](../api/type-CurveTexture.md#entry-d58c2d1f93f055) — Дополнительные методы в дампе Windows
+- [Line2D · `get_texture_mode() → enum::Line2D.LineTextureMode`](../api/type-Line2D.md#entry-0e0f284132bc17) — Дополнительные методы в дампе Windows
+- [TextureButton · `get_texture_normal() → Texture2D`](../api/type-TextureButton.md#entry-b4663d8968ebd2) — Дополнительные методы в дампе Windows
+- [TouchScreenButton · `get_texture_normal() → Texture2D`](../api/type-TouchScreenButton.md#entry-b4663d8968ebd2) — Дополнительные методы в дампе Windows
+- [PointLight2D · `get_texture_offset() → Vector2`](../api/type-PointLight2D.md#entry-380058e0591f1f) — Дополнительные методы в дампе Windows
+- [Polygon2D · `get_texture_offset() → Vector2`](../api/type-Polygon2D.md#entry-380058e0591f1f) — Дополнительные методы в дампе Windows
+- [FontFile · `get_texture_offsets(cache_index: int, size: Vector2i, texture_index: int) → PackedInt32Array`](../api/type-FontFile.md#entry-7bc1388c6741d0) — Методы
+- [TileData · `get_texture_origin() → Vector2i`](../api/type-TileData.md#entry-b506b5e5314d81) — Дополнительные методы в дампе Windows
+- [TextureButton · `get_texture_pressed() → Texture2D`](../api/type-TextureButton.md#entry-fe0bdd2f482727) — Дополнительные методы в дампе Windows
+- [TouchScreenButton · `get_texture_pressed() → Texture2D`](../api/type-TouchScreenButton.md#entry-fe0bdd2f482727) — Дополнительные методы в дампе Windows
+- [TextureProgressBar · `get_texture_progress_offset() → Vector2`](../api/type-TextureProgressBar.md#entry-2f2fa31220eaa6) — Дополнительные методы в дампе Windows
+- [Texture2DRD · `get_texture_rd_rid() → RID`](../api/type-Texture2DRD.md#entry-c47b207d20a328) — Дополнительные методы в дампе Windows
+- [Texture3DRD · `get_texture_rd_rid() → RID`](../api/type-Texture3DRD.md#entry-c47b207d20a328) — Дополнительные методы в дампе Windows
+- [TextureLayeredRD · `get_texture_rd_rid() → RID`](../api/type-TextureLayeredRD.md#entry-c47b207d20a328) — Дополнительные методы в дампе Windows
+- [TileSetAtlasSource · `get_texture_region_size() → Vector2i`](../api/type-TileSetAtlasSource.md#entry-ee7df07bd6340c) — Дополнительные методы в дампе Windows
+- [CanvasItem · `get_texture_repeat() → enum::CanvasItem.TextureRepeat`](../api/type-CanvasItem.md#entry-7da8a781b019ad) — Дополнительные методы в дампе Windows
+- [CanvasTexture · `get_texture_repeat() → enum::CanvasItem.TextureRepeat`](../api/type-CanvasTexture.md#entry-7da8a781b019ad) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTextureParameter · `get_texture_repeat() → enum::VisualShaderNodeTextureParameter.TextureRepeat`](../api/type-VisualShaderNodeTextureParameter.md#entry-1fbfd9972bc745) — Дополнительные методы в дампе Windows
+- [Polygon2D · `get_texture_rotation() → float`](../api/type-Polygon2D.md#entry-fd4cfba7849f5f) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_texture_samplers() → GLTFTextureSampler[]`](../api/type-GLTFState.md#entry-676a3fb214b220) — Методы
+- [RenderSceneBuffersRD · `get_texture_samples() → int`](../api/type-RenderSceneBuffersRD.md#entry-59ebbb52859218) — Методы
+- [PointLight2D · `get_texture_scale() → float`](../api/type-PointLight2D.md#entry-4ff875316700e9) — Дополнительные методы в дампе Windows
+- [Polygon2D · `get_texture_scale() → Vector2`](../api/type-Polygon2D.md#entry-0a6698f8debd91) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_texture_slice(context: StringName, name: StringName, layer: int, mipmap: int, layers: int, mipmaps: int) → RID`](../api/type-RenderSceneBuffersRD.md#entry-51c2d9f85fb479) — Методы
+- [RenderSceneBuffersRD · `get_texture_slice_size(context: StringName, name: StringName, mipmap: int) → Vector2i`](../api/type-RenderSceneBuffersRD.md#entry-27e395d0e390cb) — Методы
+- [RenderSceneBuffersRD · `get_texture_slice_view(context: StringName, name: StringName, layer: int, mipmap: int, layers: int, mipmaps: int, view: RDTextureView) → RID`](../api/type-RenderSceneBuffersRD.md#entry-a445e6a286eb36) — Методы
+- [VisualShaderNodeTextureParameter · `get_texture_source() → enum::VisualShaderNodeTextureParameter.TextureSource`](../api/type-VisualShaderNodeTextureParameter.md#entry-6b83194caf2caf) — Дополнительные методы в дампе Windows
+- [CameraFeed · `get_texture_tex_id(feed_image_type: int) → int`](../api/type-CameraFeed.md#entry-d811150b00d2e5) — Методы
+- [RDTextureFormat · `get_texture_type() → enum::RenderingDevice.TextureType`](../api/type-RDTextureFormat.md#entry-0e6815db3e6f1a) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeCubemap · `get_texture_type() → enum::VisualShaderNodeCubemap.TextureType`](../api/type-VisualShaderNodeCubemap.md#entry-0ac79f7bc23565) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTexture · `get_texture_type() → enum::VisualShaderNodeTexture.TextureType`](../api/type-VisualShaderNodeTexture.md#entry-605999e4b4eb2f) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeTextureParameter · `get_texture_type() → enum::VisualShaderNodeTextureParameter.TextureType`](../api/type-VisualShaderNodeTextureParameter.md#entry-5bb2ca4039345b) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_textures() → GLTFTexture[]`](../api/type-GLTFState.md#entry-a392db23dbd382) — Методы
+- [Control · `get_theme() → Theme`](../api/type-Control.md#entry-c49f18d0ae2b6b) — Дополнительные методы в дампе Windows
+- [Window · `get_theme() → Theme`](../api/type-Window.md#entry-c49f18d0ae2b6b) — Дополнительные методы в дампе Windows
+- [Control · `get_theme_color(name: StringName, theme_type: StringName = &"") → Color`](../api/type-Control.md#entry-f4914b4bbd8555) — Методы
+- [Window · `get_theme_color(name: StringName, theme_type: StringName = &"") → Color`](../api/type-Window.md#entry-f4914b4bbd8555) — Методы
+- [Control · `get_theme_constant(name: StringName, theme_type: StringName = &"") → int`](../api/type-Control.md#entry-699b4f54d8944d) — Методы
+- [Window · `get_theme_constant(name: StringName, theme_type: StringName = &"") → int`](../api/type-Window.md#entry-699b4f54d8944d) — Методы
+- [Control · `get_theme_default_base_scale() → float`](../api/type-Control.md#entry-c89fdeee98fa44) — Методы
+- [Window · `get_theme_default_base_scale() → float`](../api/type-Window.md#entry-c89fdeee98fa44) — Методы
+- [Control · `get_theme_default_font() → Font`](../api/type-Control.md#entry-e9475efab1061a) — Методы
+- [Window · `get_theme_default_font() → Font`](../api/type-Window.md#entry-e9475efab1061a) — Методы
+- [Control · `get_theme_default_font_size() → int`](../api/type-Control.md#entry-09bc48f0de0929) — Методы
+- [Window · `get_theme_default_font_size() → int`](../api/type-Window.md#entry-09bc48f0de0929) — Методы
+- [Control · `get_theme_font(name: StringName, theme_type: StringName = &"") → Font`](../api/type-Control.md#entry-761745813c289c) — Методы
+- [Window · `get_theme_font(name: StringName, theme_type: StringName = &"") → Font`](../api/type-Window.md#entry-761745813c289c) — Методы
+- [Control · `get_theme_font_size(name: StringName, theme_type: StringName = &"") → int`](../api/type-Control.md#entry-fdd203c4fe9639) — Методы
+- [Window · `get_theme_font_size(name: StringName, theme_type: StringName = &"") → int`](../api/type-Window.md#entry-fdd203c4fe9639) — Методы
+- [Control · `get_theme_icon(name: StringName, theme_type: StringName = &"") → Texture2D`](../api/type-Control.md#entry-d7cefa90c473f9) — Методы
+- [Window · `get_theme_icon(name: StringName, theme_type: StringName = &"") → Texture2D`](../api/type-Window.md#entry-d7cefa90c473f9) — Методы
+- [Theme · `get_theme_item(data_type: int, name: StringName, theme_type: StringName) → Variant`](../api/type-Theme.md#entry-c572db0dac5dbb) — Методы
+- [Theme · `get_theme_item_list(data_type: int, theme_type: String) → PackedStringArray`](../api/type-Theme.md#entry-8fd0e88bf5414d) — Методы
+- [Theme · `get_theme_item_type_list(data_type: int) → PackedStringArray`](../api/type-Theme.md#entry-53177926ed456c) — Методы
+- [Control · `get_theme_stylebox(name: StringName, theme_type: StringName = &"") → StyleBox`](../api/type-Control.md#entry-d73a5656c345d6) — Методы
+- [Window · `get_theme_stylebox(name: StringName, theme_type: StringName = &"") → StyleBox`](../api/type-Window.md#entry-d73a5656c345d6) — Методы
+- [Control · `get_theme_type_variation() → StringName`](../api/type-Control.md#entry-64a4d214defcd3) — Дополнительные методы в дампе Windows
+- [Window · `get_theme_type_variation() → StringName`](../api/type-Window.md#entry-64a4d214defcd3) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollisionSDF3D · `get_thickness() → float`](../api/type-GPUParticlesCollisionSDF3D.md#entry-b431388a4b99fe) — Дополнительные методы в дампе Windows
+- [StyleBoxLine · `get_thickness() → int`](../api/type-StyleBoxLine.md#entry-a46bb8a5f9ac91) — Дополнительные методы в дампе Windows
+- [OS · `get_thread_caller_id() → int`](../api/type-OS.md#entry-cada6a97b46ced) — Методы
+- [AudioEffectCompressor · `get_threshold() → float`](../api/type-AudioEffectCompressor.md#entry-18620d6716c1e2) — Дополнительные методы в дампе Windows
+- [OpenXRDpadBindingModifier · `get_threshold() → float`](../api/type-OpenXRDpadBindingModifier.md#entry-18620d6716c1e2) — Дополнительные методы в дампе Windows
+- [AudioEffectLimiter · `get_threshold_db() → float`](../api/type-AudioEffectLimiter.md#entry-34232043019791) — Дополнительные методы в дампе Windows
+- [OpenXRDpadBindingModifier · `get_threshold_released() → float`](../api/type-OpenXRDpadBindingModifier.md#entry-d8d819a3e4d633) — Дополнительные методы в дампе Windows
+- [Slider · `get_ticks() → int`](../api/type-Slider.md#entry-dfe79aaf23e8fc) — Дополнительные методы в дампе Windows
+- [Time · `get_ticks_msec() → int`](../api/type-Time.md#entry-80cb80409a41e6) — Методы
+- [Slider · `get_ticks_on_borders() → bool`](../api/type-Slider.md#entry-b893f6f02b04c8) — Дополнительные методы в дампе Windows
+- [Slider · `get_ticks_position() → enum::Slider.TickPosition`](../api/type-Slider.md#entry-c5e2b55fe008ba) — Дополнительные методы в дампе Windows
+- [Time · `get_ticks_usec() → int`](../api/type-Time.md#entry-6f6fdd473943d6) — Методы
+- [TileSetAtlasSource · `get_tile_animation_columns(atlas_coords: Vector2i) → int`](../api/type-TileSetAtlasSource.md#entry-920071ae8dbb30) — Методы
+- [TileSetAtlasSource · `get_tile_animation_frame_duration(atlas_coords: Vector2i, frame_index: int) → float`](../api/type-TileSetAtlasSource.md#entry-47c45dcae40215) — Методы
+- [TileSetAtlasSource · `get_tile_animation_frames_count(atlas_coords: Vector2i) → int`](../api/type-TileSetAtlasSource.md#entry-bff4804355c52e) — Методы
+- [TileSetAtlasSource · `get_tile_animation_mode(atlas_coords: Vector2i) → int`](../api/type-TileSetAtlasSource.md#entry-d199216b5d11bc) — Методы
+- [TileSetAtlasSource · `get_tile_animation_separation(atlas_coords: Vector2i) → Vector2i`](../api/type-TileSetAtlasSource.md#entry-cf9cd89c2c0ec8) — Методы
+- [TileSetAtlasSource · `get_tile_animation_speed(atlas_coords: Vector2i) → float`](../api/type-TileSetAtlasSource.md#entry-48f81991120d45) — Методы
+- [TileSetAtlasSource · `get_tile_animation_total_duration(atlas_coords: Vector2i) → float`](../api/type-TileSetAtlasSource.md#entry-2ee137c95748ed) — Методы
+- [TileSetAtlasSource · `get_tile_at_coords(atlas_coords: Vector2i) → Vector2i`](../api/type-TileSetAtlasSource.md#entry-83e3833360fdf8) — Методы
+- [TileSetAtlasSource · `get_tile_data(atlas_coords: Vector2i, alternative_tile: int) → TileData`](../api/type-TileSetAtlasSource.md#entry-e0b2353e4f588d) — Методы
+- [TileSetSource · `get_tile_id(index: int) → Vector2i`](../api/type-TileSetSource.md#entry-8aeae051b12885) — Методы
+- [TileSet · `get_tile_layout() → enum::TileSet.TileLayout`](../api/type-TileSet.md#entry-477bb7996d2a6f) — Дополнительные методы в дампе Windows
+- [TileMapLayer · `get_tile_map_data_as_array() → PackedByteArray`](../api/type-TileMapLayer.md#entry-3564d2052f84de) — Дополнительные методы в дампе Windows
+- [TileSet · `get_tile_offset_axis() → enum::TileSet.TileOffsetAxis`](../api/type-TileSet.md#entry-8f3ed35f60a781) — Дополнительные методы в дампе Windows
+- [TileMapLayer · `get_tile_set() → TileSet`](../api/type-TileMapLayer.md#entry-cbf9c4fcdc046a) — Дополнительные методы в дампе Windows
+- [TileSet · `get_tile_shape() → enum::TileSet.TileShape`](../api/type-TileSet.md#entry-e1ce73e3749853) — Дополнительные методы в дампе Windows
+- [TileSet · `get_tile_size() → Vector2i`](../api/type-TileSet.md#entry-5ffdf72454e315) — Дополнительные методы в дампе Windows
+- [TileSetAtlasSource · `get_tile_size_in_atlas(atlas_coords: Vector2i) → Vector2i`](../api/type-TileSetAtlasSource.md#entry-3a3a34f34002a8) — Методы
+- [TileSetAtlasSource · `get_tile_texture_region(atlas_coords: Vector2i, frame: int = 0) → Rect2i`](../api/type-TileSetAtlasSource.md#entry-88ae0377968bd3) — Методы
+- [TileSetSource · `get_tiles_count() → int`](../api/type-TileSetSource.md#entry-74af7229ababd1) — Методы
+- [TileSetAtlasSource · `get_tiles_to_be_removed_on_change(texture: Texture2D, margins: Vector2i, separation: Vector2i, texture_region_size: Vector2i) → PackedVector2Array`](../api/type-TileSetAtlasSource.md#entry-facc4643e78933) — Методы
+- [TileMap · `get_tileset() → TileSet`](../api/type-TileMap.md#entry-d2fd970905a6d3) — Дополнительные методы в дампе Windows
+- [InputEventMouseMotion · `get_tilt() → Vector2`](../api/type-InputEventMouseMotion.md#entry-888efbb6f98c12) — Дополнительные методы в дампе Windows
+- [InputEventScreenDrag · `get_tilt() → Vector2`](../api/type-InputEventScreenDrag.md#entry-888efbb6f98c12) — Дополнительные методы в дампе Windows
+- [SplineIK3D · `get_tilt_fade_in(index: int) → int`](../api/type-SplineIK3D.md#entry-e7d0e43ae06dc6) — Методы
+- [SplineIK3D · `get_tilt_fade_out(index: int) → int`](../api/type-SplineIK3D.md#entry-a35716e07e6a41) — Методы
+- [Time · `get_time_dict_from_system(utc: bool = false) → Dictionary`](../api/type-Time.md#entry-820df7cb04e6aa) — Методы
+- [Time · `get_time_dict_from_unix_time(unix_time_val: int) → Dictionary`](../api/type-Time.md#entry-f1dbde675c4773) — Методы
+- [NavigationAgent2D · `get_time_horizon_agents() → float`](../api/type-NavigationAgent2D.md#entry-2eb2074a516160) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_time_horizon_agents() → float`](../api/type-NavigationAgent3D.md#entry-2eb2074a516160) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_time_horizon_obstacles() → float`](../api/type-NavigationAgent2D.md#entry-8fdda5664ec2a0) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_time_horizon_obstacles() → float`](../api/type-NavigationAgent3D.md#entry-8fdda5664ec2a0) — Дополнительные методы в дампе Windows
+- [SceneTreeTimer · `get_time_left() → float`](../api/type-SceneTreeTimer.md#entry-0c3dab6e3f16f7) — Дополнительные методы в дампе Windows
+- [Timer · `get_time_left() → float`](../api/type-Timer.md#entry-0c3dab6e3f16f7) — Дополнительные методы в дампе Windows
+- [AudioEffectStereoEnhance · `get_time_pullout() → float`](../api/type-AudioEffectStereoEnhance.md#entry-c6d8f19a00d05f) — Дополнительные методы в дампе Windows
+- [Engine · `get_time_scale() → float`](../api/type-Engine.md#entry-71d2f6db37dd35) — Дополнительные методы в дампе Windows
+- [AudioServer · `get_time_since_last_mix() → float`](../api/type-AudioServer.md#entry-84fac70501a880) — Методы
+- [Time · `get_time_string_from_system(utc: bool = false) → String`](../api/type-Time.md#entry-7bdf32ac0158ff) — Методы
+- [Time · `get_time_string_from_unix_time(unix_time_val: int) → String`](../api/type-Time.md#entry-4f9f4058137b56) — Методы
+- [AudioServer · `get_time_to_next_mix() → float`](../api/type-AudioServer.md#entry-02f4387db1ec4d) — Методы
+- [Time · `get_time_zone_from_system() → Dictionary`](../api/type-Time.md#entry-3b32d9861d7e20) — Методы
+- [AnimationNodeAnimation · `get_timeline_length() → float`](../api/type-AnimationNodeAnimation.md#entry-7d37a46909a393) — Дополнительные методы в дампе Windows
+- [HTTPRequest · `get_timeout() → float`](../api/type-HTTPRequest.md#entry-2eaa5a3cf73cc4) — Дополнительные методы в дампе Windows
+- [Timer · `get_timer_process_callback() → enum::Timer.TimerProcessCallback`](../api/type-Timer.md#entry-7aeb3c387020b7) — Дополнительные методы в дампе Windows
+- [GraphFrame · `get_tint_color() → Color`](../api/type-GraphFrame.md#entry-5b84c6442766ad) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeFrame · `get_tint_color() → Color`](../api/type-VisualShaderNodeFrame.md#entry-5b84c6442766ad) — Дополнительные методы в дампе Windows
+- [TextureProgressBar · `get_tint_over() → Color`](../api/type-TextureProgressBar.md#entry-49a79601c11389) — Дополнительные методы в дампе Windows
+- [TextureProgressBar · `get_tint_progress() → Color`](../api/type-TextureProgressBar.md#entry-2d64495d63e0b4) — Дополнительные методы в дампе Windows
+- [TextureProgressBar · `get_tint_under() → Color`](../api/type-TextureProgressBar.md#entry-d758606f8bf5c3) — Дополнительные методы в дампе Windows
+- [SkeletonIK3D · `get_tip_bone() → StringName`](../api/type-SkeletonIK3D.md#entry-4886bd0a9f946d) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DCCDIK · `get_tip_node() → NodePath`](../api/type-SkeletonModification2DCCDIK.md#entry-d78a03a5f54a91) — Дополнительные методы в дампе Windows
+- [VirtualJoystick · `get_tip_size() → float`](../api/type-VirtualJoystick.md#entry-1fb7047f1ecdc9) — Дополнительные методы в дампе Windows
+- [EditorDock · `get_title() → String`](../api/type-EditorDock.md#entry-f6c759ba4d234c) — Дополнительные методы в дампе Windows
+- [FoldableContainer · `get_title() → String`](../api/type-FoldableContainer.md#entry-f6c759ba4d234c) — Дополнительные методы в дампе Windows
+- [GraphFrame · `get_title() → String`](../api/type-GraphFrame.md#entry-f6c759ba4d234c) — Дополнительные методы в дампе Windows
+- [GraphNode · `get_title() → String`](../api/type-GraphNode.md#entry-f6c759ba4d234c) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeFrame · `get_title() → String`](../api/type-VisualShaderNodeFrame.md#entry-f6c759ba4d234c) — Дополнительные методы в дампе Windows
+- [Window · `get_title() → String`](../api/type-Window.md#entry-f6c759ba4d234c) — Дополнительные методы в дампе Windows
+- [FoldableContainer · `get_title_alignment() → enum::HorizontalAlignment`](../api/type-FoldableContainer.md#entry-3292911dae3c6f) — Дополнительные методы в дампе Windows
+- [EditorDock · `get_title_color() → Color`](../api/type-EditorDock.md#entry-91437e665bee08) — Дополнительные методы в дампе Windows
+- [FoldableContainer · `get_title_position() → enum::FoldableContainer.TitlePosition`](../api/type-FoldableContainer.md#entry-9582334c72f115) — Дополнительные методы в дампе Windows
+- [FoldableContainer · `get_title_text_direction() → enum::Control.TextDirection`](../api/type-FoldableContainer.md#entry-000e9b85ff80e5) — Дополнительные методы в дампе Windows
+- [FoldableContainer · `get_title_text_overrun_behavior() → enum::TextServer.OverrunBehavior`](../api/type-FoldableContainer.md#entry-302edabf8d7f46) — Дополнительные методы в дампе Windows
+- [GraphFrame · `get_titlebar_hbox() → HBoxContainer`](../api/type-GraphFrame.md#entry-84cd00ca85faaa) — Методы
+- [GraphNode · `get_titlebar_hbox() → HBoxContainer`](../api/type-GraphNode.md#entry-84cd00ca85faaa) — Методы
+- [PhysicsRayQueryParameters2D · `get_to() → Vector2`](../api/type-PhysicsRayQueryParameters2D.md#entry-02bf4d72505552) — Дополнительные методы в дампе Windows
+- [PhysicsRayQueryParameters3D · `get_to() → Vector3`](../api/type-PhysicsRayQueryParameters3D.md#entry-b31d1a0deff929) — Дополнительные методы в дампе Windows
+- [VoxelGIData · `get_to_cell_xform() → Transform3D`](../api/type-VoxelGIData.md#entry-aa1b991e3a9cc0) — Методы
+- [Environment · `get_tonemap_agx_contrast() → float`](../api/type-Environment.md#entry-d56e1f164f54ff) — Дополнительные методы в дампе Windows
+- [Environment · `get_tonemap_agx_white() → float`](../api/type-Environment.md#entry-b09402bb66437e) — Дополнительные методы в дампе Windows
+- [Environment · `get_tonemap_exposure() → float`](../api/type-Environment.md#entry-e24c5daf4c49e8) — Дополнительные методы в дампе Windows
+- [Environment · `get_tonemap_white() → float`](../api/type-Environment.md#entry-40a66cc5a61f85) — Дополнительные методы в дампе Windows
+- [Environment · `get_tonemapper() → enum::Environment.ToneMapper`](../api/type-Environment.md#entry-7fd9dd45fb91c6) — Дополнительные методы в дампе Windows
+- [TranslationServer · `get_tool_locale() → String`](../api/type-TranslationServer.md#entry-d998075be0f801) — Методы
+- [Control · `get_tooltip(at_position: Vector2 = Vector2(0, 0)) → String`](../api/type-Control.md#entry-85c7454892ac88) — Методы
+- [StatusIndicator · `get_tooltip() → String`](../api/type-StatusIndicator.md#entry-005a33d83c8e7d) — Дополнительные методы в дампе Windows
+- [Control · `get_tooltip_auto_translate_mode() → enum::Node.AutoTranslateMode`](../api/type-Control.md#entry-c9adc2a7195049) — Дополнительные методы в дампе Windows
+- [Control · `get_tooltip_text() → String`](../api/type-Control.md#entry-0779f25f5fb104) — Дополнительные методы в дампе Windows
+- [TreeItem · `get_tooltip_text(column: int) → String`](../api/type-TreeItem.md#entry-6fe3ff942b8649) — Методы
+- [OpenXRRenderModel · `get_top_level_path() → String`](../api/type-OpenXRRenderModel.md#entry-67106f4f9e5861) — Методы
+- [CylinderMesh · `get_top_radius() → float`](../api/type-CylinderMesh.md#entry-5730bfc3905887) — Дополнительные методы в дампе Windows
+- [EditorSelection · `get_top_selected_nodes() → Node[]`](../api/type-EditorSelection.md#entry-f6a792f8cc3683) — Методы
+- [OpenXRAction · `get_toplevel_paths() → PackedStringArray`](../api/type-OpenXRAction.md#entry-5ea2cdb12796e1) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState2D · `get_total_angular_damp() → float`](../api/type-PhysicsDirectBodyState2D.md#entry-738ab31155117c) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_total_angular_damp() → float`](../api/type-PhysicsDirectBodyState3D.md#entry-738ab31155117c) — Дополнительные методы в дампе Windows
+- [Label · `get_total_character_count() → int`](../api/type-Label.md#entry-929982940d5203) — Методы
+- [RichTextLabel · `get_total_character_count() → int`](../api/type-RichTextLabel.md#entry-929982940d5203) — Методы
+- [Tween · `get_total_elapsed_time() → float`](../api/type-Tween.md#entry-642499390f7214) — Методы
+- [PhysicsDirectBodyState2D · `get_total_gravity() → Vector2`](../api/type-PhysicsDirectBodyState2D.md#entry-5d68e20d0ad9e2) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_total_gravity() → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-1549e0befbf0f7) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_total_gutter_width() → int`](../api/type-TextEdit.md#entry-df41f3f34021da) — Методы
+- [PhysicsDirectBodyState2D · `get_total_linear_damp() → float`](../api/type-PhysicsDirectBodyState2D.md#entry-1766ca276cfd42) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_total_linear_damp() → float`](../api/type-PhysicsDirectBodyState3D.md#entry-1766ca276cfd42) — Дополнительные методы в дампе Windows
+- [SoftBody3D · `get_total_mass() → float`](../api/type-SoftBody3D.md#entry-4a462b9928394e) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_total_visible_line_count() → int`](../api/type-TextEdit.md#entry-9dec9dd9d086d9) — Методы
+- [Animation · `get_track_count() → int`](../api/type-Animation.md#entry-852bea299c724a) — Методы
+- [RenderingDevice · `get_tracked_object_name(type_index: int) → String`](../api/type-RenderingDevice.md#entry-13fe96422fc45e) — Методы
+- [RenderingDevice · `get_tracked_object_type_count() → int`](../api/type-RenderingDevice.md#entry-a1bda7d164a3b7) — Методы
+- [OpenXRRenderModelManager · `get_tracker() → enum::OpenXRRenderModelManager.RenderModelTracker`](../api/type-OpenXRRenderModelManager.md#entry-a3bc7040b3967a) — Дополнительные методы в дампе Windows
+- [XRNode3D · `get_tracker() → StringName`](../api/type-XRNode3D.md#entry-1aeb358c813aae) — Дополнительные методы в дампе Windows
+- [XRServer · `get_tracker(tracker_name: StringName) → XRTracker`](../api/type-XRServer.md#entry-453c65282209b1) — Методы
+- [XRTracker · `get_tracker_desc() → String`](../api/type-XRTracker.md#entry-2b9279c27e3bec) — Дополнительные методы в дампе Windows
+- [XRController3D · `get_tracker_hand() → int`](../api/type-XRController3D.md#entry-5d97203663e30a) — Методы
+- [XRPositionalTracker · `get_tracker_hand() → enum::XRPositionalTracker.TrackerHand`](../api/type-XRPositionalTracker.md#entry-0c62d082b8766a) — Дополнительные методы в дампе Windows
+- [XRTracker · `get_tracker_name() → StringName`](../api/type-XRTracker.md#entry-95e6209a2440e4) — Дополнительные методы в дампе Windows
+- [XRPositionalTracker · `get_tracker_profile() → String`](../api/type-XRPositionalTracker.md#entry-e3ad01b3601fc8) — Дополнительные методы в дампе Windows
+- [XRTracker · `get_tracker_type() → enum::XRServer.TrackerType`](../api/type-XRTracker.md#entry-483d52d9d134ce) — Дополнительные методы в дампе Windows
+- [XRServer · `get_trackers(tracker_types: int) → Dictionary`](../api/type-XRServer.md#entry-44f4405f67ba65) — Методы
+- [XRPose · `get_tracking_confidence() → enum::XRPose.TrackingConfidence`](../api/type-XRPose.md#entry-56483d4e62fe90) — Дополнительные методы в дампе Windows
+- [XRInterface · `get_tracking_status() → int`](../api/type-XRInterface.md#entry-5347d171e3bb0f) — Методы
+- [GPUParticles2D · `get_trail_lifetime() → float`](../api/type-GPUParticles2D.md#entry-a64933d0de889e) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_trail_lifetime() → float`](../api/type-GPUParticles3D.md#entry-a64933d0de889e) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_trail_section_subdivisions() → int`](../api/type-GPUParticles2D.md#entry-3eb408d17a7b3c) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_trail_sections() → int`](../api/type-GPUParticles2D.md#entry-5a342fd995c361) — Дополнительные методы в дампе Windows
+- [MultiplayerPeer · `get_transfer_channel() → int`](../api/type-MultiplayerPeer.md#entry-5b71a3f0fc4710) — Дополнительные методы в дампе Windows
+- [MultiplayerPeer · `get_transfer_mode() → enum::MultiplayerPeer.TransferMode`](../api/type-MultiplayerPeer.md#entry-49b53252d20c8f) — Дополнительные методы в дампе Windows
+- [CameraFeed · `get_transform() → Transform2D`](../api/type-CameraFeed.md#entry-a1b2dd2bc00641) — Дополнительные методы в дампе Windows
+- [CanvasItem · `get_transform() → Transform2D`](../api/type-CanvasItem.md#entry-509fa440f867e9) — Методы
+- [CanvasLayer · `get_transform() → Transform2D`](../api/type-CanvasLayer.md#entry-a1b2dd2bc00641) — Дополнительные методы в дампе Windows
+- [CharFXTransform · `get_transform() → Transform2D`](../api/type-CharFXTransform.md#entry-a1b2dd2bc00641) — Дополнительные методы в дампе Windows
+- [FontFile · `get_transform(cache_index: int) → Transform2D`](../api/type-FontFile.md#entry-ebdb2edabac272) — Методы
+- [Node3D · `get_transform() → Transform3D`](../api/type-Node3D.md#entry-2b1767acf69fa4) — Дополнительные методы в дампе Windows
+- [OpenXRSpatialComponentMesh2DList · `get_transform(index: int) → Transform3D`](../api/type-OpenXRSpatialComponentMesh2DList.md#entry-1ca680642ff3bc) — Методы
+- [OpenXRSpatialComponentMesh3DList · `get_transform(index: int) → Transform3D`](../api/type-OpenXRSpatialComponentMesh3DList.md#entry-1ca680642ff3bc) — Методы
+- [OpenXRSpatialComponentPolygon2DList · `get_transform(index: int) → Transform3D`](../api/type-OpenXRSpatialComponentPolygon2DList.md#entry-1ca680642ff3bc) — Методы
+- [PhysicsDirectBodyState2D · `get_transform() → Transform2D`](../api/type-PhysicsDirectBodyState2D.md#entry-a1b2dd2bc00641) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState3D · `get_transform() → Transform3D`](../api/type-PhysicsDirectBodyState3D.md#entry-2b1767acf69fa4) — Дополнительные методы в дампе Windows
+- [PhysicsShapeQueryParameters2D · `get_transform() → Transform2D`](../api/type-PhysicsShapeQueryParameters2D.md#entry-a1b2dd2bc00641) — Дополнительные методы в дампе Windows
+- [PhysicsShapeQueryParameters3D · `get_transform() → Transform3D`](../api/type-PhysicsShapeQueryParameters3D.md#entry-2b1767acf69fa4) — Дополнительные методы в дампе Windows
+- [RDAccelerationStructureInstance · `get_transform() → Transform3D`](../api/type-RDAccelerationStructureInstance.md#entry-2b1767acf69fa4) — Дополнительные методы в дампе Windows
+- [XRPose · `get_transform() → Transform3D`](../api/type-XRPose.md#entry-2b1767acf69fa4) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_transform_align() → enum::GPUParticles3D.TransformAlign`](../api/type-GPUParticles3D.md#entry-0b95938f6b55ea) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_transform_align_axis() → enum::RenderingServer.ParticlesTransformAlignAxis`](../api/type-GPUParticles3D.md#entry-2a8bc5ba474918) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_transform_align_channel_filter() → enum::RenderingServer.ParticlesTransformAlignCustomSrc`](../api/type-GPUParticles3D.md#entry-35b3397018b831) — Дополнительные методы в дампе Windows
+- [XRInterface · `get_transform_for_view(view: int, cam_transform: Transform3D) → Transform3D`](../api/type-XRInterface.md#entry-85f755921316b2) — Методы
+- [MultiMesh · `get_transform_format() → enum::MultiMesh.TransformFormat`](../api/type-MultiMesh.md#entry-686aa256362a59) — Дополнительные методы в дампе Windows
+- [EditorSelection · `get_transformable_selected_nodes() → Node[]`](../api/type-EditorSelection.md#entry-063423d8e8eaae) — Методы
+- [AnimationNodeStateMachine · `get_transition(idx: int) → AnimationNodeStateMachineTransition`](../api/type-AnimationNodeStateMachine.md#entry-18679d5bc016fb) — Методы
+- [AnimationNodeStateMachine · `get_transition_count() → int`](../api/type-AnimationNodeStateMachine.md#entry-5136558323a1ae) — Методы
+- [AudioStreamInteractive · `get_transition_fade_beats(from_clip: int, to_clip: int) → float`](../api/type-AudioStreamInteractive.md#entry-baad1cff85507b) — Методы
+- [AudioStreamInteractive · `get_transition_fade_mode(from_clip: int, to_clip: int) → int`](../api/type-AudioStreamInteractive.md#entry-a1f6aaaf42c30c) — Методы
+- [AudioStreamInteractive · `get_transition_filler_clip(from_clip: int, to_clip: int) → int`](../api/type-AudioStreamInteractive.md#entry-10b9ba6be88b28) — Методы
+- [AnimationNodeStateMachine · `get_transition_from(idx: int) → StringName`](../api/type-AnimationNodeStateMachine.md#entry-bcf0fd9a8e7991) — Методы
+- [AudioStreamInteractive · `get_transition_from_time(from_clip: int, to_clip: int) → int`](../api/type-AudioStreamInteractive.md#entry-6d905e38ea8f0b) — Методы
+- [AudioStreamInteractive · `get_transition_list() → PackedInt32Array`](../api/type-AudioStreamInteractive.md#entry-d1bc2bd8e7fb12) — Методы
+- [AnimationNodeStateMachine · `get_transition_to(idx: int) → StringName`](../api/type-AnimationNodeStateMachine.md#entry-79f48cbd0da1bf) — Методы
+- [AudioStreamInteractive · `get_transition_to_time(from_clip: int, to_clip: int) → int`](../api/type-AudioStreamInteractive.md#entry-edcb5be7bc68d0) — Методы
+- [LookAtModifier3D · `get_transition_type() → enum::Tween.TransitionType`](../api/type-LookAtModifier3D.md#entry-12163ab3d353f5) — Дополнительные методы в дампе Windows
+- [Translation · `get_translated_message_list() → PackedStringArray`](../api/type-Translation.md#entry-1b38b9ca7ac15b) — Методы
+- [Control · `get_translation_context() → StringName`](../api/type-Control.md#entry-3fa959c1f32207) — Дополнительные методы в дампе Windows
+- [Object · `get_translation_domain() → StringName`](../api/type-Object.md#entry-75e1cbaec8afd3) — Методы
+- [TranslationDomain · `get_translation_object(locale: String) → Translation`](../api/type-TranslationDomain.md#entry-44b299c107582b) — Методы
+- [TranslationServer · `get_translation_object(locale: String) → Translation`](../api/type-TranslationServer.md#entry-44b299c107582b) — Методы
+- [TranslationDomain · `get_translations() → Translation[]`](../api/type-TranslationDomain.md#entry-f9e45a956a878a) — Методы
+- [TranslationServer · `get_translations() → Translation[]`](../api/type-TranslationServer.md#entry-f9e45a956a878a) — Методы
+- [BaseMaterial3D · `get_transmittance_boost() → float`](../api/type-BaseMaterial3D.md#entry-41e901ff6d3aae) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_transmittance_color() → Color`](../api/type-BaseMaterial3D.md#entry-bae35723734819) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_transmittance_depth() → float`](../api/type-BaseMaterial3D.md#entry-2c591c30dbd943) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_transparency() → enum::BaseMaterial3D.Transparency`](../api/type-BaseMaterial3D.md#entry-7623c2ada06d49) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_transparency() → float`](../api/type-GeometryInstance3D.md#entry-06a7fae5b42071) — Дополнительные методы в дампе Windows
+- [TileData · `get_transpose() → bool`](../api/type-TileData.md#entry-981db35b502fe4) — Дополнительные методы в дампе Windows
+- [KinematicCollision2D · `get_travel() → Vector2`](../api/type-KinematicCollision2D.md#entry-236e74851e55d1) — Методы
+- [KinematicCollision3D · `get_travel() → Vector3`](../api/type-KinematicCollision3D.md#entry-3bf7c5fd9a7cde) — Методы
+- [PhysicsTestMotionResult2D · `get_travel() → Vector2`](../api/type-PhysicsTestMotionResult2D.md#entry-236e74851e55d1) — Методы
+- [PhysicsTestMotionResult3D · `get_travel() → Vector3`](../api/type-PhysicsTestMotionResult3D.md#entry-3bf7c5fd9a7cde) — Методы
+- [NavigationLink2D · `get_travel_cost() → float`](../api/type-NavigationLink2D.md#entry-c678a77692d9a3) — Дополнительные методы в дампе Windows
+- [NavigationLink3D · `get_travel_cost() → float`](../api/type-NavigationLink3D.md#entry-c678a77692d9a3) — Дополнительные методы в дампе Windows
+- [NavigationRegion2D · `get_travel_cost() → float`](../api/type-NavigationRegion2D.md#entry-c678a77692d9a3) — Дополнительные методы в дампе Windows
+- [NavigationRegion3D · `get_travel_cost() → float`](../api/type-NavigationRegion3D.md#entry-c678a77692d9a3) — Дополнительные методы в дампе Windows
+- [AnimationNodeStateMachinePlayback · `get_travel_path() → StringName[]`](../api/type-AnimationNodeStateMachinePlayback.md#entry-3223cd3c8fefbb) — Методы
+- [NavigationMeshSourceGeometryData2D · `get_traversable_outlines() → PackedVector2Array[]`](../api/type-NavigationMeshSourceGeometryData2D.md#entry-995fdd20b162d2) — Методы
+- [Node · `get_tree() → SceneTree`](../api/type-Node.md#entry-85112278c358e5) — Методы
+- [TreeItem · `get_tree() → Tree`](../api/type-TreeItem.md#entry-e98a5fb7debc76) — Методы
+- [AnimationTree · `get_tree_root() → AnimationRootNode`](../api/type-AnimationTree.md#entry-1472966cf59e62) — Дополнительные методы в дампе Windows
+- [Node · `get_tree_string() → String`](../api/type-Node.md#entry-81e74dadf06451) — Методы
+- [Node · `get_tree_string_pretty() → String`](../api/type-Node.md#entry-fdbd56b4b616e6) — Методы
+- [Geometry3D · `get_triangle_barycentric_coords(point: Vector3, a: Vector3, b: Vector3, c: Vector3) → Vector3`](../api/type-Geometry3D.md#entry-5cf72011ba0891) — Методы
+- [AnimationNodeBlendSpace2D · `get_triangle_count() → int`](../api/type-AnimationNodeBlendSpace2D.md#entry-6758c82390dcb5) — Методы
+- [AnimationNodeBlendSpace2D · `get_triangle_point(triangle: int, point: int) → int`](../api/type-AnimationNodeBlendSpace2D.md#entry-5e0bb004274b8b) — Методы
+- [BitMap · `get_true_bit_count() → int`](../api/type-BitMap.md#entry-842dbd41623dad) — Методы
+- [TLSOptions · `get_trusted_ca_chain() → X509Certificate`](../api/type-TLSOptions.md#entry-69daf7091fbacb) — Методы
+- [PhysicalSkyMaterial · `get_turbidity() → float`](../api/type-PhysicalSkyMaterial.md#entry-a45220beed9c89) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_turbulence_enabled() → bool`](../api/type-ParticleProcessMaterial.md#entry-5a6f4b0113d1b1) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_turbulence_noise_scale() → float`](../api/type-ParticleProcessMaterial.md#entry-659511bc6911d4) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_turbulence_noise_speed() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-39602b9a89f75e) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_turbulence_noise_speed_random() → float`](../api/type-ParticleProcessMaterial.md#entry-8ed9ef49b7871d) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_turbulence_noise_strength() → float`](../api/type-ParticleProcessMaterial.md#entry-5e2b08b9df4d10) — Дополнительные методы в дампе Windows
+- [BoneTwistDisperser3D · `get_twist_from(index: int) → Quaternion`](../api/type-BoneTwistDisperser3D.md#entry-6962b19d185b7c) — Методы
+- [GLTFAccessor · `get_type() → int`](../api/type-GLTFAccessor.md#entry-d3fbf6a9e342ea) — Дополнительные методы в дампе Windows
+- [Theme · `get_type_list() → PackedStringArray`](../api/type-Theme.md#entry-9885c1759fa0d9) — Методы
+- [GraphEdit · `get_type_names() → Dictionary`](../api/type-GraphEdit.md#entry-252408783e5567) — Дополнительные методы в дампе Windows
+- [Theme · `get_type_variation_base(theme_type: StringName) → StringName`](../api/type-Theme.md#entry-e3c88aca8a2fb7) — Методы
+- [Theme · `get_type_variation_list(base_type: StringName) → PackedStringArray`](../api/type-Theme.md#entry-96126115bc7710) — Методы
+- [Array · `get_typed_builtin() → int`](../api/type-Array.md#entry-ba6ed7211ecfd6) — Методы
+- [Array · `get_typed_class_name() → StringName`](../api/type-Array.md#entry-3afd2eb8e68804) — Методы
+- [Dictionary · `get_typed_key_builtin() → int`](../api/type-Dictionary.md#entry-1ecb60affbd38c) — Методы
+- [Dictionary · `get_typed_key_class_name() → StringName`](../api/type-Dictionary.md#entry-6a3564d7f35007) — Методы
+- [Dictionary · `get_typed_key_script() → Variant`](../api/type-Dictionary.md#entry-4f2cfab836e6c0) — Методы
+- [Array · `get_typed_script() → Variant`](../api/type-Array.md#entry-2b3188ab897194) — Методы
+- [Dictionary · `get_typed_value_builtin() → int`](../api/type-Dictionary.md#entry-b72d87c8648b28) — Методы
+- [Dictionary · `get_typed_value_class_name() → StringName`](../api/type-Dictionary.md#entry-794c1cded05d87) — Методы
+- [Dictionary · `get_typed_value_script() → Variant`](../api/type-Dictionary.md#entry-9282dabcb1df16) — Методы
+- [StreamPeer · `get_u16() → int`](../api/type-StreamPeer.md#entry-297989bc0ecc14) — Методы
+- [StreamPeer · `get_u32() → int`](../api/type-StreamPeer.md#entry-4fa9eb0f6cebc6) — Методы
+- [StreamPeer · `get_u64() → int`](../api/type-StreamPeer.md#entry-f54e859b293cba) — Методы
+- [StreamPeer · `get_u8() → int`](../api/type-StreamPeer.md#entry-36bcdb12061729) — Методы
+- [OpenXRSpatialEntityExtension · `get_uint16_buffer(spatial_snapshot: RID, buffer_id: int) → PackedInt32Array`](../api/type-OpenXRSpatialEntityExtension.md#entry-1e71e16f8d373c) — Методы
+- [OpenXRSpatialEntityExtension · `get_uint32_buffer(spatial_snapshot: RID, buffer_id: int) → PackedInt32Array`](../api/type-OpenXRSpatialEntityExtension.md#entry-8a629b96068dc1) — Методы
+- [OpenXRSpatialEntityExtension · `get_uint8_buffer(spatial_snapshot: RID, buffer_id: int) → PackedByteArray`](../api/type-OpenXRSpatialEntityExtension.md#entry-dd6d70a5c32b98) — Методы
+- [Callable · `get_unbound_arguments_count() → int`](../api/type-Callable.md#entry-0b58a69fe7fb13) — Методы
+- [TextureProgressBar · `get_under_texture() → Texture2D`](../api/type-TextureProgressBar.md#entry-32c56b12d88f32) — Дополнительные методы в дампе Windows
+- [LinkButton · `get_underline_mode() → enum::LinkButton.UnderlineMode`](../api/type-LinkButton.md#entry-f212aa81751b81) — Дополнительные методы в дампе Windows
+- [Font · `get_underline_position(font_size: int = 16) → float`](../api/type-Font.md#entry-c44c8165f6ea72) — Методы
+- [Font · `get_underline_thickness(font_size: int = 16) → float`](../api/type-Font.md#entry-79aed429ca46aa) — Методы
+- [EditorPlugin · `get_undo_redo() → EditorUndoRedoManager`](../api/type-EditorPlugin.md#entry-0f81bab2019638) — Методы
+- [InputEventKey · `get_unicode() → int`](../api/type-InputEventKey.md#entry-c3d1ee3b430804) — Дополнительные методы в дампе Windows
+- [RenderSceneData · `get_uniform_buffer() → RID`](../api/type-RenderSceneData.md#entry-f2ae3ddb0f1061) — Методы
+- [RDUniform · `get_uniform_type() → enum::RenderingDevice.UniformType`](../api/type-RDUniform.md#entry-d77a71a08bbb0a) — Дополнительные методы в дампе Windows
+- [GLTFState · `get_unique_animation_names() → String[]`](../api/type-GLTFState.md#entry-2fe25abf9fec9f) — Методы
+- [MultiplayerAPI · `get_unique_id() → int`](../api/type-MultiplayerAPI.md#entry-718f233a75a571) — Методы
+- [MultiplayerPeer · `get_unique_id() → int`](../api/type-MultiplayerPeer.md#entry-718f233a75a571) — Методы
+- [OS · `get_unique_id() → String`](../api/type-OS.md#entry-37962fe3c58793) — Методы
+- [GLTFSkeleton · `get_unique_names() → String[]`](../api/type-GLTFSkeleton.md#entry-fc83df0115de49) — Методы
+- [GLTFState · `get_unique_names() → String[]`](../api/type-GLTFState.md#entry-fc83df0115de49) — Методы
+- [AudioStreamPlayer3D · `get_unit_size() → float`](../api/type-AudioStreamPlayer3D.md#entry-e5c137e55b0381) — Дополнительные методы в дампе Windows
+- [FileAccess · `get_unix_permissions(file: String) → int`](../api/type-FileAccess.md#entry-6f46d406ef41cf) — Методы
+- [Time · `get_unix_time_from_datetime_dict(datetime: Dictionary) → int`](../api/type-Time.md#entry-d1f9a9a27e2164) — Методы
+- [Time · `get_unix_time_from_datetime_string(datetime: String) → int`](../api/type-Time.md#entry-0e837b4bd2c8df) — Методы
+- [Time · `get_unix_time_from_system() → float`](../api/type-Time.md#entry-7967b8febef57f) — Методы
+- [RDSamplerState · `get_unnormalized_uvw() → bool`](../api/type-RDSamplerState.md#entry-41e23bbedf44ea) — Дополнительные методы в дампе Windows
+- [ScriptEditor · `get_unsaved_files() → PackedStringArray`](../api/type-ScriptEditor.md#entry-4bb4bb3930ede2) — Методы
+- [EditorInterface · `get_unsaved_scenes() → PackedStringArray`](../api/type-EditorInterface.md#entry-097e6eb5a0bc79) — Методы
+- [CharacterBody2D · `get_up_direction() → Vector2`](../api/type-CharacterBody2D.md#entry-a29df5c349c8a4) — Дополнительные методы в дампе Windows
+- [CharacterBody3D · `get_up_direction() → Vector3`](../api/type-CharacterBody3D.md#entry-7c85a839b6a304) — Дополнительные методы в дампе Windows
+- [GPUParticlesCollisionHeightField3D · `get_update_mode() → enum::GPUParticlesCollisionHeightField3D.UpdateMode`](../api/type-GPUParticlesCollisionHeightField3D.md#entry-1b1c5dff554353) — Дополнительные методы в дампе Windows
+- [ReflectionProbe · `get_update_mode() → enum::ReflectionProbe.UpdateMode`](../api/type-ReflectionProbe.md#entry-42ede7df98cde6) — Дополнительные методы в дампе Windows
+- [SubViewport · `get_update_mode() → enum::SubViewport.UpdateMode`](../api/type-SubViewport.md#entry-2c4136d46cfc57) — Дополнительные методы в дампе Windows
+- [SpinBox · `get_update_on_text_changed() → bool`](../api/type-SpinBox.md#entry-9c10d6c77b14ce) — Дополнительные методы в дампе Windows
+- [RemoteTransform2D · `get_update_position() → bool`](../api/type-RemoteTransform2D.md#entry-4fc28429386ea5) — Дополнительные методы в дампе Windows
+- [RemoteTransform3D · `get_update_position() → bool`](../api/type-RemoteTransform3D.md#entry-4fc28429386ea5) — Дополнительные методы в дампе Windows
+- [RemoteTransform2D · `get_update_rotation() → bool`](../api/type-RemoteTransform2D.md#entry-4b290e41abdfb0) — Дополнительные методы в дампе Windows
+- [RemoteTransform3D · `get_update_rotation() → bool`](../api/type-RemoteTransform3D.md#entry-4b290e41abdfb0) — Дополнительные методы в дампе Windows
+- [RemoteTransform2D · `get_update_scale() → bool`](../api/type-RemoteTransform2D.md#entry-b73822a07629fd) — Дополнительные методы в дампе Windows
+- [RemoteTransform3D · `get_update_scale() → bool`](../api/type-RemoteTransform3D.md#entry-b73822a07629fd) — Дополнительные методы в дампе Windows
+- [Decal · `get_upper_fade() → float`](../api/type-Decal.md#entry-816ddf42f38611) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayerEquirect · `get_upper_vertical_angle() → float`](../api/type-OpenXRCompositionLayerEquirect.md#entry-53af6241537611) — Дополнительные методы в дампе Windows
+- [LinkButton · `get_uri() → String`](../api/type-LinkButton.md#entry-1aff72c729c420) — Дополнительные методы в дампе Windows
+- [RDTextureFormat · `get_usage_bits() → bitfield::RenderingDevice.TextureUsageBits`](../api/type-RDTextureFormat.md#entry-c76f7ef98e3051) — Дополнительные методы в дампе Windows
+- [RDAttachmentFormat · `get_usage_flags() → int`](../api/type-RDAttachmentFormat.md#entry-9590e5ec1d2936) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_use_3d_avoidance() → bool`](../api/type-NavigationAgent3D.md#entry-77bfdb6a62c6ba) — Дополнительные методы в дампе Windows
+- [NavigationObstacle3D · `get_use_3d_avoidance() → bool`](../api/type-NavigationObstacle3D.md#entry-77bfdb6a62c6ba) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_use_android_surface() → bool`](../api/type-OpenXRCompositionLayer.md#entry-a741595d4b6305) — Дополнительные методы в дампе Windows
+- [RDSamplerState · `get_use_anisotropy() → bool`](../api/type-RDSamplerState.md#entry-48d10d5d0b4281) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DJiggle · `get_use_colliders() → bool`](../api/type-SkeletonModification2DJiggle.md#entry-1f3e77335f00df) — Методы
+- [PhysicalSkyMaterial · `get_use_debanding() → bool`](../api/type-PhysicalSkyMaterial.md#entry-8ca8e70fc8973c) — Дополнительные методы в дампе Windows
+- [ProceduralSkyMaterial · `get_use_debanding() → bool`](../api/type-ProceduralSkyMaterial.md#entry-8ca8e70fc8973c) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_use_debanding() → bool`](../api/type-RenderSceneBuffersRD.md#entry-4fe860237e4c4a) — Методы
+- [NavigationRegion2D · `get_use_edge_connections() → bool`](../api/type-NavigationRegion2D.md#entry-0a5fa7b7ff25fe) — Дополнительные методы в дампе Windows
+- [NavigationRegion3D · `get_use_edge_connections() → bool`](../api/type-NavigationRegion3D.md#entry-0a5fa7b7ff25fe) — Дополнительные методы в дампе Windows
+- [BoneAttachment3D · `get_use_external_skeleton() → bool`](../api/type-BoneAttachment3D.md#entry-dd92dc7b838b5b) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_use_fixed_seed() → bool`](../api/type-CPUParticles2D.md#entry-faaacbec590146) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_use_fixed_seed() → bool`](../api/type-CPUParticles3D.md#entry-faaacbec590146) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_use_fixed_seed() → bool`](../api/type-GPUParticles2D.md#entry-faaacbec590146) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_use_fixed_seed() → bool`](../api/type-GPUParticles3D.md#entry-faaacbec590146) — Дополнительные методы в дампе Windows
+- [RemoteTransform2D · `get_use_global_coordinates() → bool`](../api/type-RemoteTransform2D.md#entry-f85b5c53e2e1b9) — Дополнительные методы в дампе Windows
+- [RemoteTransform3D · `get_use_global_coordinates() → bool`](../api/type-RemoteTransform3D.md#entry-f85b5c53e2e1b9) — Дополнительные методы в дампе Windows
+- [SkeletonModification2DJiggle · `get_use_gravity() → bool`](../api/type-SkeletonModification2DJiggle.md#entry-0d71426902a3cd) — Дополнительные методы в дампе Windows
+- [TabContainer · `get_use_hidden_tabs_for_min_size() → bool`](../api/type-TabContainer.md#entry-0a224449f77fbc) — Дополнительные методы в дампе Windows
+- [CPUParticles2D · `get_use_local_coordinates() → bool`](../api/type-CPUParticles2D.md#entry-904254e0bcf8f8) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_use_local_coordinates() → bool`](../api/type-CPUParticles3D.md#entry-904254e0bcf8f8) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_use_local_coordinates() → bool`](../api/type-GPUParticles2D.md#entry-904254e0bcf8f8) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_use_local_coordinates() → bool`](../api/type-GPUParticles3D.md#entry-904254e0bcf8f8) — Дополнительные методы в дампе Windows
+- [DrawableTexture2D · `get_use_mipmaps() → bool`](../api/type-DrawableTexture2D.md#entry-2583cbe210c641) — Методы
+- [GLTFState · `get_use_named_skin_binds() → bool`](../api/type-GLTFState.md#entry-dab3845be86c88) — Дополнительные методы в дампе Windows
+- [FileDialog · `get_use_native_dialog() → bool`](../api/type-FileDialog.md#entry-06a9429f742fd7) — Дополнительные методы в дампе Windows
+- [CanvasItem · `get_use_parent_material() → bool`](../api/type-CanvasItem.md#entry-e9c412424ed8cf) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_use_taa() → bool`](../api/type-RenderSceneBuffersRD.md#entry-c7b6d97af8478d) — Методы
+- [TileSetAtlasSource · `get_use_texture_padding() → bool`](../api/type-TileSetAtlasSource.md#entry-0beb030cfbb936) — Дополнительные методы в дампе Windows
+- [GridMap · `get_used_cells() → Vector3i[]`](../api/type-GridMap.md#entry-d1bc2758c74bd2) — Методы
+- [TileMap · `get_used_cells(layer: int) → Vector2i[]`](../api/type-TileMap.md#entry-db0cb1e8c2765e) — Методы
+- [TileMapLayer · `get_used_cells() → Vector2i[]`](../api/type-TileMapLayer.md#entry-673fc4165736c1) — Методы
+- [TileMapPattern · `get_used_cells() → Vector2i[]`](../api/type-TileMapPattern.md#entry-673fc4165736c1) — Методы
+- [TileMap · `get_used_cells_by_id(layer: int, source_id: int = -1, atlas_coords: Vector2i = Vector2i(-1, -1), alternative_tile: int = -1) → Vector2i[]`](../api/type-TileMap.md#entry-bde05f6052bac0) — Методы
+- [TileMapLayer · `get_used_cells_by_id(source_id: int = -1, atlas_coords: Vector2i = Vector2i(-1, -1), alternative_tile: int = -1) → Vector2i[]`](../api/type-TileMapLayer.md#entry-e661a6ff6c22a7) — Методы
+- [GridMap · `get_used_cells_by_item(item: int) → Vector3i[]`](../api/type-GridMap.md#entry-099454bb5ccb94) — Методы
+- [GridMap · `get_used_cells_in_octant(octant_coords: Vector3i) → Vector3i[]`](../api/type-GridMap.md#entry-aceab589e90e77) — Методы
+- [GridMap · `get_used_cells_in_octant_by_item(octant_coords: Vector3i, item: int) → Vector3i[]`](../api/type-GridMap.md#entry-d6e769de631ae6) — Методы
+- [GridMap · `get_used_octants() → Vector3i[]`](../api/type-GridMap.md#entry-d5250f88ee02fc) — Методы
+- [GridMap · `get_used_octants_by_item(item: int) → Vector3i[]`](../api/type-GridMap.md#entry-febd7ce461ea48) — Методы
+- [GridMap · `get_used_octants_in_bounds(bounds: AABB) → Vector3i[]`](../api/type-GridMap.md#entry-9aaca2de981c24) — Методы
+- [Image · `get_used_rect() → Rect2i`](../api/type-Image.md#entry-57c43bf9b26df7) — Методы
+- [TileMap · `get_used_rect() → Rect2i`](../api/type-TileMap.md#entry-57c43bf9b26df7) — Методы
+- [TileMapLayer · `get_used_rect() → Rect2i`](../api/type-TileMapLayer.md#entry-57c43bf9b26df7) — Методы
+- [LightmapGIData · `get_user_count() → int`](../api/type-LightmapGIData.md#entry-13499c7d31f5de) — Методы
+- [OS · `get_user_data_dir() → String`](../api/type-OS.md#entry-aa951e2d291fe5) — Методы
+- [LightmapGIData · `get_user_path(user_idx: int) → NodePath`](../api/type-LightmapGIData.md#entry-72684f901cb84e) — Методы
+- [StreamPeer · `get_utf8_string(bytes: int = -1) → String`](../api/type-StreamPeer.md#entry-ed2081b0ac3390) — Методы
+- [OpenXRAnchorTracker · `get_uuid() → String`](../api/type-OpenXRAnchorTracker.md#entry-34db306c72d3be) — Дополнительные методы в дампе Windows
+- [Polygon2D · `get_uv() → PackedVector2Array`](../api/type-Polygon2D.md#entry-98515a16ce0980) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_uv1_offset() → Vector3`](../api/type-BaseMaterial3D.md#entry-44f84398460d87) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_uv1_scale() → Vector3`](../api/type-BaseMaterial3D.md#entry-d311a94d987a60) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_uv1_triplanar_blend_sharpness() → float`](../api/type-BaseMaterial3D.md#entry-553c9fa9ec1eab) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_uv2_offset() → Vector3`](../api/type-BaseMaterial3D.md#entry-b4d0bc79b0a361) — Дополнительные методы в дампе Windows
+- [PrimitiveMesh · `get_uv2_padding() → float`](../api/type-PrimitiveMesh.md#entry-5001f7f9da43da) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_uv2_scale() → Vector3`](../api/type-BaseMaterial3D.md#entry-44ba7235488555) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_uv2_triplanar_blend_sharpness() → float`](../api/type-BaseMaterial3D.md#entry-a2822efc525f58) — Дополнительные методы в дампе Windows
+- [NinePatchRect · `get_v_axis_stretch_mode() → enum::NinePatchRect.AxisStretchMode`](../api/type-NinePatchRect.md#entry-59eb2d28becee0) — Дополнительные методы в дампе Windows
+- [StyleBoxTexture · `get_v_axis_stretch_mode() → enum::StyleBoxTexture.AxisStretchMode`](../api/type-StyleBoxTexture.md#entry-a26c63b13b7d5a) — Дополнительные методы в дампе Windows
+- [Control · `get_v_grow_direction() → enum::Control.GrowDirection`](../api/type-Control.md#entry-065b1d680fbed4) — Дополнительные методы в дампе Windows
+- [Camera3D · `get_v_offset() → float`](../api/type-Camera3D.md#entry-5efc3dac196056) — Дополнительные методы в дампе Windows
+- [PathFollow2D · `get_v_offset() → float`](../api/type-PathFollow2D.md#entry-5efc3dac196056) — Дополнительные методы в дампе Windows
+- [PathFollow3D · `get_v_offset() → float`](../api/type-PathFollow3D.md#entry-5efc3dac196056) — Дополнительные методы в дампе Windows
+- [ScrollContainer · `get_v_scroll() → int`](../api/type-ScrollContainer.md#entry-a009dff3df549f) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_v_scroll() → float`](../api/type-TextEdit.md#entry-5a4d2497b221fc) — Дополнительные методы в дампе Windows
+- [ItemList · `get_v_scroll_bar() → VScrollBar`](../api/type-ItemList.md#entry-3cd28db7e84358) — Методы
+- [RichTextLabel · `get_v_scroll_bar() → VScrollBar`](../api/type-RichTextLabel.md#entry-3cd28db7e84358) — Методы
+- [ScrollContainer · `get_v_scroll_bar() → VScrollBar`](../api/type-ScrollContainer.md#entry-3cd28db7e84358) — Методы
+- [TextEdit · `get_v_scroll_bar() → VScrollBar`](../api/type-TextEdit.md#entry-3cd28db7e84358) — Методы
+- [TextEdit · `get_v_scroll_speed() → float`](../api/type-TextEdit.md#entry-e16474d8bdb8ed) — Дополнительные методы в дампе Windows
+- [Control · `get_v_size_flags() → bitfield::Control.SizeFlags`](../api/type-Control.md#entry-f6063626e273bf) — Дополнительные методы в дампе Windows
+- [VisualShader · `get_valid_node_id(type: int) → int`](../api/type-VisualShader.md#entry-b1448b873f9a2d) — Методы
+- [ConfigFile · `get_value(section: String, key: String, default: Variant = null) → Variant`](../api/type-ConfigFile.md#entry-368333c439ca86) — Методы
+- [RDPipelineSpecializationConstant · `get_value() → Variant`](../api/type-RDPipelineSpecializationConstant.md#entry-a9d8851000c0ad) — Дополнительные методы в дампе Windows
+- [Range · `get_value() → float`](../api/type-Range.md#entry-3d7fe5c1a414cd) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace1D · `get_value_label() → String`](../api/type-AnimationNodeBlendSpace1D.md#entry-a37f604b7d3e2b) — Дополнительные методы в дампе Windows
+- [Curve · `get_value_range() → float`](../api/type-Curve.md#entry-0ddec4f645ab9d) — Методы
+- [FileAccess · `get_var(allow_objects: bool = false) → Variant`](../api/type-FileAccess.md#entry-f2959bd84845fd) — Методы
+- [PacketPeer · `get_var(allow_objects: bool = false) → Variant`](../api/type-PacketPeer.md#entry-f2959bd84845fd) — Методы
+- [StreamPeer · `get_var(allow_objects: bool = false) → Variant`](../api/type-StreamPeer.md#entry-f2959bd84845fd) — Методы
+- [GLTFObjectModelProperty · `get_variant_type() → enum::Variant.Type`](../api/type-GLTFObjectModelProperty.md#entry-6ed4178ddd6f1d) — Дополнительные методы в дампе Windows
+- [FontFile · `get_variation_coordinates(cache_index: int) → Dictionary`](../api/type-FontFile.md#entry-0d06dcffadaad7) — Методы
+- [FontVariation · `get_variation_embolden() → float`](../api/type-FontVariation.md#entry-6172aecec77e6e) — Дополнительные методы в дампе Windows
+- [FontVariation · `get_variation_face_index() → int`](../api/type-FontVariation.md#entry-a87e73720d43d6) — Дополнительные методы в дампе Windows
+- [FontVariation · `get_variation_opentype() → Dictionary`](../api/type-FontVariation.md#entry-2909d65ad22513) — Дополнительные методы в дампе Windows
+- [FontVariation · `get_variation_transform() → Transform2D`](../api/type-FontVariation.md#entry-c09efd32c01d5a) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeVarying · `get_varying_name() → String`](../api/type-VisualShaderNodeVarying.md#entry-495c16e226df6a) — Дополнительные методы в дампе Windows
+- [VisualShaderNodeVarying · `get_varying_type() → enum::VisualShader.VaryingType`](../api/type-VisualShaderNodeVarying.md#entry-e3e4397a93d15c) — Дополнительные методы в дампе Windows
+- [FileDialog · `get_vbox() → VBoxContainer`](../api/type-FileDialog.md#entry-e32e6de61562e9) — Методы
+- [Input · `get_vector(negative_x: StringName, positive_x: StringName, negative_y: StringName, positive_y: StringName, deadzone: float = -1.0) → Vector2`](../api/type-Input.md#entry-4132300e3a1aaa) — Методы
+- [XRController3D · `get_vector2(name: StringName) → Vector2`](../api/type-XRController3D.md#entry-9c843956adf328) — Методы
+- [OpenXRSpatialEntityExtension · `get_vector2_buffer(spatial_snapshot: RID, buffer_id: int) → PackedVector2Array`](../api/type-OpenXRSpatialEntityExtension.md#entry-e8f2659d902ae6) — Методы
+- [OpenXRSpatialEntityExtension · `get_vector3_buffer(spatial_snapshot: RID, buffer_id: int) → PackedVector3Array`](../api/type-OpenXRSpatialEntityExtension.md#entry-5db428b0cafc94) — Методы
+- [CharacterBody2D · `get_velocity() → Vector2`](../api/type-CharacterBody2D.md#entry-ea966c76acefe9) — Дополнительные методы в дампе Windows
+- [CharacterBody3D · `get_velocity() → Vector3`](../api/type-CharacterBody3D.md#entry-b62e50cf8da5ce) — Дополнительные методы в дампе Windows
+- [InputEventMIDI · `get_velocity() → int`](../api/type-InputEventMIDI.md#entry-657b30898756f9) — Дополнительные методы в дампе Windows
+- [InputEventMouseMotion · `get_velocity() → Vector2`](../api/type-InputEventMouseMotion.md#entry-ea966c76acefe9) — Дополнительные методы в дампе Windows
+- [InputEventScreenDrag · `get_velocity() → Vector2`](../api/type-InputEventScreenDrag.md#entry-ea966c76acefe9) — Дополнительные методы в дампе Windows
+- [NavigationAgent2D · `get_velocity() → Vector2`](../api/type-NavigationAgent2D.md#entry-ea966c76acefe9) — Дополнительные методы в дампе Windows
+- [NavigationAgent3D · `get_velocity() → Vector3`](../api/type-NavigationAgent3D.md#entry-b62e50cf8da5ce) — Дополнительные методы в дампе Windows
+- [NavigationObstacle2D · `get_velocity() → Vector2`](../api/type-NavigationObstacle2D.md#entry-ea966c76acefe9) — Дополнительные методы в дампе Windows
+- [NavigationObstacle3D · `get_velocity() → Vector3`](../api/type-NavigationObstacle3D.md#entry-b62e50cf8da5ce) — Дополнительные методы в дампе Windows
+- [PhysicsDirectBodyState2D · `get_velocity_at_local_position(local_position: Vector2) → Vector2`](../api/type-PhysicsDirectBodyState2D.md#entry-e9cc6fa0f0d234) — Методы
+- [PhysicsDirectBodyState3D · `get_velocity_at_local_position(local_position: Vector3) → Vector3`](../api/type-PhysicsDirectBodyState3D.md#entry-1359bb302843ae) — Методы
+- [RenderSceneBuffersRD · `get_velocity_layer(layer: int, msaa: bool = false) → RID`](../api/type-RenderSceneBuffersRD.md#entry-7b3085537963d7) — Методы
+- [ParticleProcessMaterial · `get_velocity_limit_curve() → Texture2D`](../api/type-ParticleProcessMaterial.md#entry-49ba3f0ccf753d) — Дополнительные методы в дампе Windows
+- [ParticleProcessMaterial · `get_velocity_pivot() → Vector3`](../api/type-ParticleProcessMaterial.md#entry-2f489d8ea9a611) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_velocity_texture(msaa: bool = false) → RID`](../api/type-RenderSceneBuffersRD.md#entry-f7769bd521ccaa) — Методы
+- [XRInterfaceExtension · `get_velocity_texture() → RID`](../api/type-XRInterfaceExtension.md#entry-08c5af877cc744) — Методы
+- [EditorExportPreset · `get_version(name: StringName, windows_version: bool) → String`](../api/type-EditorExportPreset.md#entry-028d776d53baa0) — Методы
+- [OS · `get_version() → String`](../api/type-OS.md#entry-2a3911902ff1c0) — Методы
+- [Skeleton3D · `get_version() → int`](../api/type-Skeleton3D.md#entry-eb2b6be38fe557) — Методы
+- [TextEdit · `get_version() → int`](../api/type-TextEdit.md#entry-eb2b6be38fe557) — Методы
+- [UndoRedo · `get_version() → int`](../api/type-UndoRedo.md#entry-eb2b6be38fe557) — Методы
+- [OS · `get_version_alias() → String`](../api/type-OS.md#entry-cbd1e5fcb270f4) — Методы
+- [Engine · `get_version_info() → Dictionary`](../api/type-Engine.md#entry-8ba11deff1eddc) — Методы
+- [RDShaderFile · `get_version_list() → StringName[]`](../api/type-RDShaderFile.md#entry-d36a66fd44c250) — Методы
+- [MeshDataTool · `get_vertex(idx: int) → Vector3`](../api/type-MeshDataTool.md#entry-d95ce2121a27d1) — Методы
+- [GLTFBufferView · `get_vertex_attributes() → bool`](../api/type-GLTFBufferView.md#entry-d97a2c29fe18a4) — Дополнительные методы в дампе Windows
+- [MeshDataTool · `get_vertex_bones(idx: int) → PackedInt32Array`](../api/type-MeshDataTool.md#entry-76d52e1174378a) — Методы
+- [RDAccelerationStructureGeometry · `get_vertex_buffer() → RID`](../api/type-RDAccelerationStructureGeometry.md#entry-1a51ca1f826b74) — Дополнительные методы в дампе Windows
+- [MeshDataTool · `get_vertex_color(idx: int) → Color`](../api/type-MeshDataTool.md#entry-2ab8ef7d7d77f1) — Методы
+- [Polygon2D · `get_vertex_colors() → PackedColorArray`](../api/type-Polygon2D.md#entry-f4b8cacc99a0d6) — Дополнительные методы в дампе Windows
+- [MeshDataTool · `get_vertex_count() → int`](../api/type-MeshDataTool.md#entry-79099fa7f33bdc) — Методы
+- [RDAccelerationStructureGeometry · `get_vertex_count() → int`](../api/type-RDAccelerationStructureGeometry.md#entry-e0ccd82fdeefd8) — Дополнительные методы в дампе Windows
+- [MeshDataTool · `get_vertex_edges(idx: int) → PackedInt32Array`](../api/type-MeshDataTool.md#entry-810e467cf056fa) — Методы
+- [MeshDataTool · `get_vertex_faces(idx: int) → PackedInt32Array`](../api/type-MeshDataTool.md#entry-6198a081e4868b) — Методы
+- [RDAccelerationStructureGeometry · `get_vertex_format() → enum::RenderingDevice.DataFormat`](../api/type-RDAccelerationStructureGeometry.md#entry-ada7d033c844ec) — Дополнительные методы в дампе Windows
+- [MeshDataTool · `get_vertex_meta(idx: int) → Variant`](../api/type-MeshDataTool.md#entry-df532d9c8590dc) — Методы
+- [MeshDataTool · `get_vertex_normal(idx: int) → Vector3`](../api/type-MeshDataTool.md#entry-5da390512b0040) — Методы
+- [RDAccelerationStructureGeometry · `get_vertex_offset() → int`](../api/type-RDAccelerationStructureGeometry.md#entry-5a80b5015f38c6) — Дополнительные методы в дампе Windows
+- [RDAccelerationStructureGeometry · `get_vertex_stride() → int`](../api/type-RDAccelerationStructureGeometry.md#entry-2fdcd2f348e4db) — Дополнительные методы в дампе Windows
+- [MeshDataTool · `get_vertex_tangent(idx: int) → Plane`](../api/type-MeshDataTool.md#entry-dd5df24ce58c3e) — Методы
+- [MeshDataTool · `get_vertex_uv(idx: int) → Vector2`](../api/type-MeshDataTool.md#entry-88d45deabfc1ff) — Методы
+- [MeshDataTool · `get_vertex_uv2(idx: int) → Vector2`](../api/type-MeshDataTool.md#entry-655a8c2c8a011e) — Методы
+- [MeshDataTool · `get_vertex_weights(idx: int) → PackedFloat32Array`](../api/type-MeshDataTool.md#entry-58f37bebb00765) — Методы
+- [Label · `get_vertical_alignment() → enum::VerticalAlignment`](../api/type-Label.md#entry-34fe9fb4fb9e88) — Дополнительные методы в дампе Windows
+- [Label3D · `get_vertical_alignment() → enum::VerticalAlignment`](../api/type-Label3D.md#entry-34fe9fb4fb9e88) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_vertical_alignment() → enum::VerticalAlignment`](../api/type-RichTextLabel.md#entry-34fe9fb4fb9e88) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_vertical_alignment() → enum::VerticalAlignment`](../api/type-TextMesh.md#entry-34fe9fb4fb9e88) — Дополнительные методы в дампе Windows
+- [ScrollContainer · `get_vertical_custom_step() → float`](../api/type-ScrollContainer.md#entry-f2a234ceeee356) — Дополнительные методы в дампе Windows
+- [Button · `get_vertical_icon_alignment() → enum::VerticalAlignment`](../api/type-Button.md#entry-793eaedd8ab12a) — Дополнительные методы в дампе Windows
+- [ScrollContainer · `get_vertical_scroll_mode() → enum::ScrollContainer.ScrollMode`](../api/type-ScrollContainer.md#entry-fe4902286b09fe) — Дополнительные методы в дампе Windows
+- [OpenXRCompositionLayer · `get_vertical_wrap() → enum::OpenXRCompositionLayer.Wrap`](../api/type-OpenXRCompositionLayer.md#entry-48b094aab2bd0e) — Дополнительные методы в дампе Windows
+- [NavigationMesh · `get_vertices() → PackedVector3Array`](../api/type-NavigationMesh.md#entry-6ccb22390afb73) — Методы
+- [NavigationMeshSourceGeometryData3D · `get_vertices() → PackedFloat32Array`](../api/type-NavigationMeshSourceGeometryData3D.md#entry-e141741aad66f1) — Методы
+- [NavigationObstacle2D · `get_vertices() → PackedVector2Array`](../api/type-NavigationObstacle2D.md#entry-d66d0f52cf3ed7) — Дополнительные методы в дампе Windows
+- [NavigationObstacle3D · `get_vertices() → PackedVector3Array`](../api/type-NavigationObstacle3D.md#entry-4597ee2d03e92f) — Дополнительные методы в дампе Windows
+- [NavigationPolygon · `get_vertices() → PackedVector2Array`](../api/type-NavigationPolygon.md#entry-529ab3f554750e) — Методы
+- [Occluder3D · `get_vertices() → PackedVector3Array`](../api/type-Occluder3D.md#entry-6ccb22390afb73) — Методы
+- [OpenXRSpatialComponentMesh2DList · `get_vertices(snapshot: RID, index: int) → PackedVector2Array`](../api/type-OpenXRSpatialComponentMesh2DList.md#entry-3c071fc2493242) — Методы
+- [OpenXRSpatialComponentPolygon2DList · `get_vertices(snapshot: RID, index: int) → PackedVector2Array`](../api/type-OpenXRSpatialComponentPolygon2DList.md#entry-3c071fc2493242) — Методы
+- [NavigationMesh · `get_vertices_per_polygon() → float`](../api/type-NavigationMesh.md#entry-7197ef96ba1f24) — Дополнительные методы в дампе Windows
+- [Sprite2D · `get_vframes() → int`](../api/type-Sprite2D.md#entry-64cb53441c2e07) — Дополнительные методы в дампе Windows
+- [Sprite3D · `get_vframes() → int`](../api/type-Sprite3D.md#entry-64cb53441c2e07) — Дополнительные методы в дампе Windows
+- [RenderingServer · `get_video_adapter_api_version() → String`](../api/type-RenderingServer.md#entry-b2889a95cfbe1e) — Методы
+- [OS · `get_video_adapter_driver_info() → PackedStringArray`](../api/type-OS.md#entry-88d36f74bc6d45) — Методы
+- [RenderingServer · `get_video_adapter_name() → String`](../api/type-RenderingServer.md#entry-f75a1b0e669098) — Методы
+- [RenderingServer · `get_video_adapter_type() → int`](../api/type-RenderingServer.md#entry-67a4f44c332b13) — Методы
+- [RenderingServer · `get_video_adapter_vendor() → String`](../api/type-RenderingServer.md#entry-435e920577930f) — Методы
+- [VideoStreamPlayer · `get_video_texture() → Texture2D`](../api/type-VideoStreamPlayer.md#entry-8fbd204badcb5b) — Методы
+- [OpenXRAPIExtension · `get_view_configuration() → int`](../api/type-OpenXRAPIExtension.md#entry-d2299b912915c0) — Методы
+- [OpenXRAPIExtension · `get_view_count() → int`](../api/type-OpenXRAPIExtension.md#entry-827a730cb977af) — Методы
+- [RenderSceneBuffersConfiguration · `get_view_count() → int`](../api/type-RenderSceneBuffersConfiguration.md#entry-56f0bab8a9292b) — Дополнительные методы в дампе Windows
+- [RenderSceneBuffersRD · `get_view_count() → int`](../api/type-RenderSceneBuffersRD.md#entry-827a730cb977af) — Методы
+- [RenderSceneData · `get_view_count() → int`](../api/type-RenderSceneData.md#entry-827a730cb977af) — Методы
+- [SubViewport · `get_view_count() → int`](../api/type-SubViewport.md#entry-56f0bab8a9292b) — Дополнительные методы в дампе Windows
+- [XRInterface · `get_view_count() → int`](../api/type-XRInterface.md#entry-827a730cb977af) — Методы
+- [RenderSceneData · `get_view_eye_offset(view: int) → Vector3`](../api/type-RenderSceneData.md#entry-a54688a22c0de4) — Методы
+- [RenderSceneData · `get_view_projection(view: int) → Projection`](../api/type-RenderSceneData.md#entry-05afb1335a31e7) — Методы
+- [Node · `get_viewport() → Viewport`](../api/type-Node.md#entry-1af1b21b2478f5) — Методы
+- [Projection · `get_viewport_half_extents() → Vector2`](../api/type-Projection.md#entry-d46abeb6201edc) — Методы
+- [ViewportTexture · `get_viewport_path_in_scene() → NodePath`](../api/type-ViewportTexture.md#entry-1f037c3b11da71) — Дополнительные методы в дампе Windows
+- [CanvasItem · `get_viewport_rect() → Rect2`](../api/type-CanvasItem.md#entry-42092676d20153) — Методы
+- [Viewport · `get_viewport_rid() → RID`](../api/type-Viewport.md#entry-77b92bad019570) — Методы
+- [CanvasItem · `get_viewport_transform() → Transform2D`](../api/type-CanvasItem.md#entry-1714a4ff104435) — Методы
+- [LineEdit · `get_virtual_keyboard_show_on_focus() → bool`](../api/type-LineEdit.md#entry-3ef569730933ae) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_virtual_keyboard_show_on_focus() → bool`](../api/type-TextEdit.md#entry-3ef569730933ae) — Дополнительные методы в дампе Windows
+- [LineEdit · `get_virtual_keyboard_type() → enum::LineEdit.VirtualKeyboardType`](../api/type-LineEdit.md#entry-7dae33988ee847) — Дополнительные методы в дампе Windows
+- [CPUParticles3D · `get_visibility_aabb() → AABB`](../api/type-CPUParticles3D.md#entry-dd40125c795010) — Дополнительные методы в дампе Windows
+- [GPUParticles3D · `get_visibility_aabb() → AABB`](../api/type-GPUParticles3D.md#entry-dd40125c795010) — Дополнительные методы в дампе Windows
+- [MultiplayerSynchronizer · `get_visibility_for(peer: int) → bool`](../api/type-MultiplayerSynchronizer.md#entry-3f988b6857edf8) — Методы
+- [CanvasItem · `get_visibility_layer() → int`](../api/type-CanvasItem.md#entry-7e2f9aeae310f4) — Дополнительные методы в дампе Windows
+- [CanvasItem · `get_visibility_layer_bit(layer: int) → bool`](../api/type-CanvasItem.md#entry-e1cf5822fe7d80) — Методы
+- [GLTFDocument · `get_visibility_mode() → enum::GLTFDocument.VisibilityMode`](../api/type-GLTFDocument.md#entry-8615ca99238855) — Дополнительные методы в дампе Windows
+- [TouchScreenButton · `get_visibility_mode() → enum::TouchScreenButton.VisibilityMode`](../api/type-TouchScreenButton.md#entry-e09975cad119b7) — Дополнительные методы в дампе Windows
+- [VirtualJoystick · `get_visibility_mode() → enum::VirtualJoystick.VisibilityMode`](../api/type-VirtualJoystick.md#entry-7b26303834248e) — Дополнительные методы в дампе Windows
+- [Node3D · `get_visibility_parent() → NodePath`](../api/type-Node3D.md#entry-d822a9aab50ce7) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_visibility_range_begin() → float`](../api/type-GeometryInstance3D.md#entry-d21318e0234d57) — Дополнительные методы в дампе Windows
+- [ImporterMeshInstance3D · `get_visibility_range_begin() → float`](../api/type-ImporterMeshInstance3D.md#entry-d21318e0234d57) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_visibility_range_begin_margin() → float`](../api/type-GeometryInstance3D.md#entry-cc37c0c25273ef) — Дополнительные методы в дампе Windows
+- [ImporterMeshInstance3D · `get_visibility_range_begin_margin() → float`](../api/type-ImporterMeshInstance3D.md#entry-cc37c0c25273ef) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_visibility_range_end() → float`](../api/type-GeometryInstance3D.md#entry-8bb2e14ef63841) — Дополнительные методы в дампе Windows
+- [ImporterMeshInstance3D · `get_visibility_range_end() → float`](../api/type-ImporterMeshInstance3D.md#entry-8bb2e14ef63841) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_visibility_range_end_margin() → float`](../api/type-GeometryInstance3D.md#entry-dbbb963a802ceb) — Дополнительные методы в дампе Windows
+- [ImporterMeshInstance3D · `get_visibility_range_end_margin() → float`](../api/type-ImporterMeshInstance3D.md#entry-dbbb963a802ceb) — Дополнительные методы в дампе Windows
+- [GeometryInstance3D · `get_visibility_range_fade_mode() → enum::GeometryInstance3D.VisibilityRangeFadeMode`](../api/type-GeometryInstance3D.md#entry-3bcb363a74c257) — Дополнительные методы в дампе Windows
+- [ImporterMeshInstance3D · `get_visibility_range_fade_mode() → enum::GeometryInstance3D.VisibilityRangeFadeMode`](../api/type-ImporterMeshInstance3D.md#entry-3bcb363a74c257) — Дополнительные методы в дампе Windows
+- [GPUParticles2D · `get_visibility_rect() → Rect2`](../api/type-GPUParticles2D.md#entry-e92da00c6acb54) — Дополнительные методы в дампе Windows
+- [WebXRInterface · `get_visibility_state() → String`](../api/type-WebXRInterface.md#entry-07c275e42c2ca7) — Дополнительные методы в дампе Windows
+- [MultiplayerSynchronizer · `get_visibility_update_mode() → enum::MultiplayerSynchronizer.VisibilityUpdateMode`](../api/type-MultiplayerSynchronizer.md#entry-fc2dccf42a6de9) — Дополнительные методы в дампе Windows
+- [GLTFNode · `get_visible() → bool`](../api/type-GLTFNode.md#entry-653e62ac665b5a) — Дополнительные методы в дампе Windows
+- [Label · `get_visible_characters() → int`](../api/type-Label.md#entry-1d8f685ff72eb1) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_visible_characters() → int`](../api/type-RichTextLabel.md#entry-1d8f685ff72eb1) — Дополнительные методы в дампе Windows
+- [Label · `get_visible_characters_behavior() → enum::TextServer.VisibleCharactersBehavior`](../api/type-Label.md#entry-cea5a444238971) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_visible_characters_behavior() → enum::TextServer.VisibleCharactersBehavior`](../api/type-RichTextLabel.md#entry-cea5a444238971) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_visible_content_rect() → Rect2i`](../api/type-RichTextLabel.md#entry-42fe8dbd8c946f) — Методы
+- [MultiMesh · `get_visible_instance_count() → int`](../api/type-MultiMesh.md#entry-11c04b20aa9926) — Дополнительные методы в дампе Windows
+- [Label · `get_visible_line_count() → int`](../api/type-Label.md#entry-aa228498850c49) — Методы
+- [RichTextLabel · `get_visible_line_count() → int`](../api/type-RichTextLabel.md#entry-aa228498850c49) — Методы
+- [TextEdit · `get_visible_line_count() → int`](../api/type-TextEdit.md#entry-aa228498850c49) — Методы
+- [TextEdit · `get_visible_line_count_in_range(from_line: int, to_line: int) → int`](../api/type-TextEdit.md#entry-d151eb5ad779fe) — Методы
+- [RichTextLabel · `get_visible_paragraph_count() → int`](../api/type-RichTextLabel.md#entry-5efc206d1ebb39) — Методы
+- [Label · `get_visible_ratio() → float`](../api/type-Label.md#entry-d100144af649db) — Дополнительные методы в дампе Windows
+- [RichTextLabel · `get_visible_ratio() → float`](../api/type-RichTextLabel.md#entry-d100144af649db) — Дополнительные методы в дампе Windows
+- [Viewport · `get_visible_rect() → Rect2`](../api/type-Viewport.md#entry-59d1498cc5ca39) — Методы
+- [AudioEffectChorus · `get_voice_count() → int`](../api/type-AudioEffectChorus.md#entry-1fbe7d31264f15) — Дополнительные методы в дампе Windows
+- [AudioEffectChorus · `get_voice_cutoff_hz(voice_idx: int) → float`](../api/type-AudioEffectChorus.md#entry-0033e03e9f3730) — Методы
+- [AudioEffectChorus · `get_voice_delay_ms(voice_idx: int) → float`](../api/type-AudioEffectChorus.md#entry-e9d9c2baa26ce7) — Методы
+- [AudioEffectChorus · `get_voice_depth_ms(voice_idx: int) → float`](../api/type-AudioEffectChorus.md#entry-a63fdb40b831a9) — Методы
+- [AudioEffectChorus · `get_voice_level_db(voice_idx: int) → float`](../api/type-AudioEffectChorus.md#entry-d94b6cc1e7e417) — Методы
+- [AudioEffectChorus · `get_voice_pan(voice_idx: int) → float`](../api/type-AudioEffectChorus.md#entry-519f03d8ee5b83) — Методы
+- [AudioEffectChorus · `get_voice_rate_hz(voice_idx: int) → float`](../api/type-AudioEffectChorus.md#entry-0953e637316a2b) — Методы
+- [AABB · `get_volume() → float`](../api/type-AABB.md#entry-2f72eb4a6ca45a) — Методы
+- [VideoStreamPlayer · `get_volume() → float`](../api/type-VideoStreamPlayer.md#entry-6a5016269dd22b) — Дополнительные методы в дампе Windows
+- [AudioEffectAmplify · `get_volume_db() → float`](../api/type-AudioEffectAmplify.md#entry-d17de52049e118) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer · `get_volume_db() → float`](../api/type-AudioStreamPlayer.md#entry-d17de52049e118) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer2D · `get_volume_db() → float`](../api/type-AudioStreamPlayer2D.md#entry-d17de52049e118) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_volume_db() → float`](../api/type-AudioStreamPlayer3D.md#entry-d17de52049e118) — Дополнительные методы в дампе Windows
+- [VideoStreamPlayer · `get_volume_db() → float`](../api/type-VideoStreamPlayer.md#entry-d17de52049e118) — Дополнительные методы в дампе Windows
+- [AudioEffectAmplify · `get_volume_linear() → float`](../api/type-AudioEffectAmplify.md#entry-37a23c08290df9) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer · `get_volume_linear() → float`](../api/type-AudioStreamPlayer.md#entry-37a23c08290df9) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer2D · `get_volume_linear() → float`](../api/type-AudioStreamPlayer2D.md#entry-37a23c08290df9) — Дополнительные методы в дампе Windows
+- [AudioStreamPlayer3D · `get_volume_linear() → float`](../api/type-AudioStreamPlayer3D.md#entry-37a23c08290df9) — Дополнительные методы в дампе Windows
+- [Environment · `get_volumetric_fog_albedo() → Color`](../api/type-Environment.md#entry-694210285a7008) — Дополнительные методы в дампе Windows
+- [Environment · `get_volumetric_fog_ambient_inject() → float`](../api/type-Environment.md#entry-bc6adfcc015fce) — Дополнительные методы в дампе Windows
+- [Environment · `get_volumetric_fog_anisotropy() → float`](../api/type-Environment.md#entry-c9410d7cb9f5a1) — Дополнительные методы в дампе Windows
+- [Environment · `get_volumetric_fog_density() → float`](../api/type-Environment.md#entry-e81e8e06c2fe7d) — Дополнительные методы в дампе Windows
+- [Environment · `get_volumetric_fog_detail_spread() → float`](../api/type-Environment.md#entry-550f1de10e61a7) — Дополнительные методы в дампе Windows
+- [Environment · `get_volumetric_fog_emission() → Color`](../api/type-Environment.md#entry-d73667d56b900f) — Дополнительные методы в дампе Windows
+- [Environment · `get_volumetric_fog_emission_energy() → float`](../api/type-Environment.md#entry-bafd9bdfefb9ac) — Дополнительные методы в дампе Windows
+- [Environment · `get_volumetric_fog_gi_inject() → float`](../api/type-Environment.md#entry-b4a4299e78545e) — Дополнительные методы в дампе Windows
+- [Environment · `get_volumetric_fog_length() → float`](../api/type-Environment.md#entry-a7c54e33224dc4) — Дополнительные методы в дампе Windows
+- [Environment · `get_volumetric_fog_sky_affect() → float`](../api/type-Environment.md#entry-aea4f854a56286) — Дополнительные методы в дампе Windows
+- [Environment · `get_volumetric_fog_temporal_reprojection_amount() → float`](../api/type-Environment.md#entry-f17446df0bbf86) — Дополнительные методы в дампе Windows
+- [MobileVRInterface · `get_vrs_min_radius() → float`](../api/type-MobileVRInterface.md#entry-66275f5e8e2af4) — Дополнительные методы в дампе Windows
+- [OpenXRInterface · `get_vrs_min_radius() → float`](../api/type-OpenXRInterface.md#entry-66275f5e8e2af4) — Дополнительные методы в дампе Windows
+- [XRVRS · `get_vrs_min_radius() → float`](../api/type-XRVRS.md#entry-66275f5e8e2af4) — Дополнительные методы в дампе Windows
+- [Viewport · `get_vrs_mode() → enum::Viewport.VRSMode`](../api/type-Viewport.md#entry-b6df16c4ef505b) — Дополнительные методы в дампе Windows
+- [XRVRS · `get_vrs_render_region() → Rect2i`](../api/type-XRVRS.md#entry-81640e8345e508) — Дополнительные методы в дампе Windows
+- [MobileVRInterface · `get_vrs_strength() → float`](../api/type-MobileVRInterface.md#entry-f32f4a70714844) — Дополнительные методы в дампе Windows
+- [OpenXRInterface · `get_vrs_strength() → float`](../api/type-OpenXRInterface.md#entry-f32f4a70714844) — Дополнительные методы в дампе Windows
+- [XRVRS · `get_vrs_strength() → float`](../api/type-XRVRS.md#entry-f32f4a70714844) — Дополнительные методы в дампе Windows
+- [Viewport · `get_vrs_texture() → Texture2D`](../api/type-Viewport.md#entry-d531d2665c7b18) — Дополнительные методы в дампе Windows
+- [Viewport · `get_vrs_update_mode() → enum::Viewport.VRSUpdateMode`](../api/type-Viewport.md#entry-4775804f956def) — Дополнительные методы в дампе Windows
+- [Timer · `get_wait_time() → float`](../api/type-Timer.md#entry-71438e86a9288c) — Дополнительные методы в дампе Windows
+- [CharacterBody2D · `get_wall_min_slide_angle() → float`](../api/type-CharacterBody2D.md#entry-b66c901969f753) — Дополнительные методы в дампе Windows
+- [CharacterBody3D · `get_wall_min_slide_angle() → float`](../api/type-CharacterBody3D.md#entry-b66c901969f753) — Дополнительные методы в дампе Windows
+- [CharacterBody2D · `get_wall_normal() → Vector2`](../api/type-CharacterBody2D.md#entry-3d4af90b36abe7) — Методы
+- [CharacterBody3D · `get_wall_normal() → Vector3`](../api/type-CharacterBody3D.md#entry-c5c1dce2d521a0) — Методы
+- [OpenXRDpadBindingModifier · `get_wedge_angle() → float`](../api/type-OpenXRDpadBindingModifier.md#entry-c4e432726b8008) — Дополнительные методы в дампе Windows
+- [BoneTwistDisperser3D · `get_weight_position(index: int) → float`](../api/type-BoneTwistDisperser3D.md#entry-4bc0ca61b0640b) — Методы
+- [AudioEffectChorus · `get_wet() → float`](../api/type-AudioEffectChorus.md#entry-94a55a60cd9a4c) — Дополнительные методы в дампе Windows
+- [AudioEffectReverb · `get_wet() → float`](../api/type-AudioEffectReverb.md#entry-94a55a60cd9a4c) — Дополнительные методы в дампе Windows
+- [CameraTexture · `get_which_feed() → enum::CameraServer.FeedImage`](../api/type-CameraTexture.md#entry-de99594d42cdd5) — Дополнительные методы в дампе Windows
+- [RenderingServer · `get_white_texture() → RID`](../api/type-RenderingServer.md#entry-b24ce9e83df255) — Методы
+- [Image · `get_width() → int`](../api/type-Image.md#entry-6672526777e3a5) — Методы
+- [Label3D · `get_width() → float`](../api/type-Label3D.md#entry-3d5e533722fa77) — Дополнительные методы в дампе Windows
+- [Line2D · `get_width() → float`](../api/type-Line2D.md#entry-3d5e533722fa77) — Дополнительные методы в дампе Windows
+- [RDTextureFormat · `get_width() → int`](../api/type-RDTextureFormat.md#entry-b11d26e3c71035) — Дополнительные методы в дампе Windows
+- [TextLine · `get_width() → float`](../api/type-TextLine.md#entry-3d5e533722fa77) — Дополнительные методы в дампе Windows
+- [TextMesh · `get_width() → float`](../api/type-TextMesh.md#entry-3d5e533722fa77) — Дополнительные методы в дампе Windows
+- [TextParagraph · `get_width() → float`](../api/type-TextParagraph.md#entry-3d5e533722fa77) — Дополнительные методы в дампе Windows
+- [Texture2D · `get_width() → int`](../api/type-Texture2D.md#entry-6672526777e3a5) — Методы
+- [Texture3D · `get_width() → int`](../api/type-Texture3D.md#entry-6672526777e3a5) — Методы
+- [TextureLayered · `get_width() → int`](../api/type-TextureLayered.md#entry-6672526777e3a5) — Методы
+- [Area3D · `get_wind_attenuation_factor() → float`](../api/type-Area3D.md#entry-5260171724e5ff) — Дополнительные методы в дампе Windows
+- [Area3D · `get_wind_force_magnitude() → float`](../api/type-Area3D.md#entry-fc492d3a1d8987) — Дополнительные методы в дампе Windows
+- [Area3D · `get_wind_source_path() → NodePath`](../api/type-Area3D.md#entry-ef1a89a5b4b6a5) — Дополнительные методы в дампе Windows
+- [Node · `get_window() → Window`](../api/type-Node.md#entry-f70f5a5956e9e0) — Методы
+- [DisplayServer · `get_window_at_screen_position(position: Vector2i) → int`](../api/type-DisplayServer.md#entry-cc14fa21134f75) — Методы
+- [InputEventFromWindow · `get_window_id() → int`](../api/type-InputEventFromWindow.md#entry-c113c60a4f74e2) — Дополнительные методы в дампе Windows
+- [Window · `get_window_id() → int`](../api/type-Window.md#entry-0e7a6aef9736da) — Методы
+- [DisplayServer · `get_window_list() → PackedInt32Array`](../api/type-DisplayServer.md#entry-2e5fc47749de77) — Методы
+- [AccessibilityServer · `get_window_root(window_id: int) → RID`](../api/type-AccessibilityServer.md#entry-7e72851bdc3c61) — Методы
+- [RDPipelineRasterizationState · `get_wireframe() → bool`](../api/type-RDPipelineRasterizationState.md#entry-2e20c4162bbd2d) — Дополнительные методы в дампе Windows
+- [TextEdit · `get_word_at_pos(position: Vector2) → String`](../api/type-TextEdit.md#entry-c889fb1218b8fb) — Методы
+- [TextEdit · `get_word_under_caret(caret_index: int = -1) → String`](../api/type-TextEdit.md#entry-deb66e77a609c0) — Методы
+- [GDScriptLanguageProtocol · `get_workspace() → GDScriptWorkspace`](../api/type-GDScriptLanguageProtocol.md#entry-b6ee6d41d3d783) — Методы
+- [CanvasItem · `get_world_2d() → World2D`](../api/type-CanvasItem.md#entry-7b21b3ce12217f) — Методы
+- [Viewport · `get_world_2d() → World2D`](../api/type-Viewport.md#entry-a6c5a5ca9d1769) — Дополнительные методы в дампе Windows
+- [Node3D · `get_world_3d() → World3D`](../api/type-Node3D.md#entry-1dea175a86fb50) — Методы
+- [Viewport · `get_world_3d() → World3D`](../api/type-Viewport.md#entry-96c75fdb311186) — Дополнительные методы в дампе Windows
+- [XRServer · `get_world_origin() → Transform3D`](../api/type-XRServer.md#entry-92c922fa40bb47) — Дополнительные методы в дампе Windows
+- [XROrigin3D · `get_world_scale() → float`](../api/type-XROrigin3D.md#entry-c1a5b36deae5bf) — Дополнительные методы в дампе Windows
+- [XRServer · `get_world_scale() → float`](../api/type-XRServer.md#entry-c1a5b36deae5bf) — Дополнительные методы в дампе Windows
+- [EditorExportPlatform · `get_worst_message_type() → int`](../api/type-EditorExportPlatform.md#entry-32fb2a2e0b8553) — Методы
+- [GLTFTextureSampler · `get_wrap_s() → int`](../api/type-GLTFTextureSampler.md#entry-993f14939ffe5e) — Дополнительные методы в дампе Windows
+- [GLTFTextureSampler · `get_wrap_t() → int`](../api/type-GLTFTextureSampler.md#entry-09b363c57e9bd8) — Дополнительные методы в дампе Windows
+- [RDPipelineColorBlendStateAttachment · `get_write_a() → bool`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-16d3328130a227) — Дополнительные методы в дампе Windows
+- [RDPipelineColorBlendStateAttachment · `get_write_b() → bool`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-42de1340188c06) — Дополнительные методы в дампе Windows
+- [RDPipelineColorBlendStateAttachment · `get_write_g() → bool`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-7aa5f91ab29a35) — Дополнительные методы в дампе Windows
+- [WebRTCDataChannel · `get_write_mode() → enum::WebRTCDataChannel.WriteMode`](../api/type-WebRTCDataChannel.md#entry-1ddf9fd8de7e23) — Дополнительные методы в дампе Windows
+- [Engine · `get_write_movie_path() → String`](../api/type-Engine.md#entry-3065d2287279ee) — Методы
+- [RDPipelineColorBlendStateAttachment · `get_write_r() → bool`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-784beb382171e8) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace2D · `get_x_label() → String`](../api/type-AnimationNodeBlendSpace2D.md#entry-ab6ffde2dadc42) — Дополнительные методы в дампе Windows
+- [AnimationNodeStateMachineTransition · `get_xfade_curve() → Curve`](../api/type-AnimationNodeStateMachineTransition.md#entry-102dc62d623afe) — Дополнительные методы в дампе Windows
+- [AnimationNodeTransition · `get_xfade_curve() → Curve`](../api/type-AnimationNodeTransition.md#entry-102dc62d623afe) — Дополнительные методы в дампе Windows
+- [AnimationNodeStateMachineTransition · `get_xfade_time() → float`](../api/type-AnimationNodeStateMachineTransition.md#entry-cff1af2355852d) — Дополнительные методы в дампе Windows
+- [AnimationNodeTransition · `get_xfade_time() → float`](../api/type-AnimationNodeTransition.md#entry-cff1af2355852d) — Дополнительные методы в дампе Windows
+- [GLTFNode · `get_xform() → Transform3D`](../api/type-GLTFNode.md#entry-a9c51cc480dd5f) — Дополнительные методы в дампе Windows
+- [AnimationNodeBlendSpace2D · `get_y_label() → String`](../api/type-AnimationNodeBlendSpace2D.md#entry-37ab6d6992cee4) — Дополнительные методы в дампе Windows
+- [TileData · `get_y_sort_origin() → int`](../api/type-TileData.md#entry-522671438f01ce) — Дополнительные методы в дампе Windows
+- [TileMapLayer · `get_y_sort_origin() → int`](../api/type-TileMapLayer.md#entry-522671438f01ce) — Дополнительные методы в дампе Windows
+- [BaseMaterial3D · `get_z_clip_scale() → float`](../api/type-BaseMaterial3D.md#entry-19df07c4c8b5ed) — Дополнительные методы в дампе Windows
+- [Projection · `get_z_far() → float`](../api/type-Projection.md#entry-4a064ba18e4913) — Методы
+- [CanvasItem · `get_z_index() → int`](../api/type-CanvasItem.md#entry-e5dee17880469a) — Дополнительные методы в дампе Windows
+- [TileData · `get_z_index() → int`](../api/type-TileData.md#entry-e5dee17880469a) — Дополнительные методы в дампе Windows
+- [Projection · `get_z_near() → float`](../api/type-Projection.md#entry-b6ca6561e56d2a) — Методы
+- [Light2D · `get_z_range_max() → int`](../api/type-Light2D.md#entry-f3b2c3877a981e) — Дополнительные методы в дампе Windows
+- [Light2D · `get_z_range_min() → int`](../api/type-Light2D.md#entry-61f86a6b0d37e2) — Дополнительные методы в дампе Windows
+- [RootMotionView · `get_zero_y() → bool`](../api/type-RootMotionView.md#entry-34b7b450718ea9) — Дополнительные методы в дампе Windows
+- [Camera2D · `get_zoom() → Vector2`](../api/type-Camera2D.md#entry-f470be86a0fdbb) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_zoom() → float`](../api/type-GraphEdit.md#entry-22fd187a9368b3) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_zoom_max() → float`](../api/type-GraphEdit.md#entry-9f7dcf2dfea29c) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_zoom_min() → float`](../api/type-GraphEdit.md#entry-1cf7382a5c97ef) — Дополнительные методы в дампе Windows
+- [GraphEdit · `get_zoom_step() → float`](../api/type-GraphEdit.md#entry-f0ae7ccd8ad906) — Дополнительные методы в дампе Windows
+- [Color · `GHOST_WHITE`](../api/type-Color.md#entry-728046d217ddba) — Константы и перечисления
+- [GeometryInstance3D · `gi_lightmap_scale`](../api/type-GeometryInstance3D.md#entry-75361fe86cb8e2) — Свойства
+- [GeometryInstance3D · `gi_lightmap_texel_scale`](../api/type-GeometryInstance3D.md#entry-5b1d612010acf8) — Свойства
+- [GeometryInstance3D · `gi_mode`](../api/type-GeometryInstance3D.md#entry-a182113dc8ac11) — Свойства
+- [Label3D · `gi_mode`](../api/type-Label3D.md#entry-a182113dc8ac11) — Свойства
+- [GeometryInstance3D · `GI_MODE_DISABLED`](../api/type-GeometryInstance3D.md#entry-1affb793d7484e) — Константы и перечисления
+- [GeometryInstance3D · `GI_MODE_DYNAMIC`](../api/type-GeometryInstance3D.md#entry-26a5ec7f409ece) — Константы и перечисления
+- [GeometryInstance3D · `GI_MODE_STATIC`](../api/type-GeometryInstance3D.md#entry-dc11cd962f32cd) — Константы и перечисления
+- [RenderingServer · `gi_set_use_half_resolution(half_resolution: bool) → void`](../api/type-RenderingServer.md#entry-a1fc15846e6def) — Методы
+- [Marker2D · `gizmo_extents`](../api/type-Marker2D.md#entry-481ebdbecc8a23) — Свойства
+- [Marker3D · `gizmo_extents`](../api/type-Marker3D.md#entry-481ebdbecc8a23) — Свойства
+- [GLTFState · `glb_data`](../api/type-GLTFState.md#entry-d3af44b4315520) — Свойства
+- [EditorDock · `global`](../api/type-EditorDock.md#entry-cc8e20ca8df162) — Свойства
+- [Node3D · `global_basis`](../api/type-Node3D.md#entry-cdcf4094416dd6) — Свойства
+- [Viewport · `global_canvas_transform`](../api/type-Viewport.md#entry-dc240bd8cb7d9f) — Свойства
+- [EditorUndoRedoManager · `GLOBAL_HISTORY`](../api/type-EditorUndoRedoManager.md#entry-ed21ceb292bbad) — Константы и перечисления
+- [DisplayServer · `global_menu_add_check_item(menu_root: String, label: String, callback: Callable = Callable(), key_callback: Callable = Callable(), tag: Variant = null, accelerator: int = 0, index: int = -1) → int`](../api/type-DisplayServer.md#entry-4965ee6dabd140) — Методы
+- [DisplayServer · `global_menu_add_icon_check_item(menu_root: String, icon: Texture2D, label: String, callback: Callable = Callable(), key_callback: Callable = Callable(), tag: Variant = null, accelerator: int = 0, index: int = -1) → int`](../api/type-DisplayServer.md#entry-b6ee4a55f9690c) — Методы
+- [DisplayServer · `global_menu_add_icon_item(menu_root: String, icon: Texture2D, label: String, callback: Callable = Callable(), key_callback: Callable = Callable(), tag: Variant = null, accelerator: int = 0, index: int = -1) → int`](../api/type-DisplayServer.md#entry-73d8dfa7c927b9) — Методы
+- [DisplayServer · `global_menu_add_icon_radio_check_item(menu_root: String, icon: Texture2D, label: String, callback: Callable = Callable(), key_callback: Callable = Callable(), tag: Variant = null, accelerator: int = 0, index: int = -1) → int`](../api/type-DisplayServer.md#entry-5a9b1a57cf6537) — Методы
+- [DisplayServer · `global_menu_add_item(menu_root: String, label: String, callback: Callable = Callable(), key_callback: Callable = Callable(), tag: Variant = null, accelerator: int = 0, index: int = -1) → int`](../api/type-DisplayServer.md#entry-47269de4387099) — Методы
+- [DisplayServer · `global_menu_add_multistate_item(menu_root: String, label: String, max_states: int, default_state: int, callback: Callable = Callable(), key_callback: Callable = Callable(), tag: Variant = null, accelerator: int = 0, index: int = -1) → int`](../api/type-DisplayServer.md#entry-1b551e08dcee91) — Методы
+- [DisplayServer · `global_menu_add_radio_check_item(menu_root: String, label: String, callback: Callable = Callable(), key_callback: Callable = Callable(), tag: Variant = null, accelerator: int = 0, index: int = -1) → int`](../api/type-DisplayServer.md#entry-1b668240eb68e0) — Методы
+- [DisplayServer · `global_menu_add_separator(menu_root: String, index: int = -1) → int`](../api/type-DisplayServer.md#entry-858d867f1ece1e) — Методы
+- [DisplayServer · `global_menu_add_submenu_item(menu_root: String, label: String, submenu: String, index: int = -1) → int`](../api/type-DisplayServer.md#entry-636718de3d1361) — Методы
+- [DisplayServer · `global_menu_clear(menu_root: String) → void`](../api/type-DisplayServer.md#entry-28aefa5ea8bbbd) — Методы
+- [DisplayServer · `global_menu_get_item_accelerator(menu_root: String, idx: int) → int`](../api/type-DisplayServer.md#entry-b0ac9869cd8aa5) — Методы
+- [DisplayServer · `global_menu_get_item_callback(menu_root: String, idx: int) → Callable`](../api/type-DisplayServer.md#entry-199c341d6daaa4) — Методы
+- [DisplayServer · `global_menu_get_item_count(menu_root: String) → int`](../api/type-DisplayServer.md#entry-a804a48403df53) — Методы
+- [DisplayServer · `global_menu_get_item_icon(menu_root: String, idx: int) → Texture2D`](../api/type-DisplayServer.md#entry-54379ed9a401f9) — Методы
+- [DisplayServer · `global_menu_get_item_indentation_level(menu_root: String, idx: int) → int`](../api/type-DisplayServer.md#entry-d9db1e27b82d36) — Методы
+- [DisplayServer · `global_menu_get_item_index_from_tag(menu_root: String, tag: Variant) → int`](../api/type-DisplayServer.md#entry-3c440518e8be21) — Методы
+- [DisplayServer · `global_menu_get_item_index_from_text(menu_root: String, text: String) → int`](../api/type-DisplayServer.md#entry-fab36506a548a6) — Методы
+- [DisplayServer · `global_menu_get_item_key_callback(menu_root: String, idx: int) → Callable`](../api/type-DisplayServer.md#entry-4111aed8052c06) — Методы
+- [DisplayServer · `global_menu_get_item_max_states(menu_root: String, idx: int) → int`](../api/type-DisplayServer.md#entry-a4b0f0553e79c9) — Методы
+- [DisplayServer · `global_menu_get_item_state(menu_root: String, idx: int) → int`](../api/type-DisplayServer.md#entry-95e523e7bc1412) — Методы
+- [DisplayServer · `global_menu_get_item_submenu(menu_root: String, idx: int) → String`](../api/type-DisplayServer.md#entry-ec4dee72422ef7) — Методы
+- [DisplayServer · `global_menu_get_item_tag(menu_root: String, idx: int) → Variant`](../api/type-DisplayServer.md#entry-328389b74606ae) — Методы
+- [DisplayServer · `global_menu_get_item_text(menu_root: String, idx: int) → String`](../api/type-DisplayServer.md#entry-2840752ce64920) — Методы
+- [DisplayServer · `global_menu_get_item_tooltip(menu_root: String, idx: int) → String`](../api/type-DisplayServer.md#entry-7a03000968e8c5) — Методы
+- [DisplayServer · `global_menu_get_system_menu_roots() → Dictionary`](../api/type-DisplayServer.md#entry-3b430f8646791d) — Методы
+- [DisplayServer · `global_menu_is_item_checkable(menu_root: String, idx: int) → bool`](../api/type-DisplayServer.md#entry-271c12339baa56) — Методы
+- [DisplayServer · `global_menu_is_item_checked(menu_root: String, idx: int) → bool`](../api/type-DisplayServer.md#entry-652d6f3ed24138) — Методы
+- [DisplayServer · `global_menu_is_item_disabled(menu_root: String, idx: int) → bool`](../api/type-DisplayServer.md#entry-8c866ff3afd226) — Методы
+- [DisplayServer · `global_menu_is_item_hidden(menu_root: String, idx: int) → bool`](../api/type-DisplayServer.md#entry-5ae9d2bd4f8b25) — Методы
+- [DisplayServer · `global_menu_is_item_radio_checkable(menu_root: String, idx: int) → bool`](../api/type-DisplayServer.md#entry-4c43412ccac6a7) — Методы
+- [DisplayServer · `global_menu_remove_item(menu_root: String, idx: int) → void`](../api/type-DisplayServer.md#entry-65118cc29c4aae) — Методы
+- [DisplayServer · `global_menu_set_item_accelerator(menu_root: String, idx: int, keycode: int) → void`](../api/type-DisplayServer.md#entry-c34e9d80864531) — Методы
+- [DisplayServer · `global_menu_set_item_callback(menu_root: String, idx: int, callback: Callable) → void`](../api/type-DisplayServer.md#entry-a47b2e32c80328) — Методы
+- [DisplayServer · `global_menu_set_item_checkable(menu_root: String, idx: int, checkable: bool) → void`](../api/type-DisplayServer.md#entry-96462f147d559f) — Методы
+- [DisplayServer · `global_menu_set_item_checked(menu_root: String, idx: int, checked: bool) → void`](../api/type-DisplayServer.md#entry-bdbdef930bff41) — Методы
+- [DisplayServer · `global_menu_set_item_disabled(menu_root: String, idx: int, disabled: bool) → void`](../api/type-DisplayServer.md#entry-1b363522e15175) — Методы
+- [DisplayServer · `global_menu_set_item_hidden(menu_root: String, idx: int, hidden: bool) → void`](../api/type-DisplayServer.md#entry-9724dc6f935b1d) — Методы
+- [DisplayServer · `global_menu_set_item_hover_callbacks(menu_root: String, idx: int, callback: Callable) → void`](../api/type-DisplayServer.md#entry-88913109b6ad5d) — Методы
+- [DisplayServer · `global_menu_set_item_icon(menu_root: String, idx: int, icon: Texture2D) → void`](../api/type-DisplayServer.md#entry-a6b66fbc459c2c) — Методы
+- [DisplayServer · `global_menu_set_item_indentation_level(menu_root: String, idx: int, level: int) → void`](../api/type-DisplayServer.md#entry-a9e1c71cbcffc4) — Методы
+- [DisplayServer · `global_menu_set_item_key_callback(menu_root: String, idx: int, key_callback: Callable) → void`](../api/type-DisplayServer.md#entry-7ac8fd2ce89f72) — Методы
+- [DisplayServer · `global_menu_set_item_max_states(menu_root: String, idx: int, max_states: int) → void`](../api/type-DisplayServer.md#entry-45b4f1bc465ae5) — Методы
+- [DisplayServer · `global_menu_set_item_radio_checkable(menu_root: String, idx: int, checkable: bool) → void`](../api/type-DisplayServer.md#entry-062bbb299c422e) — Методы
+- [DisplayServer · `global_menu_set_item_state(menu_root: String, idx: int, state: int) → void`](../api/type-DisplayServer.md#entry-8fac4ae44d4918) — Методы
+- [DisplayServer · `global_menu_set_item_submenu(menu_root: String, idx: int, submenu: String) → void`](../api/type-DisplayServer.md#entry-03d501e86938e4) — Методы
+- [DisplayServer · `global_menu_set_item_tag(menu_root: String, idx: int, tag: Variant) → void`](../api/type-DisplayServer.md#entry-600bd26adbae6f) — Методы
+- [DisplayServer · `global_menu_set_item_text(menu_root: String, idx: int, text: String) → void`](../api/type-DisplayServer.md#entry-64db97c197db63) — Методы
+- [DisplayServer · `global_menu_set_item_tooltip(menu_root: String, idx: int, tooltip: String) → void`](../api/type-DisplayServer.md#entry-04952dbb071532) — Методы
+- [DisplayServer · `global_menu_set_popup_callbacks(menu_root: String, open_callback: Callable, close_callback: Callable) → void`](../api/type-DisplayServer.md#entry-f728ea0894a782) — Методы
+- [Control · `global_position`](../api/type-Control.md#entry-dd53d1f661f164) — Свойства
+- [InputEventMouse · `global_position`](../api/type-InputEventMouse.md#entry-dd53d1f661f164) — Свойства
+- [Node2D · `global_position`](../api/type-Node2D.md#entry-dd53d1f661f164) — Свойства
+- [Node3D · `global_position`](../api/type-Node3D.md#entry-dd53d1f661f164) — Свойства
+- [Node3D · `global_rotate(axis: Vector3, angle: float) → void`](../api/type-Node3D.md#entry-5de1f9acd94a08) — Методы
+- [Node2D · `global_rotation`](../api/type-Node2D.md#entry-d1bcf66d798ae0) — Свойства
+- [Node3D · `global_rotation`](../api/type-Node3D.md#entry-d1bcf66d798ae0) — Свойства
+- [Node2D · `global_rotation_degrees`](../api/type-Node2D.md#entry-6a8a415c98e0c5) — Свойства
+- [Node3D · `global_rotation_degrees`](../api/type-Node3D.md#entry-6a8a415c98e0c5) — Свойства
+- [Node2D · `global_scale`](../api/type-Node2D.md#entry-eba629c8cf3918) — Свойства
+- [Node3D · `global_scale(scale: Vector3) → void`](../api/type-Node3D.md#entry-4c3ae5e1261d14) — Методы
+- [RenderingServer · `global_shader_parameter_add(name: StringName, type: int, default_value: Variant) → void`](../api/type-RenderingServer.md#entry-d7f2b2ffcce493) — Методы
+- [RenderingServer · `global_shader_parameter_get(name: StringName) → Variant`](../api/type-RenderingServer.md#entry-bcb5b8619553ed) — Методы
+- [RenderingServer · `global_shader_parameter_get_list() → StringName[]`](../api/type-RenderingServer.md#entry-455d0e4af67529) — Методы
+- [RenderingServer · `global_shader_parameter_get_type(name: StringName) → int`](../api/type-RenderingServer.md#entry-c08c86dd6b5e77) — Методы
+- [RenderingServer · `global_shader_parameter_remove(name: StringName) → void`](../api/type-RenderingServer.md#entry-0cff638205aa0b) — Методы
+- [RenderingServer · `global_shader_parameter_set(name: StringName, value: Variant) → void`](../api/type-RenderingServer.md#entry-3d71fb7ba44f4a) — Методы
+- [RenderingServer · `global_shader_parameter_set_override(name: StringName, value: Variant) → void`](../api/type-RenderingServer.md#entry-727e8d78bd141e) — Методы
+- [Node2D · `global_skew`](../api/type-Node2D.md#entry-3c49c9bdd45ea7) — Свойства
+- [Node2D · `global_transform`](../api/type-Node2D.md#entry-33ab3d6d9c60ad) — Свойства
+- [Node3D · `global_transform`](../api/type-Node3D.md#entry-33ab3d6d9c60ad) — Свойства
+- [Node2D · `global_translate(offset: Vector2) → void`](../api/type-Node2D.md#entry-8832d7b854c425) — Методы
+- [Node3D · `global_translate(offset: Vector3) → void`](../api/type-Node3D.md#entry-d9dd54c7fdb108) — Методы
+- [RenderingServer · `GLOBAL_VAR_TYPE_BOOL`](../api/type-RenderingServer.md#entry-cb343234f10615) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_BVEC2`](../api/type-RenderingServer.md#entry-22b47ead873a62) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_BVEC3`](../api/type-RenderingServer.md#entry-24410f4cabde1d) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_BVEC4`](../api/type-RenderingServer.md#entry-d3df4faaacfdd5) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_COLOR`](../api/type-RenderingServer.md#entry-950abf07363a8c) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_FLOAT`](../api/type-RenderingServer.md#entry-81eb1a33d9ebea) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_INT`](../api/type-RenderingServer.md#entry-7147c823159a36) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_IVEC2`](../api/type-RenderingServer.md#entry-2567b537677db6) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_IVEC3`](../api/type-RenderingServer.md#entry-d2219c32a264e6) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_IVEC4`](../api/type-RenderingServer.md#entry-702b24fdf48dfe) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_MAT2`](../api/type-RenderingServer.md#entry-cef034218e13a4) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_MAT3`](../api/type-RenderingServer.md#entry-88e32653d53c1b) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_MAT4`](../api/type-RenderingServer.md#entry-9e3f9cbeccae25) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_MAX`](../api/type-RenderingServer.md#entry-fdadc05c76d572) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_RECT2`](../api/type-RenderingServer.md#entry-35a81847afb11a) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_RECT2I`](../api/type-RenderingServer.md#entry-07045effb81056) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_SAMPLER2D`](../api/type-RenderingServer.md#entry-b3afd456f2c47b) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_SAMPLER2DARRAY`](../api/type-RenderingServer.md#entry-bc0542403eed15) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_SAMPLER3D`](../api/type-RenderingServer.md#entry-2e35d02d26c99d) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_SAMPLERCUBE`](../api/type-RenderingServer.md#entry-52b790b50fd114) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_SAMPLEREXT`](../api/type-RenderingServer.md#entry-00143232df5b01) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_TRANSFORM`](../api/type-RenderingServer.md#entry-402a718036ab8e) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_TRANSFORM_2D`](../api/type-RenderingServer.md#entry-c65b3b6bb2164a) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_UINT`](../api/type-RenderingServer.md#entry-540e585c40715b) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_UVEC2`](../api/type-RenderingServer.md#entry-c1c6541fa3a0c9) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_UVEC3`](../api/type-RenderingServer.md#entry-f2e5108c55bfef) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_UVEC4`](../api/type-RenderingServer.md#entry-753148a5fe11b3) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_VEC2`](../api/type-RenderingServer.md#entry-9ed6b5a36c9b53) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_VEC3`](../api/type-RenderingServer.md#entry-364981dbdc596e) — Константы и перечисления
+- [RenderingServer · `GLOBAL_VAR_TYPE_VEC4`](../api/type-RenderingServer.md#entry-a56a9bd445ff04) — Константы и перечисления
+- [ProjectSettings · `globalize_path(path: String) → String`](../api/type-ProjectSettings.md#entry-1956f948267ea8) — Методы
+- [GLTFSpecGloss · `gloss_factor`](../api/type-GLTFSpecGloss.md#entry-6a61a825990457) — Свойства
+- [Environment · `glow_blend_mode`](../api/type-Environment.md#entry-4ad277d5bb8135) — Свойства
+- [Environment · `GLOW_BLEND_MODE_ADDITIVE`](../api/type-Environment.md#entry-a093ad6db7aa12) — Константы и перечисления
+- [Environment · `GLOW_BLEND_MODE_MIX`](../api/type-Environment.md#entry-d75406e364473d) — Константы и перечисления
+- [Environment · `GLOW_BLEND_MODE_REPLACE`](../api/type-Environment.md#entry-5430874b72adae) — Константы и перечисления
+- [Environment · `GLOW_BLEND_MODE_SCREEN`](../api/type-Environment.md#entry-e88090146ae269) — Константы и перечисления
+- [Environment · `GLOW_BLEND_MODE_SOFTLIGHT`](../api/type-Environment.md#entry-696402bf7be378) — Константы и перечисления
+- [Environment · `glow_bloom`](../api/type-Environment.md#entry-81507d3789ca02) — Свойства
+- [Environment · `glow_enabled`](../api/type-Environment.md#entry-6dbb8747a44bb7) — Свойства
+- [Environment · `glow_hdr_luminance_cap`](../api/type-Environment.md#entry-21e0191d49995c) — Свойства
+- [Environment · `glow_hdr_scale`](../api/type-Environment.md#entry-7bad4596cd5558) — Свойства
+- [Environment · `glow_hdr_threshold`](../api/type-Environment.md#entry-b619429a0aade2) — Свойства
+- [Environment · `glow_intensity`](../api/type-Environment.md#entry-aca6d81c0410f9) — Свойства
+- [Environment · `glow_levels/1`](../api/type-Environment.md#entry-aff0992f60bc8f) — Свойства
+- [Environment · `glow_levels/2`](../api/type-Environment.md#entry-a0a7f464955fed) — Свойства
+- [Environment · `glow_levels/3`](../api/type-Environment.md#entry-b7e55f6f183e45) — Свойства
+- [Environment · `glow_levels/4`](../api/type-Environment.md#entry-204f49e0367f0e) — Свойства
+- [Environment · `glow_levels/5`](../api/type-Environment.md#entry-23f06a38c82095) — Свойства
+- [Environment · `glow_levels/6`](../api/type-Environment.md#entry-53744edd5b2b02) — Свойства
+- [Environment · `glow_levels/7`](../api/type-Environment.md#entry-a9ba8a5728a03c) — Свойства
+- [Environment · `glow_map`](../api/type-Environment.md#entry-fc5794aa5f36be) — Свойства
+- [Environment · `glow_map_strength`](../api/type-Environment.md#entry-57870826ef01e9) — Свойства
+- [Environment · `glow_mix`](../api/type-Environment.md#entry-3ae832a628c82a) — Свойства
+- [Environment · `glow_normalized`](../api/type-Environment.md#entry-a9c3e19c9fb085) — Свойства
+- [Environment · `glow_strength`](../api/type-Environment.md#entry-0d7f6cba38482a) — Свойства
+- [GLTFObjectModelProperty · `GLTF_OBJECT_MODEL_TYPE_BOOL`](../api/type-GLTFObjectModelProperty.md#entry-b90133c9b88e37) — Константы и перечисления
+- [GLTFObjectModelProperty · `GLTF_OBJECT_MODEL_TYPE_FLOAT`](../api/type-GLTFObjectModelProperty.md#entry-9d7a6ccb477c0c) — Константы и перечисления
+- [GLTFObjectModelProperty · `GLTF_OBJECT_MODEL_TYPE_FLOAT2`](../api/type-GLTFObjectModelProperty.md#entry-962c1a4265b0c9) — Константы и перечисления
+- [GLTFObjectModelProperty · `GLTF_OBJECT_MODEL_TYPE_FLOAT2X2`](../api/type-GLTFObjectModelProperty.md#entry-5305a66dfafd70) — Константы и перечисления
+- [GLTFObjectModelProperty · `GLTF_OBJECT_MODEL_TYPE_FLOAT3`](../api/type-GLTFObjectModelProperty.md#entry-fa855aa729dbb7) — Константы и перечисления
+- [GLTFObjectModelProperty · `GLTF_OBJECT_MODEL_TYPE_FLOAT3X3`](../api/type-GLTFObjectModelProperty.md#entry-a7f004df59d84e) — Константы и перечисления
+- [GLTFObjectModelProperty · `GLTF_OBJECT_MODEL_TYPE_FLOAT4`](../api/type-GLTFObjectModelProperty.md#entry-93b6d91fb63d8d) — Константы и перечисления
+- [GLTFObjectModelProperty · `GLTF_OBJECT_MODEL_TYPE_FLOAT4X4`](../api/type-GLTFObjectModelProperty.md#entry-ebb6007ee90394) — Константы и перечисления
+- [GLTFObjectModelProperty · `GLTF_OBJECT_MODEL_TYPE_FLOAT_ARRAY`](../api/type-GLTFObjectModelProperty.md#entry-b7ddffa78019de) — Константы и перечисления
+- [GLTFObjectModelProperty · `GLTF_OBJECT_MODEL_TYPE_INT`](../api/type-GLTFObjectModelProperty.md#entry-57b4c138d7bf1f) — Константы и перечисления
+- [GLTFObjectModelProperty · `GLTF_OBJECT_MODEL_TYPE_UNKNOWN`](../api/type-GLTFObjectModelProperty.md#entry-14d2566b6ed406) — Константы и перечисления
+- [GLTFObjectModelProperty · `gltf_to_godot_expression`](../api/type-GLTFObjectModelProperty.md#entry-a420adb864d1f5) — Свойства
+- [DisplayServer · `GLX_FBCONFIG`](../api/type-DisplayServer.md#entry-28d13357526b67) — Константы и перечисления
+- [DisplayServer · `GLX_VISUALID`](../api/type-DisplayServer.md#entry-88fc44ccf2daba) — Константы и перечисления
+- [CharFXTransform · `glyph_count`](../api/type-CharFXTransform.md#entry-d050da3840e93c) — Свойства
+- [CharFXTransform · `glyph_flags`](../api/type-CharFXTransform.md#entry-df988fc05d12bc) — Свойства
+- [CharFXTransform · `glyph_index`](../api/type-CharFXTransform.md#entry-97f5442c24b677) — Свойства
+- [Window · `go_back_requested()`](../api/type-Window.md#entry-a6f7f097d1237a) — Сигналы
+- [ScriptEditorBase · `go_to_help(what: String)`](../api/type-ScriptEditorBase.md#entry-d07dd7c32bed9f) — Сигналы
+- [ScriptEditorBase · `go_to_method(script: Object, method: String)`](../api/type-ScriptEditorBase.md#entry-4cd04176bf08f2) — Сигналы
+- [GLTFSkin · `godot_skin`](../api/type-GLTFSkin.md#entry-d654cdc79b3cf6) — Свойства
+- [GLTFObjectModelProperty · `godot_to_gltf_expression`](../api/type-GLTFObjectModelProperty.md#entry-7f39faafa8076e) — Свойства
+- [Color · `GOLD`](../api/type-Color.md#entry-647481126fb11a) — Константы и перечисления
+- [Color · `GOLDENROD`](../api/type-Color.md#entry-adad27fe701571) — Константы и перечисления
+- [ScriptEditor · `goto_help(topic: String) → void`](../api/type-ScriptEditor.md#entry-022d4cda51025a) — Методы
+- [ScriptEditor · `goto_line(line_number: int) → void`](../api/type-ScriptEditor.md#entry-896e345ba6c5a7) — Методы
+- [OpenXRInterface · `gpu_level_changed(sub_domain: int, from_level: int, to_level: int)`](../api/type-OpenXRInterface.md#entry-0b90089cf0031e) — Сигналы
+- [Control · `grab_click_focus() → void`](../api/type-Control.md#entry-e3eddfbad2f563) — Методы
+- [Control · `grab_focus(hide_focus: bool = false) → void`](../api/type-Control.md#entry-26b23cd65f9d35) — Методы
+- [Window · `grab_focus() → void`](../api/type-Window.md#entry-c019935d92c958) — Методы
+- [EditorSpinSlider · `grabbed()`](../api/type-EditorSpinSlider.md#entry-9d3b351cbb1bc1) — Сигналы
+- [ScrollBar · `grabber`](../api/type-ScrollBar.md#entry-9d63ba55654f25) — Элементы темы
+- [Slider · `grabber`](../api/type-Slider.md#entry-9d63ba55654f25) — Элементы темы
+- [SplitContainer · `grabber`](../api/type-SplitContainer.md#entry-9d63ba55654f25) — Элементы темы
+- [Slider · `grabber_area`](../api/type-Slider.md#entry-db37654f9432fe) — Элементы темы
+- [Slider · `grabber_area_highlight`](../api/type-Slider.md#entry-d17654538977ec) — Элементы темы
+- [Slider · `grabber_disabled`](../api/type-Slider.md#entry-9eed1dc2a58e4f) — Элементы темы
+- [ScrollBar · `grabber_highlight`](../api/type-ScrollBar.md#entry-c598553a211dfd) — Элементы темы
+- [Slider · `grabber_highlight`](../api/type-Slider.md#entry-c598553a211dfd) — Элементы темы
+- [Slider · `grabber_offset`](../api/type-Slider.md#entry-9e068c2ca7f09f) — Элементы темы
+- [ScrollBar · `grabber_pressed`](../api/type-ScrollBar.md#entry-597ad3c26aee2b) — Элементы темы
+- [GradientTexture1D · `gradient`](../api/type-GradientTexture1D.md#entry-5e56ff836f8eb9) — Свойства
+- [GradientTexture2D · `gradient`](../api/type-GradientTexture2D.md#entry-5e56ff836f8eb9) — Свойства
+- [Line2D · `gradient`](../api/type-Line2D.md#entry-5e56ff836f8eb9) — Свойства
+- [Gradient · `GRADIENT_COLOR_SPACE_LINEAR_SRGB`](../api/type-Gradient.md#entry-3e75099f2940d3) — Константы и перечисления
+- [Gradient · `GRADIENT_COLOR_SPACE_OKLAB`](../api/type-Gradient.md#entry-373213cb79e12f) — Константы и перечисления
+- [Gradient · `GRADIENT_COLOR_SPACE_SRGB`](../api/type-Gradient.md#entry-fbe340f6b584ab) — Константы и перечисления
+- [Gradient · `GRADIENT_INTERPOLATE_CONSTANT`](../api/type-Gradient.md#entry-6eac990bfd1a8a) — Константы и перечисления
+- [Gradient · `GRADIENT_INTERPOLATE_CUBIC`](../api/type-Gradient.md#entry-254fe3b4837c02) — Константы и перечисления
+- [Gradient · `GRADIENT_INTERPOLATE_LINEAR`](../api/type-Gradient.md#entry-49a669a0578f9a) — Константы и перечисления
+- [EditorExportPlatformAndroid · `gradle_build/android_source_template`](../api/type-EditorExportPlatformAndroid.md#entry-7fe5eba94d19dc) — Свойства
+- [EditorExportPlatformAndroid · `gradle_build/compress_native_libraries`](../api/type-EditorExportPlatformAndroid.md#entry-06765fddbb7a7b) — Свойства
+- [EditorExportPlatformAndroid · `gradle_build/custom_theme_attributes`](../api/type-EditorExportPlatformAndroid.md#entry-79675699456853) — Свойства
+- [EditorExportPlatformAndroid · `gradle_build/export_format`](../api/type-EditorExportPlatformAndroid.md#entry-5749f05f834f7a) — Свойства
+- [EditorExportPlatformAndroid · `gradle_build/gradle_build_directory`](../api/type-EditorExportPlatformAndroid.md#entry-0c0267d83e628b) — Свойства
+- [EditorExportPlatformAndroid · `gradle_build/min_sdk`](../api/type-EditorExportPlatformAndroid.md#entry-427d88772cf80b) — Свойства
+- [EditorExportPlatformAndroid · `gradle_build/target_sdk`](../api/type-EditorExportPlatformAndroid.md#entry-b66f59be36bbb6) — Свойства
+- [EditorExportPlatformAndroid · `gradle_build/use_gradle_build`](../api/type-EditorExportPlatformAndroid.md#entry-e8d8d9756b371e) — Свойства
+- [OggPacketSequence · `granule_positions`](../api/type-OggPacketSequence.md#entry-c68fbb6dd2574f) — Свойства
+- [GraphEdit · `graph_elements_linked_to_frame_request(elements: Array, frame: StringName)`](../api/type-GraphEdit.md#entry-7305c8e2285a87) — Сигналы
+- [AnimationNodeBlendTree · `graph_offset`](../api/type-AnimationNodeBlendTree.md#entry-21e28328cfb774) — Свойства
+- [VisualShader · `graph_offset`](../api/type-VisualShader.md#entry-21e28328cfb774) — Свойства
+- [TextServer · `GRAPHEME_IS_BREAK_HARD`](../api/type-TextServer.md#entry-8a79b85585222d) — Константы и перечисления
+- [TextServer · `GRAPHEME_IS_BREAK_SOFT`](../api/type-TextServer.md#entry-5f56681bdbb077) — Константы и перечисления
+- [TextServer · `GRAPHEME_IS_CONNECTED`](../api/type-TextServer.md#entry-70fe1b43340a52) — Константы и перечисления
+- [TextServer · `GRAPHEME_IS_ELONGATION`](../api/type-TextServer.md#entry-571c4a6c41aea2) — Константы и перечисления
+- [TextServer · `GRAPHEME_IS_EMBEDDED_OBJECT`](../api/type-TextServer.md#entry-f40f1368feafb0) — Константы и перечисления
+- [TextServer · `GRAPHEME_IS_PUNCTUATION`](../api/type-TextServer.md#entry-ef7b38578bc174) — Константы и перечисления
+- [TextServer · `GRAPHEME_IS_RTL`](../api/type-TextServer.md#entry-86ae84169dc0ac) — Константы и перечисления
+- [TextServer · `GRAPHEME_IS_SAFE_TO_INSERT_TATWEEL`](../api/type-TextServer.md#entry-61f320a0e04ae2) — Константы и перечисления
+- [TextServer · `GRAPHEME_IS_SOFT_HYPHEN`](../api/type-TextServer.md#entry-5ab694c3b8bc9d) — Константы и перечисления
+- [TextServer · `GRAPHEME_IS_SPACE`](../api/type-TextServer.md#entry-6fc147c45e65c5) — Константы и перечисления
+- [TextServer · `GRAPHEME_IS_TAB`](../api/type-TextServer.md#entry-23e5c2703999d7) — Константы и перечисления
+- [TextServer · `GRAPHEME_IS_UNDERSCORE`](../api/type-TextServer.md#entry-629c8b496cf2f0) — Константы и перечисления
+- [TextServer · `GRAPHEME_IS_VALID`](../api/type-TextServer.md#entry-41399bbd6fd9ee) — Константы и перечисления
+- [TextServer · `GRAPHEME_IS_VIRTUAL`](../api/type-TextServer.md#entry-9bed136833c63b) — Константы и перечисления
+- [EditorExportPlatformAndroid · `graphics/opengl_debug`](../api/type-EditorExportPlatformAndroid.md#entry-f7486cef1bb12a) — Свойства
+- [Area2D · `gravity`](../api/type-Area2D.md#entry-7827a522f9fe40) — Свойства
+- [Area3D · `gravity`](../api/type-Area3D.md#entry-7827a522f9fe40) — Свойства
+- [CPUParticles2D · `gravity`](../api/type-CPUParticles2D.md#entry-7827a522f9fe40) — Свойства
+- [CPUParticles3D · `gravity`](../api/type-CPUParticles3D.md#entry-7827a522f9fe40) — Свойства
+- [ParticleProcessMaterial · `gravity`](../api/type-ParticleProcessMaterial.md#entry-7827a522f9fe40) — Свойства
+- [SkeletonModification2DJiggle · `gravity`](../api/type-SkeletonModification2DJiggle.md#entry-7827a522f9fe40) — Свойства
+- [Area2D · `gravity_direction`](../api/type-Area2D.md#entry-945aceb888e1a5) — Свойства
+- [Area3D · `gravity_direction`](../api/type-Area3D.md#entry-945aceb888e1a5) — Свойства
+- [Area2D · `gravity_point`](../api/type-Area2D.md#entry-652d1bf5a37310) — Свойства
+- [Area3D · `gravity_point`](../api/type-Area3D.md#entry-652d1bf5a37310) — Свойства
+- [Area2D · `gravity_point_center`](../api/type-Area2D.md#entry-7c2f98258813ff) — Свойства
+- [Area3D · `gravity_point_center`](../api/type-Area3D.md#entry-7c2f98258813ff) — Свойства
+- [Area2D · `gravity_point_unit_distance`](../api/type-Area2D.md#entry-22ec4529487511) — Свойства
+- [Area3D · `gravity_point_unit_distance`](../api/type-Area3D.md#entry-22ec4529487511) — Свойства
+- [PhysicalBone3D · `gravity_scale`](../api/type-PhysicalBone3D.md#entry-28a08377f7fe8d) — Свойства
+- [RigidBody2D · `gravity_scale`](../api/type-RigidBody2D.md#entry-28a08377f7fe8d) — Свойства
+- [RigidBody3D · `gravity_scale`](../api/type-RigidBody3D.md#entry-28a08377f7fe8d) — Свойства
+- [Area2D · `gravity_space_override`](../api/type-Area2D.md#entry-b22721d8b5a1dd) — Свойства
+- [Area3D · `gravity_space_override`](../api/type-Area3D.md#entry-b22721d8b5a1dd) — Свойства
+- [Color · `GRAY`](../api/type-Color.md#entry-b1c2d4e49c049f) — Константы и перечисления
+- [Color · `GREEN`](../api/type-Color.md#entry-c4d78035c00e1e) — Константы и перечисления
+- [Color · `GREEN_YELLOW`](../api/type-Color.md#entry-23aa6d3c3ef8b5) — Константы и перечисления
+- [GraphEdit · `grid_major`](../api/type-GraphEdit.md#entry-11d8ba7f8d70a3) — Элементы темы
+- [GraphEdit · `grid_minor`](../api/type-GraphEdit.md#entry-7397e2b7fceb20) — Элементы темы
+- [GraphEdit · `grid_pattern`](../api/type-GraphEdit.md#entry-c7d5edbe7056ac) — Свойства
+- [GraphEdit · `GRID_PATTERN_DOTS`](../api/type-GraphEdit.md#entry-46a150327dcb51) — Константы и перечисления
+- [GraphEdit · `GRID_PATTERN_LINES`](../api/type-GraphEdit.md#entry-e1211f83dc2852) — Константы и перечисления
+- [GraphEdit · `grid_toggle`](../api/type-GraphEdit.md#entry-a6fa66f85c9f1f) — Элементы темы
+- [ProceduralSkyMaterial · `ground_bottom_color`](../api/type-ProceduralSkyMaterial.md#entry-e1931292d9adac) — Свойства
+- [PhysicalSkyMaterial · `ground_color`](../api/type-PhysicalSkyMaterial.md#entry-a46bc7282319d1) — Свойства
+- [ProceduralSkyMaterial · `ground_curve`](../api/type-ProceduralSkyMaterial.md#entry-4ad5020a289e4d) — Свойства
+- [ProceduralSkyMaterial · `ground_energy_multiplier`](../api/type-ProceduralSkyMaterial.md#entry-2adc2fa1e82f16) — Свойства
+- [ProceduralSkyMaterial · `ground_horizon_color`](../api/type-ProceduralSkyMaterial.md#entry-0357e150b089a0) — Свойства
+- [SceneTree · `GROUP_CALL_DEFAULT`](../api/type-SceneTree.md#entry-9ef68c24bf4318) — Константы и перечисления
+- [SceneTree · `GROUP_CALL_DEFERRED`](../api/type-SceneTree.md#entry-fb1e4c00cbfb31) — Константы и перечисления
+- [SceneTree · `GROUP_CALL_REVERSE`](../api/type-SceneTree.md#entry-5b4e65f909efe6) — Константы и перечисления
+- [SceneTree · `GROUP_CALL_UNIQUE`](../api/type-SceneTree.md#entry-538da72c9b5850) — Константы и перечисления
+- [SkeletonProfile · `group_size`](../api/type-SkeletonProfile.md#entry-1cabbcea186b8a) — Свойства
+- [SkeletonProfileHumanoid · `group_size`](../api/type-SkeletonProfileHumanoid.md#entry-1cabbcea186b8a) — Свойства
+- [AABB · `grow(by: float) → AABB`](../api/type-AABB.md#entry-e834f091c1231a) — Методы
+- [BaseMaterial3D · `grow`](../api/type-BaseMaterial3D.md#entry-53e0e38aec708e) — Свойства
+- [Rect2 · `grow(amount: float) → Rect2`](../api/type-Rect2.md#entry-98fc324215cb47) — Методы
+- [Rect2i · `grow(amount: int) → Rect2i`](../api/type-Rect2i.md#entry-a198e135a3cf3f) — Методы
+- [BaseMaterial3D · `grow_amount`](../api/type-BaseMaterial3D.md#entry-b63947bbd9e8ae) — Свойства
+- [StyleBoxLine · `grow_begin`](../api/type-StyleBoxLine.md#entry-a82a1c8cd66b4d) — Свойства
+- [Control · `GROW_DIRECTION_BEGIN`](../api/type-Control.md#entry-cc469e48aaec8d) — Константы и перечисления
+- [Control · `GROW_DIRECTION_BOTH`](../api/type-Control.md#entry-be66fab6b92de8) — Константы и перечисления
+- [Control · `GROW_DIRECTION_END`](../api/type-Control.md#entry-0fecb44b5c05de) — Константы и перечисления
+- [StyleBoxLine · `grow_end`](../api/type-StyleBoxLine.md#entry-c821481085b8ee) — Свойства
+- [Control · `grow_horizontal`](../api/type-Control.md#entry-99d973c88d80bd) — Свойства
+- [Rect2 · `grow_individual(left: float, top: float, right: float, bottom: float) → Rect2`](../api/type-Rect2.md#entry-914d5fa31217be) — Методы
+- [Rect2i · `grow_individual(left: int, top: int, right: int, bottom: int) → Rect2i`](../api/type-Rect2i.md#entry-a1dd04a0e1cba7) — Методы
+- [BitMap · `grow_mask(pixels: int, rect: Rect2i) → void`](../api/type-BitMap.md#entry-7884760c3340b1) — Методы
+- [Rect2 · `grow_side(side: int, amount: float) → Rect2`](../api/type-Rect2.md#entry-8de6a17b96df4d) — Методы
+- [Rect2i · `grow_side(side: int, amount: int) → Rect2i`](../api/type-Rect2i.md#entry-5f38c6a8554b91) — Методы
+- [Control · `grow_vertical`](../api/type-Control.md#entry-61010b6e6bf0bc) — Свойства
+- [ProjectSettings · `gui/common/default_scroll_deadzone`](../api/type-ProjectSettings.md#entry-3687516ab5738a) — Свойства
+- [ProjectSettings · `gui/common/drag_threshold`](../api/type-ProjectSettings.md#entry-21427dad4e9e19) — Свойства
+- [ProjectSettings · `gui/common/show_focus_state_on_pointer_event`](../api/type-ProjectSettings.md#entry-61bef9583dd4f9) — Свойства
+- [ProjectSettings · `gui/common/snap_controls_to_pixels`](../api/type-ProjectSettings.md#entry-6728dfe377a2c9) — Свойства
+- [ProjectSettings · `gui/common/swap_cancel_ok`](../api/type-ProjectSettings.md#entry-c81e24294fb6fb) — Свойства
+- [ProjectSettings · `gui/common/text_edit_undo_stack_max_size`](../api/type-ProjectSettings.md#entry-3310828959aaae) — Свойства
+- [ProjectSettings · `gui/fonts/dynamic_fonts/use_oversampling`](../api/type-ProjectSettings.md#entry-e410a8c26bb237) — Свойства
+- [ProjectSettings · `gui/theme/custom`](../api/type-ProjectSettings.md#entry-91d5197e8e8aa1) — Свойства
+- [ProjectSettings · `gui/theme/custom_font`](../api/type-ProjectSettings.md#entry-1410ee7c40e007) — Свойства
+- [ProjectSettings · `gui/theme/default_font_antialiasing`](../api/type-ProjectSettings.md#entry-337dd1eef5e4b4) — Свойства
+- [ProjectSettings · `gui/theme/default_font_generate_mipmaps`](../api/type-ProjectSettings.md#entry-6b5dd2f55cb2a2) — Свойства
+- [ProjectSettings · `gui/theme/default_font_hinting`](../api/type-ProjectSettings.md#entry-9be54ecef90b50) — Свойства
+- [ProjectSettings · `gui/theme/default_font_multichannel_signed_distance_field`](../api/type-ProjectSettings.md#entry-914de108c0248d) — Свойства
+- [ProjectSettings · `gui/theme/default_font_subpixel_positioning`](../api/type-ProjectSettings.md#entry-63b2ca2010c13a) — Свойства
+- [ProjectSettings · `gui/theme/default_theme_scale`](../api/type-ProjectSettings.md#entry-2e611bd8e459ad) — Свойства
+- [ProjectSettings · `gui/theme/lcd_subpixel_layout`](../api/type-ProjectSettings.md#entry-0f8856b79be01c) — Свойства
+- [ProjectSettings · `gui/timers/button_shortcut_feedback_highlight_time`](../api/type-ProjectSettings.md#entry-d84762cae4b236) — Свойства
+- [ProjectSettings · `gui/timers/incremental_search_max_interval_msec`](../api/type-ProjectSettings.md#entry-cb4a32e0422987) — Свойства
+- [ProjectSettings · `gui/timers/text_edit_idle_detect_sec`](../api/type-ProjectSettings.md#entry-fa5915d12c8fa8) — Свойства
+- [ProjectSettings · `gui/timers/tooltip_delay_sec`](../api/type-ProjectSettings.md#entry-15357b1320d0c8) — Свойства
+- [ProjectSettings · `gui/timers/tooltip_delay_sec.editor_hint`](../api/type-ProjectSettings.md#entry-b9ae548c6e7a58) — Свойства
+- [Viewport · `gui_cancel_drag() → void`](../api/type-Viewport.md#entry-48c6cab5134c9e) — Методы
+- [Viewport · `gui_disable_input`](../api/type-Viewport.md#entry-6529db7e27b277) — Свойства
+- [Viewport · `gui_drag_threshold`](../api/type-Viewport.md#entry-214e3a9a34ded9) — Свойства
+- [Viewport · `gui_embed_subwindows`](../api/type-Viewport.md#entry-9e8a2b6d1ce180) — Свойства
+- [Viewport · `gui_focus_changed(node: Control)`](../api/type-Viewport.md#entry-d03a61a23966a4) — Сигналы
+- [Viewport · `gui_get_drag_data() → Variant`](../api/type-Viewport.md#entry-b9b6ab0981d428) — Методы
+- [Viewport · `gui_get_drag_description() → String`](../api/type-Viewport.md#entry-e7b6c566bf77fb) — Методы
+- [Viewport · `gui_get_focus_owner() → Control`](../api/type-Viewport.md#entry-128524a3cb4fef) — Методы
+- [Viewport · `gui_get_hovered_control() → Control`](../api/type-Viewport.md#entry-e94c5a23188646) — Методы
+- [Control · `gui_input(event: InputEvent)`](../api/type-Control.md#entry-d194dc700258c4) — Сигналы
+- [Viewport · `gui_is_drag_successful() → bool`](../api/type-Viewport.md#entry-b6a34ab50fe136) — Методы
+- [Viewport · `gui_is_dragging() → bool`](../api/type-Viewport.md#entry-67eff551456b00) — Методы
+- [Viewport · `gui_release_focus() → void`](../api/type-Viewport.md#entry-b14e8dd9174eb2) — Методы
+- [Viewport · `gui_set_drag_description(description: String) → void`](../api/type-Viewport.md#entry-389f0e59a92f16) — Методы
+- [Viewport · `gui_snap_controls_to_pixels`](../api/type-Viewport.md#entry-24b604f66e0f23) — Свойства
+- [ItemList · `guide_color`](../api/type-ItemList.md#entry-fa00557d5a0616) — Элементы темы
+- [Tree · `guide_color`](../api/type-Tree.md#entry-fa00557d5a0616) — Элементы темы
+- [TextEdit · `gutter_added()`](../api/type-TextEdit.md#entry-34e1edaf41f6c9) — Сигналы
+- [TextEdit · `gutter_clicked(line: int, gutter: int)`](../api/type-TextEdit.md#entry-78603ae3c9530b) — Сигналы
+- [PopupMenu · `gutter_compact`](../api/type-PopupMenu.md#entry-401e82ce7c7368) — Элементы темы
+- [TextEdit · `gutter_removed()`](../api/type-TextEdit.md#entry-ceee37eee8b057) — Сигналы
+- [TextEdit · `GUTTER_TYPE_CUSTOM`](../api/type-TextEdit.md#entry-5518dfa254cf16) — Константы и перечисления
+- [TextEdit · `GUTTER_TYPE_ICON`](../api/type-TextEdit.md#entry-3539eb10c082b6) — Константы и перечисления
+- [TextEdit · `GUTTER_TYPE_STRING`](../api/type-TextEdit.md#entry-3c307e3d1a3a40) — Константы и перечисления
+- [CodeEdit · `gutters_draw_bookmarks`](../api/type-CodeEdit.md#entry-8db33e990efd67) — Свойства
+- [CodeEdit · `gutters_draw_breakpoints_gutter`](../api/type-CodeEdit.md#entry-5f245fd0978e6e) — Свойства
+- [CodeEdit · `gutters_draw_executing_lines`](../api/type-CodeEdit.md#entry-9d37655e3f63ba) — Свойства
+- [CodeEdit · `gutters_draw_fold_gutter`](../api/type-CodeEdit.md#entry-c8be943993e179) — Свойства
+- [CodeEdit · `gutters_draw_line_numbers`](../api/type-CodeEdit.md#entry-a6df7fdf5ed583) — Свойства
+- [CodeEdit · `gutters_line_numbers_min_digits`](../api/type-CodeEdit.md#entry-6eee2709fd3c1c) — Свойства
+- [CodeEdit · `gutters_zero_pad_line_numbers`](../api/type-CodeEdit.md#entry-90579d006fc96c) — Свойства

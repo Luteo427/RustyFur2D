@@ -1,0 +1,612 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/2d/physics/character_body_2d.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/2d/physics/character_body_2d.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool CharacterBody2D::move_and_slide()</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-d3f5a2a1b4e5b1">CharacterBody2D.move_and_slide</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L43-L117">Строки 43–117</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>motion_results.size() &gt; 0</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::move_and_slide</code>, <code>Engine::get_singleton</code>, <code>platform_rid.is_valid</code>, <code>PhysicsServer2D::get_singleton</code>, <code>bs-&gt;get_transform</code>, <code>bs-&gt;get_velocity_at_local_position</code>, <code>motion_results.clear</code>, <code>current_platform_velocity.is_zero_approx</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody2D::move_and_slide() {
+	// Hack in order to work with calling from _process as well as from _physics_process; calling from thread is risky.
+	double delta = Engine::get_singleton()-&gt;is_in_physics_frame() ? get_physics_process_delta_time() : get_process_delta_time();
+
+	Vector2 current_platform_velocity = platform_velocity;
+	Transform2D gt = get_global_transform();
+	previous_position = gt.columns[2];
+
+	if ((on_floor || on_wall) &amp;&amp; platform_rid.is_valid()) {
+		bool excluded = false;
+		if (on_floor) {
+			excluded = (platform_floor_layers &amp; platform_layer) == 0;
+		} else if (on_wall) {
+			excluded = (platform_wall_layers &amp; platform_layer) == 0;
+		}
+		if (!excluded) {
+			//this approach makes sure there is less delay between the actual body velocity and the one we saved
+			PhysicsDirectBodyState2D *bs = PhysicsServer2D::get_singleton()-&gt;body_get_direct_state(platform_rid);
+			if (bs) {
+				Vector2 local_position = gt.columns[2] - bs-&gt;get_transform().columns[2];
+				current_platform_velocity = bs-&gt;get_velocity_at_local_position(local_position);
+			} else {
+				// Body is removed or destroyed, invalidate floor.
+				current_platform_velocity = Vector2();
+				platform_rid = RID();
+			}
+		} else {
+			current_platform_velocity = Vector2();
+		}
+	}
+
+	motion_results.clear();
+	last_motion = Vector2();
+
+	bool was_on_floor = on_floor;
+	on_floor = false;
+	on_ceiling = false;
+	on_wall = false;
+
+	if (!current_platform_velocity.is_zero_approx()) {
+		PhysicsServer2D::MotionParameters parameters(get_global_transform(), current_platform_velocity * delta, margin);
+		parameters.recovery_as_collision = true; // Also report collisions generated only from recovery.
+		parameters.exclude_bodies.insert(platform_rid);
+		if (platform_object_id.is_valid()) {
+			parameters.exclude_objects.insert(platform_object_id);
+		}
+
+		PhysicsServer2D::MotionResult floor_result;
+		if (move_and_collide(parameters, floor_result, false, false)) {
+			motion_results.push_back(floor_result);
+			_set_collision_direction(floor_result);
+		}
+	}
+
+	if (motion_mode == MOTION_MODE_GROUNDED) {
+		_move_and_slide_grounded(delta, was_on_floor);
+	} else {
+		_move_and_slide_floating(delta);
+	}
+
+	// Compute real velocity.
+	real_velocity = get_position_delta() / delta;
+
+	if (platform_on_leave != PLATFORM_ON_LEAVE_DO_NOTHING) {
+		// Add last platform velocity when just left a moving platform.
+		if (!on_floor &amp;&amp; !on_wall) {
+			if (platform_on_leave == PLATFORM_ON_LEAVE_ADD_UPWARD_VELOCITY &amp;&amp; current_platform_velocity.dot(up_direction) &lt; 0) {
+				current_platform_velocity = current_platform_velocity.slide(up_direction);
+			}
+			velocity += current_platform_velocity;
+		}
+	}
+
+	return motion_results.size() &gt; 0;
+}</pre></details></section><section><h2 id="f1"><code>void CharacterBody2D::_move_and_slide_grounded(double p_delta,bool p_was_on_floor)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L119-L287">Строки 119–287</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::_move_and_slide_grounded</code>, <code>motion.slide</code>, <code>velocity.dot</code>, <code>motion_results.push_back</code>, <code>collider_velocity.dot</code>, <code>motion.dot</code>, <code>up_direction.dot</code>, <code>motion_vertical_velocity.dot</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::_move_and_slide_grounded(double p_delta, bool p_was_on_floor) {
+	Vector2 motion = velocity * p_delta;
+	Vector2 motion_slide_up = motion.slide(up_direction);
+
+	Vector2 prev_floor_normal = floor_normal;
+
+	platform_rid = RID();
+	platform_object_id = ObjectID();
+	floor_normal = Vector2();
+	platform_velocity = Vector2();
+
+	// No sliding on first attempt to keep floor motion stable when possible,
+	// When stop on slope is enabled or when there is no up direction.
+	bool sliding_enabled = !floor_stop_on_slope;
+	// Constant speed can be applied only the first time sliding is enabled.
+	bool can_apply_constant_speed = sliding_enabled;
+	// If the platform&#x27;s ceiling push down the body.
+	bool apply_ceiling_velocity = false;
+	bool first_slide = true;
+	bool vel_dir_facing_up = velocity.dot(up_direction) &gt; 0;
+	Vector2 last_travel;
+
+	for (int iteration = 0; iteration &lt; max_slides; ++iteration) {
+		PhysicsServer2D::MotionParameters parameters(get_global_transform(), motion, margin);
+		parameters.recovery_as_collision = true; // Also report collisions generated only from recovery.
+
+		Vector2 prev_position = parameters.from.columns[2];
+
+		PhysicsServer2D::MotionResult result;
+		bool collided = move_and_collide(parameters, result, false, !sliding_enabled);
+
+		last_motion = result.travel;
+
+		if (collided) {
+			motion_results.push_back(result);
+			_set_collision_direction(result);
+
+			// If we hit a ceiling platform, we set the vertical velocity to at least the platform one.
+			if (on_ceiling &amp;&amp; result.collider_velocity != Vector2() &amp;&amp; result.collider_velocity.dot(up_direction) &lt; 0) {
+				// If ceiling sliding is on, only apply when the ceiling is flat or when the motion is upward.
+				if (!slide_on_ceiling || motion.dot(up_direction) &lt; 0 || (result.collision_normal + up_direction).length() &lt; 0.01) {
+					apply_ceiling_velocity = true;
+					Vector2 ceiling_vertical_velocity = up_direction * up_direction.dot(result.collider_velocity);
+					Vector2 motion_vertical_velocity = up_direction * up_direction.dot(velocity);
+					if (motion_vertical_velocity.dot(up_direction) &gt; 0 || ceiling_vertical_velocity.length_squared() &gt; motion_vertical_velocity.length_squared()) {
+						velocity = ceiling_vertical_velocity + velocity.slide(up_direction);
+					}
+				}
+			}
+
+			if (on_floor &amp;&amp; floor_stop_on_slope &amp;&amp; (velocity.normalized() + up_direction).length() &lt; 0.01) {
+				Transform2D gt = get_global_transform();
+				if (result.travel.length() &lt;= margin + CMP_EPSILON) {
+					gt.columns[2] -= result.travel;
+				}
+				set_global_transform(gt);
+				velocity = Vector2();
+				last_motion = Vector2();
+				motion = Vector2();
+				break;
+			}
+
+			if (result.remainder.is_zero_approx()) {
+				motion = Vector2();
+				break;
+			}
+
+			// Move on floor only checks.
+			if (floor_block_on_wall &amp;&amp; on_wall &amp;&amp; motion_slide_up.dot(result.collision_normal) &lt;= 0) {
+				// Avoid to move forward on a wall if floor_block_on_wall is true.
+				if (p_was_on_floor &amp;&amp; !on_floor &amp;&amp; !vel_dir_facing_up) {
+					// If the movement is large the body can be prevented from reaching the walls.
+					if (result.travel.length() &lt;= margin + CMP_EPSILON) {
+						// Cancels the motion.
+						Transform2D gt = get_global_transform();
+						gt.columns[2] -= result.travel;
+						set_global_transform(gt);
+					}
+					// Determines if you are on the ground.
+					_snap_on_floor(true, false, true);
+					velocity = Vector2();
+					last_motion = Vector2();
+					motion = Vector2();
+					break;
+				}
+				// Prevents the body from being able to climb a slope when it moves forward against the wall.
+				else if (!on_floor) {
+					motion = up_direction * up_direction.dot(result.remainder);
+					motion = motion.slide(result.collision_normal);
+				} else {
+					motion = result.remainder;
+				}
+			}
+			// Constant Speed when the slope is upward.
+			else if (floor_constant_speed &amp;&amp; is_on_floor_only() &amp;&amp; can_apply_constant_speed &amp;&amp; p_was_on_floor &amp;&amp; motion.dot(result.collision_normal) &lt; 0) {
+				can_apply_constant_speed = false;
+				Vector2 motion_slide_norm = result.remainder.slide(result.collision_normal).normalized();
+				motion = motion_slide_norm * (motion_slide_up.length() - result.travel.slide(up_direction).length() - last_travel.slide(up_direction).length());
+			}
+			// Regular sliding, the last part of the test handle the case when you don&#x27;t want to slide on the ceiling.
+			else if ((sliding_enabled || !on_floor) &amp;&amp; (!on_ceiling || slide_on_ceiling || !vel_dir_facing_up) &amp;&amp; !apply_ceiling_velocity) {
+				Vector2 slide_motion = result.remainder.slide(result.collision_normal);
+				if (slide_motion.dot(velocity) &gt; 0.0) {
+					motion = slide_motion;
+				} else {
+					motion = Vector2();
+				}
+				if (slide_on_ceiling &amp;&amp; on_ceiling) {
+					// Apply slide only in the direction of the input motion, otherwise just stop to avoid jittering when moving against a wall.
+					if (vel_dir_facing_up) {
+						velocity = velocity.slide(result.collision_normal);
+					} else {
+						// Avoid acceleration in slope when falling.
+						velocity = up_direction * up_direction.dot(velocity);
+					}
+				}
+			}
+			// No sliding on first attempt to keep floor motion stable when possible.
+			else {
+				motion = result.remainder;
+				if (on_ceiling &amp;&amp; !slide_on_ceiling &amp;&amp; vel_dir_facing_up) {
+					velocity = velocity.slide(up_direction);
+					motion = motion.slide(up_direction);
+				}
+			}
+
+			last_travel = result.travel;
+		}
+		// When you move forward in a downward slope you don’t collide because you will be in the air.
+		// This test ensures that constant speed is applied, only if the player is still on the ground after the snap is applied.
+		else if (floor_constant_speed &amp;&amp; first_slide &amp;&amp; _on_floor_if_snapped(p_was_on_floor, vel_dir_facing_up)) {
+			can_apply_constant_speed = false;
+			sliding_enabled = true;
+			Transform2D gt = get_global_transform();
+			gt.columns[2] = prev_position;
+			set_global_transform(gt);
+
+			Vector2 motion_slide_norm = motion.slide(prev_floor_normal).normalized();
+			motion = motion_slide_norm * (motion_slide_up.length());
+			collided = true;
+		}
+
+		can_apply_constant_speed = !can_apply_constant_speed &amp;&amp; !sliding_enabled;
+		sliding_enabled = true;
+		first_slide = false;
+
+		if (!collided || motion.is_zero_approx()) {
+			break;
+		}
+	}
+
+	_snap_on_floor(p_was_on_floor, vel_dir_facing_up);
+
+	// Scales the horizontal velocity according to the wall slope.
+	if (is_on_wall_only() &amp;&amp; motion_slide_up.dot(motion_results.get(0).collision_normal) &lt; 0) {
+		Vector2 slide_motion = velocity.slide(motion_results.get(0).collision_normal);
+		if (motion_slide_up.dot(slide_motion) &lt; 0) {
+			velocity = up_direction * up_direction.dot(velocity);
+		} else {
+			// Keeps the vertical motion from velocity and add the horizontal motion of the projection.
+			velocity = up_direction * up_direction.dot(velocity) + slide_motion.slide(up_direction);
+		}
+	}
+
+	// Reset the gravity accumulation when touching the ground.
+	if (on_floor &amp;&amp; !vel_dir_facing_up) {
+		velocity = velocity.slide(up_direction);
+	}
+}</pre></details></section><section><h2 id="f2"><code>void CharacterBody2D::_move_and_slide_floating(double p_delta)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L289-L336">Строки 289–336</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::_move_and_slide_floating</code>, <code>motion_results.push_back</code>, <code>remainder.is_zero_approx</code>, <code>result.get_angle</code>, <code>velocity.normalized</code>, <code>remainder.slide</code>, <code>motion.length</code>, <code>travel.length</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::_move_and_slide_floating(double p_delta) {
+	Vector2 motion = velocity * p_delta;
+
+	platform_rid = RID();
+	platform_object_id = ObjectID();
+	floor_normal = Vector2();
+	platform_velocity = Vector2();
+
+	bool first_slide = true;
+	for (int iteration = 0; iteration &lt; max_slides; ++iteration) {
+		PhysicsServer2D::MotionParameters parameters(get_global_transform(), motion, margin);
+		parameters.recovery_as_collision = true; // Also report collisions generated only from recovery.
+
+		PhysicsServer2D::MotionResult result;
+		bool collided = move_and_collide(parameters, result, false, false);
+
+		last_motion = result.travel;
+
+		if (collided) {
+			motion_results.push_back(result);
+			_set_collision_direction(result);
+
+			if (result.remainder.is_zero_approx()) {
+				motion = Vector2();
+				break;
+			}
+
+			if (wall_min_slide_angle != 0 &amp;&amp; result.get_angle(-velocity.normalized()) &lt; wall_min_slide_angle + FLOOR_ANGLE_THRESHOLD) {
+				motion = Vector2();
+			} else if (first_slide) {
+				Vector2 motion_slide_norm = result.remainder.slide(result.collision_normal).normalized();
+				motion = motion_slide_norm * (motion.length() - result.travel.length());
+			} else {
+				motion = result.remainder.slide(result.collision_normal);
+			}
+
+			if (motion.dot(velocity) &lt;= 0.0) {
+				motion = Vector2();
+			}
+		}
+
+		if (!collided || motion.is_zero_approx()) {
+			break;
+		}
+
+		first_slide = false;
+	}
+}</pre></details></section><section><h2 id="f3"><code>void CharacterBody2D::apply_floor_snap()</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-c05913d17f174b">CharacterBody2D.apply_floor_snap</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L337-L339">Строки 337–339</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::apply_floor_snap</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::apply_floor_snap() {
+	_apply_floor_snap();
+}</pre></details></section><section><h2 id="f4"><code>void CharacterBody2D::_apply_floor_snap(bool p_wall_as_floor)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L342-L376">Строки 342–376</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::_apply_floor_snap</code>, <code>result.get_angle</code>, <code>travel.length</code>, <code>up_direction.dot</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::_apply_floor_snap(bool p_wall_as_floor) {
+	if (on_floor) {
+		return;
+	}
+
+	// Snap by at least collision margin to keep floor state consistent.
+	real_t length = MAX(floor_snap_length, margin);
+
+	PhysicsServer2D::MotionParameters parameters(get_global_transform(), -up_direction * length, margin);
+	parameters.recovery_as_collision = true; // Also report collisions generated only from recovery.
+	parameters.collide_separation_ray = true;
+
+	PhysicsServer2D::MotionResult result;
+	if (move_and_collide(parameters, result, true, false)) {
+		if ((result.get_angle(up_direction) &lt;= floor_max_angle + FLOOR_ANGLE_THRESHOLD) ||
+				(p_wall_as_floor &amp;&amp; result.get_angle(-up_direction) &gt; floor_max_angle + FLOOR_ANGLE_THRESHOLD)) {
+			on_floor = true;
+			floor_normal = result.collision_normal;
+			_set_platform_data(result);
+
+			// Ensure that we only move the body along the up axis, because
+			// move_and_collide may stray the object a bit when getting it unstuck.
+			// Canceling this motion should not affect move_and_slide, as previous
+			// calls to move_and_collide already took care of freeing the body.
+			if (result.travel.length() &gt; margin) {
+				result.travel = up_direction * up_direction.dot(result.travel);
+			} else {
+				result.travel = Vector2();
+			}
+
+			parameters.from.columns[2] += result.travel;
+			set_global_transform(parameters.from);
+		}
+	}
+}</pre></details></section><section><h2 id="f5"><code>void CharacterBody2D::_snap_on_floor(bool p_was_on_floor,bool p_vel_dir_facing_up,bool p_wall_as_floor)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L378-L384">Строки 378–384</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::_snap_on_floor</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::_snap_on_floor(bool p_was_on_floor, bool p_vel_dir_facing_up, bool p_wall_as_floor) {
+	if (on_floor || !p_was_on_floor || p_vel_dir_facing_up) {
+		return;
+	}
+
+	_apply_floor_snap(p_wall_as_floor);
+}</pre></details></section><section><h2 id="f6"><code>bool CharacterBody2D::_on_floor_if_snapped(bool p_was_on_floor,bool p_vel_dir_facing_up)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L386-L406">Строки 386–406</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::_on_floor_if_snapped</code>, <code>result.get_angle</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody2D::_on_floor_if_snapped(bool p_was_on_floor, bool p_vel_dir_facing_up) {
+	if (up_direction == Vector2() || on_floor || !p_was_on_floor || p_vel_dir_facing_up) {
+		return false;
+	}
+
+	// Snap by at least collision margin to keep floor state consistent.
+	real_t length = MAX(floor_snap_length, margin);
+
+	PhysicsServer2D::MotionParameters parameters(get_global_transform(), -up_direction * length, margin);
+	parameters.recovery_as_collision = true; // Also report collisions generated only from recovery.
+	parameters.collide_separation_ray = true;
+
+	PhysicsServer2D::MotionResult result;
+	if (move_and_collide(parameters, result, true, false)) {
+		if (result.get_angle(up_direction) &lt;= floor_max_angle + FLOOR_ANGLE_THRESHOLD) {
+			return true;
+		}
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f7"><code>void CharacterBody2D::_set_collision_direction(const PhysicsServer2D::MotionResult &amp; p_result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L408-L423">Строки 408–423</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::_set_collision_direction</code>, <code>p_result.get_angle</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::_set_collision_direction(const PhysicsServer2D::MotionResult &amp;p_result) {
+	if (motion_mode == MOTION_MODE_GROUNDED &amp;&amp; p_result.get_angle(up_direction) &lt;= floor_max_angle + FLOOR_ANGLE_THRESHOLD) { //floor
+		on_floor = true;
+		floor_normal = p_result.collision_normal;
+		_set_platform_data(p_result);
+	} else if (motion_mode == MOTION_MODE_GROUNDED &amp;&amp; p_result.get_angle(-up_direction) &lt;= floor_max_angle + FLOOR_ANGLE_THRESHOLD) { //ceiling
+		on_ceiling = true;
+	} else {
+		on_wall = true;
+		wall_normal = p_result.collision_normal;
+		// Don&#x27;t apply wall velocity when the collider is a CharacterBody2D.
+		if (ObjectDB::get_instance&lt;CharacterBody2D&gt;(p_result.collider_id) == nullptr) {
+			_set_platform_data(p_result);
+		}
+	}
+}</pre></details></section><section><h2 id="f8"><code>void CharacterBody2D::_set_platform_data(const PhysicsServer2D::MotionResult &amp; p_result)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L425-L445">Строки 425–445</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::_set_platform_data</code>, <code>PhysicsServer2D::get_singleton</code>, <code>bs-&gt;get_collision_layer</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::_set_platform_data(const PhysicsServer2D::MotionResult &amp;p_result) {
+	PhysicsDirectBodyState2D *bs = PhysicsServer2D::get_singleton()-&gt;body_get_direct_state(p_result.collider);
+	if (bs == nullptr) {
+		return;
+	}
+
+	platform_rid = p_result.collider;
+	platform_object_id = p_result.collider_id;
+	platform_velocity = p_result.collider_velocity;
+
+#ifndef DISABLE_DEPRECATED
+	// Try to accommodate for any physics extensions that have yet to implement `PhysicsDirectBodyState2D::get_collision_layer`.
+	PhysicsDirectBodyState2DExtension *bs_ext = Object::cast_to&lt;PhysicsDirectBodyState2DExtension&gt;(bs);
+	if (bs_ext != nullptr &amp;&amp; !GDVIRTUAL_IS_OVERRIDDEN_PTR(bs_ext, _get_collision_layer)) {
+		platform_layer = PhysicsServer2D::get_singleton()-&gt;body_get_collision_layer(p_result.collider);
+	} else
+#endif
+	{
+		platform_layer = bs-&gt;get_collision_layer();
+	}
+}</pre></details></section><section><h2 id="f9"><code>const Vector2 &amp; CharacterBody2D::get_velocity() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-ea966c76acefe9">CharacterBody2D.get_velocity</a></p><p>Возвращает <code>velocity</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L447-L449">Строки 447–449</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>velocity</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_velocity</code></p><details><summary>Текст исходника</summary><pre>const Vector2 &amp;CharacterBody2D::get_velocity() const {
+	return velocity;
+}</pre></details></section><section><h2 id="f10"><code>void CharacterBody2D::set_velocity(const Vector2 &amp; p_velocity)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-345e601e19d895">CharacterBody2D.set_velocity</a></p><p>Записывает <code>p_velocity</code> в <code>velocity</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L451-L453">Строки 451–453</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_velocity</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_velocity(const Vector2 &amp;p_velocity) {
+	velocity = p_velocity;
+}</pre></details></section><section><h2 id="f11"><code>bool CharacterBody2D::is_on_floor() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-281e9b9375bc21">CharacterBody2D.is_on_floor</a></p><p>Возвращает <code>on_floor</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L455-L457">Строки 455–457</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>on_floor</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::is_on_floor</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody2D::is_on_floor() const {
+	return on_floor;
+}</pre></details></section><section><h2 id="f12"><code>bool CharacterBody2D::is_on_floor_only() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-7160523f4ef992">CharacterBody2D.is_on_floor_only</a></p><p>Возвращает <code>on_floor &amp;&amp; !on_wall &amp;&amp; !on_ceiling</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L459-L461">Строки 459–461</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>on_floor &amp;&amp; !on_wall &amp;&amp; !on_ceiling</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::is_on_floor_only</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody2D::is_on_floor_only() const {
+	return on_floor &amp;&amp; !on_wall &amp;&amp; !on_ceiling;
+}</pre></details></section><section><h2 id="f13"><code>bool CharacterBody2D::is_on_wall() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-65e76e7bfda9e1">CharacterBody2D.is_on_wall</a></p><p>Возвращает <code>on_wall</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L463-L465">Строки 463–465</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>on_wall</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::is_on_wall</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody2D::is_on_wall() const {
+	return on_wall;
+}</pre></details></section><section><h2 id="f14"><code>bool CharacterBody2D::is_on_wall_only() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-c9ff12571b2d35">CharacterBody2D.is_on_wall_only</a></p><p>Возвращает <code>on_wall &amp;&amp; !on_floor &amp;&amp; !on_ceiling</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L467-L469">Строки 467–469</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>on_wall &amp;&amp; !on_floor &amp;&amp; !on_ceiling</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::is_on_wall_only</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody2D::is_on_wall_only() const {
+	return on_wall &amp;&amp; !on_floor &amp;&amp; !on_ceiling;
+}</pre></details></section><section><h2 id="f15"><code>bool CharacterBody2D::is_on_ceiling() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-8165e2e6c6f3b6">CharacterBody2D.is_on_ceiling</a></p><p>Возвращает <code>on_ceiling</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L471-L473">Строки 471–473</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>on_ceiling</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::is_on_ceiling</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody2D::is_on_ceiling() const {
+	return on_ceiling;
+}</pre></details></section><section><h2 id="f16"><code>bool CharacterBody2D::is_on_ceiling_only() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-043cca4d2e444a">CharacterBody2D.is_on_ceiling_only</a></p><p>Возвращает <code>on_ceiling &amp;&amp; !on_floor &amp;&amp; !on_wall</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L475-L477">Строки 475–477</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>on_ceiling &amp;&amp; !on_floor &amp;&amp; !on_wall</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::is_on_ceiling_only</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody2D::is_on_ceiling_only() const {
+	return on_ceiling &amp;&amp; !on_floor &amp;&amp; !on_wall;
+}</pre></details></section><section><h2 id="f17"><code>const Vector2 &amp; CharacterBody2D::get_floor_normal() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-561f2e3e45565b">CharacterBody2D.get_floor_normal</a></p><p>Возвращает <code>floor_normal</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L479-L481">Строки 479–481</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>floor_normal</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_floor_normal</code></p><details><summary>Текст исходника</summary><pre>const Vector2 &amp;CharacterBody2D::get_floor_normal() const {
+	return floor_normal;
+}</pre></details></section><section><h2 id="f18"><code>const Vector2 &amp; CharacterBody2D::get_wall_normal() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-3d4af90b36abe7">CharacterBody2D.get_wall_normal</a></p><p>Возвращает <code>wall_normal</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L483-L485">Строки 483–485</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>wall_normal</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_wall_normal</code></p><details><summary>Текст исходника</summary><pre>const Vector2 &amp;CharacterBody2D::get_wall_normal() const {
+	return wall_normal;
+}</pre></details></section><section><h2 id="f19"><code>const Vector2 &amp; CharacterBody2D::get_last_motion() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-292a0cc7552850">CharacterBody2D.get_last_motion</a></p><p>Возвращает <code>last_motion</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L487-L489">Строки 487–489</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>last_motion</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_last_motion</code></p><details><summary>Текст исходника</summary><pre>const Vector2 &amp;CharacterBody2D::get_last_motion() const {
+	return last_motion;
+}</pre></details></section><section><h2 id="f20"><code>Vector2 CharacterBody2D::get_position_delta() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-5276b336070657">CharacterBody2D.get_position_delta</a></p><p>Возвращает <code>get_global_transform().columns[2] - previous_position</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L491-L493">Строки 491–493</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>get_global_transform().columns[2] - previous_position</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_position_delta</code></p><details><summary>Текст исходника</summary><pre>Vector2 CharacterBody2D::get_position_delta() const {
+	return get_global_transform().columns[2] - previous_position;
+}</pre></details></section><section><h2 id="f21"><code>const Vector2 &amp; CharacterBody2D::get_real_velocity() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-81cdf0d8b895b2">CharacterBody2D.get_real_velocity</a></p><p>Возвращает <code>real_velocity</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L495-L497">Строки 495–497</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>real_velocity</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_real_velocity</code></p><details><summary>Текст исходника</summary><pre>const Vector2 &amp;CharacterBody2D::get_real_velocity() const {
+	return real_velocity;
+}</pre></details></section><section><h2 id="f22"><code>real_t CharacterBody2D::get_floor_angle(const Vector2 &amp; p_up_direction) const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-f8b70c4ebc7ba1">CharacterBody2D.get_floor_angle</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L499-L502">Строки 499–502</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(p_up_direction == Vector2(), 0);</code></p><p>Выражения возврата · <code>Math::acos(floor_normal.dot(p_up_direction))</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_floor_angle</code>, <code>Math::acos</code>, <code>floor_normal.dot</code></p><details><summary>Текст исходника</summary><pre>real_t CharacterBody2D::get_floor_angle(const Vector2 &amp;p_up_direction) const {
+	ERR_FAIL_COND_V(p_up_direction == Vector2(), 0);
+	return Math::acos(floor_normal.dot(p_up_direction));
+}</pre></details></section><section><h2 id="f23"><code>const Vector2 &amp; CharacterBody2D::get_platform_velocity() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-17a70f925a533a">CharacterBody2D.get_platform_velocity</a></p><p>Возвращает <code>platform_velocity</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L504-L506">Строки 504–506</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>platform_velocity</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_platform_velocity</code></p><details><summary>Текст исходника</summary><pre>const Vector2 &amp;CharacterBody2D::get_platform_velocity() const {
+	return platform_velocity;
+}</pre></details></section><section><h2 id="f24"><code>int CharacterBody2D::get_slide_collision_count() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-d81c58b4c5e73e">CharacterBody2D.get_slide_collision_count</a></p><p>Возвращает <code>motion_results.size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L508-L510">Строки 508–510</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>motion_results.size()</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_slide_collision_count</code>, <code>motion_results.size</code></p><details><summary>Текст исходника</summary><pre>int CharacterBody2D::get_slide_collision_count() const {
+	return motion_results.size();
+}</pre></details></section><section><h2 id="f25"><code>PhysicsServer2D::MotionResult CharacterBody2D::get_slide_collision(int p_bounce) const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-873abdde3d717a">CharacterBody2D.get_slide_collision</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L512-L515">Строки 512–515</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_bounce, motion_results.size(), PhysicsServer2D::MotionResult());</code></p><p>Выражения возврата · <code>motion_results[p_bounce]</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_slide_collision</code>, <code>motion_results.size</code>, <code>PhysicsServer2D::MotionResult</code></p><details><summary>Текст исходника</summary><pre>PhysicsServer2D::MotionResult CharacterBody2D::get_slide_collision(int p_bounce) const {
+	ERR_FAIL_INDEX_V(p_bounce, motion_results.size(), PhysicsServer2D::MotionResult());
+	return motion_results[p_bounce];
+}</pre></details></section><section><h2 id="f26"><code>Ref&lt;KinematicCollision2D&gt; CharacterBody2D::_get_slide_collision(int p_bounce)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L517-L531">Строки 517–531</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_bounce, motion_results.size(), Ref&lt;KinematicCollision2D&gt;());</code></p><p>Выражения возврата · <code>slide_colliders[p_bounce]</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::_get_slide_collision</code>, <code>motion_results.size</code>, <code>slide_colliders.size</code>, <code>slide_colliders.resize</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;KinematicCollision2D&gt; CharacterBody2D::_get_slide_collision(int p_bounce) {
+	ERR_FAIL_INDEX_V(p_bounce, motion_results.size(), Ref&lt;KinematicCollision2D&gt;());
+	if (p_bounce &gt;= slide_colliders.size()) {
+		slide_colliders.resize(p_bounce + 1);
+	}
+
+	// Create a new instance when the cached reference is invalid or still in use in script.
+	if (slide_colliders[p_bounce].is_null() || slide_colliders[p_bounce]-&gt;get_reference_count() &gt; 1) {
+		slide_colliders.write[p_bounce].instantiate();
+		slide_colliders.write[p_bounce]-&gt;owner_id = get_instance_id();
+	}
+
+	slide_colliders.write[p_bounce]-&gt;result = motion_results[p_bounce];
+	return slide_colliders[p_bounce];
+}</pre></details></section><section><h2 id="f27"><code>Ref&lt;KinematicCollision2D&gt; CharacterBody2D::_get_last_slide_collision()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L533-L538">Строки 533–538</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>Ref&lt;KinematicCollision2D&gt;()</code>, <code>_get_slide_collision(motion_results.size() - 1)</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::_get_last_slide_collision</code>, <code>motion_results.is_empty</code>, <code>motion_results.size</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;KinematicCollision2D&gt; CharacterBody2D::_get_last_slide_collision() {
+	if (motion_results.is_empty()) {
+		return Ref&lt;KinematicCollision2D&gt;();
+	}
+	return _get_slide_collision(motion_results.size() - 1);
+}</pre></details></section><section><h2 id="f28"><code>void CharacterBody2D::set_safe_margin(real_t p_margin)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-37a5712cb633d7">CharacterBody2D.set_safe_margin</a></p><p>Записывает <code>p_margin</code> в <code>margin</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L540-L542">Строки 540–542</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_safe_margin</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_safe_margin(real_t p_margin) {
+	margin = p_margin;
+}</pre></details></section><section><h2 id="f29"><code>real_t CharacterBody2D::get_safe_margin() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-dd094ad0fca851">CharacterBody2D.get_safe_margin</a></p><p>Возвращает <code>margin</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L544-L546">Строки 544–546</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>margin</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_safe_margin</code></p><details><summary>Текст исходника</summary><pre>real_t CharacterBody2D::get_safe_margin() const {
+	return margin;
+}</pre></details></section><section><h2 id="f30"><code>bool CharacterBody2D::is_floor_stop_on_slope_enabled() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-c009f615001e25">CharacterBody2D.is_floor_stop_on_slope_enabled</a></p><p>Возвращает <code>floor_stop_on_slope</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L548-L550">Строки 548–550</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>floor_stop_on_slope</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::is_floor_stop_on_slope_enabled</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody2D::is_floor_stop_on_slope_enabled() const {
+	return floor_stop_on_slope;
+}</pre></details></section><section><h2 id="f31"><code>void CharacterBody2D::set_floor_stop_on_slope_enabled(bool p_enabled)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-e412c696332481">CharacterBody2D.set_floor_stop_on_slope_enabled</a></p><p>Записывает <code>p_enabled</code> в <code>floor_stop_on_slope</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L552-L554">Строки 552–554</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_floor_stop_on_slope_enabled</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_floor_stop_on_slope_enabled(bool p_enabled) {
+	floor_stop_on_slope = p_enabled;
+}</pre></details></section><section><h2 id="f32"><code>bool CharacterBody2D::is_floor_constant_speed_enabled() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-7a03df563975bc">CharacterBody2D.is_floor_constant_speed_enabled</a></p><p>Возвращает <code>floor_constant_speed</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L556-L558">Строки 556–558</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>floor_constant_speed</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::is_floor_constant_speed_enabled</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody2D::is_floor_constant_speed_enabled() const {
+	return floor_constant_speed;
+}</pre></details></section><section><h2 id="f33"><code>void CharacterBody2D::set_floor_constant_speed_enabled(bool p_enabled)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-3e62b97f609df8">CharacterBody2D.set_floor_constant_speed_enabled</a></p><p>Записывает <code>p_enabled</code> в <code>floor_constant_speed</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L560-L562">Строки 560–562</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_floor_constant_speed_enabled</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_floor_constant_speed_enabled(bool p_enabled) {
+	floor_constant_speed = p_enabled;
+}</pre></details></section><section><h2 id="f34"><code>bool CharacterBody2D::is_floor_block_on_wall_enabled() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-bf5c6f5a77f2bb">CharacterBody2D.is_floor_block_on_wall_enabled</a></p><p>Возвращает <code>floor_block_on_wall</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L564-L566">Строки 564–566</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>floor_block_on_wall</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::is_floor_block_on_wall_enabled</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody2D::is_floor_block_on_wall_enabled() const {
+	return floor_block_on_wall;
+}</pre></details></section><section><h2 id="f35"><code>void CharacterBody2D::set_floor_block_on_wall_enabled(bool p_enabled)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-0de979edf955d7">CharacterBody2D.set_floor_block_on_wall_enabled</a></p><p>Записывает <code>p_enabled</code> в <code>floor_block_on_wall</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L568-L570">Строки 568–570</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_floor_block_on_wall_enabled</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_floor_block_on_wall_enabled(bool p_enabled) {
+	floor_block_on_wall = p_enabled;
+}</pre></details></section><section><h2 id="f36"><code>bool CharacterBody2D::is_slide_on_ceiling_enabled() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-16fe6e2b82e857">CharacterBody2D.is_slide_on_ceiling_enabled</a></p><p>Возвращает <code>slide_on_ceiling</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L572-L574">Строки 572–574</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>slide_on_ceiling</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::is_slide_on_ceiling_enabled</code></p><details><summary>Текст исходника</summary><pre>bool CharacterBody2D::is_slide_on_ceiling_enabled() const {
+	return slide_on_ceiling;
+}</pre></details></section><section><h2 id="f37"><code>void CharacterBody2D::set_slide_on_ceiling_enabled(bool p_enabled)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-7bbbbaa245a651">CharacterBody2D.set_slide_on_ceiling_enabled</a></p><p>Записывает <code>p_enabled</code> в <code>slide_on_ceiling</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L576-L578">Строки 576–578</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_slide_on_ceiling_enabled</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_slide_on_ceiling_enabled(bool p_enabled) {
+	slide_on_ceiling = p_enabled;
+}</pre></details></section><section><h2 id="f38"><code>uint32_t CharacterBody2D::get_platform_floor_layers() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-56f53e1b30ccb0">CharacterBody2D.get_platform_floor_layers</a></p><p>Возвращает <code>platform_floor_layers</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L580-L582">Строки 580–582</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>platform_floor_layers</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_platform_floor_layers</code></p><details><summary>Текст исходника</summary><pre>uint32_t CharacterBody2D::get_platform_floor_layers() const {
+	return platform_floor_layers;
+}</pre></details></section><section><h2 id="f39"><code>void CharacterBody2D::set_platform_floor_layers(uint32_t p_exclude_layers)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-99598b7a0f2571">CharacterBody2D.set_platform_floor_layers</a></p><p>Записывает <code>p_exclude_layers</code> в <code>platform_floor_layers</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L584-L586">Строки 584–586</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_platform_floor_layers</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_platform_floor_layers(uint32_t p_exclude_layers) {
+	platform_floor_layers = p_exclude_layers;
+}</pre></details></section><section><h2 id="f40"><code>uint32_t CharacterBody2D::get_platform_wall_layers() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-c8e45a8d0d33cb">CharacterBody2D.get_platform_wall_layers</a></p><p>Возвращает <code>platform_wall_layers</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L588-L590">Строки 588–590</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>platform_wall_layers</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_platform_wall_layers</code></p><details><summary>Текст исходника</summary><pre>uint32_t CharacterBody2D::get_platform_wall_layers() const {
+	return platform_wall_layers;
+}</pre></details></section><section><h2 id="f41"><code>void CharacterBody2D::set_platform_wall_layers(uint32_t p_exclude_layers)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-8dfdbe2d7ef2ad">CharacterBody2D.set_platform_wall_layers</a></p><p>Записывает <code>p_exclude_layers</code> в <code>platform_wall_layers</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L592-L594">Строки 592–594</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_platform_wall_layers</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_platform_wall_layers(uint32_t p_exclude_layers) {
+	platform_wall_layers = p_exclude_layers;
+}</pre></details></section><section><h2 id="f42"><code>void CharacterBody2D::set_motion_mode(MotionMode p_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-119ed8ec8af85b">CharacterBody2D.set_motion_mode</a></p><p>Записывает <code>p_mode</code> в <code>motion_mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L596-L598">Строки 596–598</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_motion_mode</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_motion_mode(MotionMode p_mode) {
+	motion_mode = p_mode;
+}</pre></details></section><section><h2 id="f43"><code>CharacterBody2D::MotionMode CharacterBody2D::get_motion_mode() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-67b6d14f69a835">CharacterBody2D.get_motion_mode</a></p><p>Возвращает <code>motion_mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L600-L602">Строки 600–602</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>motion_mode</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_motion_mode</code></p><details><summary>Текст исходника</summary><pre>CharacterBody2D::MotionMode CharacterBody2D::get_motion_mode() const {
+	return motion_mode;
+}</pre></details></section><section><h2 id="f44"><code>void CharacterBody2D::set_platform_on_leave(PlatformOnLeave p_on_leave_apply_velocity)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-146666707d0cda">CharacterBody2D.set_platform_on_leave</a></p><p>Записывает <code>p_on_leave_apply_velocity</code> в <code>platform_on_leave</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L604-L606">Строки 604–606</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_platform_on_leave</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_platform_on_leave(PlatformOnLeave p_on_leave_apply_velocity) {
+	platform_on_leave = p_on_leave_apply_velocity;
+}</pre></details></section><section><h2 id="f45"><code>CharacterBody2D::PlatformOnLeave CharacterBody2D::get_platform_on_leave() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-0d27c8f9881301">CharacterBody2D.get_platform_on_leave</a></p><p>Возвращает <code>platform_on_leave</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L608-L610">Строки 608–610</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>platform_on_leave</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_platform_on_leave</code></p><details><summary>Текст исходника</summary><pre>CharacterBody2D::PlatformOnLeave CharacterBody2D::get_platform_on_leave() const {
+	return platform_on_leave;
+}</pre></details></section><section><h2 id="f46"><code>int CharacterBody2D::get_max_slides() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-b0ee3710bcbe75">CharacterBody2D.get_max_slides</a></p><p>Возвращает <code>max_slides</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L612-L614">Строки 612–614</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>max_slides</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_max_slides</code></p><details><summary>Текст исходника</summary><pre>int CharacterBody2D::get_max_slides() const {
+	return max_slides;
+}</pre></details></section><section><h2 id="f47"><code>void CharacterBody2D::set_max_slides(int p_max_slides)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-c55834b132f73f">CharacterBody2D.set_max_slides</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L616-L619">Строки 616–619</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_max_slides &lt; 1);</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_max_slides</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_max_slides(int p_max_slides) {
+	ERR_FAIL_COND(p_max_slides &lt; 1);
+	max_slides = p_max_slides;
+}</pre></details></section><section><h2 id="f48"><code>real_t CharacterBody2D::get_floor_max_angle() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-7d5cc7cf224ff0">CharacterBody2D.get_floor_max_angle</a></p><p>Возвращает <code>floor_max_angle</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L621-L623">Строки 621–623</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>floor_max_angle</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_floor_max_angle</code></p><details><summary>Текст исходника</summary><pre>real_t CharacterBody2D::get_floor_max_angle() const {
+	return floor_max_angle;
+}</pre></details></section><section><h2 id="f49"><code>void CharacterBody2D::set_floor_max_angle(real_t p_radians)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-b29f9f1f800d49">CharacterBody2D.set_floor_max_angle</a></p><p>Записывает <code>p_radians</code> в <code>floor_max_angle</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L625-L627">Строки 625–627</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_floor_max_angle</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_floor_max_angle(real_t p_radians) {
+	floor_max_angle = p_radians;
+}</pre></details></section><section><h2 id="f50"><code>real_t CharacterBody2D::get_floor_snap_length()</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-c2a36d7cac4ba1">CharacterBody2D.get_floor_snap_length</a></p><p>Возвращает <code>floor_snap_length</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L629-L631">Строки 629–631</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>floor_snap_length</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_floor_snap_length</code></p><details><summary>Текст исходника</summary><pre>real_t CharacterBody2D::get_floor_snap_length() {
+	return floor_snap_length;
+}</pre></details></section><section><h2 id="f51"><code>void CharacterBody2D::set_floor_snap_length(real_t p_floor_snap_length)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-efbc18ad4cfb09">CharacterBody2D.set_floor_snap_length</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L633-L636">Строки 633–636</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_floor_snap_length &lt; 0);</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_floor_snap_length</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_floor_snap_length(real_t p_floor_snap_length) {
+	ERR_FAIL_COND(p_floor_snap_length &lt; 0);
+	floor_snap_length = p_floor_snap_length;
+}</pre></details></section><section><h2 id="f52"><code>real_t CharacterBody2D::get_wall_min_slide_angle() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-b66c901969f753">CharacterBody2D.get_wall_min_slide_angle</a></p><p>Возвращает <code>wall_min_slide_angle</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L638-L640">Строки 638–640</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>wall_min_slide_angle</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_wall_min_slide_angle</code></p><details><summary>Текст исходника</summary><pre>real_t CharacterBody2D::get_wall_min_slide_angle() const {
+	return wall_min_slide_angle;
+}</pre></details></section><section><h2 id="f53"><code>void CharacterBody2D::set_wall_min_slide_angle(real_t p_radians)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-1b6aeffd0f2121">CharacterBody2D.set_wall_min_slide_angle</a></p><p>Записывает <code>p_radians</code> в <code>wall_min_slide_angle</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L642-L644">Строки 642–644</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_wall_min_slide_angle</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_wall_min_slide_angle(real_t p_radians) {
+	wall_min_slide_angle = p_radians;
+}</pre></details></section><section><h2 id="f54"><code>const Vector2 &amp; CharacterBody2D::get_up_direction() const</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-a29df5c349c8a4">CharacterBody2D.get_up_direction</a></p><p>Возвращает <code>up_direction</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L646-L648">Строки 646–648</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Выражения возврата · <code>up_direction</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::get_up_direction</code></p><details><summary>Текст исходника</summary><pre>const Vector2 &amp;CharacterBody2D::get_up_direction() const {
+	return up_direction;
+}</pre></details></section><section><h2 id="f55"><code>void CharacterBody2D::set_up_direction(const Vector2 &amp; p_up_direction)</code></h2><p>Публичный контракт · <a href="../../api/type-CharacterBody2D.html#entry-85becd02f5beef">CharacterBody2D.set_up_direction</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L650-L653">Строки 650–653</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_up_direction == Vector2(), &quot;up_direction can&#x27;t be equal to Vector2.ZERO, consider using Floating motion mode instead.&quot;);</code></p><p>Вызовы в исходнике · <code>CharacterBody2D::set_up_direction</code>, <code>p_up_direction.normalized</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::set_up_direction(const Vector2 &amp;p_up_direction) {
+	ERR_FAIL_COND_MSG(p_up_direction == Vector2(), &quot;up_direction can&#x27;t be equal to Vector2.ZERO, consider using Floating motion mode instead.&quot;);
+	up_direction = p_up_direction.normalized();
+}</pre></details></section><section><h2 id="f56"><code>void CharacterBody2D::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L655-L668">Строки 655–668</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::_notification</code>, <code>motion_results.clear</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ENTER_TREE: {
+			// Reset move_and_slide() data.
+			on_floor = false;
+			platform_rid = RID();
+			platform_object_id = ObjectID();
+			on_ceiling = false;
+			on_wall = false;
+			motion_results.clear();
+			platform_velocity = Vector2();
+		} break;
+	}
+}</pre></details></section><section><h2 id="f57"><code>void CharacterBody2D::_validate_property(PropertyInfo &amp; p_property) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L670-L683">Строки 670–683</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::_validate_property</code>, <code>Engine::get_singleton</code>, <code>name.begins_with</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::_validate_property(PropertyInfo &amp;p_property) const {
+	if (!Engine::get_singleton()-&gt;is_editor_hint()) {
+		return;
+	}
+	if (motion_mode == MOTION_MODE_FLOATING) {
+		if (p_property.name.begins_with(&quot;floor_&quot;) || p_property.name == &quot;up_direction&quot; || p_property.name == &quot;slide_on_ceiling&quot;) {
+			p_property.usage = PROPERTY_USAGE_NO_EDITOR;
+		}
+	} else {
+		if (p_property.name == &quot;wall_min_slide_angle&quot;) {
+			p_property.usage = PROPERTY_USAGE_NO_EDITOR;
+		}
+	}
+}</pre></details></section><section><h2 id="f58"><code>void CharacterBody2D::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L685-L768">Строки 685–768</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void CharacterBody2D::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;move_and_slide&quot;), &amp;CharacterBody2D::move_and_slide);
+	ClassDB::bind_method(D_METHOD(&quot;apply_floor_snap&quot;), &amp;CharacterBody2D::apply_floor_snap);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_velocity&quot;, &quot;velocity&quot;), &amp;CharacterBody2D::set_velocity);
+	ClassDB::bind_method(D_METHOD(&quot;get_velocity&quot;), &amp;CharacterBody2D::get_velocity);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_safe_margin&quot;, &quot;margin&quot;), &amp;CharacterBody2D::set_safe_margin);
+	ClassDB::bind_method(D_METHOD(&quot;get_safe_margin&quot;), &amp;CharacterBody2D::get_safe_margin);
+	ClassDB::bind_method(D_METHOD(&quot;is_floor_stop_on_slope_enabled&quot;), &amp;CharacterBody2D::is_floor_stop_on_slope_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;set_floor_stop_on_slope_enabled&quot;, &quot;enabled&quot;), &amp;CharacterBody2D::set_floor_stop_on_slope_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;set_floor_constant_speed_enabled&quot;, &quot;enabled&quot;), &amp;CharacterBody2D::set_floor_constant_speed_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;is_floor_constant_speed_enabled&quot;), &amp;CharacterBody2D::is_floor_constant_speed_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;set_floor_block_on_wall_enabled&quot;, &quot;enabled&quot;), &amp;CharacterBody2D::set_floor_block_on_wall_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;is_floor_block_on_wall_enabled&quot;), &amp;CharacterBody2D::is_floor_block_on_wall_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;set_slide_on_ceiling_enabled&quot;, &quot;enabled&quot;), &amp;CharacterBody2D::set_slide_on_ceiling_enabled);
+	ClassDB::bind_method(D_METHOD(&quot;is_slide_on_ceiling_enabled&quot;), &amp;CharacterBody2D::is_slide_on_ceiling_enabled);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_platform_floor_layers&quot;, &quot;exclude_layer&quot;), &amp;CharacterBody2D::set_platform_floor_layers);
+	ClassDB::bind_method(D_METHOD(&quot;get_platform_floor_layers&quot;), &amp;CharacterBody2D::get_platform_floor_layers);
+	ClassDB::bind_method(D_METHOD(&quot;set_platform_wall_layers&quot;, &quot;exclude_layer&quot;), &amp;CharacterBody2D::set_platform_wall_layers);
+	ClassDB::bind_method(D_METHOD(&quot;get_platform_wall_layers&quot;), &amp;CharacterBody2D::get_platform_wall_layers);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_max_slides&quot;), &amp;CharacterBody2D::get_max_slides);
+	ClassDB::bind_method(D_METHOD(&quot;set_max_slides&quot;, &quot;max_slides&quot;), &amp;CharacterBody2D::set_max_slides);
+	ClassDB::bind_method(D_METHOD(&quot;get_floor_max_angle&quot;), &amp;CharacterBody2D::get_floor_max_angle);
+	ClassDB::bind_method(D_METHOD(&quot;set_floor_max_angle&quot;, &quot;radians&quot;), &amp;CharacterBody2D::set_floor_max_angle);
+	ClassDB::bind_method(D_METHOD(&quot;get_floor_snap_length&quot;), &amp;CharacterBody2D::get_floor_snap_length);
+	ClassDB::bind_method(D_METHOD(&quot;set_floor_snap_length&quot;, &quot;floor_snap_length&quot;), &amp;CharacterBody2D::set_floor_snap_length);
+	ClassDB::bind_method(D_METHOD(&quot;get_wall_min_slide_angle&quot;), &amp;CharacterBody2D::get_wall_min_slide_angle);
+	ClassDB::bind_method(D_METHOD(&quot;set_wall_min_slide_angle&quot;, &quot;radians&quot;), &amp;CharacterBody2D::set_wall_min_slide_angle);
+	ClassDB::bind_method(D_METHOD(&quot;get_up_direction&quot;), &amp;CharacterBody2D::get_up_direction);
+	ClassDB::bind_method(D_METHOD(&quot;set_up_direction&quot;, &quot;up_direction&quot;), &amp;CharacterBody2D::set_up_direction);
+	ClassDB::bind_method(D_METHOD(&quot;set_motion_mode&quot;, &quot;mode&quot;), &amp;CharacterBody2D::set_motion_mode);
+	ClassDB::bind_method(D_METHOD(&quot;get_motion_mode&quot;), &amp;CharacterBody2D::get_motion_mode);
+	ClassDB::bind_method(D_METHOD(&quot;set_platform_on_leave&quot;, &quot;on_leave_apply_velocity&quot;), &amp;CharacterBody2D::set_platform_on_leave);
+	ClassDB::bind_method(D_METHOD(&quot;get_platform_on_leave&quot;), &amp;CharacterBody2D::get_platform_on_leave);
+
+	ClassDB::bind_method(D_METHOD(&quot;is_on_floor&quot;), &amp;CharacterBody2D::is_on_floor);
+	ClassDB::bind_method(D_METHOD(&quot;is_on_floor_only&quot;), &amp;CharacterBody2D::is_on_floor_only);
+	ClassDB::bind_method(D_METHOD(&quot;is_on_ceiling&quot;), &amp;CharacterBody2D::is_on_ceiling);
+	ClassDB::bind_method(D_METHOD(&quot;is_on_ceiling_only&quot;), &amp;CharacterBody2D::is_on_ceiling_only);
+	ClassDB::bind_method(D_METHOD(&quot;is_on_wall&quot;), &amp;CharacterBody2D::is_on_wall);
+	ClassDB::bind_method(D_METHOD(&quot;is_on_wall_only&quot;), &amp;CharacterBody2D::is_on_wall_only);
+	ClassDB::bind_method(D_METHOD(&quot;get_floor_normal&quot;), &amp;CharacterBody2D::get_floor_normal);
+	ClassDB::bind_method(D_METHOD(&quot;get_wall_normal&quot;), &amp;CharacterBody2D::get_wall_normal);
+	ClassDB::bind_method(D_METHOD(&quot;get_last_motion&quot;), &amp;CharacterBody2D::get_last_motion);
+	ClassDB::bind_method(D_METHOD(&quot;get_position_delta&quot;), &amp;CharacterBody2D::get_position_delta);
+	ClassDB::bind_method(D_METHOD(&quot;get_real_velocity&quot;), &amp;CharacterBody2D::get_real_velocity);
+	ClassDB::bind_method(D_METHOD(&quot;get_floor_angle&quot;, &quot;up_direction&quot;), &amp;CharacterBody2D::get_floor_angle, DEFVAL(Vector2(0.0, -1.0)));
+	ClassDB::bind_method(D_METHOD(&quot;get_platform_velocity&quot;), &amp;CharacterBody2D::get_platform_velocity);
+	ClassDB::bind_method(D_METHOD(&quot;get_slide_collision_count&quot;), &amp;CharacterBody2D::get_slide_collision_count);
+	ClassDB::bind_method(D_METHOD(&quot;get_slide_collision&quot;, &quot;slide_idx&quot;), &amp;CharacterBody2D::_get_slide_collision);
+	ClassDB::bind_method(D_METHOD(&quot;get_last_slide_collision&quot;), &amp;CharacterBody2D::_get_last_slide_collision);
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;motion_mode&quot;, PROPERTY_HINT_ENUM, &quot;Grounded,Floating&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED), &quot;set_motion_mode&quot;, &quot;get_motion_mode&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, &quot;up_direction&quot;), &quot;set_up_direction&quot;, &quot;get_up_direction&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, &quot;velocity&quot;, PROPERTY_HINT_NONE, &quot;suffix:px/s&quot;, PROPERTY_USAGE_NO_EDITOR), &quot;set_velocity&quot;, &quot;get_velocity&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;slide_on_ceiling&quot;), &quot;set_slide_on_ceiling_enabled&quot;, &quot;is_slide_on_ceiling_enabled&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;max_slides&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR), &quot;set_max_slides&quot;, &quot;get_max_slides&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;wall_min_slide_angle&quot;, PROPERTY_HINT_RANGE, &quot;0,180,0.1,radians_as_degrees&quot;, PROPERTY_USAGE_DEFAULT), &quot;set_wall_min_slide_angle&quot;, &quot;get_wall_min_slide_angle&quot;);
+
+	ADD_GROUP(&quot;Floor&quot;, &quot;floor_&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;floor_stop_on_slope&quot;), &quot;set_floor_stop_on_slope_enabled&quot;, &quot;is_floor_stop_on_slope_enabled&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;floor_constant_speed&quot;), &quot;set_floor_constant_speed_enabled&quot;, &quot;is_floor_constant_speed_enabled&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;floor_block_on_wall&quot;), &quot;set_floor_block_on_wall_enabled&quot;, &quot;is_floor_block_on_wall_enabled&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;floor_max_angle&quot;, PROPERTY_HINT_RANGE, &quot;0,180,0.1,radians_as_degrees&quot;), &quot;set_floor_max_angle&quot;, &quot;get_floor_max_angle&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;floor_snap_length&quot;, PROPERTY_HINT_RANGE, &quot;0,32,0.1,or_greater,suffix:px&quot;), &quot;set_floor_snap_length&quot;, &quot;get_floor_snap_length&quot;);
+
+	ADD_GROUP(&quot;Moving Platform&quot;, &quot;platform_&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;platform_on_leave&quot;, PROPERTY_HINT_ENUM, &quot;Add Velocity,Add Upward Velocity,Do Nothing&quot;, PROPERTY_USAGE_DEFAULT), &quot;set_platform_on_leave&quot;, &quot;get_platform_on_leave&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;platform_floor_layers&quot;, PROPERTY_HINT_LAYERS_2D_PHYSICS), &quot;set_platform_floor_layers&quot;, &quot;get_platform_floor_layers&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;platform_wall_layers&quot;, PROPERTY_HINT_LAYERS_2D_PHYSICS), &quot;set_platform_wall_layers&quot;, &quot;get_platform_wall_layers&quot;);
+
+	ADD_GROUP(&quot;Collision&quot;, &quot;&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;safe_margin&quot;, PROPERTY_HINT_RANGE, &quot;0.001,256,0.001,suffix:px&quot;), &quot;set_safe_margin&quot;, &quot;get_safe_margin&quot;);
+
+	BIND_ENUM_CONSTANT(MOTION_MODE_GROUNDED);
+	BIND_ENUM_CONSTANT(MOTION_MODE_FLOATING);
+
+	BIND_ENUM_CONSTANT(PLATFORM_ON_LEAVE_ADD_VELOCITY);
+	BIND_ENUM_CONSTANT(PLATFORM_ON_LEAVE_ADD_UPWARD_VELOCITY);
+	BIND_ENUM_CONSTANT(PLATFORM_ON_LEAVE_DO_NOTHING);
+}</pre></details></section><section><h2 id="f59"><code>CharacterBody2D::CharacterBody2D()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/2d/physics/character_body_2d.cpp#L770-L772">Строки 770–772</a> · Объявление или определение<p><a href="../../api/type-CharacterBody2D.html">Справка CharacterBody2D</a></p><p>Вызовы в исходнике · <code>CharacterBody2D::CharacterBody2D</code></p><details><summary>Текст исходника</summary><pre>CharacterBody2D::CharacterBody2D() :
+		PhysicsBody2D(PhysicsServer2D::BODY_MODE_KINEMATIC) {
+}</pre></details></section></main></html>

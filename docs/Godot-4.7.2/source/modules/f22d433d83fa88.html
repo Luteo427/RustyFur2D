@@ -1,0 +1,87 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/websocket/remote_debugger_peer_websocket.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/websocket/remote_debugger_peer_websocket.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/remote_debugger_peer_websocket.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error RemoteDebuggerPeerWebSocket::connect_to_host(const String &amp; p_uri)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/remote_debugger_peer_websocket.cpp#L35-L58">Строки 35–58</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(ws_peer.is_null(), ERR_BUG);</code>, <code>ERR_FAIL_COND_V(err != OK, err);</code></p><p>Выражения возврата · <code>FAILED</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>RemoteDebuggerPeerWebSocket::connect_to_host</code>, <code>WebSocketPeer::create</code>, <code>ws_peer.is_null</code>, <code>protocols.push_back</code>, <code>ws_peer-&gt;set_supported_protocols</code>, <code>ws_peer-&gt;set_max_queued_packets</code>, <code>ws_peer-&gt;set_inbound_buffer_size</code>, <code>ws_peer-&gt;set_outbound_buffer_size</code></p><details><summary>Текст исходника</summary><pre>Error RemoteDebuggerPeerWebSocket::connect_to_host(const String &amp;p_uri) {
+	ws_peer = Ref&lt;WebSocketPeer&gt;(WebSocketPeer::create());
+	ERR_FAIL_COND_V(ws_peer.is_null(), ERR_BUG);
+
+	Vector&lt;String&gt; protocols;
+	protocols.push_back(&quot;binary&quot;); // Compatibility for emscripten TCP-to-WebSocket.
+
+	ws_peer-&gt;set_supported_protocols(protocols);
+	ws_peer-&gt;set_max_queued_packets(max_queued_messages);
+	ws_peer-&gt;set_inbound_buffer_size((1 &lt;&lt; 23) - 1);
+	ws_peer-&gt;set_outbound_buffer_size((1 &lt;&lt; 23) - 1);
+
+	Error err = ws_peer-&gt;connect_to_url(p_uri);
+	ERR_FAIL_COND_V(err != OK, err);
+
+	ws_peer-&gt;poll();
+	WebSocketPeer::State ready_state = ws_peer-&gt;get_ready_state();
+	if (ready_state != WebSocketPeer::STATE_CONNECTING &amp;&amp; ready_state != WebSocketPeer::STATE_OPEN) {
+		ERR_PRINT(vformat(&quot;Remote Debugger: Unable to connect. State: %s.&quot;, ws_peer-&gt;get_ready_state()));
+		return FAILED;
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f1"><code>bool RemoteDebuggerPeerWebSocket::is_peer_connected()</code></h2><p>Возвращает <code>ws_peer.is_valid() &amp;&amp; (ws_peer-&gt;get_ready_state() == WebSocketPeer::STATE_OPEN || ws_peer-&gt;get_ready_state() == WebSocketPeer::STATE_CONNECTING)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/remote_debugger_peer_websocket.cpp#L60-L62">Строки 60–62</a> · Объявление или определение<p>Выражения возврата · <code>ws_peer.is_valid() &amp;&amp; (ws_peer-&gt;get_ready_state() == WebSocketPeer::STATE_OPEN || ws_peer-&gt;get_ready_state() == WebSocketPeer::STATE_CONNECTING)</code></p><p>Вызовы в исходнике · <code>RemoteDebuggerPeerWebSocket::is_peer_connected</code>, <code>ws_peer.is_valid</code>, <code>ws_peer-&gt;get_ready_state</code></p><details><summary>Текст исходника</summary><pre>bool RemoteDebuggerPeerWebSocket::is_peer_connected() {
+	return ws_peer.is_valid() &amp;&amp; (ws_peer-&gt;get_ready_state() == WebSocketPeer::STATE_OPEN || ws_peer-&gt;get_ready_state() == WebSocketPeer::STATE_CONNECTING);
+}</pre></details></section><section><h2 id="f2"><code>void RemoteDebuggerPeerWebSocket::poll()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/remote_debugger_peer_websocket.cpp#L64-L82">Строки 64–82</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(ws_peer.is_null());</code></p><p>Вызовы в исходнике · <code>RemoteDebuggerPeerWebSocket::poll</code>, <code>ws_peer.is_null</code>, <code>ws_peer-&gt;poll</code>, <code>ws_peer-&gt;get_ready_state</code>, <code>ws_peer-&gt;get_available_packet_count</code>, <code>in_queue.size</code>, <code>ws_peer-&gt;get_var</code>, <code>var.get_type</code></p><details><summary>Текст исходника</summary><pre>void RemoteDebuggerPeerWebSocket::poll() {
+	ERR_FAIL_COND(ws_peer.is_null());
+	ws_peer-&gt;poll();
+
+	while (ws_peer-&gt;get_ready_state() == WebSocketPeer::STATE_OPEN &amp;&amp; ws_peer-&gt;get_available_packet_count() &gt; 0 &amp;&amp; in_queue.size() &lt; max_queued_messages) {
+		Variant var;
+		Error err = ws_peer-&gt;get_var(var);
+		ERR_CONTINUE(err != OK);
+		ERR_CONTINUE(var.get_type() != Variant::ARRAY);
+		in_queue.push_back(var);
+	}
+
+	while (ws_peer-&gt;get_ready_state() == WebSocketPeer::STATE_OPEN &amp;&amp; out_queue.size() &gt; 0) {
+		const Array var = out_queue.front()-&gt;get();
+		Error err = ws_peer-&gt;put_var(var);
+		ERR_BREAK(err != OK); // Peer buffer full?
+		out_queue.pop_front();
+	}
+}</pre></details></section><section><h2 id="f3"><code>int RemoteDebuggerPeerWebSocket::get_max_message_size() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/remote_debugger_peer_websocket.cpp#L84-L87">Строки 84–87</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(ws_peer.is_null(), 0);</code></p><p>Выражения возврата · <code>ws_peer-&gt;get_max_packet_size()</code></p><p>Вызовы в исходнике · <code>RemoteDebuggerPeerWebSocket::get_max_message_size</code>, <code>ws_peer.is_null</code>, <code>ws_peer-&gt;get_max_packet_size</code></p><details><summary>Текст исходника</summary><pre>int RemoteDebuggerPeerWebSocket::get_max_message_size() const {
+	ERR_FAIL_COND_V(ws_peer.is_null(), 0);
+	return ws_peer-&gt;get_max_packet_size();
+}</pre></details></section><section><h2 id="f4"><code>bool RemoteDebuggerPeerWebSocket::has_message()</code></h2><p>Возвращает <code>in_queue.size() &gt; 0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/remote_debugger_peer_websocket.cpp#L89-L91">Строки 89–91</a> · Объявление или определение<p>Выражения возврата · <code>in_queue.size() &gt; 0</code></p><p>Вызовы в исходнике · <code>RemoteDebuggerPeerWebSocket::has_message</code>, <code>in_queue.size</code></p><details><summary>Текст исходника</summary><pre>bool RemoteDebuggerPeerWebSocket::has_message() {
+	return in_queue.size() &gt; 0;
+}</pre></details></section><section><h2 id="f5"><code>Array RemoteDebuggerPeerWebSocket::get_message()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/remote_debugger_peer_websocket.cpp#L93-L98">Строки 93–98</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(in_queue.is_empty(), Array());</code></p><p>Выражения возврата · <code>msg</code></p><p>Вызовы в исходнике · <code>RemoteDebuggerPeerWebSocket::get_message</code>, <code>in_queue.is_empty</code>, <code>in_queue.front</code>, <code>in_queue.pop_front</code></p><details><summary>Текст исходника</summary><pre>Array RemoteDebuggerPeerWebSocket::get_message() {
+	ERR_FAIL_COND_V(in_queue.is_empty(), Array());
+	const Array msg = in_queue.front()-&gt;get();
+	in_queue.pop_front();
+	return msg;
+}</pre></details></section><section><h2 id="f6"><code>Error RemoteDebuggerPeerWebSocket::put_message(const Array &amp; p_arr)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/remote_debugger_peer_websocket.cpp#L100-L106">Строки 100–106</a> · Объявление или определение<p>Выражения возврата · <code>ERR_OUT_OF_MEMORY</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>RemoteDebuggerPeerWebSocket::put_message</code>, <code>out_queue.size</code>, <code>out_queue.push_back</code></p><details><summary>Текст исходника</summary><pre>Error RemoteDebuggerPeerWebSocket::put_message(const Array &amp;p_arr) {
+	if (out_queue.size() &gt;= max_queued_messages) {
+		return ERR_OUT_OF_MEMORY;
+	}
+	out_queue.push_back(p_arr);
+	return OK;
+}</pre></details></section><section><h2 id="f7"><code>void RemoteDebuggerPeerWebSocket::close()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/remote_debugger_peer_websocket.cpp#L108-L112">Строки 108–112</a> · Объявление или определение<p>Вызовы в исходнике · <code>RemoteDebuggerPeerWebSocket::close</code>, <code>ws_peer.is_valid</code>, <code>ws_peer.unref</code></p><details><summary>Текст исходника</summary><pre>void RemoteDebuggerPeerWebSocket::close() {
+	if (ws_peer.is_valid()) {
+		ws_peer.unref();
+	}
+}</pre></details></section><section><h2 id="f8"><code>bool RemoteDebuggerPeerWebSocket::can_block() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/remote_debugger_peer_websocket.cpp#L114-L120">Строки 114–120</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>RemoteDebuggerPeerWebSocket::can_block</code></p><details><summary>Текст исходника</summary><pre>bool RemoteDebuggerPeerWebSocket::can_block() const {
+#ifdef WEB_ENABLED
+	return false;
+#else
+	return true;
+#endif
+}</pre></details></section><section><h2 id="f9"><code>RemoteDebuggerPeerWebSocket::RemoteDebuggerPeerWebSocket(const Ref&lt;WebSocketPeer&gt; &amp; p_peer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/remote_debugger_peer_websocket.cpp#L122-L130">Строки 122–130</a> · Объявление или определение<p>Вызовы в исходнике · <code>RemoteDebuggerPeerWebSocket::RemoteDebuggerPeerWebSocket</code>, <code>ws_peer.is_valid</code>, <code>ws_peer-&gt;set_max_queued_packets</code>, <code>ws_peer-&gt;set_inbound_buffer_size</code>, <code>ws_peer-&gt;set_outbound_buffer_size</code></p><details><summary>Текст исходника</summary><pre>RemoteDebuggerPeerWebSocket::RemoteDebuggerPeerWebSocket(const Ref&lt;WebSocketPeer&gt; &amp;p_peer) {
+	max_queued_messages = (int)GLOBAL_GET(&quot;network/limits/debugger/max_queued_messages&quot;);
+	ws_peer = p_peer;
+	if (ws_peer.is_valid()) {
+		ws_peer-&gt;set_max_queued_packets(max_queued_messages);
+		ws_peer-&gt;set_inbound_buffer_size((1 &lt;&lt; 23) - 1);
+		ws_peer-&gt;set_outbound_buffer_size((1 &lt;&lt; 23) - 1);
+	}
+}</pre></details></section><section><h2 id="f10"><code>Ref&lt;RemoteDebuggerPeer&gt; RemoteDebuggerPeerWebSocket::create(const String &amp; p_uri)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/remote_debugger_peer_websocket.cpp#L132-L141">Строки 132–141</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!p_uri.begins_with(&quot;ws://&quot;) &amp;&amp; !p_uri.begins_with(&quot;wss://&quot;), nullptr);</code></p><p>Выражения возврата · <code>nullptr</code>, <code>peer</code></p><p>Вызовы в исходнике · <code>RemoteDebuggerPeerWebSocket::create</code>, <code>p_uri.begins_with</code>, <code>peer.instantiate</code>, <code>peer-&gt;connect_to_host</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;RemoteDebuggerPeer&gt; RemoteDebuggerPeerWebSocket::create(const String &amp;p_uri) {
+	ERR_FAIL_COND_V(!p_uri.begins_with(&quot;ws://&quot;) &amp;&amp; !p_uri.begins_with(&quot;wss://&quot;), nullptr);
+	Ref&lt;RemoteDebuggerPeerWebSocket&gt; peer;
+	peer.instantiate();
+	Error err = peer-&gt;connect_to_host(p_uri);
+	if (err != OK) {
+		return nullptr;
+	}
+	return peer;
+}</pre></details></section></main></html>

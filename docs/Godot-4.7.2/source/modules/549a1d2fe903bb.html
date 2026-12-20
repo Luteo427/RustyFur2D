@@ -1,0 +1,126 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/jolt_physics/spaces/jolt_job_system.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/jolt_physics/spaces/jolt_job_system.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp">Файл в релизе</a><section><h2 id="f0"><code>void JoltJobSystem::Job::_execute(void * p_user_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L40-L59">Строки 40–59</a> · Объявление или определение<p>Вызовы в исходнике · <code>Job::_execute</code>, <code>Time::get_singleton</code>, <code>job-&gt;Execute</code>, <code>timings_lock.lock</code>, <code>timings_lock.unlock</code>, <code>job-&gt;Release</code></p><details><summary>Текст исходника</summary><pre>void JoltJobSystem::Job::_execute(void *p_user_data) {
+	Job *job = static_cast&lt;Job *&gt;(p_user_data);
+
+#ifdef DEBUG_ENABLED
+	const uint64_t time_start = Time::get_singleton()-&gt;get_ticks_usec();
+#endif
+
+	job-&gt;Execute();
+
+#ifdef DEBUG_ENABLED
+	const uint64_t time_end = Time::get_singleton()-&gt;get_ticks_usec();
+	const uint64_t time_elapsed = time_end - time_start;
+
+	timings_lock.lock();
+	timings_by_job[job-&gt;name] += time_elapsed;
+	timings_lock.unlock();
+#endif
+
+	job-&gt;Release();
+}</pre></details></section><section><h2 id="f1"><code>JoltJobSystem::Job::Job(const char * p_name,JPH::ColorArg p_color,JPH::JobSystem * p_job_system,const JPH::JobSystem::JobFunction &amp; p_job_function,JPH::uint32 p_dependency_count)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L61-L68">Строки 61–68</a> · Объявление или определение<p>Вызовы в исходнике · <code>Job::Job</code>, <code>JobSystem::Job</code></p><details><summary>Текст исходника</summary><pre>JoltJobSystem::Job::Job(const char *p_name, JPH::ColorArg p_color, JPH::JobSystem *p_job_system, const JPH::JobSystem::JobFunction &amp;p_job_function, JPH::uint32 p_dependency_count) :
+		JPH::JobSystem::Job(p_name, p_color, p_job_system, p_job_function, p_dependency_count)
+#ifdef DEBUG_ENABLED
+		,
+		name(p_name)
+#endif
+{
+}</pre></details></section><section><h2 id="f2"><code>JoltJobSystem::Job::~Job()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L70-L74">Строки 70–74</a> · Объявление или определение<p>Вызовы в исходнике · <code>WorkerThreadPool::get_singleton</code></p><details><summary>Текст исходника</summary><pre>JoltJobSystem::Job::~Job() {
+	if (task_id != -1) {
+		WorkerThreadPool::get_singleton()-&gt;wait_for_task_completion(task_id);
+	}
+}</pre></details></section><section><h2 id="f3"><code>void JoltJobSystem::Job::push_completed(Job * p_job)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L76-L83">Строки 76–83</a> · Объявление или определение<p>Вызовы в исходнике · <code>Job::push_completed</code>, <code>completed_head.load</code>, <code>completed_head.compare_exchange_weak</code></p><details><summary>Текст исходника</summary><pre>void JoltJobSystem::Job::push_completed(Job *p_job) {
+	Job *prev_head = nullptr;
+
+	do {
+		prev_head = completed_head.load(std::memory_order_relaxed);
+		p_job-&gt;completed_next = prev_head;
+	} while (!completed_head.compare_exchange_weak(prev_head, p_job, std::memory_order_release, std::memory_order_relaxed));
+}</pre></details></section><section><h2 id="f4"><code>JoltJobSystem::Job * JoltJobSystem::Job::pop_completed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L85-L96">Строки 85–96</a> · Объявление или определение<p>Выражения возврата · <code>nullptr</code>, <code>prev_head</code></p><p>Вызовы в исходнике · <code>Job::pop_completed</code>, <code>completed_head.load</code>, <code>completed_head.compare_exchange_weak</code></p><details><summary>Текст исходника</summary><pre>JoltJobSystem::Job *JoltJobSystem::Job::pop_completed() {
+	Job *prev_head = nullptr;
+
+	do {
+		prev_head = completed_head.load(std::memory_order_relaxed);
+		if (prev_head == nullptr) {
+			return nullptr;
+		}
+	} while (!completed_head.compare_exchange_weak(prev_head, prev_head-&gt;completed_next, std::memory_order_acquire, std::memory_order_relaxed));
+
+	return prev_head;
+}</pre></details></section><section><h2 id="f5"><code>void JoltJobSystem::Job::queue()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L98-L106">Строки 98–106</a> · Объявление или определение<p>Вызовы в исходнике · <code>Job::queue</code>, <code>WorkerThreadPool::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void JoltJobSystem::Job::queue() {
+	AddRef();
+
+	// Ideally we would use Jolt&#x27;s actual job name here, but I&#x27;d rather not incur the overhead of a memory allocation or
+	// thread-safe lookup every time we create/queue a task. So instead we use the same cached description for all of them.
+	static const String task_name(&quot;Jolt Physics&quot;);
+
+	task_id = WorkerThreadPool::get_singleton()-&gt;add_native_task(&amp;_execute, this, true, task_name);
+}</pre></details></section><section><h2 id="f6"><code>int JoltJobSystem::GetMaxConcurrency() const</code></h2><p>Возвращает <code>thread_count</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L108-L110">Строки 108–110</a> · Объявление или определение<p>Выражения возврата · <code>thread_count</code></p><p>Вызовы в исходнике · <code>JoltJobSystem::GetMaxConcurrency</code></p><details><summary>Текст исходника</summary><pre>int JoltJobSystem::GetMaxConcurrency() const {
+	return thread_count;
+}</pre></details></section><section><h2 id="f7"><code>JPH::JobHandle JoltJobSystem::CreateJob(const char * p_name,JPH::ColorArg p_color,const JPH::JobSystem::JobFunction &amp; p_job_function,JPH::uint32 p_dependency_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L112-L138">Строки 112–138</a> · Объявление или определение<p>Выражения возврата · <code>job_handle</code></p><p>Вызовы в исходнике · <code>JoltJobSystem::CreateJob</code>, <code>jobs.ConstructObject</code>, <code>jobs.Get</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>JPH::JobHandle JoltJobSystem::CreateJob(const char *p_name, JPH::ColorArg p_color, const JPH::JobSystem::JobFunction &amp;p_job_function, JPH::uint32 p_dependency_count) {
+	Job *job = nullptr;
+
+	while (true) {
+		JPH::uint32 job_index = jobs.ConstructObject(p_name, p_color, this, p_job_function, p_dependency_count);
+
+		if (job_index != JPH::FixedSizeFreeList&lt;Job&gt;::cInvalidObjectIndex) {
+			job = &amp;jobs.Get(job_index);
+			break;
+		}
+
+		WARN_PRINT_ONCE(&quot;Jolt Physics job system exceeded the maximum number of jobs. This should not happen. Please report this. Waiting for jobs to become available...&quot;);
+
+		OS::get_singleton()-&gt;delay_usec(100);
+
+		_reclaim_jobs();
+	}
+
+	// This will increment the job&#x27;s reference count, so must happen before we queue the job
+	JPH::JobHandle job_handle(job);
+
+	if (p_dependency_count == 0) {
+		QueueJob(job);
+	}
+
+	return job_handle;
+}</pre></details></section><section><h2 id="f8"><code>void JoltJobSystem::QueueJob(JPH::JobSystem::Job * p_job)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L140-L142">Строки 140–142</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltJobSystem::QueueJob</code></p><details><summary>Текст исходника</summary><pre>void JoltJobSystem::QueueJob(JPH::JobSystem::Job *p_job) {
+	static_cast&lt;Job *&gt;(p_job)-&gt;queue();
+}</pre></details></section><section><h2 id="f9"><code>void JoltJobSystem::QueueJobs(JPH::JobSystem::Job ** p_jobs,JPH::uint p_job_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L144-L148">Строки 144–148</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltJobSystem::QueueJobs</code></p><details><summary>Текст исходника</summary><pre>void JoltJobSystem::QueueJobs(JPH::JobSystem::Job **p_jobs, JPH::uint p_job_count) {
+	for (JPH::uint i = 0; i &lt; p_job_count; ++i) {
+		QueueJob(p_jobs[i]);
+	}
+}</pre></details></section><section><h2 id="f10"><code>void JoltJobSystem::FreeJob(JPH::JobSystem::Job * p_job)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L150-L152">Строки 150–152</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltJobSystem::FreeJob</code>, <code>Job::push_completed</code></p><details><summary>Текст исходника</summary><pre>void JoltJobSystem::FreeJob(JPH::JobSystem::Job *p_job) {
+	Job::push_completed(static_cast&lt;Job *&gt;(p_job));
+}</pre></details></section><section><h2 id="f11"><code>void JoltJobSystem::_reclaim_jobs()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L154-L158">Строки 154–158</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltJobSystem::_reclaim_jobs</code>, <code>Job::pop_completed</code>, <code>jobs.DestructObject</code></p><details><summary>Текст исходника</summary><pre>void JoltJobSystem::_reclaim_jobs() {
+	while (Job *job = Job::pop_completed()) {
+		jobs.DestructObject(job);
+	}
+}</pre></details></section><section><h2 id="f12"><code>JoltJobSystem::JoltJobSystem()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L160-L164">Строки 160–164</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltJobSystem::JoltJobSystem</code>, <code>JPH::JobSystemWithBarrier</code>, <code>WorkerThreadPool::get_singleton</code>, <code>jobs.Init</code></p><details><summary>Текст исходника</summary><pre>JoltJobSystem::JoltJobSystem() :
+		JPH::JobSystemWithBarrier(JPH::cMaxPhysicsBarriers),
+		thread_count(MAX(1, WorkerThreadPool::get_singleton()-&gt;get_thread_count())) {
+	jobs.Init(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsJobs);
+}</pre></details></section><section><h2 id="f13"><code>void JoltJobSystem::pre_step()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L166-L168">Строки 166–168</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltJobSystem::pre_step</code></p><details><summary>Текст исходника</summary><pre>void JoltJobSystem::pre_step() {
+	// Nothing to do.
+}</pre></details></section><section><h2 id="f14"><code>void JoltJobSystem::post_step()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L170-L172">Строки 170–172</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltJobSystem::post_step</code></p><details><summary>Текст исходника</summary><pre>void JoltJobSystem::post_step() {
+	_reclaim_jobs();
+}</pre></details></section><section><h2 id="f15"><code>void JoltJobSystem::flush_timings()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/spaces/jolt_job_system.cpp#L176-L197">Строки 176–197</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltJobSystem::flush_timings</code>, <code>EngineDebugger::get_singleton</code>, <code>engine_debugger-&gt;is_profiling</code>, <code>timings.push_back</code>, <code>timings.push_front</code>, <code>engine_debugger-&gt;profiler_add_frame_data</code></p><details><summary>Текст исходника</summary><pre>void JoltJobSystem::flush_timings() {
+	const StringName profiler_name = SNAME(&quot;servers&quot;);
+
+	EngineDebugger *engine_debugger = EngineDebugger::get_singleton();
+
+	if (engine_debugger-&gt;is_profiling(profiler_name)) {
+		Array timings;
+
+		for (const KeyValue&lt;const void *, uint64_t&gt; &amp;E : timings_by_job) {
+			timings.push_back(static_cast&lt;const char *&gt;(E.key));
+			timings.push_back(USEC_TO_SEC(E.value));
+		}
+
+		timings.push_front(&quot;physics_3d&quot;);
+
+		engine_debugger-&gt;profiler_add_frame_data(profiler_name, timings);
+	}
+
+	for (KeyValue&lt;const void *, uint64_t&gt; &amp;E : timings_by_job) {
+		E.value = 0;
+	}
+}</pre></details></section></main></html>

@@ -1,0 +1,247 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/mp3/audio_stream_mp3.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/mp3/audio_stream_mp3.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp">Файл в релизе</a><section><h2 id="f0"><code>int AudioStreamPlaybackMP3::_mix_internal(AudioFrame * p_buffer,int p_frames)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L42-L104">Строки 42–104</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>frames_mixed_this_step</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::_mix_internal</code>, <code>mp3_stream-&gt;get_bpm</code>, <code>mp3_stream-&gt;get_beat_count</code></p><details><summary>Текст исходника</summary><pre>int AudioStreamPlaybackMP3::_mix_internal(AudioFrame *p_buffer, int p_frames) {
+	if (!active) {
+		return 0;
+	}
+
+	int todo = p_frames;
+
+	int frames_mixed_this_step = p_frames;
+
+	int beat_length_frames = -1;
+	bool use_loop = looping_override ? looping : mp3_stream-&gt;loop;
+
+	bool beat_loop = use_loop &amp;&amp; mp3_stream-&gt;get_bpm() &gt; 0 &amp;&amp; mp3_stream-&gt;get_beat_count() &gt; 0;
+	if (beat_loop) {
+		beat_length_frames = mp3_stream-&gt;get_beat_count() * mp3_stream-&gt;sample_rate * 60 / mp3_stream-&gt;get_bpm();
+	}
+
+	while (todo &amp;&amp; active) {
+		drmp3d_sample_t buf_frame[2];
+
+		int samples_mixed = drmp3_read_pcm_frames_f32(&amp;mp3d, 1, buf_frame);
+
+		if (samples_mixed) {
+			p_buffer[p_frames - todo] = AudioFrame(buf_frame[0], buf_frame[mp3d.channels - 1]);
+			if (loop_fade_remaining &lt; FADE_SIZE) {
+				p_buffer[p_frames - todo] += loop_fade[loop_fade_remaining] * (float(FADE_SIZE - loop_fade_remaining) / float(FADE_SIZE));
+				loop_fade_remaining++;
+			}
+			--todo;
+			++frames_mixed;
+
+			if (beat_loop &amp;&amp; (int)frames_mixed &gt;= beat_length_frames) {
+				for (int i = 0; i &lt; FADE_SIZE; i++) {
+					samples_mixed = drmp3_read_pcm_frames_f32(&amp;mp3d, 1, buf_frame);
+					loop_fade[i] = AudioFrame(buf_frame[0], buf_frame[mp3d.channels - 1]);
+					if (!samples_mixed) {
+						break;
+					}
+				}
+				loop_fade_remaining = 0;
+				seek(mp3_stream-&gt;loop_offset);
+				loops++;
+			}
+		}
+
+		else {
+			//EOF
+			if (use_loop) {
+				seek(mp3_stream-&gt;loop_offset);
+				loops++;
+			} else {
+				frames_mixed_this_step = p_frames - todo;
+				//fill remainder with silence
+				for (int i = p_frames - todo; i &lt; p_frames; i++) {
+					p_buffer[i] = AudioFrame(0, 0);
+				}
+				active = false;
+				todo = 0;
+			}
+		}
+	}
+	return frames_mixed_this_step;
+}</pre></details></section><section><h2 id="f1"><code>float AudioStreamPlaybackMP3::get_stream_sampling_rate()</code></h2><p>Возвращает <code>mp3_stream-&gt;sample_rate</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L106-L108">Строки 106–108</a> · Объявление или определение<p>Выражения возврата · <code>mp3_stream-&gt;sample_rate</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::get_stream_sampling_rate</code></p><details><summary>Текст исходника</summary><pre>float AudioStreamPlaybackMP3::get_stream_sampling_rate() {
+	return mp3_stream-&gt;sample_rate;
+}</pre></details></section><section><h2 id="f2"><code>void AudioStreamPlaybackMP3::start(double p_from_pos)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L110-L115">Строки 110–115</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::start</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackMP3::start(double p_from_pos) {
+	active = true;
+	seek(p_from_pos);
+	loops = 0;
+	begin_resample();
+}</pre></details></section><section><h2 id="f3"><code>void AudioStreamPlaybackMP3::stop()</code></h2><p>Записывает <code>false</code> в <code>active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L117-L119">Строки 117–119</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::stop</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackMP3::stop() {
+	active = false;
+}</pre></details></section><section><h2 id="f4"><code>bool AudioStreamPlaybackMP3::is_playing() const</code></h2><p>Возвращает <code>active</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L121-L123">Строки 121–123</a> · Объявление или определение<p>Выражения возврата · <code>active</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::is_playing</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamPlaybackMP3::is_playing() const {
+	return active;
+}</pre></details></section><section><h2 id="f5"><code>int AudioStreamPlaybackMP3::get_loop_count() const</code></h2><p>Возвращает <code>loops</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L125-L127">Строки 125–127</a> · Объявление или определение<p>Выражения возврата · <code>loops</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::get_loop_count</code></p><details><summary>Текст исходника</summary><pre>int AudioStreamPlaybackMP3::get_loop_count() const {
+	return loops;
+}</pre></details></section><section><h2 id="f6"><code>double AudioStreamPlaybackMP3::get_playback_position() const</code></h2><p>Возвращает <code>double(frames_mixed) / mp3_stream-&gt;sample_rate</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L129-L131">Строки 129–131</a> · Объявление или определение<p>Выражения возврата · <code>double(frames_mixed) / mp3_stream-&gt;sample_rate</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::get_playback_position</code></p><details><summary>Текст исходника</summary><pre>double AudioStreamPlaybackMP3::get_playback_position() const {
+	return double(frames_mixed) / mp3_stream-&gt;sample_rate;
+}</pre></details></section><section><h2 id="f7"><code>void AudioStreamPlaybackMP3::seek(double p_time)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L133-L144">Строки 133–144</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::seek</code>, <code>mp3_stream-&gt;get_length</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackMP3::seek(double p_time) {
+	if (!active) {
+		return;
+	}
+
+	if (p_time &gt;= mp3_stream-&gt;get_length()) {
+		p_time = 0;
+	}
+
+	frames_mixed = uint32_t(mp3_stream-&gt;sample_rate * p_time);
+	drmp3_seek_to_pcm_frame(&amp;mp3d, (uint64_t)frames_mixed);
+}</pre></details></section><section><h2 id="f8"><code>void AudioStreamPlaybackMP3::tag_used_streams()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L146-L148">Строки 146–148</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::tag_used_streams</code>, <code>mp3_stream-&gt;tag_used</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackMP3::tag_used_streams() {
+	mp3_stream-&gt;tag_used(get_playback_position());
+}</pre></details></section><section><h2 id="f9"><code>void AudioStreamPlaybackMP3::set_is_sample(bool p_is_sample)</code></h2><p>Записывает <code>p_is_sample</code> в <code>_is_sample</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L150-L152">Строки 150–152</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::set_is_sample</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackMP3::set_is_sample(bool p_is_sample) {
+	_is_sample = p_is_sample;
+}</pre></details></section><section><h2 id="f10"><code>bool AudioStreamPlaybackMP3::get_is_sample() const</code></h2><p>Возвращает <code>_is_sample</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L154-L156">Строки 154–156</a> · Объявление или определение<p>Выражения возврата · <code>_is_sample</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::get_is_sample</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamPlaybackMP3::get_is_sample() const {
+	return _is_sample;
+}</pre></details></section><section><h2 id="f11"><code>Ref&lt;AudioSamplePlayback&gt; AudioStreamPlaybackMP3::get_sample_playback() const</code></h2><p>Возвращает <code>sample_playback</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L158-L160">Строки 158–160</a> · Объявление или определение<p>Выражения возврата · <code>sample_playback</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::get_sample_playback</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioSamplePlayback&gt; AudioStreamPlaybackMP3::get_sample_playback() const {
+	return sample_playback;
+}</pre></details></section><section><h2 id="f12"><code>void AudioStreamPlaybackMP3::set_sample_playback(const Ref&lt;AudioSamplePlayback&gt; &amp; p_playback)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L162-L167">Строки 162–167</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::set_sample_playback</code>, <code>sample_playback.is_valid</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackMP3::set_sample_playback(const Ref&lt;AudioSamplePlayback&gt; &amp;p_playback) {
+	sample_playback = p_playback;
+	if (sample_playback.is_valid()) {
+		sample_playback-&gt;stream_playback = Ref&lt;AudioStreamPlayback&gt;(this);
+	}
+}</pre></details></section><section><h2 id="f13"><code>void AudioStreamPlaybackMP3::set_parameter(const StringName &amp; p_name,const Variant &amp; p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L169-L179">Строки 169–179</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::set_parameter</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamPlaybackMP3::set_parameter(const StringName &amp;p_name, const Variant &amp;p_value) {
+	if (p_name == SNAME(&quot;looping&quot;)) {
+		if (p_value == Variant()) {
+			looping_override = false;
+			looping = false;
+		} else {
+			looping_override = true;
+			looping = p_value;
+		}
+	}
+}</pre></details></section><section><h2 id="f14"><code>Variant AudioStreamPlaybackMP3::get_parameter(const StringName &amp; p_name) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L181-L186">Строки 181–186</a> · Объявление или определение<p>Выражения возврата · <code>looping</code>, <code>Variant()</code></p><p>Вызовы в исходнике · <code>AudioStreamPlaybackMP3::get_parameter</code></p><details><summary>Текст исходника</summary><pre>Variant AudioStreamPlaybackMP3::get_parameter(const StringName &amp;p_name) const {
+	if (looping_override &amp;&amp; p_name == SNAME(&quot;looping&quot;)) {
+		return looping;
+	}
+	return Variant();
+}</pre></details></section><section><h2 id="f15"><code>AudioStreamPlaybackMP3::~AudioStreamPlaybackMP3()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L188-L190">Строки 188–190</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>AudioStreamPlaybackMP3::~AudioStreamPlaybackMP3() {
+	drmp3_uninit(&amp;mp3d);
+}</pre></details></section><section><h2 id="f16"><code>Ref&lt;AudioStreamPlayback&gt; AudioStreamMP3::instantiate_playback()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L192-L212">Строки 192–212</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(!success, Ref&lt;AudioStreamPlaybackMP3&gt;());</code></p><p>Выражения возврата · <code>mp3s</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::instantiate_playback</code>, <code>data.is_empty</code>, <code>mp3s.instantiate</code>, <code>data.ptr</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioStreamPlayback&gt; AudioStreamMP3::instantiate_playback() {
+	Ref&lt;AudioStreamPlaybackMP3&gt; mp3s;
+
+	ERR_FAIL_COND_V_MSG(data.is_empty(), mp3s,
+			&quot;This AudioStreamMP3 does not have an audio file assigned &quot;
+			&quot;to it. AudioStreamMP3 should not be created from the &quot;
+			&quot;inspector or with `.new()`. Instead, load an audio file.&quot;);
+
+	mp3s.instantiate();
+	mp3s-&gt;mp3_stream = Ref&lt;AudioStreamMP3&gt;(this);
+
+	int success = drmp3_init_memory(&amp;mp3s-&gt;mp3d, data.ptr(), data_len, (drmp3_allocation_callbacks *)&amp;dr_alloc_calls);
+
+	mp3s-&gt;frames_mixed = 0;
+	mp3s-&gt;active = false;
+	mp3s-&gt;loops = 0;
+
+	ERR_FAIL_COND_V(!success, Ref&lt;AudioStreamPlaybackMP3&gt;());
+
+	return mp3s;
+}</pre></details></section><section><h2 id="f17"><code>String AudioStreamMP3::get_stream_name() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L214-L216">Строки 214–216</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Выражения возврата · <code>&quot;&quot;</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::get_stream_name</code></p><details><summary>Текст исходника</summary><pre>String AudioStreamMP3::get_stream_name() const {
+	return &quot;&quot;; //return stream_name;
+}</pre></details></section><section><h2 id="f18"><code>void AudioStreamMP3::clear_data()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L218-L220">Строки 218–220</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Вызовы в исходнике · <code>AudioStreamMP3::clear_data</code>, <code>data.clear</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamMP3::clear_data() {
+	data.clear();
+}</pre></details></section><section><h2 id="f19"><code>void AudioStreamMP3::set_data(const Vector&lt;uint8_t&gt; &amp; p_data)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-f96b2ec0d7f270">AudioStreamMP3.set_data</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L222-L241">Строки 222–241</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Проверки в теле · <code>ERR_FAIL_MSG(&quot;Failed to decode mp3 file. Make sure it is a valid mp3 audio file.&quot;);</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::set_data</code>, <code>p_data.size</code>, <code>p_data.ptr</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamMP3::set_data(const Vector&lt;uint8_t&gt; &amp;p_data) {
+	int src_data_len = p_data.size();
+
+	drmp3 *mp3d = memnew(drmp3);
+	int success = drmp3_init_memory(mp3d, p_data.ptr(), src_data_len, (drmp3_allocation_callbacks *)&amp;dr_alloc_calls);
+	if (!success || mp3d-&gt;sampleRate == 0) {
+		memdelete(mp3d);
+		ERR_FAIL_MSG(&quot;Failed to decode mp3 file. Make sure it is a valid mp3 audio file.&quot;);
+	}
+
+	channels = mp3d-&gt;channels;
+	sample_rate = mp3d-&gt;sampleRate;
+	length = float(drmp3_get_pcm_frame_count(mp3d)) / (mp3d-&gt;sampleRate);
+
+	drmp3_uninit(mp3d);
+	memdelete(mp3d);
+
+	data = p_data;
+	data_len = src_data_len;
+}</pre></details></section><section><h2 id="f20"><code>Vector&lt;uint8_t&gt; AudioStreamMP3::get_data() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-cb1fd778ebaafa">AudioStreamMP3.get_data</a></p><p>Возвращает <code>Vector&lt;uint8_t&gt;(data)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L243-L245">Строки 243–245</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Выражения возврата · <code>Vector&lt;uint8_t&gt;(data)</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::get_data</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;uint8_t&gt; AudioStreamMP3::get_data() const {
+	return Vector&lt;uint8_t&gt;(data);
+}</pre></details></section><section><h2 id="f21"><code>void AudioStreamMP3::set_loop(bool p_enable)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-fef7c8ce93d9f9">AudioStreamMP3.set_loop</a></p><p>Записывает <code>p_enable</code> в <code>loop</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L247-L249">Строки 247–249</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Вызовы в исходнике · <code>AudioStreamMP3::set_loop</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamMP3::set_loop(bool p_enable) {
+	loop = p_enable;
+}</pre></details></section><section><h2 id="f22"><code>bool AudioStreamMP3::has_loop() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-e30f3d5a154846">AudioStreamMP3.has_loop</a></p><p>Возвращает <code>loop</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L251-L253">Строки 251–253</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Выражения возврата · <code>loop</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::has_loop</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamMP3::has_loop() const {
+	return loop;
+}</pre></details></section><section><h2 id="f23"><code>void AudioStreamMP3::set_loop_offset(double p_seconds)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-88b7ad2bf60f1c">AudioStreamMP3.set_loop_offset</a></p><p>Записывает <code>p_seconds</code> в <code>loop_offset</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L255-L257">Строки 255–257</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Вызовы в исходнике · <code>AudioStreamMP3::set_loop_offset</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamMP3::set_loop_offset(double p_seconds) {
+	loop_offset = p_seconds;
+}</pre></details></section><section><h2 id="f24"><code>double AudioStreamMP3::get_loop_offset() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-2c4a4eb4b2389c">AudioStreamMP3.get_loop_offset</a></p><p>Возвращает <code>loop_offset</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L259-L261">Строки 259–261</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Выражения возврата · <code>loop_offset</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::get_loop_offset</code></p><details><summary>Текст исходника</summary><pre>double AudioStreamMP3::get_loop_offset() const {
+	return loop_offset;
+}</pre></details></section><section><h2 id="f25"><code>double AudioStreamMP3::get_length() const</code></h2><p>Возвращает <code>length</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L263-L265">Строки 263–265</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Выражения возврата · <code>length</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::get_length</code></p><details><summary>Текст исходника</summary><pre>double AudioStreamMP3::get_length() const {
+	return length;
+}</pre></details></section><section><h2 id="f26"><code>bool AudioStreamMP3::is_monophonic() const</code></h2><p>Возвращает <code>false</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L267-L269">Строки 267–269</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Выражения возврата · <code>false</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::is_monophonic</code></p><details><summary>Текст исходника</summary><pre>bool AudioStreamMP3::is_monophonic() const {
+	return false;
+}</pre></details></section><section><h2 id="f27"><code>void AudioStreamMP3::get_parameter_list(List&lt;Parameter&gt; * r_parameters)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L271-L273">Строки 271–273</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Вызовы в исходнике · <code>AudioStreamMP3::get_parameter_list</code>, <code>r_parameters-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamMP3::get_parameter_list(List&lt;Parameter&gt; *r_parameters) {
+	r_parameters-&gt;push_back(Parameter(PropertyInfo(Variant::BOOL, &quot;looping&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_CHECKABLE), Variant()));
+}</pre></details></section><section><h2 id="f28"><code>void AudioStreamMP3::set_bpm(double p_bpm)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-f4bed7cbb62834">AudioStreamMP3.set_bpm</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L275-L279">Строки 275–279</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_bpm &lt; 0);</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::set_bpm</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamMP3::set_bpm(double p_bpm) {
+	ERR_FAIL_COND(p_bpm &lt; 0);
+	bpm = p_bpm;
+	emit_changed();
+}</pre></details></section><section><h2 id="f29"><code>double AudioStreamMP3::get_bpm() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-6839bbab55ff53">AudioStreamMP3.get_bpm</a></p><p>Возвращает <code>bpm</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L281-L283">Строки 281–283</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Выражения возврата · <code>bpm</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::get_bpm</code></p><details><summary>Текст исходника</summary><pre>double AudioStreamMP3::get_bpm() const {
+	return bpm;
+}</pre></details></section><section><h2 id="f30"><code>void AudioStreamMP3::set_beat_count(int p_beat_count)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-db108a58aa2608">AudioStreamMP3.set_beat_count</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L285-L289">Строки 285–289</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_beat_count &lt; 0);</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::set_beat_count</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamMP3::set_beat_count(int p_beat_count) {
+	ERR_FAIL_COND(p_beat_count &lt; 0);
+	beat_count = p_beat_count;
+	emit_changed();
+}</pre></details></section><section><h2 id="f31"><code>int AudioStreamMP3::get_beat_count() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-a9baa224f944ab">AudioStreamMP3.get_beat_count</a></p><p>Возвращает <code>beat_count</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L291-L293">Строки 291–293</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Выражения возврата · <code>beat_count</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::get_beat_count</code></p><details><summary>Текст исходника</summary><pre>int AudioStreamMP3::get_beat_count() const {
+	return beat_count;
+}</pre></details></section><section><h2 id="f32"><code>void AudioStreamMP3::set_bar_beats(int p_bar_beats)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-f2f41fabe43aad">AudioStreamMP3.set_bar_beats</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L295-L299">Строки 295–299</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_bar_beats &lt; 0);</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::set_bar_beats</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamMP3::set_bar_beats(int p_bar_beats) {
+	ERR_FAIL_COND(p_bar_beats &lt; 0);
+	bar_beats = p_bar_beats;
+	emit_changed();
+}</pre></details></section><section><h2 id="f33"><code>int AudioStreamMP3::get_bar_beats() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-a2c52df9e9821d">AudioStreamMP3.get_bar_beats</a></p><p>Возвращает <code>bar_beats</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L301-L303">Строки 301–303</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Выражения возврата · <code>bar_beats</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::get_bar_beats</code></p><details><summary>Текст исходника</summary><pre>int AudioStreamMP3::get_bar_beats() const {
+	return bar_beats;
+}</pre></details></section><section><h2 id="f34"><code>Ref&lt;AudioSample&gt; AudioStreamMP3::generate_sample() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L305-L315">Строки 305–315</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Выражения возврата · <code>sample</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::generate_sample</code>, <code>sample.instantiate</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioSample&gt; AudioStreamMP3::generate_sample() const {
+	Ref&lt;AudioSample&gt; sample;
+	sample.instantiate();
+	sample-&gt;stream = this;
+	sample-&gt;loop_mode = loop
+			? AudioSample::LoopMode::LOOP_FORWARD
+			: AudioSample::LoopMode::LOOP_DISABLED;
+	sample-&gt;loop_begin = loop_offset;
+	sample-&gt;loop_end = 0;
+	return sample;
+}</pre></details></section><section><h2 id="f35"><code>Ref&lt;AudioStreamMP3&gt; AudioStreamMP3::load_from_buffer(const Vector&lt;uint8_t&gt; &amp; p_stream_data)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-7be994d1327393">AudioStreamMP3.load_from_buffer</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L317-L323">Строки 317–323</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(mp3_stream-&gt;get_data().is_empty(), Ref&lt;AudioStreamMP3&gt;(), &quot;MP3 decoding failed. Check that your data is a valid MP3 audio stream.&quot;);</code></p><p>Выражения возврата · <code>mp3_stream</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::load_from_buffer</code>, <code>mp3_stream.instantiate</code>, <code>mp3_stream-&gt;set_data</code>, <code>mp3_stream-&gt;get_data</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioStreamMP3&gt; AudioStreamMP3::load_from_buffer(const Vector&lt;uint8_t&gt; &amp;p_stream_data) {
+	Ref&lt;AudioStreamMP3&gt; mp3_stream;
+	mp3_stream.instantiate();
+	mp3_stream-&gt;set_data(p_stream_data);
+	ERR_FAIL_COND_V_MSG(mp3_stream-&gt;get_data().is_empty(), Ref&lt;AudioStreamMP3&gt;(), &quot;MP3 decoding failed. Check that your data is a valid MP3 audio stream.&quot;);
+	return mp3_stream;
+}</pre></details></section><section><h2 id="f36"><code>Ref&lt;AudioStreamMP3&gt; AudioStreamMP3::load_from_file(const String &amp; p_path)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioStreamMP3.html#entry-85c49c097cb4e4">AudioStreamMP3.load_from_file</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L325-L329">Строки 325–329</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(stream_data.is_empty(), Ref&lt;AudioStreamMP3&gt;(), vformat(&quot;Cannot open file &#x27;%s&#x27;.&quot;, p_path));</code></p><p>Выражения возврата · <code>load_from_buffer(stream_data)</code></p><p>Вызовы в исходнике · <code>AudioStreamMP3::load_from_file</code>, <code>FileAccess::get_file_as_bytes</code>, <code>stream_data.is_empty</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioStreamMP3&gt; AudioStreamMP3::load_from_file(const String &amp;p_path) {
+	const Vector&lt;uint8_t&gt; stream_data = FileAccess::get_file_as_bytes(p_path);
+	ERR_FAIL_COND_V_MSG(stream_data.is_empty(), Ref&lt;AudioStreamMP3&gt;(), vformat(&quot;Cannot open file &#x27;%s&#x27;.&quot;, p_path));
+	return load_from_buffer(stream_data);
+}</pre></details></section><section><h2 id="f37"><code>void AudioStreamMP3::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L331-L359">Строки 331–359</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Вызовы в исходнике · <code>AudioStreamMP3::_bind_methods</code>, <code>ClassDB::bind_static_method</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void AudioStreamMP3::_bind_methods() {
+	ClassDB::bind_static_method(&quot;AudioStreamMP3&quot;, D_METHOD(&quot;load_from_buffer&quot;, &quot;stream_data&quot;), &amp;AudioStreamMP3::load_from_buffer);
+	ClassDB::bind_static_method(&quot;AudioStreamMP3&quot;, D_METHOD(&quot;load_from_file&quot;, &quot;path&quot;), &amp;AudioStreamMP3::load_from_file);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_data&quot;, &quot;data&quot;), &amp;AudioStreamMP3::set_data);
+	ClassDB::bind_method(D_METHOD(&quot;get_data&quot;), &amp;AudioStreamMP3::get_data);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_loop&quot;, &quot;enable&quot;), &amp;AudioStreamMP3::set_loop);
+	ClassDB::bind_method(D_METHOD(&quot;has_loop&quot;), &amp;AudioStreamMP3::has_loop);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_loop_offset&quot;, &quot;seconds&quot;), &amp;AudioStreamMP3::set_loop_offset);
+	ClassDB::bind_method(D_METHOD(&quot;get_loop_offset&quot;), &amp;AudioStreamMP3::get_loop_offset);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_bpm&quot;, &quot;bpm&quot;), &amp;AudioStreamMP3::set_bpm);
+	ClassDB::bind_method(D_METHOD(&quot;get_bpm&quot;), &amp;AudioStreamMP3::get_bpm);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_beat_count&quot;, &quot;count&quot;), &amp;AudioStreamMP3::set_beat_count);
+	ClassDB::bind_method(D_METHOD(&quot;get_beat_count&quot;), &amp;AudioStreamMP3::get_beat_count);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_bar_beats&quot;, &quot;count&quot;), &amp;AudioStreamMP3::set_bar_beats);
+	ClassDB::bind_method(D_METHOD(&quot;get_bar_beats&quot;), &amp;AudioStreamMP3::get_bar_beats);
+
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_BYTE_ARRAY, &quot;data&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_NO_EDITOR), &quot;set_data&quot;, &quot;get_data&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;bpm&quot;, PROPERTY_HINT_RANGE, &quot;0,400,0.01,or_greater&quot;), &quot;set_bpm&quot;, &quot;get_bpm&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;beat_count&quot;, PROPERTY_HINT_RANGE, &quot;0,512,1,or_greater&quot;), &quot;set_beat_count&quot;, &quot;get_beat_count&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;bar_beats&quot;, PROPERTY_HINT_RANGE, &quot;2,32,1,or_greater&quot;), &quot;set_bar_beats&quot;, &quot;get_bar_beats&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;loop&quot;), &quot;set_loop&quot;, &quot;has_loop&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;loop_offset&quot;), &quot;set_loop_offset&quot;, &quot;get_loop_offset&quot;);
+}</pre></details></section><section><h2 id="f38"><code>AudioStreamMP3::AudioStreamMP3()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L361-L362">Строки 361–362</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><p>Вызовы в исходнике · <code>AudioStreamMP3::AudioStreamMP3</code></p><details><summary>Текст исходника</summary><pre>AudioStreamMP3::AudioStreamMP3() {
+}</pre></details></section><section><h2 id="f39"><code>AudioStreamMP3::~AudioStreamMP3()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mp3/audio_stream_mp3.cpp#L364-L366">Строки 364–366</a> · Объявление или определение<p><a href="../../api/type-AudioStreamMP3.html">Справка AudioStreamMP3</a></p><details><summary>Текст исходника</summary><pre>AudioStreamMP3::~AudioStreamMP3() {
+	clear_data();
+}</pre></details></section></main></html>

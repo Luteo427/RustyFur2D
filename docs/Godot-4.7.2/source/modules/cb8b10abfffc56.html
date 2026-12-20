@@ -1,0 +1,79 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/websocket/editor/editor_debugger_server_websocket.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/websocket/editor/editor_debugger_server_websocket.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/editor/editor_debugger_server_websocket.cpp">Файл в релизе</a><section><h2 id="f0"><code>void EditorDebuggerServerWebSocket::poll()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/editor/editor_debugger_server_websocket.cpp#L40-L65">Строки 40–65</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(peer.is_null());</code></p><p>Вызовы в исходнике · <code>EditorDebuggerServerWebSocket::poll</code>, <code>pending_peer.is_null</code>, <code>tcp_server-&gt;is_connection_available</code>, <code>WebSocketPeer::create</code>, <code>peer.is_null</code>, <code>ws_protocols.push_back</code>, <code>peer-&gt;set_supported_protocols</code>, <code>peer-&gt;accept_stream</code></p><details><summary>Текст исходника</summary><pre>void EditorDebuggerServerWebSocket::poll() {
+	if (pending_peer.is_null() &amp;&amp; tcp_server-&gt;is_connection_available()) {
+		Ref&lt;WebSocketPeer&gt; peer = Ref&lt;WebSocketPeer&gt;(WebSocketPeer::create());
+		ERR_FAIL_COND(peer.is_null()); // Bug.
+
+		Vector&lt;String&gt; ws_protocols;
+		ws_protocols.push_back(&quot;binary&quot;); // Compatibility for emscripten TCP-to-WebSocket.
+		peer-&gt;set_supported_protocols(ws_protocols);
+
+		Error err = peer-&gt;accept_stream(tcp_server-&gt;take_connection());
+		if (err == OK) {
+			pending_timer = OS::get_singleton()-&gt;get_ticks_msec();
+			pending_peer = peer;
+		}
+	}
+	if (pending_peer.is_valid() &amp;&amp; pending_peer-&gt;get_ready_state() != WebSocketPeer::STATE_OPEN) {
+		pending_peer-&gt;poll();
+		WebSocketPeer::State ready_state = pending_peer-&gt;get_ready_state();
+		if (ready_state != WebSocketPeer::STATE_CONNECTING &amp;&amp; ready_state != WebSocketPeer::STATE_OPEN) {
+			pending_peer.unref(); // Failed.
+		}
+		if (ready_state == WebSocketPeer::STATE_CONNECTING &amp;&amp; OS::get_singleton()-&gt;get_ticks_msec() - pending_timer &gt; 3000) {
+			pending_peer.unref(); // Timeout.
+		}
+	}
+}</pre></details></section><section><h2 id="f1"><code>String EditorDebuggerServerWebSocket::get_uri() const</code></h2><p>Возвращает <code>endpoint</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/editor/editor_debugger_server_websocket.cpp#L67-L69">Строки 67–69</a> · Объявление или определение<p>Выражения возврата · <code>endpoint</code></p><p>Вызовы в исходнике · <code>EditorDebuggerServerWebSocket::get_uri</code></p><details><summary>Текст исходника</summary><pre>String EditorDebuggerServerWebSocket::get_uri() const {
+	return endpoint;
+}</pre></details></section><section><h2 id="f2"><code>Error EditorDebuggerServerWebSocket::start(const String &amp; p_uri)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/editor/editor_debugger_server_websocket.cpp#L71-L103">Строки 71–103</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(err != OK, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V(!bind_host.is_valid_ip_address() &amp;&amp; bind_host != &quot;*&quot;, ERR_INVALID_PARAMETER);</code></p><p>Выражения возврата · <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>EditorDebuggerServerWebSocket::start</code>, <code>p_uri.is_empty</code>, <code>p_uri.parse_url</code>, <code>bind_host.is_valid_ip_address</code>, <code>tcp_server-&gt;listen</code>, <code>EditorNode::get_log</code></p><details><summary>Текст исходника</summary><pre>Error EditorDebuggerServerWebSocket::start(const String &amp;p_uri) {
+	// Default host and port
+	String bind_host = (String)EDITOR_GET(&quot;network/debug/remote_host&quot;);
+	int bind_port = (int)EDITOR_GET(&quot;network/debug/remote_port&quot;);
+
+	// Optionally override
+	if (!p_uri.is_empty() &amp;&amp; p_uri != &quot;ws://&quot;) {
+		String scheme, path, fragment;
+		Error err = p_uri.parse_url(scheme, bind_host, bind_port, path, fragment);
+		ERR_FAIL_COND_V(err != OK, ERR_INVALID_PARAMETER);
+		ERR_FAIL_COND_V(!bind_host.is_valid_ip_address() &amp;&amp; bind_host != &quot;*&quot;, ERR_INVALID_PARAMETER);
+	}
+
+	// Try listening on ports
+	const int max_attempts = 5;
+	for (int attempt = 1;; ++attempt) {
+		const Error err = tcp_server-&gt;listen(bind_port, bind_host);
+		if (err == OK) {
+			break;
+		}
+		if (attempt &gt;= max_attempts) {
+			EditorNode::get_log()-&gt;add_message(vformat(&quot;Cannot listen on port %d, remote debugging unavailable.&quot;, bind_port), EditorLog::MSG_TYPE_ERROR);
+			return err;
+		}
+		int last_port = bind_port++;
+		EditorNode::get_log()-&gt;add_message(vformat(&quot;Cannot listen on port %d, trying %d instead.&quot;, last_port, bind_port), EditorLog::MSG_TYPE_WARNING);
+	}
+
+	// Endpoint that the client should connect to
+	endpoint = vformat(&quot;ws://%s:%d&quot;, bind_host, bind_port);
+
+	return OK;
+}</pre></details></section><section><h2 id="f3"><code>void EditorDebuggerServerWebSocket::stop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/editor/editor_debugger_server_websocket.cpp#L105-L108">Строки 105–108</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorDebuggerServerWebSocket::stop</code>, <code>pending_peer.unref</code>, <code>tcp_server-&gt;stop</code></p><details><summary>Текст исходника</summary><pre>void EditorDebuggerServerWebSocket::stop() {
+	pending_peer.unref();
+	tcp_server-&gt;stop();
+}</pre></details></section><section><h2 id="f4"><code>bool EditorDebuggerServerWebSocket::is_active() const</code></h2><p>Возвращает <code>tcp_server-&gt;is_listening()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/editor/editor_debugger_server_websocket.cpp#L110-L112">Строки 110–112</a> · Объявление или определение<p>Выражения возврата · <code>tcp_server-&gt;is_listening()</code></p><p>Вызовы в исходнике · <code>EditorDebuggerServerWebSocket::is_active</code>, <code>tcp_server-&gt;is_listening</code></p><details><summary>Текст исходника</summary><pre>bool EditorDebuggerServerWebSocket::is_active() const {
+	return tcp_server-&gt;is_listening();
+}</pre></details></section><section><h2 id="f5"><code>bool EditorDebuggerServerWebSocket::is_connection_available() const</code></h2><p>Возвращает <code>pending_peer.is_valid() &amp;&amp; pending_peer-&gt;get_ready_state() == WebSocketPeer::STATE_OPEN</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/editor/editor_debugger_server_websocket.cpp#L114-L116">Строки 114–116</a> · Объявление или определение<p>Выражения возврата · <code>pending_peer.is_valid() &amp;&amp; pending_peer-&gt;get_ready_state() == WebSocketPeer::STATE_OPEN</code></p><p>Вызовы в исходнике · <code>EditorDebuggerServerWebSocket::is_connection_available</code>, <code>pending_peer.is_valid</code>, <code>pending_peer-&gt;get_ready_state</code></p><details><summary>Текст исходника</summary><pre>bool EditorDebuggerServerWebSocket::is_connection_available() const {
+	return pending_peer.is_valid() &amp;&amp; pending_peer-&gt;get_ready_state() == WebSocketPeer::STATE_OPEN;
+}</pre></details></section><section><h2 id="f6"><code>Ref&lt;RemoteDebuggerPeer&gt; EditorDebuggerServerWebSocket::take_connection()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/editor/editor_debugger_server_websocket.cpp#L118-L123">Строки 118–123</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!is_connection_available(), Ref&lt;RemoteDebuggerPeer&gt;());</code></p><p>Выражения возврата · <code>peer</code></p><p>Вызовы в исходнике · <code>EditorDebuggerServerWebSocket::take_connection</code>, <code>pending_peer.unref</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;RemoteDebuggerPeer&gt; EditorDebuggerServerWebSocket::take_connection() {
+	ERR_FAIL_COND_V(!is_connection_available(), Ref&lt;RemoteDebuggerPeer&gt;());
+	Ref&lt;RemoteDebuggerPeer&gt; peer = memnew(RemoteDebuggerPeerWebSocket(pending_peer));
+	pending_peer.unref();
+	return peer;
+}</pre></details></section><section><h2 id="f7"><code>EditorDebuggerServerWebSocket::EditorDebuggerServerWebSocket()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/editor/editor_debugger_server_websocket.cpp#L125-L127">Строки 125–127</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorDebuggerServerWebSocket::EditorDebuggerServerWebSocket</code>, <code>tcp_server.instantiate</code></p><details><summary>Текст исходника</summary><pre>EditorDebuggerServerWebSocket::EditorDebuggerServerWebSocket() {
+	tcp_server.instantiate();
+}</pre></details></section><section><h2 id="f8"><code>EditorDebuggerServerWebSocket::~EditorDebuggerServerWebSocket()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/editor/editor_debugger_server_websocket.cpp#L129-L131">Строки 129–131</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>EditorDebuggerServerWebSocket::~EditorDebuggerServerWebSocket() {
+	stop();
+}</pre></details></section><section><h2 id="f9"><code>Ref&lt;EditorDebuggerServer&gt; EditorDebuggerServerWebSocket::create(const String &amp; p_protocol)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/websocket/editor/editor_debugger_server_websocket.cpp#L133-L136">Строки 133–136</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(p_protocol != &quot;ws://&quot;, nullptr);</code></p><p>Выражения возврата · <code>memnew(EditorDebuggerServerWebSocket)</code></p><p>Вызовы в исходнике · <code>EditorDebuggerServerWebSocket::create</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;EditorDebuggerServer&gt; EditorDebuggerServerWebSocket::create(const String &amp;p_protocol) {
+	ERR_FAIL_COND_V(p_protocol != &quot;ws://&quot;, nullptr);
+	return memnew(EditorDebuggerServerWebSocket);
+}</pre></details></section></main></html>

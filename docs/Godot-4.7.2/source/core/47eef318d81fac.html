@@ -1,0 +1,426 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/math/quick_hull.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/math/quick_hull.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/quick_hull.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error QuickHull::build(const Vector&lt;Vector3&gt; &amp; p_points,Geometry3D::MeshData &amp; r_mesh)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/math/quick_hull.cpp#L38-L463">Строки 38–463</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(next == -1, ERR_BUG);</code></p><p>Выражения возврата · <code>ERR_CANT_CREATE</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>QuickHull::build</code>, <code>p_points.size</code>, <code>aabb.expand_to</code>, <code>valid_points.resize</code>, <code>valid_cache.has</code>, <code>valid_cache.insert</code>, <code>aabb.get_longest_axis_index</code>, <code>rel12.cross</code></p><details><summary>Текст исходника</summary><pre>Error QuickHull::build(const Vector&lt;Vector3&gt; &amp;p_points, Geometry3D::MeshData &amp;r_mesh) {
+	/* CREATE AABB VOLUME */
+
+	AABB aabb;
+	for (int i = 0; i &lt; p_points.size(); i++) {
+		if (i == 0) {
+			aabb.position = p_points[i];
+		} else {
+			aabb.expand_to(p_points[i]);
+		}
+	}
+
+	if (aabb.size == Vector3()) {
+		return ERR_CANT_CREATE;
+	}
+
+	Vector&lt;bool&gt; valid_points;
+	valid_points.resize(p_points.size());
+	HashSet&lt;Vector3&gt; valid_cache;
+
+	for (int i = 0; i &lt; p_points.size(); i++) {
+		Vector3 sp = p_points[i].snappedf(0.0001);
+		if (valid_cache.has(sp)) {
+			valid_points.write[i] = false;
+		} else {
+			valid_points.write[i] = true;
+			valid_cache.insert(sp);
+		}
+	}
+
+	/* CREATE INITIAL SIMPLEX */
+
+	int longest_axis = aabb.get_longest_axis_index();
+
+	//first two vertices are the most distant
+	int simplex[4] = { 0 };
+
+	{
+		real_t max = 0, min = 0;
+
+		for (int i = 0; i &lt; p_points.size(); i++) {
+			if (!valid_points[i]) {
+				continue;
+			}
+			real_t d = p_points[i][longest_axis];
+			if (i == 0 || d &lt; min) {
+				simplex[0] = i;
+				min = d;
+			}
+
+			if (i == 0 || d &gt; max) {
+				simplex[1] = i;
+				max = d;
+			}
+		}
+	}
+
+	//third vertex is one most further away from the line
+
+	{
+		real_t maxd = 0;
+		Vector3 rel12 = p_points[simplex[0]] - p_points[simplex[1]];
+
+		for (int i = 0; i &lt; p_points.size(); i++) {
+			if (!valid_points[i]) {
+				continue;
+			}
+
+			Vector3 n = rel12.cross(p_points[simplex[0]] - p_points[i]).cross(rel12).normalized();
+			real_t d = Math::abs(n.dot(p_points[simplex[0]]) - n.dot(p_points[i]));
+
+			if (i == 0 || d &gt; maxd) {
+				maxd = d;
+				simplex[2] = i;
+			}
+		}
+	}
+
+	//fourth vertex is the one most further away from the plane
+
+	{
+		real_t maxd = 0;
+		Plane p(p_points[simplex[0]], p_points[simplex[1]], p_points[simplex[2]]);
+
+		for (int i = 0; i &lt; p_points.size(); i++) {
+			if (!valid_points[i]) {
+				continue;
+			}
+
+			real_t d = Math::abs(p.distance_to(p_points[i]));
+
+			if (i == 0 || d &gt; maxd) {
+				maxd = d;
+				simplex[3] = i;
+			}
+		}
+	}
+
+	//compute center of simplex, this is a point always warranted to be inside
+	Vector3 center;
+
+	for (int i = 0; i &lt; 4; i++) {
+		center += p_points[simplex[i]];
+	}
+
+	center /= 4.0;
+
+	//add faces
+
+	List&lt;Face&gt; faces;
+
+	for (int i = 0; i &lt; 4; i++) {
+		static const int face_order[4][3] = {
+			{ 0, 1, 2 },
+			{ 0, 1, 3 },
+			{ 0, 2, 3 },
+			{ 1, 2, 3 }
+		};
+
+		Face f;
+		for (int j = 0; j &lt; 3; j++) {
+			f.vertices[j] = simplex[face_order[i][j]];
+		}
+
+		Plane p(p_points[f.vertices[0]], p_points[f.vertices[1]], p_points[f.vertices[2]]);
+
+		if (p.is_point_over(center)) {
+			//flip face to clockwise if facing inwards
+			SWAP(f.vertices[0], f.vertices[1]);
+			p = -p;
+		}
+
+		f.plane = p;
+
+		faces.push_back(f);
+	}
+
+	real_t over_tolerance = 3 * UNIT_EPSILON * (aabb.size.x + aabb.size.y + aabb.size.z);
+
+	/* COMPUTE AVAILABLE VERTICES */
+
+	for (int i = 0; i &lt; p_points.size(); i++) {
+		if (i == simplex[0]) {
+			continue;
+		}
+		if (i == simplex[1]) {
+			continue;
+		}
+		if (i == simplex[2]) {
+			continue;
+		}
+		if (i == simplex[3]) {
+			continue;
+		}
+		if (!valid_points[i]) {
+			continue;
+		}
+
+		for (Face &amp;E : faces) {
+			if (E.plane.distance_to(p_points[i]) &gt; over_tolerance) {
+				E.points_over.push_back(i);
+				break;
+			}
+		}
+	}
+
+	faces.sort(); // sort them, so the ones with points are in the back
+
+	/* BUILD HULL */
+
+	//poop face (while still remain)
+	//find further away point
+	//find lit faces
+	//determine horizon edges
+	//build new faces with horizon edges, them assign points side from all lit faces
+	//remove lit faces
+
+	uint32_t debug_stop = debug_stop_after;
+
+	while (debug_stop &gt; 0 &amp;&amp; faces.back()-&gt;get().points_over.size()) {
+		debug_stop--;
+		Face &amp;f = faces.back()-&gt;get();
+
+		//find vertex most outside
+		int next = -1;
+		real_t next_d = 0;
+
+		for (int i = 0; i &lt; f.points_over.size(); i++) {
+			real_t d = f.plane.distance_to(p_points[f.points_over[i]]);
+
+			if (d &gt; next_d) {
+				next_d = d;
+				next = i;
+			}
+		}
+
+		ERR_FAIL_COND_V(next == -1, ERR_BUG);
+
+		Vector3 v = p_points[f.points_over[next]];
+
+		//find lit faces and lit edges
+		List&lt;List&lt;Face&gt;::Element *&gt; lit_faces; //lit face is a death sentence
+
+		HashMap&lt;Edge, FaceConnect, Edge&gt; lit_edges; //create this on the flight, should not be that bad for performance and simplifies code a lot
+
+		for (List&lt;Face&gt;::Element *E = faces.front(); E; E = E-&gt;next()) {
+			if (E-&gt;get().plane.distance_to(v) &gt; 0) {
+				lit_faces.push_back(E);
+
+				for (int i = 0; i &lt; 3; i++) {
+					uint32_t a = E-&gt;get().vertices[i];
+					uint32_t b = E-&gt;get().vertices[(i + 1) % 3];
+					Edge e(a, b);
+
+					HashMap&lt;Edge, FaceConnect, Edge&gt;::Iterator F = lit_edges.find(e);
+					if (!F) {
+						F = lit_edges.insert(e, FaceConnect());
+					}
+					if (e.vertices[0] == a) {
+						//left
+						F-&gt;value.left = E;
+					} else {
+						F-&gt;value.right = E;
+					}
+				}
+			}
+		}
+
+		//create new faces from horizon edges
+		List&lt;List&lt;Face&gt;::Element *&gt; new_faces; //new faces
+
+		for (KeyValue&lt;Edge, FaceConnect&gt; &amp;E : lit_edges) {
+			FaceConnect &amp;fc = E.value;
+			if (fc.left &amp;&amp; fc.right) {
+				continue; //edge is uninteresting, not on horizon
+			}
+
+			//create new face!
+
+			Face face;
+			face.vertices[0] = f.points_over[next];
+			face.vertices[1] = E.key.vertices[0];
+			face.vertices[2] = E.key.vertices[1];
+
+			Plane p(p_points[face.vertices[0]], p_points[face.vertices[1]], p_points[face.vertices[2]]);
+
+			if (p.is_point_over(center)) {
+				//flip face to clockwise if facing inwards
+				SWAP(face.vertices[0], face.vertices[1]);
+				p = -p;
+			}
+
+			face.plane = p;
+			new_faces.push_back(faces.push_back(face));
+		}
+
+		//distribute points into new faces
+
+		for (List&lt;Face&gt;::Element *&amp;F : lit_faces) {
+			Face &amp;lf = F-&gt;get();
+
+			for (int i = 0; i &lt; lf.points_over.size(); i++) {
+				if (lf.points_over[i] == f.points_over[next]) { //do not add current one
+					continue;
+				}
+
+				Vector3 p = p_points[lf.points_over[i]];
+				for (List&lt;Face&gt;::Element *&amp;E : new_faces) {
+					Face &amp;f2 = E-&gt;get();
+					if (f2.plane.distance_to(p) &gt; over_tolerance) {
+						f2.points_over.push_back(lf.points_over[i]);
+						break;
+					}
+				}
+			}
+		}
+
+		//erase lit faces
+
+		while (lit_faces.size()) {
+			faces.erase(lit_faces.front()-&gt;get());
+			lit_faces.pop_front();
+		}
+
+		//put faces that contain no points on the front
+
+		for (List&lt;Face&gt;::Element *&amp;E : new_faces) {
+			Face &amp;f2 = E-&gt;get();
+			if (f2.points_over.is_empty()) {
+				faces.move_to_front(E);
+			}
+		}
+
+		//whew, done with iteration, go next
+	}
+
+	/* CREATE MESHDATA */
+
+	//make a map of edges again
+	HashMap&lt;Edge, RetFaceConnect, Edge&gt; ret_edges;
+	List&lt;Geometry3D::MeshData::Face&gt; ret_faces;
+
+	for (const Face &amp;E : faces) {
+		Geometry3D::MeshData::Face f;
+		f.plane = E.plane;
+
+		for (int i = 0; i &lt; 3; i++) {
+			f.indices.push_back(E.vertices[i]);
+		}
+
+		List&lt;Geometry3D::MeshData::Face&gt;::Element *F = ret_faces.push_back(f);
+
+		for (int i = 0; i &lt; 3; i++) {
+			uint32_t a = E.vertices[i];
+			uint32_t b = E.vertices[(i + 1) % 3];
+			Edge e(a, b);
+
+			HashMap&lt;Edge, RetFaceConnect, Edge&gt;::Iterator G = ret_edges.find(e);
+			if (!G) {
+				G = ret_edges.insert(e, RetFaceConnect());
+			}
+			if (e.vertices[0] == a) {
+				//left
+				G-&gt;value.left = F;
+			} else {
+				G-&gt;value.right = F;
+			}
+		}
+	}
+
+	//fill faces
+
+	for (List&lt;Geometry3D::MeshData::Face&gt;::Element *E = ret_faces.front(); E; E = E-&gt;next()) {
+		Geometry3D::MeshData::Face &amp;f = E-&gt;get();
+
+		for (uint32_t i = 0; i &lt; f.indices.size(); i++) {
+			int a = E-&gt;get().indices[i];
+			int b = E-&gt;get().indices[(i + 1) % f.indices.size()];
+			Edge e(a, b);
+
+			HashMap&lt;Edge, RetFaceConnect, Edge&gt;::Iterator F = ret_edges.find(e);
+
+			ERR_CONTINUE(!F);
+			List&lt;Geometry3D::MeshData::Face&gt;::Element *O = F-&gt;value.left == E ? F-&gt;value.right : F-&gt;value.left;
+			ERR_CONTINUE(O == E);
+			ERR_CONTINUE(O == nullptr);
+
+			if (O-&gt;get().plane.is_equal_approx(f.plane)) {
+				//merge and delete edge and contiguous face, while repointing edges (uuugh!)
+				int o_index_size = O-&gt;get().indices.size();
+
+				for (int j = 0; j &lt; o_index_size; j++) {
+					//search a
+					if (O-&gt;get().indices[j] == a) {
+						//append the rest
+						for (int k = 0; k &lt; o_index_size; k++) {
+							int idx = O-&gt;get().indices[(k + j) % o_index_size];
+							int idxn = O-&gt;get().indices[(k + j + 1) % o_index_size];
+							if (idx == b &amp;&amp; idxn == a) { //already have b!
+								break;
+							}
+							if (idx != a) {
+								f.indices.insert(i + 1, idx);
+								i++;
+							}
+							Edge e2(idx, idxn);
+
+							HashMap&lt;Edge, RetFaceConnect, Edge&gt;::Iterator F2 = ret_edges.find(e2);
+							ERR_CONTINUE(!F2);
+							//change faceconnect, point to this face instead
+							if (F2-&gt;value.left == O) {
+								F2-&gt;value.left = E;
+							} else if (F2-&gt;value.right == O) {
+								F2-&gt;value.right = E;
+							}
+						}
+
+						break;
+					}
+				}
+
+				// remove all edge connections to this face
+				for (KeyValue&lt;Edge, RetFaceConnect&gt; &amp;G : ret_edges) {
+					if (G.value.left == O) {
+						G.value.left = nullptr;
+					}
+
+					if (G.value.right == O) {
+						G.value.right = nullptr;
+					}
+				}
+
+				ret_edges.remove(F); //remove the edge
+				ret_faces.erase(O); //remove the face
+			}
+		}
+	}
+
+	//fill mesh
+	r_mesh.faces.clear();
+	r_mesh.faces.resize(ret_faces.size());
+
+	HashMap&lt;List&lt;Geometry3D::MeshData::Face&gt;::Element *, int&gt; face_indices;
+
+	int idx = 0;
+	for (List&lt;Geometry3D::MeshData::Face&gt;::Element *E = ret_faces.front(); E; E = E-&gt;next()) {
+		face_indices[E] = idx;
+		r_mesh.faces[idx++] = E-&gt;get();
+	}
+	r_mesh.edges.resize(ret_edges.size());
+	idx = 0;
+	for (const KeyValue&lt;Edge, RetFaceConnect&gt; &amp;E : ret_edges) {
+		Geometry3D::MeshData::Edge e;
+		e.vertex_a = E.key.vertices[0];
+		e.vertex_b = E.key.vertices[1];
+		ERR_CONTINUE(!face_indices.has(E.value.left));
+		ERR_CONTINUE(!face_indices.has(E.value.right));
+		e.face_a = face_indices[E.value.left];
+		e.face_b = face_indices[E.value.right];
+		r_mesh.edges[idx++] = e;
+	}
+
+	r_mesh.vertices = p_points;
+
+	return OK;
+}</pre></details></section></main></html>

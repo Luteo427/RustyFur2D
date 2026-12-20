@@ -1,0 +1,813 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/multiplayer/scene_replication_interface.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/multiplayer/scene_replication_interface.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp">Файл в релизе</a><section><h2 id="f0"><code>MAKE_ROOM(m_amount)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L41-L43">Строки 41–43</a> · Функциональный макрос<p>Вызовы в исходнике · <code>packet_cache.size</code>, <code>packet_cache.resize</code></p><details><summary>Текст исходника</summary><pre>#define MAKE_ROOM(m_amount) \
+	if (packet_cache.size() &lt; m_amount) \
+		packet_cache.resize(m_amount);</pre></details></section><section><h2 id="f1"><code>_FORCE_INLINE_ void SceneReplicationInterface::_profile_node_data(const String &amp; p_what,ObjectID p_id,int p_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L46-L51">Строки 46–51</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneReplicationInterface::_profile_node_data</code>, <code>EngineDebugger::is_profiling</code>, <code>EngineDebugger::profiler_add_frame_data</code></p><details><summary>Текст исходника</summary><pre>_FORCE_INLINE_ void SceneReplicationInterface::_profile_node_data(const String &amp;p_what, ObjectID p_id, int p_size) {
+	if (EngineDebugger::is_profiling(&quot;multiplayer:replication&quot;)) {
+		Array values = { p_what, p_id, p_size };
+		EngineDebugger::profiler_add_frame_data(&quot;multiplayer:replication&quot;, values);
+	}
+}</pre></details></section><section><h2 id="f2"><code>SceneReplicationInterface::TrackedNode &amp; SceneReplicationInterface::_track(const ObjectID &amp; p_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L54-L61">Строки 54–61</a> · Объявление или определение<p>Выражения возврата · <code>tracked_nodes[p_id]</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::_track</code>, <code>tracked_nodes.has</code>, <code>node-&gt;connect</code></p><details><summary>Текст исходника</summary><pre>SceneReplicationInterface::TrackedNode &amp;SceneReplicationInterface::_track(const ObjectID &amp;p_id) {
+	if (!tracked_nodes.has(p_id)) {
+		tracked_nodes[p_id] = TrackedNode(p_id);
+		Node *node = get_id_as&lt;Node&gt;(p_id);
+		node-&gt;connect(SceneStringName(tree_exited), callable_mp(this, &amp;SceneReplicationInterface::_untrack).bind(p_id), Node::CONNECT_ONE_SHOT);
+	}
+	return tracked_nodes[p_id];
+}</pre></details></section><section><h2 id="f3"><code>void SceneReplicationInterface::_untrack(const ObjectID &amp; p_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L63-L80">Строки 63–80</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneReplicationInterface::_untrack</code>, <code>tracked_nodes.has</code>, <code>tracked_nodes.erase</code>, <code>peers_info.has</code>, <code>recv_nodes.erase</code>, <code>spawn_nodes.erase</code></p><details><summary>Текст исходника</summary><pre>void SceneReplicationInterface::_untrack(const ObjectID &amp;p_id) {
+	if (!tracked_nodes.has(p_id)) {
+		return;
+	}
+	uint32_t net_id = tracked_nodes[p_id].net_id;
+	uint32_t peer = tracked_nodes[p_id].remote_peer;
+	tracked_nodes.erase(p_id);
+	// If it was spawned by a remote, remove it from the received nodes.
+	if (peer &amp;&amp; peers_info.has(peer)) {
+		peers_info[peer].recv_nodes.erase(net_id);
+	}
+	// If we spawned or synced it, we need to remove it from any peer it was sent to.
+	if (net_id || peer == 0) {
+		for (KeyValue&lt;int, PeerInfo&gt; &amp;E : peers_info) {
+			E.value.spawn_nodes.erase(p_id);
+		}
+	}
+}</pre></details></section><section><h2 id="f4"><code>void SceneReplicationInterface::_free_remotes(const PeerInfo &amp; p_info)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L82-L88">Строки 82–88</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneReplicationInterface::_free_remotes</code>, <code>tracked_nodes.has</code>, <code>node-&gt;queue_free</code></p><details><summary>Текст исходника</summary><pre>void SceneReplicationInterface::_free_remotes(const PeerInfo &amp;p_info) {
+	for (const KeyValue&lt;uint32_t, ObjectID&gt; &amp;E : p_info.recv_nodes) {
+		Node *node = tracked_nodes.has(E.value) ? get_id_as&lt;Node&gt;(E.value) : nullptr;
+		ERR_CONTINUE(!node);
+		node-&gt;queue_free();
+	}
+}</pre></details></section><section><h2 id="f5"><code>bool SceneReplicationInterface::_has_authority(const Node * p_node)</code></h2><p>Возвращает <code>multiplayer-&gt;has_multiplayer_peer() &amp;&amp; p_node-&gt;get_multiplayer_authority() == multiplayer-&gt;get_unique_id()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L90-L92">Строки 90–92</a> · Объявление или определение<p>Выражения возврата · <code>multiplayer-&gt;has_multiplayer_peer() &amp;&amp; p_node-&gt;get_multiplayer_authority() == multiplayer-&gt;get_unique_id()</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::_has_authority</code>, <code>multiplayer-&gt;has_multiplayer_peer</code>, <code>p_node-&gt;get_multiplayer_authority</code>, <code>multiplayer-&gt;get_unique_id</code></p><details><summary>Текст исходника</summary><pre>bool SceneReplicationInterface::_has_authority(const Node *p_node) {
+	return multiplayer-&gt;has_multiplayer_peer() &amp;&amp; p_node-&gt;get_multiplayer_authority() == multiplayer-&gt;get_unique_id();
+}</pre></details></section><section><h2 id="f6"><code>void SceneReplicationInterface::on_peer_change(int p_id,bool p_connected)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L94-L108">Строки 94–108</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!peers_info.has(p_id));</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::on_peer_change</code>, <code>peers_info.has</code>, <code>peers_info.erase</code></p><details><summary>Текст исходника</summary><pre>void SceneReplicationInterface::on_peer_change(int p_id, bool p_connected) {
+	if (p_connected) {
+		peers_info[p_id] = PeerInfo();
+		for (const ObjectID &amp;oid : spawned_nodes) {
+			_update_spawn_visibility(p_id, oid);
+		}
+		for (const ObjectID &amp;oid : sync_nodes) {
+			_update_sync_visibility(p_id, get_id_as&lt;MultiplayerSynchronizer&gt;(oid));
+		}
+	} else {
+		ERR_FAIL_COND(!peers_info.has(p_id));
+		_free_remotes(peers_info[p_id]);
+		peers_info.erase(p_id);
+	}
+}</pre></details></section><section><h2 id="f7"><code>void SceneReplicationInterface::on_reset()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L110-L127">Строки 110–127</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneReplicationInterface::on_reset</code>, <code>peers_info.clear</code>, <code>sync-&gt;reset</code></p><details><summary>Текст исходника</summary><pre>void SceneReplicationInterface::on_reset() {
+	for (const KeyValue&lt;int, PeerInfo&gt; &amp;E : peers_info) {
+		_free_remotes(E.value);
+	}
+	peers_info.clear();
+	// Tracked nodes are cleared on deletion, here we only reset the ids so they can be later re-assigned.
+	for (KeyValue&lt;ObjectID, TrackedNode&gt; &amp;E : tracked_nodes) {
+		TrackedNode &amp;tobj = E.value;
+		tobj.net_id = 0;
+		tobj.remote_peer = 0;
+	}
+	for (const ObjectID &amp;oid : sync_nodes) {
+		MultiplayerSynchronizer *sync = get_id_as&lt;MultiplayerSynchronizer&gt;(oid);
+		ERR_CONTINUE(!sync);
+		sync-&gt;reset();
+	}
+	last_net_id = 0;
+}</pre></details></section><section><h2 id="f8"><code>void SceneReplicationInterface::on_network_process()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L129-L154">Строки 129–154</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneReplicationInterface::on_network_process</code>, <code>spawn_queue.size</code>, <code>node-&gt;is_connected</code>, <code>node-&gt;disconnect</code>, <code>spawn_queue.clear</code>, <code>OS::get_singleton</code>, <code>to_sync.is_empty</code></p><details><summary>Текст исходника</summary><pre>void SceneReplicationInterface::on_network_process() {
+	// Prevent endless stalling in case of unforeseen spawn errors.
+	if (spawn_queue.size()) {
+		ERR_PRINT(&quot;An error happened during last spawn, this usually means the &#x27;ready&#x27; signal was not emitted by the spawned node.&quot;);
+		for (const ObjectID &amp;oid : spawn_queue) {
+			Node *node = get_id_as&lt;Node&gt;(oid);
+			ERR_CONTINUE(!node);
+			if (node-&gt;is_connected(SceneStringName(ready), callable_mp(this, &amp;SceneReplicationInterface::_node_ready))) {
+				node-&gt;disconnect(SceneStringName(ready), callable_mp(this, &amp;SceneReplicationInterface::_node_ready));
+			}
+		}
+		spawn_queue.clear();
+	}
+
+	// Process syncs.
+	uint64_t usec = OS::get_singleton()-&gt;get_ticks_usec();
+	for (KeyValue&lt;int, PeerInfo&gt; &amp;E : peers_info) {
+		const HashSet&lt;ObjectID&gt; to_sync(E.value.sync_nodes);
+		if (to_sync.is_empty()) {
+			continue; // Nothing to sync
+		}
+		uint16_t sync_net_time = ++E.value.last_sent_sync;
+		_send_sync(E.key, to_sync, sync_net_time, usec);
+		_send_delta(E.key, to_sync, usec, E.value.last_watch_usecs);
+	}
+}</pre></details></section><section><h2 id="f9"><code>Error SceneReplicationInterface::on_spawn(Object * p_obj,Variant p_config)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L156-L171">Строки 156–171</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!node || p_config.get_type() != Variant::OBJECT, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_NULL_V(spawner, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V(tobj.spawner != ObjectID(), ERR_ALREADY_IN_USE);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::on_spawn</code>, <code>p_config.get_type</code>, <code>p_config.get_validated_object</code>, <code>node-&gt;get_instance_id</code>, <code>spawner-&gt;get_instance_id</code>, <code>spawn_queue.insert</code>, <code>node-&gt;connect</code></p><details><summary>Текст исходника</summary><pre>Error SceneReplicationInterface::on_spawn(Object *p_obj, Variant p_config) {
+	Node *node = Object::cast_to&lt;Node&gt;(p_obj);
+	ERR_FAIL_COND_V(!node || p_config.get_type() != Variant::OBJECT, ERR_INVALID_PARAMETER);
+	MultiplayerSpawner *spawner = Object::cast_to&lt;MultiplayerSpawner&gt;(p_config.get_validated_object());
+	ERR_FAIL_NULL_V(spawner, ERR_INVALID_PARAMETER);
+	// Track node.
+	const ObjectID oid = node-&gt;get_instance_id();
+	TrackedNode &amp;tobj = _track(oid);
+
+	// Spawn state needs to be callected after &quot;ready&quot;, but the spawn order follows &quot;enter_tree&quot;.
+	ERR_FAIL_COND_V(tobj.spawner != ObjectID(), ERR_ALREADY_IN_USE);
+	tobj.spawner = spawner-&gt;get_instance_id();
+	spawn_queue.insert(oid);
+	node-&gt;connect(SceneStringName(ready), callable_mp(this, &amp;SceneReplicationInterface::_node_ready).bind(oid), Node::CONNECT_ONE_SHOT);
+	return OK;
+}</pre></details></section><section><h2 id="f10"><code>void SceneReplicationInterface::_node_ready(const ObjectID &amp; p_oid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L173-L194">Строки 173–194</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!spawn_queue.has(p_oid));</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::_node_ready</code>, <code>spawn_queue.has</code>, <code>spawn_queue.begin</code>, <code>tracked_nodes.has</code>, <code>spawned_nodes.insert</code>, <code>spawn_queue.clear</code></p><details><summary>Текст исходника</summary><pre>void SceneReplicationInterface::_node_ready(const ObjectID &amp;p_oid) {
+	ERR_FAIL_COND(!spawn_queue.has(p_oid)); // Bug.
+
+	// If we are a nested spawn, we need to wait until the parent is ready.
+	if (p_oid != *(spawn_queue.begin())) {
+		return;
+	}
+
+	for (const ObjectID &amp;oid : spawn_queue) {
+		ERR_CONTINUE(!tracked_nodes.has(oid));
+
+		TrackedNode &amp;tobj = tracked_nodes[oid];
+		MultiplayerSpawner *spawner = get_id_as&lt;MultiplayerSpawner&gt;(tobj.spawner);
+		ERR_CONTINUE(!spawner);
+
+		spawned_nodes.insert(oid);
+		if (_has_authority(spawner)) {
+			_update_spawn_visibility(0, oid);
+		}
+	}
+	spawn_queue.clear();
+}</pre></details></section><section><h2 id="f11"><code>Error SceneReplicationInterface::on_despawn(Object * p_obj,Variant p_config)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L196-L222">Строки 196–222</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!node || p_config.get_type() != Variant::OBJECT, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V(!p_obj || !spawner, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V(err != OK, ERR_BUG);</code>, <code>ERR_FAIL_COND_V(!tracked_nodes.has(oid), ERR_INVALID_PARAMETER);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::on_despawn</code>, <code>p_config.get_type</code>, <code>p_config.get_validated_object</code>, <code>p_obj-&gt;get_instance_id</code>, <code>spawn_nodes.has</code>, <code>packet_cache.ptr</code>, <code>tracked_nodes.has</code>, <code>spawner-&gt;get_instance_id</code></p><details><summary>Текст исходника</summary><pre>Error SceneReplicationInterface::on_despawn(Object *p_obj, Variant p_config) {
+	Node *node = Object::cast_to&lt;Node&gt;(p_obj);
+	ERR_FAIL_COND_V(!node || p_config.get_type() != Variant::OBJECT, ERR_INVALID_PARAMETER);
+	MultiplayerSpawner *spawner = Object::cast_to&lt;MultiplayerSpawner&gt;(p_config.get_validated_object());
+	ERR_FAIL_COND_V(!p_obj || !spawner, ERR_INVALID_PARAMETER);
+	// Forcibly despawn to all peers that knowns me.
+	int len = 0;
+	Error err = _make_despawn_packet(node, len);
+	ERR_FAIL_COND_V(err != OK, ERR_BUG);
+	const ObjectID oid = p_obj-&gt;get_instance_id();
+	for (const KeyValue&lt;int, PeerInfo&gt; &amp;E : peers_info) {
+		if (!E.value.spawn_nodes.has(oid)) {
+			continue;
+		}
+		_send_raw(packet_cache.ptr(), len, E.key, true);
+	}
+	// Also remove spawner tracking from the replication state.
+	ERR_FAIL_COND_V(!tracked_nodes.has(oid), ERR_INVALID_PARAMETER);
+	TrackedNode &amp;tobj = _track(oid);
+	ERR_FAIL_COND_V(tobj.spawner != spawner-&gt;get_instance_id(), ERR_INVALID_PARAMETER);
+	tobj.spawner = ObjectID();
+	spawned_nodes.erase(oid);
+	for (KeyValue&lt;int, PeerInfo&gt; &amp;E : peers_info) {
+		E.value.spawn_nodes.erase(oid);
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f12"><code>Error SceneReplicationInterface::on_replication_start(Object * p_obj,Variant p_config)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L224-L267">Строки 224–267</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!node || p_config.get_type() != Variant::OBJECT, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_NULL_V(sync, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V_MSG(pending_sync_net_ids.is_empty(), ERR_INVALID_DATA, vformat(&quot;The MultiplayerSynchronizer at path \&quot;%s\&quot; is unable to process the pending spawn since it has no network ID. This might happen when changing the multiplayer authority during the \&quot;_ready\&quot; callback. Make sure to only change the authority of multiplayer synchronizers during the \&quot;_enter_tree\&quot; callback of their multiplayer spawner.&quot;, sync-&gt;get_path()));</code>, <code>ERR_FAIL_COND_V(!peers_info.has(pending_spawn_remote), ERR_INVALID_DATA);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::on_replication_start</code>, <code>p_config.get_type</code>, <code>p_config.get_validated_object</code>, <code>p_obj-&gt;get_instance_id</code>, <code>sync-&gt;get_instance_id</code>, <code>synchronizers.insert</code>, <code>sync_nodes.insert</code>, <code>sync-&gt;connect</code></p><details><summary>Текст исходника</summary><pre>Error SceneReplicationInterface::on_replication_start(Object *p_obj, Variant p_config) {
+	Node *node = Object::cast_to&lt;Node&gt;(p_obj);
+	ERR_FAIL_COND_V(!node || p_config.get_type() != Variant::OBJECT, ERR_INVALID_PARAMETER);
+	MultiplayerSynchronizer *sync = Object::cast_to&lt;MultiplayerSynchronizer&gt;(p_config.get_validated_object());
+	ERR_FAIL_NULL_V(sync, ERR_INVALID_PARAMETER);
+
+	// Add to synchronizer list.
+	TrackedNode &amp;tobj = _track(p_obj-&gt;get_instance_id());
+	const ObjectID sid = sync-&gt;get_instance_id();
+	tobj.synchronizers.insert(sid);
+	sync_nodes.insert(sid);
+
+	// Update visibility.
+	sync-&gt;connect(SceneStringName(visibility_changed), callable_mp(this, &amp;SceneReplicationInterface::_visibility_changed).bind(sync-&gt;get_instance_id()));
+	_update_sync_visibility(0, sync);
+
+	if (pending_spawn == p_obj-&gt;get_instance_id() &amp;&amp; sync-&gt;get_multiplayer_authority() == pending_spawn_remote) {
+		// Try to apply synchronizer Net ID
+		ERR_FAIL_COND_V_MSG(pending_sync_net_ids.is_empty(), ERR_INVALID_DATA, vformat(&quot;The MultiplayerSynchronizer at path \&quot;%s\&quot; is unable to process the pending spawn since it has no network ID. This might happen when changing the multiplayer authority during the \&quot;_ready\&quot; callback. Make sure to only change the authority of multiplayer synchronizers during the \&quot;_enter_tree\&quot; callback of their multiplayer spawner.&quot;, sync-&gt;get_path()));
+		ERR_FAIL_COND_V(!peers_info.has(pending_spawn_remote), ERR_INVALID_DATA);
+		uint32_t net_id = pending_sync_net_ids.front()-&gt;get();
+		pending_sync_net_ids.pop_front();
+		peers_info[pending_spawn_remote].recv_sync_ids[net_id] = sync-&gt;get_instance_id();
+		sync-&gt;set_net_id(net_id);
+
+		// Try to apply spawn state (before ready).
+		if (pending_buffer_size &gt; 0) {
+			ERR_FAIL_COND_V(!node || !sync-&gt;get_replication_config_ptr(), ERR_UNCONFIGURED);
+			int consumed = 0;
+			const List&lt;NodePath&gt; props(sync-&gt;get_replication_config_ptr()-&gt;get_spawn_properties());
+			Vector&lt;Variant&gt; vars;
+			vars.resize(props.size());
+			Error err = MultiplayerAPI::decode_and_decompress_variants(vars, pending_buffer, pending_buffer_size, consumed);
+			ERR_FAIL_COND_V(err, err);
+			if (consumed &gt; 0) {
+				pending_buffer += consumed;
+				pending_buffer_size -= consumed;
+				err = MultiplayerSynchronizer::set_state(props, node, vars);
+				ERR_FAIL_COND_V(err, err);
+			}
+		}
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f13"><code>Error SceneReplicationInterface::on_replication_stop(Object * p_obj,Variant p_config)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L269-L290">Строки 269–290</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!node || p_config.get_type() != Variant::OBJECT, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_NULL_V(sync, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V(!tracked_nodes.has(oid), ERR_INVALID_PARAMETER);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::on_replication_stop</code>, <code>p_config.get_type</code>, <code>p_config.get_validated_object</code>, <code>sync-&gt;disconnect</code>, <code>node-&gt;get_instance_id</code>, <code>sync-&gt;get_instance_id</code>, <code>tracked_nodes.has</code>, <code>synchronizers.erase</code></p><details><summary>Текст исходника</summary><pre>Error SceneReplicationInterface::on_replication_stop(Object *p_obj, Variant p_config) {
+	Node *node = Object::cast_to&lt;Node&gt;(p_obj);
+	ERR_FAIL_COND_V(!node || p_config.get_type() != Variant::OBJECT, ERR_INVALID_PARAMETER);
+	MultiplayerSynchronizer *sync = Object::cast_to&lt;MultiplayerSynchronizer&gt;(p_config.get_validated_object());
+	ERR_FAIL_NULL_V(sync, ERR_INVALID_PARAMETER);
+	sync-&gt;disconnect(SceneStringName(visibility_changed), callable_mp(this, &amp;SceneReplicationInterface::_visibility_changed));
+	// Untrack synchronizer.
+	const ObjectID oid = node-&gt;get_instance_id();
+	const ObjectID sid = sync-&gt;get_instance_id();
+	ERR_FAIL_COND_V(!tracked_nodes.has(oid), ERR_INVALID_PARAMETER);
+	TrackedNode &amp;tobj = _track(oid);
+	tobj.synchronizers.erase(sid);
+	sync_nodes.erase(sid);
+	for (KeyValue&lt;int, PeerInfo&gt; &amp;E : peers_info) {
+		E.value.sync_nodes.erase(sid);
+		E.value.last_watch_usecs.erase(sid);
+		if (sync-&gt;get_net_id() &amp;&amp; uint32_t(E.key) == tobj.remote_peer) {
+			E.value.recv_sync_ids.erase(sync-&gt;get_net_id());
+		}
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f14"><code>void SceneReplicationInterface::_visibility_changed(int p_peer,ObjectID p_sid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L292-L302">Строки 292–302</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(sync);</code>, <code>ERR_FAIL_NULL(node);</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::_visibility_changed</code>, <code>sync-&gt;get_root_node</code>, <code>node-&gt;get_instance_id</code>, <code>spawned_nodes.has</code>, <code>multiplayer-&gt;get_unique_id</code></p><details><summary>Текст исходника</summary><pre>void SceneReplicationInterface::_visibility_changed(int p_peer, ObjectID p_sid) {
+	MultiplayerSynchronizer *sync = get_id_as&lt;MultiplayerSynchronizer&gt;(p_sid);
+	ERR_FAIL_NULL(sync); // Bug.
+	Node *node = sync-&gt;get_root_node();
+	ERR_FAIL_NULL(node); // Bug.
+	const ObjectID oid = node-&gt;get_instance_id();
+	if (spawned_nodes.has(oid) &amp;&amp; p_peer != multiplayer-&gt;get_unique_id()) {
+		_update_spawn_visibility(p_peer, oid);
+	}
+	_update_sync_visibility(p_peer, sync);
+}</pre></details></section><section><h2 id="f15"><code>bool SceneReplicationInterface::is_rpc_visible(const ObjectID &amp; p_oid,int p_peer) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L304-L341">Строки 304–341</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(p_peer &lt; 0, false);</code></p><p>Выражения возврата · <code>true</code>, <code>peers_info.has(p_peer) &amp;&amp; peers_info[p_peer].spawn_nodes.has(p_oid)</code>, <code>false</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::is_rpc_visible</code>, <code>tracked_nodes.has</code>, <code>synchronizers.is_empty</code>, <code>spawned_nodes.has</code>, <code>peers_info.has</code>, <code>spawn_nodes.has</code>, <code>sync-&gt;is_visible_to</code></p><details><summary>Текст исходника</summary><pre>bool SceneReplicationInterface::is_rpc_visible(const ObjectID &amp;p_oid, int p_peer) const {
+	if (!tracked_nodes.has(p_oid)) {
+		return true; // Untracked nodes are always visible to RPCs.
+	}
+	ERR_FAIL_COND_V(p_peer &lt; 0, false);
+	const TrackedNode &amp;tnode = tracked_nodes[p_oid];
+	if (tnode.synchronizers.is_empty()) {
+		return true; // No synchronizers means no visibility restrictions.
+	}
+	if (tnode.remote_peer &amp;&amp; uint32_t(p_peer) == tnode.remote_peer) {
+		return true; // RPCs on spawned nodes are always visible to spawner.
+	} else if (spawned_nodes.has(p_oid)) {
+		// It&#x27;s a spawned node we control, this can be fast.
+		if (p_peer) {
+			return peers_info.has(p_peer) &amp;&amp; peers_info[p_peer].spawn_nodes.has(p_oid);
+		} else {
+			for (const KeyValue&lt;int, PeerInfo&gt; &amp;E : peers_info) {
+				if (!E.value.spawn_nodes.has(p_oid)) {
+					return false; // Not public.
+				}
+			}
+			return true; // All peers have this node.
+		}
+	} else {
+		// Cycle object synchronizers to check visibility.
+		for (const ObjectID &amp;sid : tnode.synchronizers) {
+			MultiplayerSynchronizer *sync = get_id_as&lt;MultiplayerSynchronizer&gt;(sid);
+			ERR_CONTINUE(!sync);
+			// RPC visibility is composed using OR when multiple synchronizers are present.
+			// Note that we don&#x27;t really care about authority here which may lead to unexpected
+			// results when using multiple synchronizers to control the same node.
+			if (sync-&gt;is_visible_to(p_peer)) {
+				return true;
+			}
+		}
+		return false; // Not visible.
+	}
+}</pre></details></section><section><h2 id="f16"><code>Error SceneReplicationInterface::_update_sync_visibility(int p_peer,MultiplayerSynchronizer * p_sync)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L343-L379">Строки 343–379</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(p_sync, ERR_BUG);</code>, <code>ERR_FAIL_COND_V(!peers_info.has(p_peer), ERR_INVALID_PARAMETER);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::_update_sync_visibility</code>, <code>multiplayer-&gt;get_unique_id</code>, <code>p_sync-&gt;get_instance_id</code>, <code>p_sync-&gt;is_visible_to</code>, <code>sync_nodes.has</code>, <code>sync_nodes.insert</code>, <code>sync_nodes.erase</code>, <code>last_watch_usecs.erase</code></p><details><summary>Текст исходника</summary><pre>Error SceneReplicationInterface::_update_sync_visibility(int p_peer, MultiplayerSynchronizer *p_sync) {
+	ERR_FAIL_NULL_V(p_sync, ERR_BUG);
+	if (!_has_authority(p_sync) || p_peer == multiplayer-&gt;get_unique_id()) {
+		return OK;
+	}
+
+	const ObjectID &amp;sid = p_sync-&gt;get_instance_id();
+	bool is_visible = p_sync-&gt;is_visible_to(p_peer);
+	if (p_peer == 0) {
+		for (KeyValue&lt;int, PeerInfo&gt; &amp;E : peers_info) {
+			// Might be visible to this specific peer.
+			bool is_visible_to_peer = is_visible || p_sync-&gt;is_visible_to(E.key);
+			if (is_visible_to_peer == E.value.sync_nodes.has(sid)) {
+				continue;
+			}
+			if (is_visible_to_peer) {
+				E.value.sync_nodes.insert(sid);
+			} else {
+				E.value.sync_nodes.erase(sid);
+				E.value.last_watch_usecs.erase(sid);
+			}
+		}
+		return OK;
+	} else {
+		ERR_FAIL_COND_V(!peers_info.has(p_peer), ERR_INVALID_PARAMETER);
+		if (is_visible == peers_info[p_peer].sync_nodes.has(sid)) {
+			return OK;
+		}
+		if (is_visible) {
+			peers_info[p_peer].sync_nodes.insert(sid);
+		} else {
+			peers_info[p_peer].sync_nodes.erase(sid);
+			peers_info[p_peer].last_watch_usecs.erase(sid);
+		}
+		return OK;
+	}
+}</pre></details></section><section><h2 id="f17"><code>Error SceneReplicationInterface::_update_spawn_visibility(int p_peer,const ObjectID &amp; p_oid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L381-L455">Строки 381–455</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(tnode, ERR_BUG);</code>, <code>ERR_FAIL_NULL_V(node, ERR_BUG);</code>, <code>ERR_FAIL_NULL_V(spawner, ERR_BUG);</code>, <code>ERR_FAIL_COND_V(!_has_authority(spawner), ERR_BUG);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::_update_spawn_visibility</code>, <code>tracked_nodes.getptr</code>, <code>tracked_nodes.has</code>, <code>sync-&gt;is_visible_to</code>, <code>peers_info.has</code>, <code>spawn_nodes.has</code>, <code>to_spawn.insert</code>, <code>to_despawn.insert</code></p><details><summary>Текст исходника</summary><pre>Error SceneReplicationInterface::_update_spawn_visibility(int p_peer, const ObjectID &amp;p_oid) {
+	const TrackedNode *tnode = tracked_nodes.getptr(p_oid);
+	ERR_FAIL_NULL_V(tnode, ERR_BUG);
+	MultiplayerSpawner *spawner = get_id_as&lt;MultiplayerSpawner&gt;(tnode-&gt;spawner);
+	Node *node = get_id_as&lt;Node&gt;(p_oid);
+	ERR_FAIL_NULL_V(node, ERR_BUG);
+	ERR_FAIL_NULL_V(spawner, ERR_BUG);
+	ERR_FAIL_COND_V(!_has_authority(spawner), ERR_BUG);
+	ERR_FAIL_COND_V(!tracked_nodes.has(p_oid), ERR_BUG);
+	const HashSet&lt;ObjectID&gt; synchronizers(tracked_nodes[p_oid].synchronizers);
+	bool is_visible = true;
+	for (const ObjectID &amp;sid : synchronizers) {
+		MultiplayerSynchronizer *sync = get_id_as&lt;MultiplayerSynchronizer&gt;(sid);
+		ERR_CONTINUE(!sync);
+		if (!_has_authority(sync)) {
+			continue;
+		}
+		// Spawn visibility is composed using OR when multiple synchronizers are present.
+		if (sync-&gt;is_visible_to(p_peer)) {
+			is_visible = true;
+			break;
+		}
+		is_visible = false;
+	}
+	// Spawn (and despawn) when needed.
+	HashSet&lt;int&gt; to_spawn;
+	HashSet&lt;int&gt; to_despawn;
+	if (p_peer) {
+		ERR_FAIL_COND_V(!peers_info.has(p_peer), ERR_INVALID_PARAMETER);
+		if (is_visible == peers_info[p_peer].spawn_nodes.has(p_oid)) {
+			return OK;
+		}
+		if (is_visible) {
+			to_spawn.insert(p_peer);
+		} else {
+			to_despawn.insert(p_peer);
+		}
+	} else {
+		// Check visibility for each peers.
+		for (const KeyValue&lt;int, PeerInfo&gt; &amp;E : peers_info) {
+			if (is_visible) {
+				// This is fast, since the object is visible to everyone, we don&#x27;t need to check each peer.
+				if (E.value.spawn_nodes.has(p_oid)) {
+					// Already spawned.
+					continue;
+				}
+				to_spawn.insert(E.key);
+			} else {
+				// Need to check visibility for each peer.
+				_update_spawn_visibility(E.key, p_oid);
+			}
+		}
+	}
+	if (to_spawn.size()) {
+		int len = 0;
+		_make_spawn_packet(node, spawner, len);
+		for (int pid : to_spawn) {
+			ERR_CONTINUE(!peers_info.has(pid));
+			int path_id;
+			multiplayer_cache-&gt;send_object_cache(spawner, pid, path_id);
+			_send_raw(packet_cache.ptr(), len, pid, true);
+			peers_info[pid].spawn_nodes.insert(p_oid);
+		}
+	}
+	if (to_despawn.size()) {
+		int len = 0;
+		_make_despawn_packet(node, len);
+		for (int pid : to_despawn) {
+			ERR_CONTINUE(!peers_info.has(pid));
+			peers_info[pid].spawn_nodes.erase(p_oid);
+			_send_raw(packet_cache.ptr(), len, pid, true);
+		}
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f18"><code>Error SceneReplicationInterface::_send_raw(const uint8_t * p_buffer,int p_size,int p_peer,bool p_reliable)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L457-L465">Строки 457–465</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!p_buffer || p_size &lt; 1, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V(peer.is_null(), ERR_UNCONFIGURED);</code></p><p>Выражения возврата · <code>multiplayer-&gt;send_command(p_peer, p_buffer, p_size)</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::_send_raw</code>, <code>multiplayer-&gt;get_multiplayer_peer</code>, <code>peer.is_null</code>, <code>peer-&gt;set_transfer_channel</code>, <code>peer-&gt;set_transfer_mode</code>, <code>multiplayer-&gt;send_command</code></p><details><summary>Текст исходника</summary><pre>Error SceneReplicationInterface::_send_raw(const uint8_t *p_buffer, int p_size, int p_peer, bool p_reliable) {
+	ERR_FAIL_COND_V(!p_buffer || p_size &lt; 1, ERR_INVALID_PARAMETER);
+
+	Ref&lt;MultiplayerPeer&gt; peer = multiplayer-&gt;get_multiplayer_peer();
+	ERR_FAIL_COND_V(peer.is_null(), ERR_UNCONFIGURED);
+	peer-&gt;set_transfer_channel(0);
+	peer-&gt;set_transfer_mode(p_reliable ? MultiplayerPeer::TRANSFER_MODE_RELIABLE : MultiplayerPeer::TRANSFER_MODE_UNRELIABLE);
+	return multiplayer-&gt;send_command(p_peer, p_buffer, p_size);
+}</pre></details></section><section><h2 id="f19"><code>Error SceneReplicationInterface::_make_spawn_packet(Node * p_node,MultiplayerSpawner * p_spawner,int &amp; r_len)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L467-L553">Строки 467–553</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!multiplayer || !p_node || !p_spawner, ERR_BUG);</code>, <code>ERR_FAIL_NULL_V(tnode, ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V(!nid, ERR_UNCONFIGURED);</code>, <code>ERR_FAIL_COND_V(err, err);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::_make_spawn_packet</code>, <code>p_node-&gt;get_instance_id</code>, <code>tracked_nodes.getptr</code>, <code>p_spawner-&gt;find_spawnable_scene_index_from_object</code>, <code>p_spawner-&gt;get_spawn_argument</code>, <code>MultiplayerAPI::encode_and_compress_variant</code>, <code>sync-&gt;get_replication_config_ptr</code>, <code>state_props.push_back</code></p><details><summary>Текст исходника</summary><pre>Error SceneReplicationInterface::_make_spawn_packet(Node *p_node, MultiplayerSpawner *p_spawner, int &amp;r_len) {
+	ERR_FAIL_COND_V(!multiplayer || !p_node || !p_spawner, ERR_BUG);
+
+	const ObjectID oid = p_node-&gt;get_instance_id();
+	TrackedNode *tnode = tracked_nodes.getptr(oid);
+	ERR_FAIL_NULL_V(tnode, ERR_INVALID_PARAMETER);
+
+	if (tnode-&gt;net_id == 0) {
+		// Ensure the node has an ID.
+		tnode-&gt;net_id = ++last_net_id;
+	}
+	uint32_t nid = tnode-&gt;net_id;
+	ERR_FAIL_COND_V(!nid, ERR_UNCONFIGURED);
+
+	// Prepare custom arg and scene_id
+	uint8_t scene_id = p_spawner-&gt;find_spawnable_scene_index_from_object(oid);
+	bool is_custom = scene_id == MultiplayerSpawner::INVALID_ID;
+	Variant spawn_arg = p_spawner-&gt;get_spawn_argument(oid);
+	int spawn_arg_size = 0;
+	if (is_custom) {
+		Error err = MultiplayerAPI::encode_and_compress_variant(spawn_arg, nullptr, spawn_arg_size, false);
+		ERR_FAIL_COND_V(err, err);
+	}
+
+	// Prepare spawn state.
+	List&lt;NodePath&gt; state_props;
+	List&lt;uint32_t&gt; sync_ids;
+	const HashSet&lt;ObjectID&gt; synchronizers(tnode-&gt;synchronizers);
+	for (const ObjectID &amp;sid : synchronizers) {
+		MultiplayerSynchronizer *sync = get_id_as&lt;MultiplayerSynchronizer&gt;(sid);
+		if (!_has_authority(sync)) {
+			continue;
+		}
+		ERR_CONTINUE(!sync);
+		ERR_FAIL_NULL_V(sync-&gt;get_replication_config_ptr(), ERR_BUG);
+		for (const NodePath &amp;prop : sync-&gt;get_replication_config_ptr()-&gt;get_spawn_properties()) {
+			state_props.push_back(prop);
+		}
+		// Ensure the synchronizer has an ID.
+		if (sync-&gt;get_net_id() == 0) {
+			sync-&gt;set_net_id(++last_net_id);
+		}
+		sync_ids.push_back(sync-&gt;get_net_id());
+	}
+	int state_size = 0;
+	Vector&lt;Variant&gt; state_vars;
+	Vector&lt;const Variant *&gt; state_varp;
+	if (state_props.size()) {
+		Error err = MultiplayerSynchronizer::get_state(state_props, p_node, state_vars, state_varp);
+		ERR_FAIL_COND_V_MSG(err != OK, err, &quot;Unable to retrieve spawn state.&quot;);
+		err = MultiplayerAPI::encode_and_compress_variants(state_varp.ptrw(), state_varp.size(), nullptr, state_size);
+		ERR_FAIL_COND_V_MSG(err != OK, err, &quot;Unable to encode spawn state.&quot;);
+	}
+
+	// Encode scene ID, path ID, net ID, node name.
+	int path_id = multiplayer_cache-&gt;make_object_cache(p_spawner);
+	CharString cname = p_node-&gt;get_name().operator String().utf8();
+	int nlen = encode_cstring(cname.get_data(), nullptr);
+	MAKE_ROOM(1 + 1 + 4 + 4 + 4 + 4 * sync_ids.size() + 4 + nlen + (is_custom ? 4 + spawn_arg_size : 0) + state_size);
+	uint8_t *ptr = packet_cache.ptrw();
+	ptr[0] = (uint8_t)SceneMultiplayer::NETWORK_COMMAND_SPAWN;
+	ptr[1] = scene_id;
+	int ofs = 2;
+	ofs += encode_uint32(path_id, &amp;ptr[ofs]);
+	ofs += encode_uint32(nid, &amp;ptr[ofs]);
+	ofs += encode_uint32(sync_ids.size(), &amp;ptr[ofs]);
+	ofs += encode_uint32(nlen, &amp;ptr[ofs]);
+	for (uint32_t snid : sync_ids) {
+		ofs += encode_uint32(snid, &amp;ptr[ofs]);
+	}
+	ofs += encode_cstring(cname.get_data(), &amp;ptr[ofs]);
+	// Write args
+	if (is_custom) {
+		ofs += encode_uint32(spawn_arg_size, &amp;ptr[ofs]);
+		Error err = MultiplayerAPI::encode_and_compress_variant(spawn_arg, &amp;ptr[ofs], spawn_arg_size, false);
+		ERR_FAIL_COND_V(err, err);
+		ofs += spawn_arg_size;
+	}
+	// Write state.
+	if (state_size) {
+		Error err = MultiplayerAPI::encode_and_compress_variants(state_varp.ptrw(), state_varp.size(), &amp;ptr[ofs], state_size);
+		ERR_FAIL_COND_V(err, err);
+		ofs += state_size;
+	}
+	r_len = ofs;
+	return OK;
+}</pre></details></section><section><h2 id="f20"><code>Error SceneReplicationInterface::_make_despawn_packet(Node * p_node,int &amp; r_len)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L555-L567">Строки 555–567</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(tnode, ERR_INVALID_PARAMETER);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::_make_despawn_packet</code>, <code>p_node-&gt;get_instance_id</code>, <code>tracked_nodes.getptr</code>, <code>packet_cache.ptrw</code></p><details><summary>Текст исходника</summary><pre>Error SceneReplicationInterface::_make_despawn_packet(Node *p_node, int &amp;r_len) {
+	const ObjectID oid = p_node-&gt;get_instance_id();
+	const TrackedNode *tnode = tracked_nodes.getptr(oid);
+	ERR_FAIL_NULL_V(tnode, ERR_INVALID_PARAMETER);
+	MAKE_ROOM(5);
+	uint8_t *ptr = packet_cache.ptrw();
+	ptr[0] = (uint8_t)SceneMultiplayer::NETWORK_COMMAND_DESPAWN;
+	int ofs = 1;
+	uint32_t nid = tnode-&gt;net_id;
+	ofs += encode_uint32(nid, &amp;ptr[ofs]);
+	r_len = ofs;
+	return OK;
+}</pre></details></section><section><h2 id="f21"><code>Error SceneReplicationInterface::on_spawn_receive(int p_from,const uint8_t * p_buffer,int p_buffer_len)</code></h2><p>Сигналы в теле · <code>spawned</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L569-L652">Строки 569–652</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(p_buffer_len &lt; 18, ERR_INVALID_DATA, &quot;Invalid spawn packet received&quot;);</code>, <code>ERR_FAIL_NULL_V(spawner, ERR_DOES_NOT_EXIST);</code>, <code>ERR_FAIL_COND_V(p_from != spawner-&gt;get_multiplayer_authority(), ERR_UNAUTHORIZED);</code>, <code>ERR_FAIL_COND_V_MSG(name_len + (sync_len * 4) &gt; uint32_t(p_buffer_len - ofs), ERR_INVALID_DATA, vformat(&quot;Invalid spawn packet size: %d, wants: %d&quot;, p_buffer_len, ofs + name_len + (sync_len * 4)));</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::on_spawn_receive</code>, <code>multiplayer_cache-&gt;get_cached_object</code>, <code>spawner-&gt;get_multiplayer_authority</code>, <code>sync_ids.push_back</code>, <code>String::utf8</code>, <code>name.validate_node_name</code>, <code>spawner-&gt;get_node_or_null</code>, <code>spawner-&gt;get_spawn_path</code></p><details><summary>Текст исходника</summary><pre>Error SceneReplicationInterface::on_spawn_receive(int p_from, const uint8_t *p_buffer, int p_buffer_len) {
+	ERR_FAIL_COND_V_MSG(p_buffer_len &lt; 18, ERR_INVALID_DATA, &quot;Invalid spawn packet received&quot;);
+	int ofs = 1; // The spawn/despawn command.
+	uint8_t scene_id = p_buffer[ofs];
+	ofs += 1;
+	uint32_t node_target = decode_uint32(&amp;p_buffer[ofs]);
+	ofs += 4;
+	MultiplayerSpawner *spawner = Object::cast_to&lt;MultiplayerSpawner&gt;(multiplayer_cache-&gt;get_cached_object(p_from, node_target));
+	ERR_FAIL_NULL_V(spawner, ERR_DOES_NOT_EXIST);
+	ERR_FAIL_COND_V(p_from != spawner-&gt;get_multiplayer_authority(), ERR_UNAUTHORIZED);
+
+	uint32_t net_id = decode_uint32(&amp;p_buffer[ofs]);
+	ofs += 4;
+	uint32_t sync_len = decode_uint32(&amp;p_buffer[ofs]);
+	ofs += 4;
+	uint32_t name_len = decode_uint32(&amp;p_buffer[ofs]);
+	ofs += 4;
+	ERR_FAIL_COND_V_MSG(name_len + (sync_len * 4) &gt; uint32_t(p_buffer_len - ofs), ERR_INVALID_DATA, vformat(&quot;Invalid spawn packet size: %d, wants: %d&quot;, p_buffer_len, ofs + name_len + (sync_len * 4)));
+	List&lt;uint32_t&gt; sync_ids;
+	for (uint32_t i = 0; i &lt; sync_len; i++) {
+		sync_ids.push_back(decode_uint32(&amp;p_buffer[ofs]));
+		ofs += 4;
+	}
+	ERR_FAIL_COND_V_MSG(name_len &lt; 1, ERR_INVALID_DATA, &quot;Zero spawn name size.&quot;);
+
+	// We need to make sure no trickery happens here, but we want to allow autogenerated (&quot;@&quot;) node names.
+	const String name = String::utf8((const char *)&amp;p_buffer[ofs], name_len);
+	ERR_FAIL_COND_V_MSG(name.validate_node_name() != name, ERR_INVALID_DATA, vformat(&quot;Invalid node name received: &#x27;%s&#x27;. Make sure to add nodes via &#x27;add_child(node, true)&#x27; remotely.&quot;, name));
+	ofs += name_len;
+
+	// Check that we can spawn.
+	Node *parent = spawner-&gt;get_node_or_null(spawner-&gt;get_spawn_path());
+	ERR_FAIL_NULL_V(parent, ERR_UNCONFIGURED);
+	ERR_FAIL_COND_V(parent-&gt;has_node(name), ERR_INVALID_DATA);
+
+	Node *node = nullptr;
+	if (scene_id == MultiplayerSpawner::INVALID_ID) {
+		// Custom spawn.
+		ERR_FAIL_COND_V(p_buffer_len - ofs &lt; 4, ERR_INVALID_DATA);
+		uint32_t arg_size = decode_uint32(&amp;p_buffer[ofs]);
+		ofs += 4;
+		ERR_FAIL_COND_V(arg_size &gt; uint32_t(p_buffer_len - ofs), ERR_INVALID_DATA);
+		Variant v;
+		Error err = MultiplayerAPI::decode_and_decompress_variant(v, &amp;p_buffer[ofs], arg_size, nullptr, false);
+		ERR_FAIL_COND_V(err != OK, err);
+		ofs += arg_size;
+		node = spawner-&gt;instantiate_custom(v);
+	} else {
+		// Scene based spawn.
+		node = spawner-&gt;instantiate_scene(scene_id);
+	}
+	ERR_FAIL_NULL_V(node, ERR_UNAUTHORIZED);
+	node-&gt;set_name(name);
+
+	// Add and track remote
+	ERR_FAIL_COND_V(!peers_info.has(p_from), ERR_UNAVAILABLE);
+	ERR_FAIL_COND_V(peers_info[p_from].recv_nodes.has(net_id), ERR_ALREADY_IN_USE);
+	ObjectID oid = node-&gt;get_instance_id();
+	TrackedNode &amp;tobj = _track(oid);
+	tobj.spawner = spawner-&gt;get_instance_id();
+	tobj.net_id = net_id;
+	tobj.remote_peer = p_from;
+	peers_info[p_from].recv_nodes[net_id] = oid;
+
+	// The initial state will be applied during the sync config (i.e. before _ready).
+	pending_spawn = node-&gt;get_instance_id();
+	pending_spawn_remote = p_from;
+	pending_buffer_size = p_buffer_len - ofs;
+	pending_buffer = pending_buffer_size &gt; 0 ? &amp;p_buffer[ofs] : nullptr;
+	pending_sync_net_ids = sync_ids;
+
+	parent-&gt;add_child(node);
+	spawner-&gt;emit_signal(SNAME(&quot;spawned&quot;), node);
+
+	pending_spawn = ObjectID();
+	pending_spawn_remote = 0;
+	pending_buffer = nullptr;
+	pending_buffer_size = 0;
+	if (pending_sync_net_ids.size()) {
+		pending_sync_net_ids.clear();
+		ERR_FAIL_V(ERR_INVALID_DATA); // Should have been consumed.
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f22"><code>Error SceneReplicationInterface::on_despawn_receive(int p_from,const uint8_t * p_buffer,int p_buffer_len)</code></h2><p>Сигналы в теле · <code>despawned</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L654-L681">Строки 654–681</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(p_buffer_len &lt; 5, ERR_INVALID_DATA, &quot;Invalid spawn packet received&quot;);</code>, <code>ERR_FAIL_COND_V(!peers_info.has(p_from), ERR_UNAUTHORIZED);</code>, <code>ERR_FAIL_COND_V(!pinfo.recv_nodes.has(net_id), ERR_UNAUTHORIZED);</code>, <code>ERR_FAIL_NULL_V(node, ERR_BUG);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::on_despawn_receive</code>, <code>peers_info.has</code>, <code>recv_nodes.has</code>, <code>recv_nodes.erase</code>, <code>node-&gt;get_instance_id</code>, <code>tracked_nodes.has</code>, <code>spawner-&gt;get_multiplayer_authority</code>, <code>node-&gt;get_parent</code></p><details><summary>Текст исходника</summary><pre>Error SceneReplicationInterface::on_despawn_receive(int p_from, const uint8_t *p_buffer, int p_buffer_len) {
+	ERR_FAIL_COND_V_MSG(p_buffer_len &lt; 5, ERR_INVALID_DATA, &quot;Invalid spawn packet received&quot;);
+	int ofs = 1; // The spawn/despawn command.
+	uint32_t net_id = decode_uint32(&amp;p_buffer[ofs]);
+	ofs += 4;
+
+	// Untrack remote
+	ERR_FAIL_COND_V(!peers_info.has(p_from), ERR_UNAUTHORIZED);
+	PeerInfo &amp;pinfo = peers_info[p_from];
+	ERR_FAIL_COND_V(!pinfo.recv_nodes.has(net_id), ERR_UNAUTHORIZED);
+	Node *node = get_id_as&lt;Node&gt;(pinfo.recv_nodes[net_id]);
+	ERR_FAIL_NULL_V(node, ERR_BUG);
+	pinfo.recv_nodes.erase(net_id);
+
+	const ObjectID oid = node-&gt;get_instance_id();
+	ERR_FAIL_COND_V(!tracked_nodes.has(oid), ERR_BUG);
+	MultiplayerSpawner *spawner = get_id_as&lt;MultiplayerSpawner&gt;(tracked_nodes[oid].spawner);
+	ERR_FAIL_NULL_V(spawner, ERR_DOES_NOT_EXIST);
+	ERR_FAIL_COND_V(p_from != spawner-&gt;get_multiplayer_authority(), ERR_UNAUTHORIZED);
+
+	if (node-&gt;get_parent() != nullptr) {
+		node-&gt;get_parent()-&gt;remove_child(node);
+	}
+	node-&gt;queue_free();
+	spawner-&gt;emit_signal(SNAME(&quot;despawned&quot;), node);
+
+	return OK;
+}</pre></details></section><section><h2 id="f23"><code>bool SceneReplicationInterface::_verify_synchronizer(int p_peer,MultiplayerSynchronizer * p_sync,uint32_t &amp; r_net_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L683-L697">Строки 683–697</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(path_id &lt; 0, false, &quot;This should never happen!&quot;);</code></p><p>Выражения возврата · <code>verified</code>, <code>true</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::_verify_synchronizer</code>, <code>p_sync-&gt;get_net_id</code>, <code>multiplayer_cache-&gt;send_object_cache</code>, <code>p_sync-&gt;set_net_id</code></p><details><summary>Текст исходника</summary><pre>bool SceneReplicationInterface::_verify_synchronizer(int p_peer, MultiplayerSynchronizer *p_sync, uint32_t &amp;r_net_id) {
+	r_net_id = p_sync-&gt;get_net_id();
+	if (r_net_id == 0 || (r_net_id &amp; 0x80000000)) {
+		int path_id = 0;
+		bool verified = multiplayer_cache-&gt;send_object_cache(p_sync, p_peer, path_id);
+		ERR_FAIL_COND_V_MSG(path_id &lt; 0, false, &quot;This should never happen!&quot;);
+		if (r_net_id == 0) {
+			// First time path based ID.
+			r_net_id = path_id | 0x80000000;
+			p_sync-&gt;set_net_id(r_net_id | 0x80000000);
+		}
+		return verified;
+	}
+	return true;
+}</pre></details></section><section><h2 id="f24"><code>MultiplayerSynchronizer * SceneReplicationInterface::_find_synchronizer(int p_peer,uint32_t p_net_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L699-L708">Строки 699–708</a> · Объявление или определение<p>Выражения возврата · <code>sync</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::_find_synchronizer</code>, <code>multiplayer_cache-&gt;get_cached_object</code>, <code>recv_sync_ids.has</code></p><details><summary>Текст исходника</summary><pre>MultiplayerSynchronizer *SceneReplicationInterface::_find_synchronizer(int p_peer, uint32_t p_net_id) {
+	MultiplayerSynchronizer *sync = nullptr;
+	if (p_net_id &amp; 0x80000000) {
+		sync = Object::cast_to&lt;MultiplayerSynchronizer&gt;(multiplayer_cache-&gt;get_cached_object(p_peer, p_net_id &amp; 0x7FFFFFFF));
+	} else if (peers_info[p_peer].recv_sync_ids.has(p_net_id)) {
+		const ObjectID &amp;sid = peers_info[p_peer].recv_sync_ids[p_net_id];
+		sync = get_id_as&lt;MultiplayerSynchronizer&gt;(sid);
+	}
+	return sync;
+}</pre></details></section><section><h2 id="f25"><code>void SceneReplicationInterface::_send_delta(int p_peer,const HashSet&lt;ObjectID&gt; &amp; p_synchronizers,uint64_t p_usec,const HashMap&lt;ObjectID,uint64_t&gt; &amp; p_last_watch_usecs)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L710-L765">Строки 710–765</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneReplicationInterface::_send_delta</code>, <code>packet_cache.ptrw</code>, <code>sync-&gt;get_replication_config_ptr</code>, <code>p_last_watch_usecs.has</code>, <code>sync-&gt;get_delta_state</code>, <code>delta.size</code>, <code>varp.resize</code>, <code>varp.ptrw</code></p><details><summary>Текст исходника</summary><pre>void SceneReplicationInterface::_send_delta(int p_peer, const HashSet&lt;ObjectID&gt; &amp;p_synchronizers, uint64_t p_usec, const HashMap&lt;ObjectID, uint64_t&gt; &amp;p_last_watch_usecs) {
+	MAKE_ROOM(/* header */ 1 + /* element */ 4 + 8 + 4 + delta_mtu);
+	uint8_t *ptr = packet_cache.ptrw();
+	ptr[0] = SceneMultiplayer::NETWORK_COMMAND_SYNC | (1 &lt;&lt; SceneMultiplayer::CMD_FLAG_0_SHIFT);
+	int ofs = 1;
+	for (const ObjectID &amp;oid : p_synchronizers) {
+		MultiplayerSynchronizer *sync = get_id_as&lt;MultiplayerSynchronizer&gt;(oid);
+		ERR_CONTINUE(!sync || !sync-&gt;get_replication_config_ptr() || !_has_authority(sync));
+		uint32_t net_id;
+		if (!_verify_synchronizer(p_peer, sync, net_id)) {
+			continue;
+		}
+		uint64_t last_usec = p_last_watch_usecs.has(oid) ? p_last_watch_usecs[oid] : 0;
+		uint64_t indexes;
+		List&lt;Variant&gt; delta = sync-&gt;get_delta_state(p_usec, last_usec, indexes);
+
+		if (!delta.size()) {
+			continue; // Nothing to update.
+		}
+
+		Vector&lt;const Variant *&gt; varp;
+		varp.resize(delta.size());
+		const Variant **vptr = varp.ptrw();
+		int i = 0;
+		for (const Variant &amp;v : delta) {
+			vptr[i] = &amp;v;
+			i++;
+		}
+		int size;
+		Error err = MultiplayerAPI::encode_and_compress_variants(vptr, varp.size(), nullptr, size);
+		ERR_CONTINUE_MSG(err != OK, &quot;Unable to encode delta state.&quot;);
+
+		ERR_CONTINUE_MSG(size &gt; delta_mtu, vformat(&quot;Synchronizer delta bigger than MTU will not be sent (%d &gt; %d): %s&quot;, size, delta_mtu, sync-&gt;get_path()));
+
+		if (ofs + 4 + 8 + 4 + size &gt; delta_mtu) {
+			// Send what we got, and reset write.
+			_send_raw(packet_cache.ptr(), ofs, p_peer, true);
+			ofs = 1;
+		}
+		if (size) {
+			ofs += encode_uint32(sync-&gt;get_net_id(), &amp;ptr[ofs]);
+			ofs += encode_uint64(indexes, &amp;ptr[ofs]);
+			ofs += encode_uint32(size, &amp;ptr[ofs]);
+			MultiplayerAPI::encode_and_compress_variants(vptr, varp.size(), &amp;ptr[ofs], size);
+			ofs += size;
+		}
+#ifdef DEBUG_ENABLED
+		_profile_node_data(&quot;delta_out&quot;, oid, size);
+#endif
+		peers_info[p_peer].last_watch_usecs[oid] = p_usec;
+	}
+	if (ofs &gt; 1) {
+		// Got some left over to send.
+		_send_raw(packet_cache.ptr(), ofs, p_peer, true);
+	}
+}</pre></details></section><section><h2 id="f26"><code>Error SceneReplicationInterface::on_delta_receive(int p_from,const uint8_t * p_buffer,int p_buffer_len)</code></h2><p>Сигналы в теле · <code>delta_synchronized</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L767-L800">Строки 767–800</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(size &gt; uint32_t(p_buffer_len - ofs), ERR_INVALID_DATA);</code>, <code>ERR_FAIL_COND_V(props.is_empty(), ERR_INVALID_DATA);</code>, <code>ERR_FAIL_COND_V(err != OK, err);</code>, <code>ERR_FAIL_COND_V(uint32_t(consumed) != size, ERR_INVALID_DATA);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::on_delta_receive</code>, <code>sync-&gt;get_root_node</code>, <code>sync-&gt;get_multiplayer_authority</code>, <code>sync-&gt;get_delta_properties</code>, <code>props.is_empty</code>, <code>vars.resize</code>, <code>props.size</code>, <code>MultiplayerAPI::decode_and_decompress_variants</code></p><details><summary>Текст исходника</summary><pre>Error SceneReplicationInterface::on_delta_receive(int p_from, const uint8_t *p_buffer, int p_buffer_len) {
+	int ofs = 1;
+	while (ofs + 4 + 8 + 4 &lt; p_buffer_len) {
+		uint32_t net_id = decode_uint32(&amp;p_buffer[ofs]);
+		ofs += 4;
+		uint64_t indexes = decode_uint64(&amp;p_buffer[ofs]);
+		ofs += 8;
+		uint32_t size = decode_uint32(&amp;p_buffer[ofs]);
+		ofs += 4;
+		ERR_FAIL_COND_V(size &gt; uint32_t(p_buffer_len - ofs), ERR_INVALID_DATA);
+		MultiplayerSynchronizer *sync = _find_synchronizer(p_from, net_id);
+		Node *node = sync ? sync-&gt;get_root_node() : nullptr;
+		if (!sync || sync-&gt;get_multiplayer_authority() != p_from || !node) {
+			ofs += size;
+			ERR_CONTINUE_MSG(true, &quot;Ignoring delta for non-authority or invalid synchronizer.&quot;);
+		}
+		List&lt;NodePath&gt; props = sync-&gt;get_delta_properties(indexes);
+		ERR_FAIL_COND_V(props.is_empty(), ERR_INVALID_DATA);
+		Vector&lt;Variant&gt; vars;
+		vars.resize(props.size());
+		int consumed = 0;
+		Error err = MultiplayerAPI::decode_and_decompress_variants(vars, p_buffer + ofs, size, consumed);
+		ERR_FAIL_COND_V(err != OK, err);
+		ERR_FAIL_COND_V(uint32_t(consumed) != size, ERR_INVALID_DATA);
+		err = MultiplayerSynchronizer::set_state(props, node, vars);
+		ERR_FAIL_COND_V(err != OK, err);
+		ofs += size;
+		sync-&gt;emit_signal(SNAME(&quot;delta_synchronized&quot;));
+#ifdef DEBUG_ENABLED
+		_profile_node_data(&quot;delta_in&quot;, sync-&gt;get_instance_id(), size);
+#endif
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f27"><code>void SceneReplicationInterface::_send_sync(int p_peer,const HashSet&lt;ObjectID&gt; &amp; p_synchronizers,uint16_t p_sync_net_time,uint64_t p_usec)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L802-L853">Строки 802–853</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneReplicationInterface::_send_sync</code>, <code>packet_cache.ptrw</code>, <code>sync-&gt;get_replication_config_ptr</code>, <code>sync-&gt;update_outbound_sync_time</code>, <code>sync-&gt;get_root_node</code>, <code>sync-&gt;get_net_id</code>, <code>MultiplayerSynchronizer::get_state</code>, <code>MultiplayerAPI::encode_and_compress_variants</code></p><details><summary>Текст исходника</summary><pre>void SceneReplicationInterface::_send_sync(int p_peer, const HashSet&lt;ObjectID&gt; &amp;p_synchronizers, uint16_t p_sync_net_time, uint64_t p_usec) {
+	MAKE_ROOM(/* header */ 3 + /* element */ 4 + 4 + sync_mtu);
+	uint8_t *ptr = packet_cache.ptrw();
+	ptr[0] = SceneMultiplayer::NETWORK_COMMAND_SYNC;
+	int ofs = 1;
+	ofs += encode_uint16(p_sync_net_time, &amp;ptr[1]);
+	// Can only send updates for already notified nodes.
+	// This is a lazy implementation, we could optimize much more here with by grouping by replication config.
+	for (const ObjectID &amp;oid : p_synchronizers) {
+		MultiplayerSynchronizer *sync = get_id_as&lt;MultiplayerSynchronizer&gt;(oid);
+		ERR_CONTINUE(!sync || !sync-&gt;get_replication_config_ptr() || !_has_authority(sync));
+		if (!sync-&gt;update_outbound_sync_time(p_usec)) {
+			continue; // nothing to sync.
+		}
+
+		Node *node = sync-&gt;get_root_node();
+		ERR_CONTINUE(!node);
+		uint32_t net_id = sync-&gt;get_net_id();
+		if (!_verify_synchronizer(p_peer, sync, net_id)) {
+			// The path based sync is not yet confirmed, skipping.
+			continue;
+		}
+		int size;
+		Vector&lt;Variant&gt; vars;
+		Vector&lt;const Variant *&gt; varp;
+		const List&lt;NodePath&gt; props(sync-&gt;get_replication_config_ptr()-&gt;get_sync_properties());
+		Error err = MultiplayerSynchronizer::get_state(props, node, vars, varp);
+		ERR_CONTINUE_MSG(err != OK, &quot;Unable to retrieve sync state.&quot;);
+		err = MultiplayerAPI::encode_and_compress_variants(varp.ptrw(), varp.size(), nullptr, size);
+		ERR_CONTINUE_MSG(err != OK, &quot;Unable to encode sync state.&quot;);
+		// TODO Handle single state above MTU.
+		ERR_CONTINUE_MSG(size &gt; sync_mtu, vformat(&quot;Node states bigger than MTU will not be sent (%d &gt; %d): %s&quot;, size, sync_mtu, node-&gt;get_path()));
+		if (ofs + 4 + 4 + size &gt; sync_mtu) {
+			// Send what we got, and reset write.
+			_send_raw(packet_cache.ptr(), ofs, p_peer, false);
+			ofs = 3;
+		}
+		if (size) {
+			ofs += encode_uint32(sync-&gt;get_net_id(), &amp;ptr[ofs]);
+			ofs += encode_uint32(size, &amp;ptr[ofs]);
+			MultiplayerAPI::encode_and_compress_variants(varp.ptrw(), varp.size(), &amp;ptr[ofs], size);
+			ofs += size;
+		}
+#ifdef DEBUG_ENABLED
+		_profile_node_data(&quot;sync_out&quot;, oid, size);
+#endif
+	}
+	if (ofs &gt; 3) {
+		// Got some left over to send.
+		_send_raw(packet_cache.ptr(), ofs, p_peer, false);
+	}
+}</pre></details></section><section><h2 id="f28"><code>Error SceneReplicationInterface::on_sync_receive(int p_from,const uint8_t * p_buffer,int p_buffer_len)</code></h2><p>Сигналы в теле · <code>synchronized</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L855-L901">Строки 855–901</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(p_buffer_len &lt; 11, ERR_INVALID_DATA, &quot;Invalid sync packet received&quot;);</code>, <code>ERR_FAIL_COND_V(size &gt; uint32_t(p_buffer_len - ofs), ERR_INVALID_DATA);</code>, <code>ERR_FAIL_COND_V(err, err);</code></p><p>Выражения возврата · <code>on_delta_receive(p_from, p_buffer, p_buffer_len)</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::on_sync_receive</code>, <code>sync-&gt;get_root_node</code>, <code>sync-&gt;get_multiplayer_authority</code>, <code>sync-&gt;update_inbound_sync_time</code>, <code>sync-&gt;get_replication_config_ptr</code>, <code>vars.resize</code>, <code>props.size</code>, <code>MultiplayerAPI::decode_and_decompress_variants</code></p><details><summary>Текст исходника</summary><pre>Error SceneReplicationInterface::on_sync_receive(int p_from, const uint8_t *p_buffer, int p_buffer_len) {
+	ERR_FAIL_COND_V_MSG(p_buffer_len &lt; 11, ERR_INVALID_DATA, &quot;Invalid sync packet received&quot;);
+	bool is_delta = (p_buffer[0] &amp; (1 &lt;&lt; SceneMultiplayer::CMD_FLAG_0_SHIFT)) != 0;
+	if (is_delta) {
+		return on_delta_receive(p_from, p_buffer, p_buffer_len);
+	}
+	uint16_t time = decode_uint16(&amp;p_buffer[1]);
+	int ofs = 3;
+	while (ofs + 8 &lt; p_buffer_len) {
+		uint32_t net_id = decode_uint32(&amp;p_buffer[ofs]);
+		ofs += 4;
+		uint32_t size = decode_uint32(&amp;p_buffer[ofs]);
+		ofs += 4;
+		ERR_FAIL_COND_V(size &gt; uint32_t(p_buffer_len - ofs), ERR_INVALID_DATA);
+		MultiplayerSynchronizer *sync = _find_synchronizer(p_from, net_id);
+		if (!sync) {
+			// Not received yet.
+			ofs += size;
+			continue;
+		}
+		Node *node = sync-&gt;get_root_node();
+		if (sync-&gt;get_multiplayer_authority() != p_from || !node) {
+			// Not valid for me.
+			ofs += size;
+			ERR_CONTINUE_MSG(true, &quot;Ignoring sync data from non-authority or for missing node.&quot;);
+		}
+		if (!sync-&gt;update_inbound_sync_time(time)) {
+			// State is too old.
+			ofs += size;
+			continue;
+		}
+		const List&lt;NodePath&gt; props(sync-&gt;get_replication_config_ptr()-&gt;get_sync_properties());
+		Vector&lt;Variant&gt; vars;
+		vars.resize(props.size());
+		int consumed;
+		Error err = MultiplayerAPI::decode_and_decompress_variants(vars, &amp;p_buffer[ofs], size, consumed);
+		ERR_FAIL_COND_V(err, err);
+		err = MultiplayerSynchronizer::set_state(props, node, vars);
+		ERR_FAIL_COND_V(err, err);
+		ofs += size;
+		sync-&gt;emit_signal(SNAME(&quot;synchronized&quot;));
+#ifdef DEBUG_ENABLED
+		_profile_node_data(&quot;sync_in&quot;, sync-&gt;get_instance_id(), size);
+#endif
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f29"><code>void SceneReplicationInterface::set_max_sync_packet_size(int p_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L903-L906">Строки 903–906</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_size &lt; 128, &quot;Sync maximum packet size must be at least 128 bytes.&quot;);</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::set_max_sync_packet_size</code></p><details><summary>Текст исходника</summary><pre>void SceneReplicationInterface::set_max_sync_packet_size(int p_size) {
+	ERR_FAIL_COND_MSG(p_size &lt; 128, &quot;Sync maximum packet size must be at least 128 bytes.&quot;);
+	sync_mtu = p_size;
+}</pre></details></section><section><h2 id="f30"><code>int SceneReplicationInterface::get_max_sync_packet_size() const</code></h2><p>Возвращает <code>sync_mtu</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L908-L910">Строки 908–910</a> · Объявление или определение<p>Выражения возврата · <code>sync_mtu</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::get_max_sync_packet_size</code></p><details><summary>Текст исходника</summary><pre>int SceneReplicationInterface::get_max_sync_packet_size() const {
+	return sync_mtu;
+}</pre></details></section><section><h2 id="f31"><code>void SceneReplicationInterface::set_max_delta_packet_size(int p_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L912-L915">Строки 912–915</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_size &lt; 128, &quot;Sync maximum packet size must be at least 128 bytes.&quot;);</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::set_max_delta_packet_size</code></p><details><summary>Текст исходника</summary><pre>void SceneReplicationInterface::set_max_delta_packet_size(int p_size) {
+	ERR_FAIL_COND_MSG(p_size &lt; 128, &quot;Sync maximum packet size must be at least 128 bytes.&quot;);
+	delta_mtu = p_size;
+}</pre></details></section><section><h2 id="f32"><code>int SceneReplicationInterface::get_max_delta_packet_size() const</code></h2><p>Возвращает <code>delta_mtu</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/multiplayer/scene_replication_interface.cpp#L917-L919">Строки 917–919</a> · Объявление или определение<p>Выражения возврата · <code>delta_mtu</code></p><p>Вызовы в исходнике · <code>SceneReplicationInterface::get_max_delta_packet_size</code></p><details><summary>Текст исходника</summary><pre>int SceneReplicationInterface::get_max_delta_packet_size() const {
+	return delta_mtu;
+}</pre></details></section></main></html>

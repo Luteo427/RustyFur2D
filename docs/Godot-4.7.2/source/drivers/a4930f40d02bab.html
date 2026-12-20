@@ -1,0 +1,91 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/alsamidi/midi_driver_alsamidi.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/alsamidi/midi_driver_alsamidi.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsamidi/midi_driver_alsamidi.cpp">Файл в релизе</a><section><h2 id="f0"><code>MIDIDriverALSAMidi::InputConnection::InputConnection(int p_device_index,snd_rawmidi_t * p_rawmidi)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsamidi/midi_driver_alsamidi.cpp#L45-L47">Строки 45–47</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputConnection::InputConnection</code></p><details><summary>Текст исходника</summary><pre>MIDIDriverALSAMidi::InputConnection::InputConnection(int p_device_index,
+		snd_rawmidi_t *p_rawmidi) :
+		parser(p_device_index), rawmidi_ptr(p_rawmidi) {}</pre></details></section><section><h2 id="f1"><code>void MIDIDriverALSAMidi::InputConnection::read()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsamidi/midi_driver_alsamidi.cpp#L49-L65">Строки 49–65</a> · Объявление или определение<p>Вызовы в исходнике · <code>InputConnection::read</code>, <code>parser.parse_fragment</code></p><details><summary>Текст исходника</summary><pre>void MIDIDriverALSAMidi::InputConnection::read() {
+	int read_count;
+	do {
+		uint8_t buffer[32];
+		read_count = snd_rawmidi_read(rawmidi_ptr, buffer, sizeof(buffer));
+
+		if (read_count &lt; 0) {
+			if (read_count != -EAGAIN) {
+				ERR_PRINT(&quot;snd_rawmidi_read error: &quot; + String(snd_strerror(read_count)));
+			}
+		} else {
+			for (int i = 0; i &lt; read_count; i++) {
+				parser.parse_fragment(buffer[i]);
+			}
+		}
+	} while (read_count &gt; 0);
+}</pre></details></section><section><h2 id="f2"><code>void MIDIDriverALSAMidi::thread_func(void * p_udata)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsamidi/midi_driver_alsamidi.cpp#L67-L79">Строки 67–79</a> · Объявление или определение<p>Вызовы в исходнике · <code>MIDIDriverALSAMidi::thread_func</code>, <code>exit_thread.is_set</code>, <code>md-&gt;lock</code>, <code>conn.read</code>, <code>md-&gt;unlock</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void MIDIDriverALSAMidi::thread_func(void *p_udata) {
+	MIDIDriverALSAMidi *md = static_cast&lt;MIDIDriverALSAMidi *&gt;(p_udata);
+
+	while (!md-&gt;exit_thread.is_set()) {
+		md-&gt;lock();
+		for (InputConnection &amp;conn : md-&gt;connected_inputs) {
+			conn.read();
+		}
+		md-&gt;unlock();
+
+		OS::get_singleton()-&gt;delay_usec(1000);
+	}
+}</pre></details></section><section><h2 id="f3"><code>Error MIDIDriverALSAMidi::open()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsamidi/midi_driver_alsamidi.cpp#L81-L121">Строки 81–121</a> · Объявление или определение<p>Выражения возврата · <code>ERR_CANT_OPEN</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>MIDIDriverALSAMidi::open</code>, <code>connected_input_names.push_back</code>, <code>connected_inputs.push_back</code>, <code>exit_thread.clear</code>, <code>thread.start</code></p><details><summary>Текст исходника</summary><pre>Error MIDIDriverALSAMidi::open() {
+	void **hints;
+
+	if (snd_device_name_hint(-1, &quot;rawmidi&quot;, &amp;hints) &lt; 0) {
+		return ERR_CANT_OPEN;
+	}
+
+	lock();
+	int device_index = 0;
+	for (void **h = hints; *h != nullptr; h++) {
+		char *name = snd_device_name_get_hint(*h, &quot;NAME&quot;);
+
+		if (name != nullptr) {
+			snd_rawmidi_t *midi_in;
+			int ret = snd_rawmidi_open(&amp;midi_in, nullptr, name, SND_RAWMIDI_NONBLOCK);
+			if (ret &gt;= 0) {
+				// Get display name.
+				snd_rawmidi_info_t *info;
+				snd_rawmidi_info_malloc(&amp;info);
+				snd_rawmidi_info(midi_in, info);
+				connected_input_names.push_back(snd_rawmidi_info_get_name(info));
+				snd_rawmidi_info_free(info);
+
+				connected_inputs.push_back(InputConnection(device_index, midi_in));
+				// Only increment device_index for successfully connected devices.
+				device_index++;
+			}
+		}
+
+		if (name != nullptr) {
+			free(name);
+		}
+	}
+	snd_device_name_free_hint(hints);
+	unlock();
+
+	exit_thread.clear();
+	thread.start(MIDIDriverALSAMidi::thread_func, this);
+
+	return OK;
+}</pre></details></section><section><h2 id="f4"><code>void MIDIDriverALSAMidi::close()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsamidi/midi_driver_alsamidi.cpp#L123-L135">Строки 123–135</a> · Объявление или определение<p>Вызовы в исходнике · <code>MIDIDriverALSAMidi::close</code>, <code>exit_thread.set</code>, <code>thread.is_started</code>, <code>thread.wait_to_finish</code>, <code>connected_inputs.clear</code>, <code>connected_input_names.clear</code></p><details><summary>Текст исходника</summary><pre>void MIDIDriverALSAMidi::close() {
+	exit_thread.set();
+	if (thread.is_started()) {
+		thread.wait_to_finish();
+	}
+
+	for (const InputConnection &amp;conn : connected_inputs) {
+		snd_rawmidi_close(conn.rawmidi_ptr);
+	}
+
+	connected_inputs.clear();
+	connected_input_names.clear();
+}</pre></details></section><section><h2 id="f5"><code>void MIDIDriverALSAMidi::lock() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsamidi/midi_driver_alsamidi.cpp#L137-L139">Строки 137–139</a> · Объявление или определение<p>Вызовы в исходнике · <code>MIDIDriverALSAMidi::lock</code>, <code>mutex.lock</code></p><details><summary>Текст исходника</summary><pre>void MIDIDriverALSAMidi::lock() const {
+	mutex.lock();
+}</pre></details></section><section><h2 id="f6"><code>void MIDIDriverALSAMidi::unlock() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsamidi/midi_driver_alsamidi.cpp#L141-L143">Строки 141–143</a> · Объявление или определение<p>Вызовы в исходнике · <code>MIDIDriverALSAMidi::unlock</code>, <code>mutex.unlock</code></p><details><summary>Текст исходника</summary><pre>void MIDIDriverALSAMidi::unlock() const {
+	mutex.unlock();
+}</pre></details></section><section><h2 id="f7"><code>MIDIDriverALSAMidi::MIDIDriverALSAMidi()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsamidi/midi_driver_alsamidi.cpp#L145-L147">Строки 145–147</a> · Объявление или определение<p>Вызовы в исходнике · <code>MIDIDriverALSAMidi::MIDIDriverALSAMidi</code>, <code>exit_thread.clear</code></p><details><summary>Текст исходника</summary><pre>MIDIDriverALSAMidi::MIDIDriverALSAMidi() {
+	exit_thread.clear();
+}</pre></details></section><section><h2 id="f8"><code>MIDIDriverALSAMidi::~MIDIDriverALSAMidi()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/alsamidi/midi_driver_alsamidi.cpp#L149-L151">Строки 149–151</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>MIDIDriverALSAMidi::~MIDIDriverALSAMidi() {
+	close();
+}</pre></details></section></main></html>

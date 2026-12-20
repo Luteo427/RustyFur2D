@@ -1,0 +1,178 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/linuxbsd/wayland/detect_prime_egl.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/linuxbsd/wayland/detect_prime_egl.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/wayland/detect_prime_egl.cpp">Файл в релизе</a><section><h2 id="f0"><code>void DetectPrimeEGL::create_context(EGLenum p_platform_enum)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/wayland/detect_prime_egl.cpp#L57-L119">Строки 57–119</a> · Объявление или определение<p>Вызовы в исходнике · <code>DetectPrimeEGL::create_context</code></p><details><summary>Текст исходника</summary><pre>void DetectPrimeEGL::create_context(EGLenum p_platform_enum) {
+#if defined(GLAD_ENABLED)
+	if (!gladLoaderLoadEGL(nullptr)) {
+		print_verbose(&quot;Unable to load EGL, GPU detection skipped.&quot;);
+		quick_exit(1);
+	}
+#endif
+
+	EGLDisplay egl_display = EGL_NO_DISPLAY;
+
+	if (GLAD_EGL_VERSION_1_5) {
+		egl_display = eglGetPlatformDisplay(p_platform_enum, nullptr, nullptr);
+	} else if (GLAD_EGL_EXT_platform_base) {
+#ifdef EGL_EXT_platform_base
+		egl_display = eglGetPlatformDisplayEXT(p_platform_enum, nullptr, nullptr);
+#endif
+	} else {
+		egl_display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+	}
+
+	EGLConfig egl_config;
+	EGLContext egl_context = EGL_NO_CONTEXT;
+
+	eglInitialize(egl_display, nullptr, nullptr);
+
+#if defined(GLAD_ENABLED)
+	if (!gladLoaderLoadEGL(egl_display)) {
+		print_verbose(&quot;Unable to load EGL, GPU detection skipped.&quot;);
+		quick_exit(1);
+	}
+#endif
+
+	eglBindAPI(EGL_OPENGL_API);
+
+	EGLint attribs[] = {
+		EGL_RED_SIZE,
+		1,
+		EGL_BLUE_SIZE,
+		1,
+		EGL_GREEN_SIZE,
+		1,
+		EGL_DEPTH_SIZE,
+		24,
+		EGL_NONE,
+	};
+
+	EGLint config_count = 0;
+	eglChooseConfig(egl_display, attribs, &amp;egl_config, 1, &amp;config_count);
+
+	EGLint context_attribs[] = {
+		EGL_CONTEXT_MAJOR_VERSION, 3,
+		EGL_CONTEXT_MINOR_VERSION, 3,
+		EGL_NONE
+	};
+
+	egl_context = eglCreateContext(egl_display, egl_config, EGL_NO_CONTEXT, context_attribs);
+	if (egl_context == EGL_NO_CONTEXT) {
+		print_verbose(&quot;Unable to create an EGL context, GPU detection skipped.&quot;);
+		quick_exit(1);
+	}
+
+	eglMakeCurrent(egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, egl_context);
+}</pre></details></section><section><h2 id="f1"><code>int DetectPrimeEGL::detect_prime(EGLenum p_platform_enum)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/wayland/detect_prime_egl.cpp#L121-L236">Строки 121–236</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>preferred</code></p><p>Вызовы в исходнике · <code>DetectPrimeEGL::detect_prime</code></p><details><summary>Текст исходника</summary><pre>int DetectPrimeEGL::detect_prime(EGLenum p_platform_enum) {
+	pid_t p;
+	int priorities[4] = {};
+	String vendors[4];
+	String renderers[4];
+
+	for (int i = 0; i &lt; 4; ++i) {
+		vendors[i] = &quot;Unknown&quot;;
+		renderers[i] = &quot;Unknown&quot;;
+	}
+
+	for (int i = 0; i &lt; 4; ++i) {
+		int fdset[2];
+
+		if (pipe(fdset) == -1) {
+			print_verbose(&quot;Failed to pipe(), using default GPU&quot;);
+			return 0;
+		}
+
+		// Fork so the driver initialization can crash without taking down the engine.
+		p = fork();
+
+		if (p &gt; 0) {
+			// Main thread
+
+			int stat_loc = 0;
+			char string[201];
+			string[200] = &#x27;\0&#x27;;
+
+			close(fdset[1]);
+
+			waitpid(p, &amp;stat_loc, 0);
+
+			if (!stat_loc) {
+				// No need to do anything complicated here. Anything less than
+				// PIPE_BUF will be delivered in one read() call.
+				// Leave it &#x27;Unknown&#x27; otherwise.
+				if (read(fdset[0], string, sizeof(string) - 1) &gt; 0) {
+					vendors[i] = string;
+					renderers[i] = string + strlen(string) + 1;
+				}
+			}
+
+			close(fdset[0]);
+		} else {
+			// In child, exit() here will not quit the engine.
+
+			// Prevent false leak reports as we will not be properly
+			// cleaning up these processes, and fork() makes a copy
+			// of all globals.
+			CoreGlobals::leak_reporting_enabled = false;
+
+			char string[201];
+
+			close(fdset[0]);
+
+			setenv(&quot;DRI_PRIME&quot;, itos(i).utf8().ptr(), 1);
+
+			create_context(p_platform_enum);
+
+			PFNGLGETSTRINGPROC glGetString = (PFNGLGETSTRINGPROC)eglGetProcAddress(&quot;glGetString&quot;);
+			const char *vendor = (const char *)glGetString(GL_VENDOR);
+			const char *renderer = (const char *)glGetString(GL_RENDERER);
+
+			unsigned int vendor_len = strlen(vendor) + 1;
+			unsigned int renderer_len = strlen(renderer) + 1;
+
+			if (vendor_len + renderer_len &gt;= sizeof(string)) {
+				renderer_len = 200 - vendor_len;
+			}
+
+			memcpy(&amp;string, vendor, vendor_len);
+			memcpy(&amp;string[vendor_len], renderer, renderer_len);
+
+			if (write(fdset[1], string, vendor_len + renderer_len) == -1) {
+				print_verbose(&quot;Couldn&#x27;t write vendor/renderer string.&quot;);
+			}
+			close(fdset[1]);
+
+			// The function quick_exit() is used because exit() will call destructors on static objects copied by fork().
+			// These objects will be freed anyway when the process finishes execution.
+			quick_exit(0);
+		}
+	}
+
+	int preferred = 0;
+	int priority = 0;
+
+	if (vendors[0] == vendors[1]) {
+		print_verbose(&quot;Only one GPU found, using default.&quot;);
+		return 0;
+	}
+
+	for (int i = 3; i &gt;= 0; --i) {
+		const Vendor *v = vendor_map;
+		while (v-&gt;glxvendor) {
+			if (v-&gt;glxvendor == vendors[i]) {
+				priorities[i] = v-&gt;priority;
+
+				if (v-&gt;priority &gt;= priority) {
+					priority = v-&gt;priority;
+					preferred = i;
+				}
+			}
+			++v;
+		}
+	}
+
+	print_verbose(&quot;Found renderers:&quot;);
+	for (int i = 0; i &lt; 4; ++i) {
+		print_verbose(&quot;Renderer &quot; + itos(i) + &quot;: &quot; + renderers[i] + &quot; with priority: &quot; + itos(priorities[i]));
+	}
+
+	print_verbose(&quot;Using renderer: &quot; + renderers[preferred]);
+	return preferred;
+}</pre></details></section></main></html>

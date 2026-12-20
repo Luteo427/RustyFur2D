@@ -1,0 +1,181 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/3d/physics/joints/joint_3d.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/3d/physics/joints/joint_3d.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp">Файл в релизе</a><section><h2 id="f0"><code>void Joint3D::_disconnect_signals()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L36-L48">Строки 36–48</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Вызовы в исходнике · <code>Joint3D::_disconnect_signals</code>, <code>body_a-&gt;disconnect</code>, <code>body_b-&gt;disconnect</code></p><details><summary>Текст исходника</summary><pre>void Joint3D::_disconnect_signals() {
+	Node *node_a = get_node_or_null(a);
+	PhysicsBody3D *body_a = Object::cast_to&lt;PhysicsBody3D&gt;(node_a);
+	if (body_a) {
+		body_a-&gt;disconnect(SceneStringName(tree_exiting), callable_mp(this, &amp;Joint3D::_body_exit_tree));
+	}
+
+	Node *node_b = get_node_or_null(b);
+	PhysicsBody3D *body_b = Object::cast_to&lt;PhysicsBody3D&gt;(node_b);
+	if (body_b) {
+		body_b-&gt;disconnect(SceneStringName(tree_exiting), callable_mp(this, &amp;Joint3D::_body_exit_tree));
+	}
+}</pre></details></section><section><h2 id="f1"><code>void Joint3D::_body_exit_tree()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L50-L54">Строки 50–54</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Вызовы в исходнике · <code>Joint3D::_body_exit_tree</code></p><details><summary>Текст исходника</summary><pre>void Joint3D::_body_exit_tree() {
+	_disconnect_signals();
+	_update_joint(true);
+	update_configuration_warnings();
+}</pre></details></section><section><h2 id="f2"><code>void Joint3D::_update_joint(bool p_only_free)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L56-L125">Строки 56–125</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Вызовы в исходнике · <code>Joint3D::_update_joint</code>, <code>ba.is_valid</code>, <code>bb.is_valid</code>, <code>PhysicsServer3D::get_singleton</code>, <code>warning.is_empty</code>, <code>body_a-&gt;get_rid</code>, <code>body_a-&gt;is_connected</code>, <code>body_a-&gt;connect</code></p><details><summary>Текст исходника</summary><pre>void Joint3D::_update_joint(bool p_only_free) {
+	if (ba.is_valid() &amp;&amp; bb.is_valid()) {
+		PhysicsServer3D::get_singleton()-&gt;body_remove_collision_exception(ba, bb);
+		PhysicsServer3D::get_singleton()-&gt;body_remove_collision_exception(bb, ba);
+	}
+
+	ba = RID();
+	bb = RID();
+
+	configured = false;
+
+	if (p_only_free || !is_inside_tree()) {
+		PhysicsServer3D::get_singleton()-&gt;joint_clear(joint);
+		warning = String();
+		return;
+	}
+
+	Node *node_a = get_node_or_null(a);
+	Node *node_b = get_node_or_null(b);
+
+	PhysicsBody3D *body_a = Object::cast_to&lt;PhysicsBody3D&gt;(node_a);
+	PhysicsBody3D *body_b = Object::cast_to&lt;PhysicsBody3D&gt;(node_b);
+
+	if (node_a &amp;&amp; !body_a &amp;&amp; node_b &amp;&amp; !body_b) {
+		warning = RTR(&quot;Node A and Node B must be PhysicsBody3Ds&quot;);
+	} else if (node_a &amp;&amp; !body_a) {
+		warning = RTR(&quot;Node A must be a PhysicsBody3D&quot;);
+	} else if (node_b &amp;&amp; !body_b) {
+		warning = RTR(&quot;Node B must be a PhysicsBody3D&quot;);
+	} else if (!body_a &amp;&amp; !body_b) {
+		warning = RTR(&quot;Joint is not connected to any PhysicsBody3Ds&quot;);
+	} else if (body_a == body_b) {
+		warning = RTR(&quot;Node A and Node B must be different PhysicsBody3Ds&quot;);
+	} else {
+		warning = String();
+	}
+
+	update_configuration_warnings();
+
+	if (!warning.is_empty()) {
+		PhysicsServer3D::get_singleton()-&gt;joint_clear(joint);
+		return;
+	}
+
+	configured = true;
+
+	if (body_a) {
+		_configure_joint(joint, body_a, body_b);
+	} else if (body_b) {
+		_configure_joint(joint, body_b, nullptr);
+	}
+
+	PhysicsServer3D::get_singleton()-&gt;joint_set_solver_priority(joint, solver_priority);
+
+	if (body_a) {
+		ba = body_a-&gt;get_rid();
+		if (!body_a-&gt;is_connected(SceneStringName(tree_exiting), callable_mp(this, &amp;Joint3D::_body_exit_tree))) {
+			body_a-&gt;connect(SceneStringName(tree_exiting), callable_mp(this, &amp;Joint3D::_body_exit_tree));
+		}
+	}
+
+	if (body_b) {
+		bb = body_b-&gt;get_rid();
+		if (!body_b-&gt;is_connected(SceneStringName(tree_exiting), callable_mp(this, &amp;Joint3D::_body_exit_tree))) {
+			body_b-&gt;connect(SceneStringName(tree_exiting), callable_mp(this, &amp;Joint3D::_body_exit_tree));
+		}
+	}
+
+	PhysicsServer3D::get_singleton()-&gt;joint_disable_collisions_between_bodies(joint, exclude_from_collision);
+}</pre></details></section><section><h2 id="f3"><code>void Joint3D::set_node_a(const NodePath &amp; p_node_a)</code></h2><p>Публичный контракт · <a href="../../api/type-Joint3D.html#entry-7752de94bf8b88">Joint3D.set_node_a</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L127-L138">Строки 127–138</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Вызовы в исходнике · <code>Joint3D::set_node_a</code></p><details><summary>Текст исходника</summary><pre>void Joint3D::set_node_a(const NodePath &amp;p_node_a) {
+	if (a == p_node_a) {
+		return;
+	}
+
+	if (is_configured()) {
+		_disconnect_signals();
+	}
+
+	a = p_node_a;
+	_update_joint();
+}</pre></details></section><section><h2 id="f4"><code>NodePath Joint3D::get_node_a() const</code></h2><p>Публичный контракт · <a href="../../api/type-Joint3D.html#entry-6165a7f6bb33fa">Joint3D.get_node_a</a></p><p>Возвращает <code>a</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L140-L142">Строки 140–142</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Выражения возврата · <code>a</code></p><p>Вызовы в исходнике · <code>Joint3D::get_node_a</code></p><details><summary>Текст исходника</summary><pre>NodePath Joint3D::get_node_a() const {
+	return a;
+}</pre></details></section><section><h2 id="f5"><code>void Joint3D::set_node_b(const NodePath &amp; p_node_b)</code></h2><p>Публичный контракт · <a href="../../api/type-Joint3D.html#entry-11e451dcd17ed5">Joint3D.set_node_b</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L144-L155">Строки 144–155</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Вызовы в исходнике · <code>Joint3D::set_node_b</code></p><details><summary>Текст исходника</summary><pre>void Joint3D::set_node_b(const NodePath &amp;p_node_b) {
+	if (b == p_node_b) {
+		return;
+	}
+
+	if (is_configured()) {
+		_disconnect_signals();
+	}
+
+	b = p_node_b;
+	_update_joint();
+}</pre></details></section><section><h2 id="f6"><code>NodePath Joint3D::get_node_b() const</code></h2><p>Публичный контракт · <a href="../../api/type-Joint3D.html#entry-6f9bb8d1c017e4">Joint3D.get_node_b</a></p><p>Возвращает <code>b</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L157-L159">Строки 157–159</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Выражения возврата · <code>b</code></p><p>Вызовы в исходнике · <code>Joint3D::get_node_b</code></p><details><summary>Текст исходника</summary><pre>NodePath Joint3D::get_node_b() const {
+	return b;
+}</pre></details></section><section><h2 id="f7"><code>void Joint3D::set_solver_priority(int p_priority)</code></h2><p>Публичный контракт · <a href="../../api/type-Joint3D.html#entry-2c212f5e42607a">Joint3D.set_solver_priority</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L161-L166">Строки 161–166</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Вызовы в исходнике · <code>Joint3D::set_solver_priority</code>, <code>joint.is_valid</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void Joint3D::set_solver_priority(int p_priority) {
+	solver_priority = p_priority;
+	if (joint.is_valid()) {
+		PhysicsServer3D::get_singleton()-&gt;joint_set_solver_priority(joint, solver_priority);
+	}
+}</pre></details></section><section><h2 id="f8"><code>int Joint3D::get_solver_priority() const</code></h2><p>Публичный контракт · <a href="../../api/type-Joint3D.html#entry-572057f1981aef">Joint3D.get_solver_priority</a></p><p>Возвращает <code>solver_priority</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L168-L170">Строки 168–170</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Выражения возврата · <code>solver_priority</code></p><p>Вызовы в исходнике · <code>Joint3D::get_solver_priority</code></p><details><summary>Текст исходника</summary><pre>int Joint3D::get_solver_priority() const {
+	return solver_priority;
+}</pre></details></section><section><h2 id="f9"><code>void Joint3D::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L172-L188">Строки 172–188</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Вызовы в исходнике · <code>Joint3D::_notification</code></p><details><summary>Текст исходника</summary><pre>void Joint3D::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_POST_ENTER_TREE: {
+			if (is_configured()) {
+				_disconnect_signals();
+			}
+			_update_joint();
+		} break;
+
+		case NOTIFICATION_EXIT_TREE: {
+			if (is_configured()) {
+				_disconnect_signals();
+			}
+			_update_joint(true);
+		} break;
+	}
+}</pre></details></section><section><h2 id="f10"><code>void Joint3D::set_exclude_nodes_from_collision(bool p_enable)</code></h2><p>Публичный контракт · <a href="../../api/type-Joint3D.html#entry-4ca9c05195ff48">Joint3D.set_exclude_nodes_from_collision</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L190-L200">Строки 190–200</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Вызовы в исходнике · <code>Joint3D::set_exclude_nodes_from_collision</code></p><details><summary>Текст исходника</summary><pre>void Joint3D::set_exclude_nodes_from_collision(bool p_enable) {
+	if (exclude_from_collision == p_enable) {
+		return;
+	}
+	if (is_configured()) {
+		_disconnect_signals();
+	}
+	_update_joint(true);
+	exclude_from_collision = p_enable;
+	_update_joint();
+}</pre></details></section><section><h2 id="f11"><code>bool Joint3D::get_exclude_nodes_from_collision() const</code></h2><p>Публичный контракт · <a href="../../api/type-Joint3D.html#entry-e1173bf4ca74bd">Joint3D.get_exclude_nodes_from_collision</a></p><p>Возвращает <code>exclude_from_collision</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L202-L204">Строки 202–204</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Выражения возврата · <code>exclude_from_collision</code></p><p>Вызовы в исходнике · <code>Joint3D::get_exclude_nodes_from_collision</code></p><details><summary>Текст исходника</summary><pre>bool Joint3D::get_exclude_nodes_from_collision() const {
+	return exclude_from_collision;
+}</pre></details></section><section><h2 id="f12"><code>PackedStringArray Joint3D::get_configuration_warnings() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L206-L214">Строки 206–214</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Выражения возврата · <code>warnings</code></p><p>Вызовы в исходнике · <code>Joint3D::get_configuration_warnings</code>, <code>Node3D::get_configuration_warnings</code>, <code>warning.is_empty</code>, <code>warnings.push_back</code></p><details><summary>Текст исходника</summary><pre>PackedStringArray Joint3D::get_configuration_warnings() const {
+	PackedStringArray warnings = Node3D::get_configuration_warnings();
+
+	if (!warning.is_empty()) {
+		warnings.push_back(warning);
+	}
+
+	return warnings;
+}</pre></details></section><section><h2 id="f13"><code>void Joint3D::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L216-L236">Строки 216–236</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Вызовы в исходнике · <code>Joint3D::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void Joint3D::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_node_a&quot;, &quot;node&quot;), &amp;Joint3D::set_node_a);
+	ClassDB::bind_method(D_METHOD(&quot;get_node_a&quot;), &amp;Joint3D::get_node_a);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_node_b&quot;, &quot;node&quot;), &amp;Joint3D::set_node_b);
+	ClassDB::bind_method(D_METHOD(&quot;get_node_b&quot;), &amp;Joint3D::get_node_b);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_solver_priority&quot;, &quot;priority&quot;), &amp;Joint3D::set_solver_priority);
+	ClassDB::bind_method(D_METHOD(&quot;get_solver_priority&quot;), &amp;Joint3D::get_solver_priority);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_exclude_nodes_from_collision&quot;, &quot;enable&quot;), &amp;Joint3D::set_exclude_nodes_from_collision);
+	ClassDB::bind_method(D_METHOD(&quot;get_exclude_nodes_from_collision&quot;), &amp;Joint3D::get_exclude_nodes_from_collision);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_rid&quot;), &amp;Joint3D::get_rid);
+
+	ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, &quot;node_a&quot;, PROPERTY_HINT_NODE_PATH_VALID_TYPES, &quot;PhysicsBody3D&quot;), &quot;set_node_a&quot;, &quot;get_node_a&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, &quot;node_b&quot;, PROPERTY_HINT_NODE_PATH_VALID_TYPES, &quot;PhysicsBody3D&quot;), &quot;set_node_b&quot;, &quot;get_node_b&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;solver_priority&quot;, PROPERTY_HINT_RANGE, &quot;1,8,1&quot;), &quot;set_solver_priority&quot;, &quot;get_solver_priority&quot;);
+
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;exclude_nodes_from_collision&quot;), &quot;set_exclude_nodes_from_collision&quot;, &quot;get_exclude_nodes_from_collision&quot;);
+}</pre></details></section><section><h2 id="f14"><code>Joint3D::Joint3D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L238-L241">Строки 238–241</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Вызовы в исходнике · <code>Joint3D::Joint3D</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Joint3D::Joint3D() {
+	set_notify_transform(true);
+	joint = PhysicsServer3D::get_singleton()-&gt;joint_create();
+}</pre></details></section><section><h2 id="f15"><code>Joint3D::~Joint3D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/3d/physics/joints/joint_3d.cpp#L243-L246">Строки 243–246</a> · Объявление или определение<p><a href="../../api/type-Joint3D.html">Справка Joint3D</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(PhysicsServer3D::get_singleton());</code></p><p>Вызовы в исходнике · <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>Joint3D::~Joint3D() {
+	ERR_FAIL_NULL(PhysicsServer3D::get_singleton());
+	PhysicsServer3D::get_singleton()-&gt;free_rid(joint);
+}</pre></details></section></main></html>

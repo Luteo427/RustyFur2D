@@ -1,0 +1,161 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/io/udp_server.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/io/udp_server.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp">Файл в релизе</a><section><h2 id="f0"><code>void UDPServer::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp#L35-L46">Строки 35–46</a> · Объявление или определение<p><a href="../../api/type-UDPServer.html">Справка UDPServer</a></p><p>Вызовы в исходнике · <code>UDPServer::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void UDPServer::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;listen&quot;, &quot;port&quot;, &quot;bind_address&quot;), &amp;UDPServer::listen, DEFVAL(&quot;*&quot;));
+	ClassDB::bind_method(D_METHOD(&quot;poll&quot;), &amp;UDPServer::poll);
+	ClassDB::bind_method(D_METHOD(&quot;is_connection_available&quot;), &amp;UDPServer::is_connection_available);
+	ClassDB::bind_method(D_METHOD(&quot;get_local_port&quot;), &amp;UDPServer::get_local_port);
+	ClassDB::bind_method(D_METHOD(&quot;is_listening&quot;), &amp;UDPServer::is_listening);
+	ClassDB::bind_method(D_METHOD(&quot;take_connection&quot;), &amp;UDPServer::take_connection);
+	ClassDB::bind_method(D_METHOD(&quot;stop&quot;), &amp;UDPServer::stop);
+	ClassDB::bind_method(D_METHOD(&quot;set_max_pending_connections&quot;, &quot;max_pending_connections&quot;), &amp;UDPServer::set_max_pending_connections);
+	ClassDB::bind_method(D_METHOD(&quot;get_max_pending_connections&quot;), &amp;UDPServer::get_max_pending_connections);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;max_pending_connections&quot;, PROPERTY_HINT_RANGE, &quot;0,256,1&quot;), &quot;set_max_pending_connections&quot;, &quot;get_max_pending_connections&quot;);
+}</pre></details></section><section><h2 id="f1"><code>Error UDPServer::poll()</code></h2><p>Публичный контракт · <a href="../../api/type-UDPServer.html#entry-edd935a3a18edf">UDPServer.poll</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp#L48-L100">Строки 48–100</a> · Объявление или определение<p><a href="../../api/type-UDPServer.html">Справка UDPServer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(_sock.is_null(), ERR_UNAVAILABLE);</code></p><p>Выражения возврата · <code>ERR_UNCONFIGURED</code>, <code>FAILED</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>UDPServer::poll</code>, <code>_sock.is_null</code>, <code>_sock-&gt;is_open</code>, <code>_sock-&gt;recvfrom</code>, <code>peers.find</code>, <code>pending.find</code>, <code>E-&gt;get</code>, <code>peer-&gt;store_packet</code></p><details><summary>Текст исходника</summary><pre>Error UDPServer::poll() {
+	ERR_FAIL_COND_V(_sock.is_null(), ERR_UNAVAILABLE);
+	if (!_sock-&gt;is_open()) {
+		return ERR_UNCONFIGURED;
+	}
+	Error err;
+	int read;
+	IPAddress ip;
+	uint16_t port;
+	while (true) {
+		err = _sock-&gt;recvfrom(recv_buffer, sizeof(recv_buffer), read, ip, port);
+		if (err != OK) {
+			if (err == ERR_BUSY) {
+				break;
+			}
+			return FAILED;
+		}
+		Peer p;
+		p.ip = ip;
+		p.port = port;
+		List&lt;Peer&gt;::Element *E = peers.find(p);
+		if (!E) {
+			E = pending.find(p);
+		}
+		if (E) {
+			E-&gt;get().peer-&gt;store_packet(ip, port, recv_buffer, read);
+		} else {
+			if (pending.size() &gt;= max_pending_connections) {
+				// Drop connection.
+				continue;
+			}
+			// It&#x27;s a new peer, add it to the pending list.
+			Peer peer;
+			peer.ip = ip;
+			peer.port = port;
+			Ref&lt;PacketPeerUDP&gt; peer_ref = memnew(PacketPeerUDP);
+			peer.peer = peer_ref.ptr();
+			peer.peer-&gt;connect_shared_socket(_sock, ip, port, this);
+			peer.peer-&gt;store_packet(ip, port, recv_buffer, read);
+			pending.push_back(peer);
+
+			// FIXME: peer.peer is intentionally leaked such that it can destruct
+			//        when the client no longer needs it.
+			//        The current system &#x27;abuses&#x27; the refcount_init semantics, such
+			//        that the first take_connection call takes ownership. A refactor
+			//        with a better &quot;transfer ownership&quot; semantics is warranted to avoid
+			//        accidental leaks.
+			peer_ref-&gt;reference();
+			peer_ref-&gt;deinit_ref();
+		}
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f2"><code>Error UDPServer::listen(uint16_t p_port,const IPAddress &amp; p_bind_address)</code></h2><p>Публичный контракт · <a href="../../api/type-UDPServer.html#entry-a1597781085a1d">UDPServer.listen</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp#L102-L130">Строки 102–130</a> · Объявление или определение<p><a href="../../api/type-UDPServer.html">Справка UDPServer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(_sock.is_null(), ERR_UNAVAILABLE);</code>, <code>ERR_FAIL_COND_V(_sock-&gt;is_open(), ERR_ALREADY_IN_USE);</code>, <code>ERR_FAIL_COND_V(!p_bind_address.is_valid() &amp;&amp; !p_bind_address.is_wildcard(), ERR_INVALID_PARAMETER);</code></p><p>Выражения возврата · <code>ERR_CANT_CREATE</code>, <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>UDPServer::listen</code>, <code>_sock.is_null</code>, <code>_sock-&gt;is_open</code>, <code>p_bind_address.is_valid</code>, <code>p_bind_address.is_wildcard</code>, <code>p_bind_address.is_ipv4</code>, <code>_sock-&gt;open</code>, <code>_sock-&gt;set_blocking_enabled</code></p><details><summary>Текст исходника</summary><pre>Error UDPServer::listen(uint16_t p_port, const IPAddress &amp;p_bind_address) {
+	ERR_FAIL_COND_V(_sock.is_null(), ERR_UNAVAILABLE);
+	ERR_FAIL_COND_V(_sock-&gt;is_open(), ERR_ALREADY_IN_USE);
+	ERR_FAIL_COND_V(!p_bind_address.is_valid() &amp;&amp; !p_bind_address.is_wildcard(), ERR_INVALID_PARAMETER);
+
+	Error err;
+	IP::Type ip_type = IP::TYPE_ANY;
+
+	if (p_bind_address.is_valid()) {
+		ip_type = p_bind_address.is_ipv4() ? IP::TYPE_IPV4 : IP::TYPE_IPV6;
+	}
+
+	err = _sock-&gt;open(NetSocket::Family::INET, NetSocket::TYPE_UDP, ip_type);
+
+	if (err != OK) {
+		return ERR_CANT_CREATE;
+	}
+
+	_sock-&gt;set_blocking_enabled(false);
+	_sock-&gt;set_reuse_address_enabled(true);
+	NetSocket::Address addr(p_bind_address, p_port);
+	err = _sock-&gt;bind(addr);
+
+	if (err != OK) {
+		stop();
+		return err;
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f3"><code>int UDPServer::get_local_port() const</code></h2><p>Публичный контракт · <a href="../../api/type-UDPServer.html#entry-5cbe4b138d9b2d">UDPServer.get_local_port</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp#L132-L136">Строки 132–136</a> · Объявление или определение<p><a href="../../api/type-UDPServer.html">Справка UDPServer</a></p><p>Выражения возврата · <code>addr.port()</code></p><p>Вызовы в исходнике · <code>UDPServer::get_local_port</code>, <code>_sock-&gt;get_socket_address</code>, <code>addr.port</code></p><details><summary>Текст исходника</summary><pre>int UDPServer::get_local_port() const {
+	NetSocket::Address addr;
+	_sock-&gt;get_socket_address(&amp;addr);
+	return addr.port();
+}</pre></details></section><section><h2 id="f4"><code>bool UDPServer::is_listening() const</code></h2><p>Публичный контракт · <a href="../../api/type-UDPServer.html#entry-3464be3da4ac19">UDPServer.is_listening</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp#L138-L142">Строки 138–142</a> · Объявление или определение<p><a href="../../api/type-UDPServer.html">Справка UDPServer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(_sock.is_null(), false);</code></p><p>Выражения возврата · <code>_sock-&gt;is_open()</code></p><p>Вызовы в исходнике · <code>UDPServer::is_listening</code>, <code>_sock.is_null</code>, <code>_sock-&gt;is_open</code></p><details><summary>Текст исходника</summary><pre>bool UDPServer::is_listening() const {
+	ERR_FAIL_COND_V(_sock.is_null(), false);
+
+	return _sock-&gt;is_open();
+}</pre></details></section><section><h2 id="f5"><code>bool UDPServer::is_connection_available() const</code></h2><p>Публичный контракт · <a href="../../api/type-UDPServer.html#entry-56221bca7b9c3f">UDPServer.is_connection_available</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp#L144-L152">Строки 144–152</a> · Объявление или определение<p><a href="../../api/type-UDPServer.html">Справка UDPServer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(_sock.is_null(), false);</code></p><p>Выражения возврата · <code>false</code>, <code>pending.size() &gt; 0</code></p><p>Вызовы в исходнике · <code>UDPServer::is_connection_available</code>, <code>_sock.is_null</code>, <code>_sock-&gt;is_open</code>, <code>pending.size</code></p><details><summary>Текст исходника</summary><pre>bool UDPServer::is_connection_available() const {
+	ERR_FAIL_COND_V(_sock.is_null(), false);
+
+	if (!_sock-&gt;is_open()) {
+		return false;
+	}
+
+	return pending.size() &gt; 0;
+}</pre></details></section><section><h2 id="f6"><code>void UDPServer::set_max_pending_connections(int p_max)</code></h2><p>Публичный контракт · <a href="../../api/type-UDPServer.html#entry-8dfabc71cdca18">UDPServer.set_max_pending_connections</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp#L154-L165">Строки 154–165</a> · Объявление или определение<p><a href="../../api/type-UDPServer.html">Справка UDPServer</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_max &lt; 0, &quot;Max pending connections value must be a positive number (0 means refuse new connections).&quot;);</code></p><p>Вызовы в исходнике · <code>UDPServer::set_max_pending_connections</code>, <code>pending.size</code>, <code>pending.back</code>, <code>E-&gt;get</code>, <code>pending.erase</code></p><details><summary>Текст исходника</summary><pre>void UDPServer::set_max_pending_connections(int p_max) {
+	ERR_FAIL_COND_MSG(p_max &lt; 0, &quot;Max pending connections value must be a positive number (0 means refuse new connections).&quot;);
+	max_pending_connections = p_max;
+	while (p_max &gt; pending.size()) {
+		List&lt;Peer&gt;::Element *E = pending.back();
+		if (!E) {
+			break;
+		}
+		memdelete(E-&gt;get().peer);
+		pending.erase(E);
+	}
+}</pre></details></section><section><h2 id="f7"><code>int UDPServer::get_max_pending_connections() const</code></h2><p>Публичный контракт · <a href="../../api/type-UDPServer.html#entry-d8b9204586a569">UDPServer.get_max_pending_connections</a></p><p>Возвращает <code>max_pending_connections</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp#L167-L169">Строки 167–169</a> · Объявление или определение<p><a href="../../api/type-UDPServer.html">Справка UDPServer</a></p><p>Выражения возврата · <code>max_pending_connections</code></p><p>Вызовы в исходнике · <code>UDPServer::get_max_pending_connections</code></p><details><summary>Текст исходника</summary><pre>int UDPServer::get_max_pending_connections() const {
+	return max_pending_connections;
+}</pre></details></section><section><h2 id="f8"><code>Ref&lt;PacketPeerUDP&gt; UDPServer::take_connection()</code></h2><p>Публичный контракт · <a href="../../api/type-UDPServer.html#entry-9bc66f5c5b0b3a">UDPServer.take_connection</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp#L171-L181">Строки 171–181</a> · Объявление или определение<p><a href="../../api/type-UDPServer.html">Справка UDPServer</a></p><p>Выражения возврата · <code>conn</code>, <code>peer.peer</code></p><p>Вызовы в исходнике · <code>UDPServer::take_connection</code>, <code>pending.front</code>, <code>pending.pop_front</code>, <code>peers.push_back</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;PacketPeerUDP&gt; UDPServer::take_connection() {
+	Ref&lt;PacketPeerUDP&gt; conn;
+	if (!is_connection_available()) {
+		return conn;
+	}
+
+	Peer peer = pending.front()-&gt;get();
+	pending.pop_front();
+	peers.push_back(peer);
+	return peer.peer;
+}</pre></details></section><section><h2 id="f9"><code>void UDPServer::remove_peer(IPAddress p_ip,int p_port)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp#L183-L191">Строки 183–191</a> · Объявление или определение<p><a href="../../api/type-UDPServer.html">Справка UDPServer</a></p><p>Вызовы в исходнике · <code>UDPServer::remove_peer</code>, <code>peers.find</code>, <code>peers.erase</code></p><details><summary>Текст исходника</summary><pre>void UDPServer::remove_peer(IPAddress p_ip, int p_port) {
+	Peer peer;
+	peer.ip = p_ip;
+	peer.port = p_port;
+	List&lt;Peer&gt;::Element *E = peers.find(peer);
+	if (E) {
+		peers.erase(E);
+	}
+}</pre></details></section><section><h2 id="f10"><code>void UDPServer::stop()</code></h2><p>Публичный контракт · <a href="../../api/type-UDPServer.html#entry-9e81009e2a0a63">UDPServer.stop</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp#L193-L211">Строки 193–211</a> · Объявление или определение<p><a href="../../api/type-UDPServer.html">Справка UDPServer</a></p><p>Вызовы в исходнике · <code>UDPServer::stop</code>, <code>_sock.is_valid</code>, <code>_sock-&gt;close</code>, <code>peers.front</code>, <code>E-&gt;get</code>, <code>peer-&gt;disconnect_shared_socket</code>, <code>E-&gt;next</code>, <code>pending.front</code></p><details><summary>Текст исходника</summary><pre>void UDPServer::stop() {
+	if (_sock.is_valid()) {
+		_sock-&gt;close();
+	}
+	List&lt;Peer&gt;::Element *E = peers.front();
+	while (E) {
+		E-&gt;get().peer-&gt;disconnect_shared_socket();
+		// Don&#x27;t delete peer; it&#x27;s intentionally weakly owned.
+		E = E-&gt;next();
+	}
+	E = pending.front();
+	while (E) {
+		E-&gt;get().peer-&gt;disconnect_shared_socket();
+		memdelete(E-&gt;get().peer);
+		E = E-&gt;next();
+	}
+	peers.clear();
+	pending.clear();
+}</pre></details></section><section><h2 id="f11"><code>UDPServer::UDPServer()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp#L213-L215">Строки 213–215</a> · Объявление или определение<p><a href="../../api/type-UDPServer.html">Справка UDPServer</a></p><p>Вызовы в исходнике · <code>UDPServer::UDPServer</code>, <code>NetSocket::create</code></p><details><summary>Текст исходника</summary><pre>UDPServer::UDPServer() :
+		_sock(Ref&lt;NetSocket&gt;(NetSocket::create())) {
+}</pre></details></section><section><h2 id="f12"><code>UDPServer::~UDPServer()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/udp_server.cpp#L217-L219">Строки 217–219</a> · Объявление или определение<p><a href="../../api/type-UDPServer.html">Справка UDPServer</a></p><details><summary>Текст исходника</summary><pre>UDPServer::~UDPServer() {
+	stop();
+}</pre></details></section></main></html>

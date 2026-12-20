@@ -1,0 +1,109 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>tests/compatibility_test/run_compatibility_test.py</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>tests/compatibility_test/run_compatibility_test.py</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/compatibility_test/run_compatibility_test.py">Файл в релизе</a><section><h2 id="f0"><code>dict[str,Any] download_gdextension_api(reftag: str)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/compatibility_test/run_compatibility_test.py#L18-L23">Строки 18–23</a> · Объявление или определение<p>Вызовы в исходнике · <code>request.urlopen</code>, <code>json.load</code></p><details><summary>Текст исходника</summary><pre>def download_gdextension_api(reftag: str) -&gt; dict[str, Any]:
+    with urllib.request.urlopen(
+        f&quot;https://raw.githubusercontent.com/godotengine/godot-cpp/godot-{reftag}/gdextension/extension_api.json&quot;
+    ) as f:
+        gdextension_api_json: dict[str, Any] = json.load(f)
+    return gdextension_api_json</pre></details></section><section><h2 id="f1"><code>remove_test_data_files()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/compatibility_test/run_compatibility_test.py#L26-L29">Строки 26–29</a> · Объявление или определение<p>Вызовы в исходнике · <code>path.isfile</code>, <code>os.remove</code></p><details><summary>Текст исходника</summary><pre>def remove_test_data_files():
+    for test_data in [CLASS_METHODS_FILE, BUILTIN_METHODS_FILE, UTILITY_FUNCTIONS_FILE]:
+        if os.path.isfile(test_data):
+            os.remove(test_data)</pre></details></section><section><h2 id="f2"><code>generate_test_data_files(reftag: str)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/compatibility_test/run_compatibility_test.py#L32-L76">Строки 32–76</a> · Объявление или определение<p>Вызовы в исходнике · <code>classes_file.writelines</code>, <code>itertools.chain</code>, <code>klass.get</code>, <code>method.get</code>, <code>global_enum.get</code>, <code>variant_type.get</code>, <code>f.writelines</code></p><details><summary>Текст исходника</summary><pre>def generate_test_data_files(reftag: str):
+    &quot;&quot;&quot;
+    Parses methods specified in given Godot version into a form readable by the compatibility checker GDExtension.
+    &quot;&quot;&quot;
+    gdextension_reference_json = download_gdextension_api(reftag)
+
+    with open(CLASS_METHODS_FILE, &quot;w&quot;) as classes_file:
+        classes_file.writelines([
+            f&quot;{klass[&#x27;name&#x27;]} {func[&#x27;name&#x27;]} {func[&#x27;hash&#x27;]}\n&quot;
+            for (klass, func) in itertools.chain(
+                (
+                    (klass, method)
+                    for klass in gdextension_reference_json[&quot;classes&quot;]
+                    for method in klass.get(&quot;methods&quot;, [])
+                    if not method.get(&quot;is_virtual&quot;)
+                ),
+            )
+        ])
+
+    variant_types: dict[str, int] | None = None
+    for global_enum in gdextension_reference_json[&quot;global_enums&quot;]:
+        if global_enum.get(&quot;name&quot;) != &quot;Variant.Type&quot;:
+            continue
+        variant_types = {
+            variant_type.get(&quot;name&quot;).removeprefix(&quot;TYPE_&quot;).lower().replace(&quot;_&quot;, &quot;&quot;): variant_type.get(&quot;value&quot;)
+            for variant_type in global_enum.get(&quot;values&quot;)
+        }
+
+    if not variant_types:
+        return
+
+    with open(BUILTIN_METHODS_FILE, &quot;w&quot;) as f:
+        f.writelines([
+            f&quot;{variant_types[klass[&#x27;name&#x27;].lower()]} {func[&#x27;name&#x27;]} {func[&#x27;hash&#x27;]}\n&quot;
+            for (klass, func) in itertools.chain(
+                (
+                    (klass, method)
+                    for klass in gdextension_reference_json[&quot;builtin_classes&quot;]
+                    for method in klass.get(&quot;methods&quot;, [])
+                ),
+            )
+        ])
+
+    with open(UTILITY_FUNCTIONS_FILE, &quot;w&quot;) as f:
+        f.writelines([f&quot;{func[&#x27;name&#x27;]} {func[&#x27;hash&#x27;]}\n&quot; for func in gdextension_reference_json[&quot;utility_functions&quot;]])</pre></details></section><section><h2 id="f3"><code>bool has_compatibility_test_failed(errors: str)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/compatibility_test/run_compatibility_test.py#L79-L100">Строки 79–100</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>def has_compatibility_test_failed(errors: str) -&gt; bool:
+    &quot;&quot;&quot;
+    Checks if provided errors are related to the compatibility test.
+
+    Makes sure that test won&#x27;t fail on unrelated account (for example editor misconfiguration).
+    &quot;&quot;&quot;
+    compatibility_errors = [
+        &quot;Error loading extension&quot;,
+        &quot;Failed to load interface method&quot;,
+        &#x27;Parameter &quot;mb&quot; is null.&#x27;,
+        &#x27;Parameter &quot;bfi&quot; is null.&#x27;,
+        &quot;Method bind not found:&quot;,
+        &quot;Utility function not found:&quot;,
+        &quot;has changed and no compatibility fallback has been provided&quot;,
+        &quot;Failed to open file `builtin_methods.txt`&quot;,
+        &quot;Failed to open file `class_methods.txt`&quot;,
+        &quot;Failed to open file `utility_functions.txt`&quot;,
+        &quot;Failed to open file `platform_methods.txt`&quot;,
+        &quot;Outcome = FAILURE&quot;,
+    ]
+
+    return any(compatibility_error in errors for compatibility_error in compatibility_errors)</pre></details></section><section><h2 id="f4"><code>str|None process_compatibility_test(proc: subprocess.Popen[bytes], timeout: int = 5)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/compatibility_test/run_compatibility_test.py#L103-L123">Строки 103–123</a> · Объявление или определение<p>Вызовы в исходнике · <code>proc.communicate</code>, <code>errors.extend</code>, <code>proc.kill</code>, <code>errors.decode</code></p><details><summary>Текст исходника</summary><pre>def process_compatibility_test(proc: subprocess.Popen[bytes], timeout: int = 5) -&gt; str | None:
+    &quot;&quot;&quot;
+    Returns the stderr output as a string, if any.
+
+    Terminates test if nothing has been written to stdout/stderr for specified time.
+    &quot;&quot;&quot;
+    errors = bytearray()
+
+    while True:
+        try:
+            _out, err = proc.communicate(timeout=timeout)
+            if err:
+                errors.extend(err)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            _out, err = proc.communicate()
+            if err:
+                errors.extend(err)
+            break
+
+    return errors.decode(&quot;utf-8&quot;) if errors else None</pre></details></section><section><h2 id="f5"><code>bool compatibility_check(godot4_bin: str)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/tests/compatibility_test/run_compatibility_test.py#L126-L141">Строки 126–141</a> · Объявление или определение<p>Вызовы в исходнике · <code>subprocess.Popen</code></p><details><summary>Текст исходника</summary><pre>def compatibility_check(godot4_bin: str) -&gt; bool:
+    &quot;&quot;&quot;
+    Checks if methods specified for previous Godot versions can be properly loaded with
+    the latest Godot4 binary.
+    &quot;&quot;&quot;
+    # A bit crude albeit working solution – use stderr to check for compatibility-related errors.
+    proc = subprocess.Popen(
+        [godot4_bin, &quot;--headless&quot;, &quot;-e&quot;, &quot;--path&quot;, PROJECT_PATH],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+    if (errors := process_compatibility_test(proc)) and has_compatibility_test_failed(errors):
+        print(f&quot;Compatibility test failed. Errors:\n {errors}&quot;)
+        return False
+    return True</pre></details></section></main></html>

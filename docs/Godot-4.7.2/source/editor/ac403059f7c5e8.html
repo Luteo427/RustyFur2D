@@ -1,0 +1,1730 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/import/3d/editor_import_collada.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/import/3d/editor_import_collada.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error ColladaImport::_populate_skeleton(Skeleton3D * p_skeleton,Collada::Node * p_node,int &amp; r_bone,int p_parent)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp#L102-L147">Строки 102–147</a> · Объявление или определение<p>Выражения возврата · <code>OK</code>, <code>err</code></p><p>Вызовы в исходнике · <code>ColladaImport::_populate_skeleton</code>, <code>p_skeleton-&gt;add_bone</code>, <code>p_skeleton-&gt;set_bone_parent</code>, <code>joint-&gt;compute_transform</code>, <code>collada.fix_transform</code>, <code>p_skeleton-&gt;set_bone_pose_position</code>, <code>p_skeleton-&gt;set_bone_pose_rotation</code>, <code>basis.get_rotation_quaternion</code></p><details><summary>Текст исходника</summary><pre>Error ColladaImport::_populate_skeleton(Skeleton3D *p_skeleton, Collada::Node *p_node, int &amp;r_bone, int p_parent) {
+	if (p_node-&gt;type != Collada::Node::TYPE_JOINT) {
+		return OK;
+	}
+
+	Collada::NodeJoint *joint = static_cast&lt;Collada::NodeJoint *&gt;(p_node);
+
+	p_skeleton-&gt;add_bone(p_node-&gt;name);
+	if (p_parent &gt;= 0) {
+		p_skeleton-&gt;set_bone_parent(r_bone, p_parent);
+	}
+
+	NodeMap nm;
+	nm.node = p_skeleton;
+	nm.bone = r_bone;
+	node_map[p_node-&gt;id] = nm;
+	node_name_map[p_node-&gt;name] = p_node-&gt;id;
+
+	skeleton_bone_map[p_skeleton][joint-&gt;sid] = r_bone;
+
+	{
+		Transform3D xform = joint-&gt;compute_transform(collada);
+		xform = collada.fix_transform(xform) * joint-&gt;post_transform;
+
+		p_skeleton-&gt;set_bone_pose_position(r_bone, xform.origin);
+		p_skeleton-&gt;set_bone_pose_rotation(r_bone, xform.basis.get_rotation_quaternion());
+		p_skeleton-&gt;set_bone_pose_scale(r_bone, xform.basis.get_scale());
+	}
+
+	if (collada.state.bone_rest_map.has(joint-&gt;sid)) {
+		p_skeleton-&gt;set_bone_rest(r_bone, collada.fix_transform(collada.state.bone_rest_map[joint-&gt;sid]));
+		//should map this bone to something for animation?
+	} else {
+		WARN_PRINT(&quot;Collada: Joint has no rest.&quot;);
+	}
+
+	int id = r_bone++;
+	for (int i = 0; i &lt; p_node-&gt;children.size(); i++) {
+		Error err = _populate_skeleton(p_skeleton, p_node-&gt;children[i], r_bone, id);
+		if (err) {
+			return err;
+		}
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f1"><code>void ColladaImport::_pre_process_lights(Collada::Node * p_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp#L149-L167">Строки 149–167</a> · Объявление или определение<p>Вызовы в исходнике · <code>ColladaImport::_pre_process_lights</code>, <code>light_data_map.has</code>, <code>children.size</code></p><details><summary>Текст исходника</summary><pre>void ColladaImport::_pre_process_lights(Collada::Node *p_node) {
+	if (p_node-&gt;type == Collada::Node::TYPE_LIGHT) {
+		Collada::NodeLight *light = static_cast&lt;Collada::NodeLight *&gt;(p_node);
+		if (collada.state.light_data_map.has(light-&gt;light)) {
+			Collada::LightData &amp;ld = collada.state.light_data_map[light-&gt;light];
+			if (ld.mode == Collada::LightData::MODE_AMBIENT) {
+				found_ambient = true;
+				ambient = ld.color;
+			}
+			if (ld.mode == Collada::LightData::MODE_DIRECTIONAL) {
+				found_directional = true;
+			}
+		}
+	}
+
+	for (int i = 0; i &lt; p_node-&gt;children.size(); i++) {
+		_pre_process_lights(p_node-&gt;children[i]);
+	}
+}</pre></details></section><section><h2 id="f2"><code>Error ColladaImport::_create_scene_skeletons(Collada::Node * p_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp#L169-L187">Строки 169–187</a> · Объявление или определение<p>Выражения возврата · <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>ColladaImport::_create_scene_skeletons</code>, <code>children.size</code>, <code>sk-&gt;localize_rests</code></p><details><summary>Текст исходника</summary><pre>Error ColladaImport::_create_scene_skeletons(Collada::Node *p_node) {
+	if (p_node-&gt;type == Collada::Node::TYPE_SKELETON) {
+		Skeleton3D *sk = memnew(Skeleton3D);
+		int bone = 0;
+		for (int i = 0; i &lt; p_node-&gt;children.size(); i++) {
+			_populate_skeleton(sk, p_node-&gt;children[i], bone, -1);
+		}
+		sk-&gt;localize_rests(); //after creating skeleton, rests must be localized...!
+		skeleton_map[p_node] = sk;
+	}
+
+	for (int i = 0; i &lt; p_node-&gt;children.size(); i++) {
+		Error err = _create_scene_skeletons(p_node-&gt;children[i]);
+		if (err) {
+			return err;
+		}
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f3"><code>Error ColladaImport::_create_scene(Collada::Node * p_node,Node3D * p_parent)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp#L189-L330">Строки 189–330</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!skeleton_map.has(p_node), ERR_CANT_CREATE);</code></p><p>Выражения возврата · <code>OK</code>, <code>err</code></p><p>Вызовы в исходнике · <code>ColladaImport::_create_scene</code>, <code>light_data_map.has</code>, <code>l-&gt;set_color</code>, <code>l-&gt;set_parameter</code>, <code>l-&gt;approximate_opengl_attenuation</code>, <code>camera_data_map.has</code>, <code>camera-&gt;set_keep_aspect_mode</code>, <code>camera-&gt;set_orthogonal</code></p><details><summary>Текст исходника</summary><pre>Error ColladaImport::_create_scene(Collada::Node *p_node, Node3D *p_parent) {
+	Node3D *node = nullptr;
+
+	switch (p_node-&gt;type) {
+		case Collada::Node::TYPE_NODE: {
+			node = memnew(Node3D);
+		} break;
+		case Collada::Node::TYPE_JOINT: {
+			return OK; // do nothing
+		} break;
+		case Collada::Node::TYPE_LIGHT: {
+			//node = memnew( Light)
+			Collada::NodeLight *light = static_cast&lt;Collada::NodeLight *&gt;(p_node);
+			if (collada.state.light_data_map.has(light-&gt;light)) {
+				Collada::LightData &amp;ld = collada.state.light_data_map[light-&gt;light];
+
+				if (ld.mode == Collada::LightData::MODE_AMBIENT) {
+					if (found_directional) {
+						return OK; //do nothing not needed
+					}
+
+					if (!bool(GLOBAL_GET(&quot;collada/use_ambient&quot;))) {
+						return OK;
+					}
+					//well, it&#x27;s an ambient light..
+					Light3D *l = memnew(DirectionalLight3D);
+					//l-&gt;set_color(Light::COLOR_AMBIENT,ld.color);
+					//l-&gt;set_color(Light::COLOR_DIFFUSE,Color(0,0,0));
+					//l-&gt;set_color(Light::COLOR_SPECULAR,Color(0,0,0));
+					node = l;
+
+				} else if (ld.mode == Collada::LightData::MODE_DIRECTIONAL) {
+					//well, it&#x27;s an ambient light..
+					Light3D *l = memnew(DirectionalLight3D);
+					/*
+					if (found_ambient) //use it here
+						l-&gt;set_color(Light::COLOR_AMBIENT,ambient);
+
+					l-&gt;set_color(Light::COLOR_DIFFUSE,ld.color);
+					l-&gt;set_color(Light::COLOR_SPECULAR,Color(1,1,1));
+					*/
+					node = l;
+				} else {
+					Light3D *l;
+
+					if (ld.mode == Collada::LightData::MODE_OMNI) {
+						l = memnew(OmniLight3D);
+					} else {
+						l = memnew(SpotLight3D);
+						//l-&gt;set_parameter(Light::PARAM_SPOT_ANGLE,ld.spot_angle);
+						//l-&gt;set_parameter(Light::PARAM_SPOT_ATTENUATION,ld.spot_exp);
+					}
+
+					//
+					//l-&gt;set_color(Light::COLOR_DIFFUSE,ld.color);
+					//l-&gt;set_color(Light::COLOR_SPECULAR,Color(1,1,1));
+					//l-&gt;approximate_opengl_attenuation(ld.constant_att,ld.linear_att,ld.quad_att);
+					node = l;
+				}
+
+			} else {
+				node = memnew(Node3D);
+			}
+		} break;
+		case Collada::Node::TYPE_CAMERA: {
+			Collada::NodeCamera *cam = static_cast&lt;Collada::NodeCamera *&gt;(p_node);
+			Camera3D *camera = memnew(Camera3D);
+
+			if (collada.state.camera_data_map.has(cam-&gt;camera)) {
+				const Collada::CameraData &amp;cd = collada.state.camera_data_map[cam-&gt;camera];
+
+				switch (cd.mode) {
+					case Collada::CameraData::MODE_ORTHOGONAL: {
+						if (cd.orthogonal.y_mag) {
+							camera-&gt;set_keep_aspect_mode(Camera3D::KEEP_HEIGHT);
+							camera-&gt;set_orthogonal(cd.orthogonal.y_mag * 2.0, cd.z_near, cd.z_far);
+
+						} else if (!cd.orthogonal.y_mag &amp;&amp; cd.orthogonal.x_mag) {
+							camera-&gt;set_keep_aspect_mode(Camera3D::KEEP_WIDTH);
+							camera-&gt;set_orthogonal(cd.orthogonal.x_mag * 2.0, cd.z_near, cd.z_far);
+						}
+
+					} break;
+					case Collada::CameraData::MODE_PERSPECTIVE: {
+						if (cd.perspective.y_fov) {
+							camera-&gt;set_perspective(cd.perspective.y_fov, cd.z_near, cd.z_far);
+
+						} else if (!cd.perspective.y_fov &amp;&amp; cd.perspective.x_fov) {
+							camera-&gt;set_perspective(cd.perspective.x_fov / cd.aspect, cd.z_near, cd.z_far);
+						}
+
+					} break;
+				}
+			}
+
+			node = camera;
+
+		} break;
+		case Collada::Node::TYPE_GEOMETRY: {
+			Collada::NodeGeometry *ng = static_cast&lt;Collada::NodeGeometry *&gt;(p_node);
+
+			if (collada.state.curve_data_map.has(ng-&gt;source)) {
+				node = memnew(Path3D);
+			} else {
+				//mesh since nothing else
+				node = memnew(ImporterMeshInstance3D);
+				//Object::cast_to&lt;ImporterMeshInstance3D&gt;(node)-&gt;set_flag(GeometryInstance3D::FLAG_USE_BAKED_LIGHT, true);
+			}
+		} break;
+		case Collada::Node::TYPE_SKELETON: {
+			ERR_FAIL_COND_V(!skeleton_map.has(p_node), ERR_CANT_CREATE);
+			Skeleton3D *sk = skeleton_map[p_node];
+			node = sk;
+		} break;
+	}
+
+	if (!p_node-&gt;name.is_empty()) {
+		node-&gt;set_name(p_node-&gt;name);
+	}
+	NodeMap nm;
+	nm.node = node;
+	node_map[p_node-&gt;id] = nm;
+	node_name_map[node-&gt;get_name()] = p_node-&gt;id;
+	Transform3D xf = p_node-&gt;default_transform;
+
+	xf = collada.fix_transform(xf) * p_node-&gt;post_transform;
+	node-&gt;set_transform(xf);
+	p_parent-&gt;add_child(node, true);
+	node-&gt;set_owner(scene);
+
+	if (!p_node-&gt;empty_draw_type.is_empty()) {
+		node-&gt;set_meta(&quot;empty_draw_type&quot;, Variant(p_node-&gt;empty_draw_type));
+	}
+
+	for (int i = 0; i &lt; p_node-&gt;children.size(); i++) {
+		Error err = _create_scene(p_node-&gt;children[i], node);
+		if (err) {
+			return err;
+		}
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f4"><code>Error ColladaImport::_create_material(const String &amp; p_target)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp#L332-L467">Строки 332–467</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(material_cache.has(p_target), ERR_ALREADY_EXISTS);</code>, <code>ERR_FAIL_COND_V(!collada.state.material_map.has(p_target), ERR_INVALID_PARAMETER);</code>, <code>ERR_FAIL_COND_V(!collada.state.effect_map.has(src_mat.instance_effect), ERR_INVALID_PARAMETER);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>ColladaImport::_create_material</code>, <code>material_cache.has</code>, <code>material_map.has</code>, <code>effect_map.has</code>, <code>name.is_empty</code>, <code>material_unique_names.has</code>, <code>material_unique_names.insert</code>, <code>material-&gt;set_name</code></p><details><summary>Текст исходника</summary><pre>Error ColladaImport::_create_material(const String &amp;p_target) {
+	ERR_FAIL_COND_V(material_cache.has(p_target), ERR_ALREADY_EXISTS);
+	ERR_FAIL_COND_V(!collada.state.material_map.has(p_target), ERR_INVALID_PARAMETER);
+	Collada::Material &amp;src_mat = collada.state.material_map[p_target];
+	ERR_FAIL_COND_V(!collada.state.effect_map.has(src_mat.instance_effect), ERR_INVALID_PARAMETER);
+	Collada::Effect &amp;effect = collada.state.effect_map[src_mat.instance_effect];
+
+	Ref&lt;StandardMaterial3D&gt; material = memnew(StandardMaterial3D);
+
+	String base_name;
+	if (!src_mat.name.is_empty()) {
+		base_name = src_mat.name;
+	} else if (!effect.name.is_empty()) {
+		base_name = effect.name;
+	} else {
+		base_name = &quot;Material&quot;;
+	}
+
+	String name = base_name;
+	int counter = 2;
+	while (material_unique_names.has(name)) {
+		name = base_name + itos(counter++);
+	}
+
+	material_unique_names.insert(name);
+
+	material-&gt;set_name(name);
+
+	// DIFFUSE
+
+	if (!effect.diffuse.texture.is_empty()) {
+		String texfile = effect.get_texture_path(effect.diffuse.texture, collada);
+		if (!texfile.is_empty()) {
+			if (texfile.begins_with(&quot;/&quot;)) {
+				texfile = texfile.replace_first(&quot;/&quot;, &quot;res://&quot;);
+			}
+			Ref&lt;Texture2D&gt; texture = ResourceLoader::load(texfile, &quot;Texture2D&quot;);
+			if (texture.is_valid()) {
+				material-&gt;set_texture(StandardMaterial3D::TEXTURE_ALBEDO, texture);
+				material-&gt;set_albedo(Color(1, 1, 1, 1));
+				//material-&gt;set_parameter(StandardMaterial3D::PARAM_DIFFUSE,Color(1,1,1,1));
+			} else {
+				missing_textures.push_back(texfile.get_file());
+			}
+		}
+	} else {
+		material-&gt;set_albedo(effect.diffuse.color);
+	}
+
+	// SPECULAR
+
+	if (!effect.specular.texture.is_empty()) {
+		String texfile = effect.get_texture_path(effect.specular.texture, collada);
+		if (!texfile.is_empty()) {
+			if (texfile.begins_with(&quot;/&quot;)) {
+				texfile = texfile.replace_first(&quot;/&quot;, &quot;res://&quot;);
+			}
+
+			Ref&lt;Texture2D&gt; texture = ResourceLoader::load(texfile, &quot;Texture2D&quot;);
+			if (texture.is_valid()) {
+				material-&gt;set_texture(StandardMaterial3D::TEXTURE_METALLIC, texture);
+				material-&gt;set_specular(1.0);
+
+				//material-&gt;set_texture(StandardMaterial3D::PARAM_SPECULAR,texture);
+				//material-&gt;set_parameter(StandardMaterial3D::PARAM_SPECULAR,Color(1,1,1,1));
+			} else {
+				missing_textures.push_back(texfile.get_file());
+			}
+		}
+
+	} else {
+		material-&gt;set_metallic(effect.specular.color.get_v());
+	}
+
+	// EMISSION
+
+	if (!effect.emission.texture.is_empty()) {
+		String texfile = effect.get_texture_path(effect.emission.texture, collada);
+		if (!texfile.is_empty()) {
+			if (texfile.begins_with(&quot;/&quot;)) {
+				texfile = texfile.replace_first(&quot;/&quot;, &quot;res://&quot;);
+			}
+
+			Ref&lt;Texture2D&gt; texture = ResourceLoader::load(texfile, &quot;Texture2D&quot;);
+			if (texture.is_valid()) {
+				material-&gt;set_feature(StandardMaterial3D::FEATURE_EMISSION, true);
+				material-&gt;set_texture(StandardMaterial3D::TEXTURE_EMISSION, texture);
+				material-&gt;set_emission(Color(1, 1, 1, 1));
+
+				//material-&gt;set_parameter(StandardMaterial3D::PARAM_EMISSION,Color(1,1,1,1));
+			} else {
+				missing_textures.push_back(texfile.get_file());
+			}
+		}
+	} else {
+		if (effect.emission.color != Color()) {
+			material-&gt;set_feature(StandardMaterial3D::FEATURE_EMISSION, true);
+			material-&gt;set_emission(effect.emission.color);
+		}
+	}
+
+	// NORMAL
+
+	if (!effect.bump.texture.is_empty()) {
+		String texfile = effect.get_texture_path(effect.bump.texture, collada);
+		if (!texfile.is_empty()) {
+			if (texfile.begins_with(&quot;/&quot;)) {
+				texfile = texfile.replace_first(&quot;/&quot;, &quot;res://&quot;);
+			}
+
+			Ref&lt;Texture2D&gt; texture = ResourceLoader::load(texfile, &quot;Texture2D&quot;);
+			if (texture.is_valid()) {
+				material-&gt;set_feature(StandardMaterial3D::FEATURE_NORMAL_MAPPING, true);
+				material-&gt;set_texture(StandardMaterial3D::TEXTURE_NORMAL, texture);
+				//material-&gt;set_emission(Color(1,1,1,1));
+
+				//material-&gt;set_texture(StandardMaterial3D::PARAM_NORMAL,texture);
+			} else {
+				//missing_textures.push_back(texfile.get_file());
+			}
+		}
+	}
+
+	float roughness = (effect.shininess - 1.0) / 510;
+	material-&gt;set_roughness(roughness);
+
+	if (effect.double_sided) {
+		material-&gt;set_cull_mode(StandardMaterial3D::CULL_DISABLED);
+	}
+	if (effect.unshaded) {
+		material-&gt;set_shading_mode(StandardMaterial3D::SHADING_MODE_UNSHADED);
+	}
+
+	material_cache[p_target] = material;
+	return OK;
+}</pre></details></section><section><h2 id="f5"><code>Error ColladaImport::_create_mesh_surfaces(bool p_optimize,Ref&lt;ImporterMesh&gt; &amp; p_mesh,const HashMap&lt;String,Collada::NodeGeometry::Material&gt; &amp; p_material_map,const Collada::MeshData &amp; meshdata,const Transform3D &amp; p_local_xform,const Vector&lt;int&gt; &amp; bone_remap,const Collada::SkinControllerData * p_skin_controller,const Collada::MorphControllerData * p_morph_data,const Vector&lt;Ref&lt;ImporterMesh&gt;&gt; &amp; p_morph_meshes,bool p_use_compression,bool p_use_mesh_material)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp#L469-L1070">Строки 469–1070</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!p_morph_data-&gt;targets.has(&quot;MORPH_TARGET&quot;), ERR_INVALID_DATA);</code>, <code>ERR_FAIL_COND_V(!p_morph_data-&gt;sources.has(mt), ERR_INVALID_DATA);</code>, <code>ERR_FAIL_COND_V(!collada.state.mesh_data_map.has(target), ERR_INVALID_DATA);</code>, <code>ERR_FAIL_COND_V(!p.sources.has(&quot;VERTEX&quot;), ERR_INVALID_DATA);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>ColladaImport::_create_mesh_surfaces</code>, <code>basis.determinant</code>, <code>targets.has</code>, <code>sources.has</code>, <code>sarray.size</code>, <code>mesh_data_map.has</code>, <code>p_mesh-&gt;add_blend_shape</code>, <code>p_mesh-&gt;set_blend_shape_mode</code></p><details><summary>Текст исходника</summary><pre>Error ColladaImport::_create_mesh_surfaces(bool p_optimize, Ref&lt;ImporterMesh&gt; &amp;p_mesh, const HashMap&lt;String, Collada::NodeGeometry::Material&gt; &amp;p_material_map, const Collada::MeshData &amp;meshdata, const Transform3D &amp;p_local_xform, const Vector&lt;int&gt; &amp;bone_remap, const Collada::SkinControllerData *p_skin_controller, const Collada::MorphControllerData *p_morph_data, const Vector&lt;Ref&lt;ImporterMesh&gt;&gt; &amp;p_morph_meshes, bool p_use_compression, bool p_use_mesh_material) {
+	bool local_xform_mirror = p_local_xform.basis.determinant() &lt; 0;
+
+	if (p_morph_data) {
+		//add morph target
+		ERR_FAIL_COND_V(!p_morph_data-&gt;targets.has(&quot;MORPH_TARGET&quot;), ERR_INVALID_DATA);
+		String mt = p_morph_data-&gt;targets[&quot;MORPH_TARGET&quot;];
+		ERR_FAIL_COND_V(!p_morph_data-&gt;sources.has(mt), ERR_INVALID_DATA);
+		int morph_targets = p_morph_data-&gt;sources[mt].sarray.size();
+		for (int i = 0; i &lt; morph_targets; i++) {
+			String target = p_morph_data-&gt;sources[mt].sarray[i];
+			ERR_FAIL_COND_V(!collada.state.mesh_data_map.has(target), ERR_INVALID_DATA);
+			String name = collada.state.mesh_data_map[target].name;
+
+			p_mesh-&gt;add_blend_shape(name);
+		}
+		if (p_morph_data-&gt;mode == &quot;RELATIVE&quot;) {
+			p_mesh-&gt;set_blend_shape_mode(Mesh::BLEND_SHAPE_MODE_RELATIVE);
+		} else if (p_morph_data-&gt;mode == &quot;NORMALIZED&quot;) {
+			p_mesh-&gt;set_blend_shape_mode(Mesh::BLEND_SHAPE_MODE_NORMALIZED);
+		}
+	}
+
+	int surface = 0;
+	for (int p_i = 0; p_i &lt; meshdata.primitives.size(); p_i++) {
+		const Collada::MeshData::Primitives &amp;p = meshdata.primitives[p_i];
+
+		/* VERTEX SOURCE */
+		ERR_FAIL_COND_V(!p.sources.has(&quot;VERTEX&quot;), ERR_INVALID_DATA);
+
+		String vertex_src_id = p.sources[&quot;VERTEX&quot;].source;
+		int vertex_ofs = p.sources[&quot;VERTEX&quot;].offset;
+
+		ERR_FAIL_COND_V(!meshdata.vertices.has(vertex_src_id), ERR_INVALID_DATA);
+
+		ERR_FAIL_COND_V(!meshdata.vertices[vertex_src_id].sources.has(&quot;POSITION&quot;), ERR_INVALID_DATA);
+		String position_src_id = meshdata.vertices[vertex_src_id].sources[&quot;POSITION&quot;];
+
+		ERR_FAIL_COND_V(!meshdata.sources.has(position_src_id), ERR_INVALID_DATA);
+
+		const Collada::MeshData::Source *vertex_src = &amp;meshdata.sources[position_src_id];
+
+		/* NORMAL SOURCE */
+
+		const Collada::MeshData::Source *normal_src = nullptr;
+		int normal_ofs = 0;
+
+		{
+			String normal_source_id = &quot;&quot;;
+
+			if (p.sources.has(&quot;NORMAL&quot;)) {
+				normal_source_id = p.sources[&quot;NORMAL&quot;].source;
+				normal_ofs = p.sources[&quot;NORMAL&quot;].offset;
+			} else if (meshdata.vertices[vertex_src_id].sources.has(&quot;NORMAL&quot;)) {
+				normal_source_id = meshdata.vertices[vertex_src_id].sources[&quot;NORMAL&quot;];
+				normal_ofs = vertex_ofs;
+			}
+
+			if (!normal_source_id.is_empty()) {
+				ERR_FAIL_COND_V(!meshdata.sources.has(normal_source_id), ERR_INVALID_DATA);
+				normal_src = &amp;meshdata.sources[normal_source_id];
+			}
+		}
+
+		const Collada::MeshData::Source *binormal_src = nullptr;
+		int binormal_ofs = 0;
+
+		{
+			String binormal_source_id = &quot;&quot;;
+
+			if (p.sources.has(&quot;TEXBINORMAL&quot;)) {
+				binormal_source_id = p.sources[&quot;TEXBINORMAL&quot;].source;
+				binormal_ofs = p.sources[&quot;TEXBINORMAL&quot;].offset;
+			} else if (meshdata.vertices[vertex_src_id].sources.has(&quot;TEXBINORMAL&quot;)) {
+				binormal_source_id = meshdata.vertices[vertex_src_id].sources[&quot;TEXBINORMAL&quot;];
+				binormal_ofs = vertex_ofs;
+			}
+
+			if (!binormal_source_id.is_empty()) {
+				ERR_FAIL_COND_V(!meshdata.sources.has(binormal_source_id), ERR_INVALID_DATA);
+				binormal_src = &amp;meshdata.sources[binormal_source_id];
+			}
+		}
+
+		const Collada::MeshData::Source *tangent_src = nullptr;
+		int tangent_ofs = 0;
+
+		{
+			String tangent_source_id = &quot;&quot;;
+
+			if (p.sources.has(&quot;TEXTANGENT&quot;)) {
+				tangent_source_id = p.sources[&quot;TEXTANGENT&quot;].source;
+				tangent_ofs = p.sources[&quot;TEXTANGENT&quot;].offset;
+			} else if (meshdata.vertices[vertex_src_id].sources.has(&quot;TEXTANGENT&quot;)) {
+				tangent_source_id = meshdata.vertices[vertex_src_id].sources[&quot;TEXTANGENT&quot;];
+				tangent_ofs = vertex_ofs;
+			}
+
+			if (!tangent_source_id.is_empty()) {
+				ERR_FAIL_COND_V(!meshdata.sources.has(tangent_source_id), ERR_INVALID_DATA);
+				tangent_src = &amp;meshdata.sources[tangent_source_id];
+			}
+		}
+
+		const Collada::MeshData::Source *uv_src = nullptr;
+		int uv_ofs = 0;
+
+		{
+			String uv_source_id = &quot;&quot;;
+
+			if (p.sources.has(&quot;TEXCOORD0&quot;)) {
+				uv_source_id = p.sources[&quot;TEXCOORD0&quot;].source;
+				uv_ofs = p.sources[&quot;TEXCOORD0&quot;].offset;
+			} else if (meshdata.vertices[vertex_src_id].sources.has(&quot;TEXCOORD0&quot;)) {
+				uv_source_id = meshdata.vertices[vertex_src_id].sources[&quot;TEXCOORD0&quot;];
+				uv_ofs = vertex_ofs;
+			}
+
+			if (!uv_source_id.is_empty()) {
+				ERR_FAIL_COND_V(!meshdata.sources.has(uv_source_id), ERR_INVALID_DATA);
+				uv_src = &amp;meshdata.sources[uv_source_id];
+			}
+		}
+
+		const Collada::MeshData::Source *uv2_src = nullptr;
+		int uv2_ofs = 0;
+
+		{
+			String uv2_source_id = &quot;&quot;;
+
+			if (p.sources.has(&quot;TEXCOORD1&quot;)) {
+				uv2_source_id = p.sources[&quot;TEXCOORD1&quot;].source;
+				uv2_ofs = p.sources[&quot;TEXCOORD1&quot;].offset;
+			} else if (meshdata.vertices[vertex_src_id].sources.has(&quot;TEXCOORD1&quot;)) {
+				uv2_source_id = meshdata.vertices[vertex_src_id].sources[&quot;TEXCOORD1&quot;];
+				uv2_ofs = vertex_ofs;
+			}
+
+			if (!uv2_source_id.is_empty()) {
+				ERR_FAIL_COND_V(!meshdata.sources.has(uv2_source_id), ERR_INVALID_DATA);
+				uv2_src = &amp;meshdata.sources[uv2_source_id];
+			}
+		}
+
+		const Collada::MeshData::Source *color_src = nullptr;
+		int color_ofs = 0;
+
+		{
+			String color_source_id = &quot;&quot;;
+
+			if (p.sources.has(&quot;COLOR&quot;)) {
+				color_source_id = p.sources[&quot;COLOR&quot;].source;
+				color_ofs = p.sources[&quot;COLOR&quot;].offset;
+			} else if (meshdata.vertices[vertex_src_id].sources.has(&quot;COLOR&quot;)) {
+				color_source_id = meshdata.vertices[vertex_src_id].sources[&quot;COLOR&quot;];
+				color_ofs = vertex_ofs;
+			}
+
+			if (!color_source_id.is_empty()) {
+				ERR_FAIL_COND_V(!meshdata.sources.has(color_source_id), ERR_INVALID_DATA);
+				color_src = &amp;meshdata.sources[color_source_id];
+			}
+		}
+
+		//find largest source..
+
+		/************************/
+		/* ADD WEIGHTS IF EXIST */
+		/************************/
+
+		HashMap&lt;int, Vector&lt;Collada::Vertex::Weight&gt;&gt; pre_weights;
+
+		bool has_weights = false;
+
+		if (p_skin_controller) {
+			const Collada::SkinControllerData::Source *weight_src = nullptr;
+			int weight_ofs = 0;
+
+			if (p_skin_controller-&gt;weights.sources.has(&quot;WEIGHT&quot;)) {
+				String weight_id = p_skin_controller-&gt;weights.sources[&quot;WEIGHT&quot;].source;
+				weight_ofs = p_skin_controller-&gt;weights.sources[&quot;WEIGHT&quot;].offset;
+				if (p_skin_controller-&gt;sources.has(weight_id)) {
+					weight_src = &amp;p_skin_controller-&gt;sources[weight_id];
+				}
+			}
+
+			int joint_ofs = 0;
+
+			if (p_skin_controller-&gt;weights.sources.has(&quot;JOINT&quot;)) {
+				joint_ofs = p_skin_controller-&gt;weights.sources[&quot;JOINT&quot;].offset;
+			}
+
+			//should be OK, given this was pre-checked.
+
+			int index_ofs = 0;
+			int wstride = p_skin_controller-&gt;weights.sources.size();
+			for (int w_i = 0; w_i &lt; p_skin_controller-&gt;weights.sets.size(); w_i++) {
+				int amount = p_skin_controller-&gt;weights.sets[w_i];
+
+				Vector&lt;Collada::Vertex::Weight&gt; weights;
+
+				for (int a_i = 0; a_i &lt; amount; a_i++) {
+					Collada::Vertex::Weight w;
+
+					int read_from = index_ofs + a_i * wstride;
+					ERR_FAIL_INDEX_V(read_from + wstride - 1, p_skin_controller-&gt;weights.indices.size(), ERR_INVALID_DATA);
+					int weight_index = p_skin_controller-&gt;weights.indices[read_from + weight_ofs];
+					ERR_FAIL_INDEX_V(weight_index, weight_src-&gt;array.size(), ERR_INVALID_DATA);
+
+					w.weight = weight_src-&gt;array[weight_index];
+
+					int bone_index = p_skin_controller-&gt;weights.indices[read_from + joint_ofs];
+					if (bone_index == -1) {
+						continue; //ignore this weight (refers to bind shape)
+					}
+					ERR_FAIL_INDEX_V(bone_index, bone_remap.size(), ERR_INVALID_DATA);
+
+					w.bone_idx = bone_remap[bone_index];
+
+					weights.push_back(w);
+				}
+
+				/* FIX WEIGHTS */
+
+				weights.sort();
+
+				if (weights.size() &gt; 4) {
+					//cap to 4 and make weights add up 1
+					weights.resize(4);
+				}
+
+				//make sure weights always add up to 1
+				float total = 0;
+				for (int i = 0; i &lt; weights.size(); i++) {
+					total += weights[i].weight;
+				}
+				if (total) {
+					for (int i = 0; i &lt; weights.size(); i++) {
+						weights.write[i].weight /= total;
+					}
+				}
+
+				if (weights.is_empty() || total == 0) { //if nothing, add a weight to bone 0
+					//no weights assigned
+					Collada::Vertex::Weight w;
+					w.bone_idx = 0;
+					w.weight = 1.0;
+					weights.clear();
+					weights.push_back(w);
+				}
+
+				pre_weights[w_i] = weights;
+
+				index_ofs += wstride * amount;
+			}
+
+			//vertices need to be localized
+			has_weights = true;
+		}
+
+		RBSet&lt;Collada::Vertex&gt; vertex_set; //vertex set will be the vertices
+		List&lt;int&gt; indices_list; //indices will be the indices
+
+		/**************************/
+		/* CREATE PRIMITIVE ARRAY */
+		/**************************/
+
+		// The way collada uses indices is more optimal, and friendlier with 3D modeling software,
+		// because it can index everything, not only vertices (similar to how the WII works).
+		// This is, however, more incompatible with standard video cards, so arrays must be converted.
+		// Must convert to GL/DX format.
+
+		int _prim_ofs = 0;
+		int vertidx = 0;
+		for (int p_j = 0; p_j &lt; p.count; p_j++) {
+			int amount;
+			if (p.polygons.size()) {
+				ERR_FAIL_INDEX_V(p_j, p.polygons.size(), ERR_INVALID_DATA);
+				amount = p.polygons[p_j];
+			} else {
+				amount = 3; //triangles;
+			}
+
+			//COLLADA_PRINT(&quot;amount: &quot;+itos(amount));
+
+			int prev2[2] = { 0, 0 };
+
+			for (int j = 0; j &lt; amount; j++) {
+				int src = _prim_ofs;
+				//_prim_ofs+=p.sources.size()
+
+				ERR_FAIL_INDEX_V(src, p.indices.size(), ERR_INVALID_DATA);
+
+				Collada::Vertex vertex;
+				if (!p_optimize) {
+					vertex.uid = vertidx++;
+				}
+
+				int vertex_index = p.indices[src + vertex_ofs]; //used for index field (later used by controllers)
+				int vertex_pos = (vertex_src-&gt;stride ? vertex_src-&gt;stride : 3) * vertex_index;
+				ERR_FAIL_INDEX_V(vertex_pos + 0, vertex_src-&gt;array.size(), ERR_INVALID_DATA);
+				ERR_FAIL_INDEX_V(vertex_pos + 2, vertex_src-&gt;array.size(), ERR_INVALID_DATA);
+				vertex.vertex = Vector3(vertex_src-&gt;array[vertex_pos + 0], vertex_src-&gt;array[vertex_pos + 1], vertex_src-&gt;array[vertex_pos + 2]);
+
+				if (pre_weights.has(vertex_index)) {
+					vertex.weights = pre_weights[vertex_index];
+				}
+
+				if (normal_src) {
+					int normal_pos = (normal_src-&gt;stride ? normal_src-&gt;stride : 3) * p.indices[src + normal_ofs];
+					ERR_FAIL_INDEX_V(normal_pos + 0, normal_src-&gt;array.size(), ERR_INVALID_DATA);
+					ERR_FAIL_INDEX_V(normal_pos + 2, normal_src-&gt;array.size(), ERR_INVALID_DATA);
+					vertex.normal = Vector3(normal_src-&gt;array[normal_pos + 0], normal_src-&gt;array[normal_pos + 1], normal_src-&gt;array[normal_pos + 2]);
+
+					if (tangent_src &amp;&amp; binormal_src) {
+						int binormal_pos = (binormal_src-&gt;stride ? binormal_src-&gt;stride : 3) * p.indices[src + binormal_ofs];
+						ERR_FAIL_INDEX_V(binormal_pos + 0, binormal_src-&gt;array.size(), ERR_INVALID_DATA);
+						ERR_FAIL_INDEX_V(binormal_pos + 2, binormal_src-&gt;array.size(), ERR_INVALID_DATA);
+						Vector3 binormal = Vector3(binormal_src-&gt;array[binormal_pos + 0], binormal_src-&gt;array[binormal_pos + 1], binormal_src-&gt;array[binormal_pos + 2]);
+
+						int tangent_pos = (tangent_src-&gt;stride ? tangent_src-&gt;stride : 3) * p.indices[src + tangent_ofs];
+						ERR_FAIL_INDEX_V(tangent_pos + 0, tangent_src-&gt;array.size(), ERR_INVALID_DATA);
+						ERR_FAIL_INDEX_V(tangent_pos + 2, tangent_src-&gt;array.size(), ERR_INVALID_DATA);
+						Vector3 tangent = Vector3(tangent_src-&gt;array[tangent_pos + 0], tangent_src-&gt;array[tangent_pos + 1], tangent_src-&gt;array[tangent_pos + 2]);
+
+						vertex.tangent.normal = tangent;
+						vertex.tangent.d = vertex.normal.cross(tangent).dot(binormal) &gt; 0 ? 1 : -1;
+					}
+				}
+
+				if (uv_src) {
+					int uv_pos = (uv_src-&gt;stride ? uv_src-&gt;stride : 2) * p.indices[src + uv_ofs];
+					ERR_FAIL_INDEX_V(uv_pos + 0, uv_src-&gt;array.size(), ERR_INVALID_DATA);
+					ERR_FAIL_INDEX_V(uv_pos + 1, uv_src-&gt;array.size(), ERR_INVALID_DATA);
+					vertex.uv = Vector3(uv_src-&gt;array[uv_pos + 0], 1.0 - uv_src-&gt;array[uv_pos + 1], 0);
+				}
+
+				if (uv2_src) {
+					int uv2_pos = (uv2_src-&gt;stride ? uv2_src-&gt;stride : 2) * p.indices[src + uv2_ofs];
+					ERR_FAIL_INDEX_V(uv2_pos + 0, uv2_src-&gt;array.size(), ERR_INVALID_DATA);
+					ERR_FAIL_INDEX_V(uv2_pos + 1, uv2_src-&gt;array.size(), ERR_INVALID_DATA);
+					vertex.uv2 = Vector3(uv2_src-&gt;array[uv2_pos + 0], 1.0 - uv2_src-&gt;array[uv2_pos + 1], 0);
+				}
+
+				if (color_src) {
+					int color_pos = (color_src-&gt;stride ? color_src-&gt;stride : 3) * p.indices[src + color_ofs]; // colors are RGB in collada..
+					ERR_FAIL_INDEX_V(color_pos + 0, color_src-&gt;array.size(), ERR_INVALID_DATA);
+					ERR_FAIL_INDEX_V(color_pos + ((color_src-&gt;stride &gt; 3) ? 3 : 2), color_src-&gt;array.size(), ERR_INVALID_DATA);
+					vertex.color = Color(color_src-&gt;array[color_pos + 0], color_src-&gt;array[color_pos + 1], color_src-&gt;array[color_pos + 2], (color_src-&gt;stride &gt; 3) ? color_src-&gt;array[color_pos + 3] : 1.0);
+				}
+
+#ifndef NO_UP_AXIS_SWAP
+				if (collada.state.up_axis == Vector3::AXIS_Z) {
+					Vector3 bn = vertex.normal.cross(vertex.tangent.normal) * vertex.tangent.d;
+
+					SWAP(vertex.vertex.z, vertex.vertex.y);
+					vertex.vertex.z = -vertex.vertex.z;
+					SWAP(vertex.normal.z, vertex.normal.y);
+					vertex.normal.z = -vertex.normal.z;
+					SWAP(vertex.tangent.normal.z, vertex.tangent.normal.y);
+					vertex.tangent.normal.z = -vertex.tangent.normal.z;
+					SWAP(bn.z, bn.y);
+					bn.z = -bn.z;
+
+					vertex.tangent.d = vertex.normal.cross(vertex.tangent.normal).dot(bn) &gt; 0 ? 1 : -1;
+				}
+
+#endif
+
+				vertex.fix_unit_scale(collada);
+				int index = 0;
+				//COLLADA_PRINT(&quot;vertex: &quot;+vertex.vertex);
+
+				if (vertex_set.has(vertex)) {
+					index = vertex_set.find(vertex)-&gt;get().idx;
+				} else {
+					index = vertex_set.size();
+					vertex.idx = index;
+					vertex_set.insert(vertex);
+				}
+
+				//build triangles if needed
+				if (j == 0) {
+					prev2[0] = index;
+				}
+
+				if (j &gt;= 2) {
+					//insert indices in reverse order (collada uses CCW as frontface)
+					if (local_xform_mirror) {
+						indices_list.push_back(prev2[0]);
+						indices_list.push_back(prev2[1]);
+						indices_list.push_back(index);
+
+					} else {
+						indices_list.push_back(prev2[0]);
+						indices_list.push_back(index);
+						indices_list.push_back(prev2[1]);
+					}
+				}
+
+				prev2[1] = index;
+				_prim_ofs += p.vertex_size;
+			}
+		}
+
+		Vector&lt;Collada::Vertex&gt; vertex_array; //there we go, vertex array
+
+		vertex_array.resize(vertex_set.size());
+		for (const Collada::Vertex &amp;F : vertex_set) {
+			vertex_array.write[F.idx] = F;
+		}
+
+		if (has_weights) {
+			//if skeleton, localize
+			Transform3D local_xform = p_local_xform;
+			for (int i = 0; i &lt; vertex_array.size(); i++) {
+				vertex_array.write[i].vertex = local_xform.xform(vertex_array[i].vertex);
+				vertex_array.write[i].normal = local_xform.basis.xform(vertex_array[i].normal).normalized();
+				vertex_array.write[i].tangent.normal = local_xform.basis.xform(vertex_array[i].tangent.normal).normalized();
+				if (local_xform_mirror) {
+					//i shouldn&#x27;t do this? wtf?
+					//vertex_array[i].normal*=-1.0;
+					//vertex_array[i].tangent.normal*=-1.0;
+				}
+			}
+		}
+
+		/*****************/
+		/* MAKE SURFACES  */
+		/*****************/
+
+		{
+			Ref&lt;StandardMaterial3D&gt; material;
+
+			{
+				if (p_material_map.has(p.material)) {
+					String target = p_material_map[p.material].target;
+
+					if (!material_cache.has(target)) {
+						Error err = _create_material(target);
+						if (!err) {
+							material = material_cache[target];
+						}
+					} else {
+						material = material_cache[target];
+					}
+
+				} else if (!p.material.is_empty()) {
+					WARN_PRINT(&quot;Collada: Unreferenced material in geometry instance: &quot; + p.material);
+				}
+			}
+
+			uint64_t mesh_flags = 0;
+
+			if (p_use_compression) {
+				mesh_flags = RSE::ARRAY_FLAG_COMPRESS_ATTRIBUTES;
+			}
+
+			// We can&#x27;t generate tangents without UVs, so create dummy tangents.
+			bool generate_dummy_tangents = (!binormal_src || !tangent_src) &amp;&amp; !uv_src &amp;&amp; force_make_tangents;
+
+			Ref&lt;SurfaceTool&gt; surftool;
+			surftool.instantiate();
+			surftool-&gt;begin(Mesh::PRIMITIVE_TRIANGLES);
+
+			for (int k = 0; k &lt; vertex_array.size(); k++) {
+				if (normal_src) {
+					surftool-&gt;set_normal(vertex_array[k].normal);
+					if (binormal_src &amp;&amp; tangent_src) {
+						surftool-&gt;set_tangent(vertex_array[k].tangent);
+					} else if (generate_dummy_tangents) {
+						Vector3 tan = Vector3(vertex_array[k].normal.z, -vertex_array[k].normal.x, vertex_array[k].normal.y).cross(vertex_array[k].normal.normalized()).normalized();
+						surftool-&gt;set_tangent(Plane(tan.x, tan.y, tan.z, 1.0));
+					}
+				} else {
+					// No normals, use a dummy tangent since normals will be generated.
+					if (generate_dummy_tangents) {
+						surftool-&gt;set_tangent(Plane(1.0, 0.0, 0.0, 1.0));
+					}
+				}
+				if (uv_src) {
+					surftool-&gt;set_uv(Vector2(vertex_array[k].uv.x, vertex_array[k].uv.y));
+				}
+				if (uv2_src) {
+					surftool-&gt;set_uv2(Vector2(vertex_array[k].uv2.x, vertex_array[k].uv2.y));
+				}
+				if (color_src) {
+					surftool-&gt;set_color(vertex_array[k].color);
+				}
+
+				if (has_weights) {
+					Vector&lt;float&gt; weights;
+					Vector&lt;int&gt; bones;
+					weights.resize(RSE::ARRAY_WEIGHTS_SIZE);
+					bones.resize(RSE::ARRAY_WEIGHTS_SIZE);
+					//float sum=0.0;
+					for (int l = 0; l &lt; RSE::ARRAY_WEIGHTS_SIZE; l++) {
+						if (l &lt; vertex_array[k].weights.size()) {
+							weights.write[l] = vertex_array[k].weights[l].weight;
+							bones.write[l] = vertex_array[k].weights[l].bone_idx;
+							//sum += vertex_array[k].weights[l].weight;
+						} else {
+							weights.write[l] = 0;
+							bones.write[l] = 0;
+						}
+					}
+
+					surftool-&gt;set_bones(bones);
+					surftool-&gt;set_weights(weights);
+				}
+
+				surftool-&gt;add_vertex(vertex_array[k].vertex);
+			}
+
+			for (int &amp;E : indices_list) {
+				surftool-&gt;add_index(E);
+			}
+
+			if (!normal_src) {
+				// Should always have normals.
+				surftool-&gt;generate_normals();
+			}
+
+			bool generate_tangents = (!binormal_src || !tangent_src) &amp;&amp; uv_src &amp;&amp; force_make_tangents;
+
+			if (generate_tangents) {
+				surftool-&gt;generate_tangents();
+			}
+
+			// Disable compression if all z equals 0 (the mesh is 2D).
+			bool is_mesh_2d = true;
+			for (int k = 0; k &lt; vertex_array.size(); k++) {
+				if (!Math::is_zero_approx(vertex_array[k].vertex.z)) {
+					is_mesh_2d = false;
+					break;
+				}
+			};
+
+			if (p_mesh-&gt;get_blend_shape_count() != 0 || p_skin_controller || is_mesh_2d) {
+				// Can&#x27;t compress if attributes missing or if using vertex weights.
+				mesh_flags &amp;= ~RSE::ARRAY_FLAG_COMPRESS_ATTRIBUTES;
+			}
+
+			////////////////////////////
+			// FINALLY CREATE SUFRACE //
+			////////////////////////////
+
+			Array d = surftool-&gt;commit_to_arrays();
+			d.resize(RSE::ARRAY_MAX);
+
+			if (mesh_flags &amp; RSE::ARRAY_FLAG_COMPRESS_ATTRIBUTES &amp;&amp; (generate_dummy_tangents || generate_tangents)) {
+				// Compression is enabled, so let&#x27;s validate that the normals and tangents are correct.
+				Vector&lt;Vector3&gt; normals = d[Mesh::ARRAY_NORMAL];
+				Vector&lt;float&gt; tangents = d[Mesh::ARRAY_TANGENT];
+				for (int vert = 0; vert &lt; normals.size(); vert++) {
+					Vector3 tan = Vector3(tangents[vert * 4 + 0], tangents[vert * 4 + 1], tangents[vert * 4 + 2]);
+					if (std::abs(tan.dot(normals[vert])) &gt; 0.0001) {
+						// Tangent is not perpendicular to the normal, so we can&#x27;t use compression.
+						mesh_flags &amp;= ~RSE::ARRAY_FLAG_COMPRESS_ATTRIBUTES;
+					}
+				}
+			}
+
+			Array mr;
+
+			////////////////////////////
+			// THEN THE MORPH TARGETS //
+			////////////////////////////
+
+			for (int mi = 0; mi &lt; p_morph_meshes.size(); mi++) {
+				Array a = p_morph_meshes[mi]-&gt;get_surface_arrays(surface);
+				//add valid weight and bone arrays if they exist, TODO check if they are unique to shape (generally not)
+
+				// Enforce blend shape mask array format
+				for (int mj = 0; mj &lt; Mesh::ARRAY_MAX; mj++) {
+					if (!(Mesh::ARRAY_FORMAT_BLEND_SHAPE_MASK &amp; (1ULL &lt;&lt; mj))) {
+						a[mj] = Variant();
+					}
+				}
+				mr.push_back(a);
+			}
+
+			String surface_name;
+			Ref&lt;Material&gt; mat;
+			if (material.is_valid()) {
+				if (p_use_mesh_material) {
+					mat = material;
+				}
+				surface_name = material-&gt;get_name();
+			}
+			p_mesh-&gt;add_surface(Mesh::PRIMITIVE_TRIANGLES, d, mr, Dictionary(), mat, surface_name, mesh_flags);
+		}
+
+		/*****************/
+		/* FIND MATERIAL */
+		/*****************/
+
+		surface++;
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f6"><code>Error ColladaImport::_create_resources(Collada::Node * p_node,bool p_use_compression)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp#L1072-L1330">Строки 1072–1330</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!cd.control_vertices.has(&quot;POSITION&quot;), ERR_INVALID_DATA);</code>, <code>ERR_FAIL_COND_V(!cd.control_vertices.has(&quot;IN_TANGENT&quot;), ERR_INVALID_DATA);</code>, <code>ERR_FAIL_COND_V(!cd.control_vertices.has(&quot;OUT_TANGENT&quot;), ERR_INVALID_DATA);</code>, <code>ERR_FAIL_COND_V(!cd.control_vertices.has(&quot;INTERPOLATION&quot;), ERR_INVALID_DATA);</code></p><p>Выражения возврата · <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>ColladaImport::_create_resources</code>, <code>node_map.has</code>, <code>curve_cache.has</code>, <code>path-&gt;set_curve</code>, <code>control_vertices.has</code>, <code>sources.has</code>, <code>array.size</code>, <code>c-&gt;add_point</code></p><details><summary>Текст исходника</summary><pre>Error ColladaImport::_create_resources(Collada::Node *p_node, bool p_use_compression) {
+	if (p_node-&gt;type == Collada::Node::TYPE_GEOMETRY &amp;&amp; node_map.has(p_node-&gt;id)) {
+		Node3D *node = node_map[p_node-&gt;id].node;
+		Collada::NodeGeometry *ng = static_cast&lt;Collada::NodeGeometry *&gt;(p_node);
+
+		if (Object::cast_to&lt;Path3D&gt;(node)) {
+			Path3D *path = Object::cast_to&lt;Path3D&gt;(node);
+
+			if (curve_cache.has(ng-&gt;source)) {
+				path-&gt;set_curve(curve_cache[ng-&gt;source]);
+			} else {
+				Ref&lt;Curve3D&gt; c = memnew(Curve3D);
+
+				const Collada::CurveData &amp;cd = collada.state.curve_data_map[ng-&gt;source];
+
+				ERR_FAIL_COND_V(!cd.control_vertices.has(&quot;POSITION&quot;), ERR_INVALID_DATA);
+				ERR_FAIL_COND_V(!cd.control_vertices.has(&quot;IN_TANGENT&quot;), ERR_INVALID_DATA);
+				ERR_FAIL_COND_V(!cd.control_vertices.has(&quot;OUT_TANGENT&quot;), ERR_INVALID_DATA);
+				ERR_FAIL_COND_V(!cd.control_vertices.has(&quot;INTERPOLATION&quot;), ERR_INVALID_DATA);
+
+				ERR_FAIL_COND_V(!cd.sources.has(cd.control_vertices[&quot;POSITION&quot;]), ERR_INVALID_DATA);
+				const Collada::CurveData::Source &amp;vertices = cd.sources[cd.control_vertices[&quot;POSITION&quot;]];
+				ERR_FAIL_COND_V(vertices.stride != 3, ERR_INVALID_DATA);
+
+				ERR_FAIL_COND_V(!cd.sources.has(cd.control_vertices[&quot;IN_TANGENT&quot;]), ERR_INVALID_DATA);
+				const Collada::CurveData::Source &amp;in_tangents = cd.sources[cd.control_vertices[&quot;IN_TANGENT&quot;]];
+				ERR_FAIL_COND_V(in_tangents.stride != 3, ERR_INVALID_DATA);
+
+				ERR_FAIL_COND_V(!cd.sources.has(cd.control_vertices[&quot;OUT_TANGENT&quot;]), ERR_INVALID_DATA);
+				const Collada::CurveData::Source &amp;out_tangents = cd.sources[cd.control_vertices[&quot;OUT_TANGENT&quot;]];
+				ERR_FAIL_COND_V(out_tangents.stride != 3, ERR_INVALID_DATA);
+
+				ERR_FAIL_COND_V(!cd.sources.has(cd.control_vertices[&quot;INTERPOLATION&quot;]), ERR_INVALID_DATA);
+				const Collada::CurveData::Source &amp;interps = cd.sources[cd.control_vertices[&quot;INTERPOLATION&quot;]];
+				ERR_FAIL_COND_V(interps.stride != 1, ERR_INVALID_DATA);
+
+				const Collada::CurveData::Source *tilts = nullptr;
+				if (cd.control_vertices.has(&quot;TILT&quot;) &amp;&amp; cd.sources.has(cd.control_vertices[&quot;TILT&quot;])) {
+					tilts = &amp;cd.sources[cd.control_vertices[&quot;TILT&quot;]];
+				}
+
+				int pc = vertices.array.size() / 3;
+				for (int i = 0; i &lt; pc; i++) {
+					Vector3 pos(vertices.array[i * 3 + 0], vertices.array[i * 3 + 1], vertices.array[i * 3 + 2]);
+					Vector3 in(in_tangents.array[i * 3 + 0], in_tangents.array[i * 3 + 1], in_tangents.array[i * 3 + 2]);
+					Vector3 out(out_tangents.array[i * 3 + 0], out_tangents.array[i * 3 + 1], out_tangents.array[i * 3 + 2]);
+
+#ifndef NO_UP_AXIS_SWAP
+					if (collada.state.up_axis == Vector3::AXIS_Z) {
+						SWAP(pos.y, pos.z);
+						pos.z = -pos.z;
+						SWAP(in.y, in.z);
+						in.z = -in.z;
+						SWAP(out.y, out.z);
+						out.z = -out.z;
+					}
+#endif
+					pos *= collada.state.unit_scale;
+					in *= collada.state.unit_scale;
+					out *= collada.state.unit_scale;
+
+					c-&gt;add_point(pos, in - pos, out - pos);
+					if (tilts) {
+						c-&gt;set_point_tilt(i, tilts-&gt;array[i]);
+					}
+				}
+				if (cd.closed &amp;&amp; pc &gt; 1) {
+					Vector3 pos = c-&gt;get_point_position(0);
+					Vector3 in = c-&gt;get_point_in(0);
+					Vector3 out = c-&gt;get_point_out(0);
+					c-&gt;add_point(pos, in, out, -1);
+				}
+
+				curve_cache[ng-&gt;source] = c;
+				path-&gt;set_curve(c);
+			}
+		}
+
+		if (Object::cast_to&lt;ImporterMeshInstance3D&gt;(node)) {
+			Collada::NodeGeometry *ng2 = static_cast&lt;Collada::NodeGeometry *&gt;(p_node);
+
+			ImporterMeshInstance3D *mi = Object::cast_to&lt;ImporterMeshInstance3D&gt;(node);
+
+			ERR_FAIL_NULL_V(mi, ERR_BUG);
+
+			Collada::SkinControllerData *skin = nullptr;
+			Collada::MorphControllerData *morph = nullptr;
+			String meshid;
+			Transform3D apply_xform;
+			Vector&lt;int&gt; bone_remap;
+			Vector&lt;Ref&lt;ImporterMesh&gt;&gt; morphs;
+
+			if (ng2-&gt;controller) {
+				String ngsource = ng2-&gt;source;
+
+				if (collada.state.skin_controller_data_map.has(ngsource)) {
+					ERR_FAIL_COND_V(!collada.state.skin_controller_data_map.has(ngsource), ERR_INVALID_DATA);
+					skin = &amp;collada.state.skin_controller_data_map[ngsource];
+
+					Vector&lt;String&gt; skeletons = ng2-&gt;skeletons;
+
+					ERR_FAIL_COND_V(skeletons.is_empty(), ERR_INVALID_DATA);
+
+					const String &amp;skname = skeletons[0];
+					ERR_FAIL_COND_V(!node_map.has(skname), ERR_INVALID_DATA);
+					NodeMap nmsk = node_map[skname];
+					Skeleton3D *sk = Object::cast_to&lt;Skeleton3D&gt;(nmsk.node);
+					ERR_FAIL_NULL_V(sk, ERR_INVALID_DATA);
+					ERR_FAIL_COND_V(!skeleton_bone_map.has(sk), ERR_INVALID_DATA);
+					HashMap&lt;String, int&gt; &amp;bone_remap_map = skeleton_bone_map[sk];
+
+					meshid = skin-&gt;base;
+
+					if (collada.state.morph_controller_data_map.has(meshid)) {
+						//it&#x27;s a morph!!
+						morph = &amp;collada.state.morph_controller_data_map[meshid];
+						ngsource = meshid;
+						meshid = morph-&gt;mesh;
+					} else {
+						ngsource = &quot;&quot;;
+					}
+
+					if (apply_mesh_xform_to_vertices) {
+						apply_xform = collada.fix_transform(p_node-&gt;default_transform);
+						node-&gt;set_transform(Transform3D());
+					} else {
+						apply_xform = Transform3D();
+					}
+
+					ERR_FAIL_COND_V(!skin-&gt;weights.sources.has(&quot;JOINT&quot;), ERR_INVALID_DATA);
+
+					String joint_id = skin-&gt;weights.sources[&quot;JOINT&quot;].source;
+					ERR_FAIL_COND_V(!skin-&gt;sources.has(joint_id), ERR_INVALID_DATA);
+
+					Collada::SkinControllerData::Source *joint_src = &amp;skin-&gt;sources[joint_id];
+
+					bone_remap.resize(joint_src-&gt;sarray.size());
+
+					for (int i = 0; i &lt; bone_remap.size(); i++) {
+						String str = joint_src-&gt;sarray[i];
+						ERR_FAIL_COND_V(!bone_remap_map.has(str), ERR_INVALID_DATA);
+						bone_remap.write[i] = bone_remap_map[str];
+					}
+				}
+
+				if (collada.state.morph_controller_data_map.has(ngsource)) {
+					//it&#x27;s a morph!!
+					morph = &amp;collada.state.morph_controller_data_map[ngsource];
+					meshid = morph-&gt;mesh;
+
+					if (morph-&gt;targets.has(&quot;MORPH_TARGET&quot;)) {
+						String target = morph-&gt;targets[&quot;MORPH_TARGET&quot;];
+						bool valid = false;
+						if (morph-&gt;sources.has(target)) {
+							valid = true;
+							Vector&lt;String&gt; names = morph-&gt;sources[target].sarray;
+							for (int i = 0; i &lt; names.size(); i++) {
+								const String &amp;meshid2 = names[i];
+								if (collada.state.mesh_data_map.has(meshid2)) {
+									Ref&lt;ImporterMesh&gt; mesh = Ref&lt;ImporterMesh&gt;(memnew(ImporterMesh));
+									const Collada::MeshData &amp;meshdata = collada.state.mesh_data_map[meshid2];
+									mesh-&gt;set_name(meshdata.name);
+									Error err = _create_mesh_surfaces(false, mesh, ng2-&gt;material_map, meshdata, apply_xform, bone_remap, skin, nullptr, Vector&lt;Ref&lt;ImporterMesh&gt;&gt;(), false);
+									ERR_FAIL_COND_V(err, err);
+
+									morphs.push_back(mesh);
+								} else {
+									valid = false;
+								}
+							}
+						}
+
+						if (!valid) {
+							morphs.clear();
+						}
+						ngsource = &quot;&quot;;
+					}
+				}
+
+				ERR_FAIL_COND_V_MSG(!ngsource.is_empty(), ERR_INVALID_DATA, &quot;Controller instance source &#x27;&quot; + ngsource + &quot;&#x27; is neither skin or morph!&quot;);
+
+			} else {
+				meshid = ng2-&gt;source;
+			}
+
+			Ref&lt;ImporterMesh&gt; mesh;
+			if (mesh_cache.has(meshid)) {
+				mesh = mesh_cache[meshid];
+			} else {
+				if (collada.state.mesh_data_map.has(meshid)) {
+					//bleh, must ignore invalid
+
+					ERR_FAIL_COND_V(!collada.state.mesh_data_map.has(meshid), ERR_INVALID_DATA);
+					mesh.instantiate();
+					const Collada::MeshData &amp;meshdata = collada.state.mesh_data_map[meshid];
+					String name = meshdata.name;
+					if (name.is_empty()) {
+						name = &quot;Mesh&quot;;
+					}
+					int counter = 2;
+					while (mesh_unique_names.has(name)) {
+						name = meshdata.name;
+						if (name.is_empty()) {
+							name = &quot;Mesh&quot;;
+						}
+						name += itos(counter++);
+					}
+
+					mesh_unique_names.insert(name);
+
+					mesh-&gt;set_name(name);
+					Error err = _create_mesh_surfaces(morphs.is_empty(), mesh, ng2-&gt;material_map, meshdata, apply_xform, bone_remap, skin, morph, morphs, p_use_compression, use_mesh_builtin_materials);
+					ERR_FAIL_COND_V_MSG(err, err, &quot;Cannot create mesh surface.&quot;);
+
+					mesh_cache[meshid] = mesh;
+				} else {
+					WARN_PRINT(&quot;Collada: Will not import geometry: &quot; + meshid);
+				}
+			}
+
+			if (mesh.is_valid()) {
+				mi-&gt;set_mesh(mesh);
+				if (!use_mesh_builtin_materials) {
+					const Collada::MeshData &amp;meshdata = collada.state.mesh_data_map[meshid];
+
+					for (int i = 0; i &lt; meshdata.primitives.size(); i++) {
+						String matname = meshdata.primitives[i].material;
+
+						if (ng2-&gt;material_map.has(matname)) {
+							String target = ng2-&gt;material_map[matname].target;
+
+							Ref&lt;Material&gt; material;
+							if (!material_cache.has(target)) {
+								Error err = _create_material(target);
+								if (!err) {
+									material = material_cache[target];
+								}
+							} else {
+								material = material_cache[target];
+							}
+
+							mi-&gt;set_surface_material(i, material);
+						} else if (!matname.is_empty()) {
+							WARN_PRINT(&quot;Collada: Unreferenced material in geometry instance: &quot; + matname);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	for (int i = 0; i &lt; p_node-&gt;children.size(); i++) {
+		Error err = _create_resources(p_node-&gt;children[i], p_use_compression);
+		if (err) {
+			return err;
+		}
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f7"><code>Error ColladaImport::load(const String &amp; p_path,int p_flags,bool p_force_make_tangents,bool p_use_compression)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp#L1332-L1374">Строки 1332–1374</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(err, err, &quot;Cannot load file &#x27;&quot; + p_path + &quot;&#x27;.&quot;);</code>, <code>ERR_FAIL_COND_V(!collada.state.visual_scene_map.has(collada.state.root_visual_scene), ERR_INVALID_DATA);</code>, <code>ERR_FAIL_COND_V(err2, err2);</code>, <code>ERR_FAIL_COND_V(err3, err3);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>ColladaImport::load</code>, <code>collada.load</code>, <code>visual_scene_map.has</code>, <code>root_nodes.size</code>, <code>scene-&gt;set_transform</code>, <code>collada.get_root_transform</code></p><details><summary>Текст исходника</summary><pre>Error ColladaImport::load(const String &amp;p_path, int p_flags, bool p_force_make_tangents, bool p_use_compression) {
+	Error err = collada.load(p_path, p_flags);
+	ERR_FAIL_COND_V_MSG(err, err, &quot;Cannot load file &#x27;&quot; + p_path + &quot;&#x27;.&quot;);
+
+	force_make_tangents = p_force_make_tangents;
+	ERR_FAIL_COND_V(!collada.state.visual_scene_map.has(collada.state.root_visual_scene), ERR_INVALID_DATA);
+	Collada::VisualScene &amp;vs = collada.state.visual_scene_map[collada.state.root_visual_scene];
+
+	scene = memnew(Node3D); // root
+
+	//determine what&#x27;s going on with the lights
+	for (int i = 0; i &lt; vs.root_nodes.size(); i++) {
+		_pre_process_lights(vs.root_nodes[i]);
+	}
+	//import scene
+
+	for (int i = 0; i &lt; vs.root_nodes.size(); i++) {
+		Error err2 = _create_scene_skeletons(vs.root_nodes[i]);
+		if (err2 != OK) {
+			memdelete(scene);
+			ERR_FAIL_COND_V(err2, err2);
+		}
+	}
+
+	for (int i = 0; i &lt; vs.root_nodes.size(); i++) {
+		Error err2 = _create_scene(vs.root_nodes[i], scene);
+		if (err2 != OK) {
+			memdelete(scene);
+			ERR_FAIL_COND_V(err2, err2);
+		}
+
+		Error err3 = _create_resources(vs.root_nodes[i], p_use_compression);
+		if (err3 != OK) {
+			memdelete(scene);
+			ERR_FAIL_COND_V(err3, err3);
+		}
+	}
+
+	//optatively, set unit scale in the root
+	scene-&gt;set_transform(collada.get_root_transform());
+
+	return OK;
+}</pre></details></section><section><h2 id="f8"><code>void ColladaImport::_fix_param_animation_tracks()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp#L1376-L1444">Строки 1376–1444</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(weight_src.array.size() != target_src.sarray.size());</code></p><p>Вызовы в исходнике · <code>ColladaImport::_fix_param_animation_tracks</code>, <code>source.is_empty</code>, <code>skin_controller_data_map.has</code>, <code>morph_controller_data_map.has</code>, <code>targets.has</code>, <code>sources.has</code>, <code>array.size</code>, <code>sarray.size</code></p><details><summary>Текст исходника</summary><pre>void ColladaImport::_fix_param_animation_tracks() {
+	for (KeyValue&lt;String, Collada::Node *&gt; &amp;E : collada.state.scene_map) {
+		Collada::Node *n = E.value;
+		switch (n-&gt;type) {
+			case Collada::Node::TYPE_NODE: {
+				// ? do nothing
+			} break;
+			case Collada::Node::TYPE_JOINT: {
+			} break;
+			case Collada::Node::TYPE_SKELETON: {
+			} break;
+			case Collada::Node::TYPE_LIGHT: {
+			} break;
+			case Collada::Node::TYPE_CAMERA: {
+			} break;
+			case Collada::Node::TYPE_GEOMETRY: {
+				Collada::NodeGeometry *ng = static_cast&lt;Collada::NodeGeometry *&gt;(n);
+				// test source(s)
+				String source = ng-&gt;source;
+
+				while (!source.is_empty()) {
+					if (collada.state.skin_controller_data_map.has(source)) {
+						const Collada::SkinControllerData &amp;skin = collada.state.skin_controller_data_map[source];
+
+						//nothing to animate here i think
+
+						source = skin.base;
+					} else if (collada.state.morph_controller_data_map.has(source)) {
+						const Collada::MorphControllerData &amp;morph = collada.state.morph_controller_data_map[source];
+
+						if (morph.targets.has(&quot;MORPH_WEIGHT&quot;) &amp;&amp; morph.targets.has(&quot;MORPH_TARGET&quot;)) {
+							String weights = morph.targets[&quot;MORPH_WEIGHT&quot;];
+							String targets = morph.targets[&quot;MORPH_TARGET&quot;];
+							//fails here
+
+							if (morph.sources.has(targets) &amp;&amp; morph.sources.has(weights)) {
+								const Collada::MorphControllerData::Source &amp;weight_src = morph.sources[weights];
+								const Collada::MorphControllerData::Source &amp;target_src = morph.sources[targets];
+
+								ERR_FAIL_COND(weight_src.array.size() != target_src.sarray.size());
+
+								for (int i = 0; i &lt; weight_src.array.size(); i++) {
+									String track_name = weights + &quot;(&quot; + itos(i) + &quot;)&quot;;
+									String mesh_name = target_src.sarray[i];
+									if (collada.state.mesh_name_map.has(mesh_name) &amp;&amp; collada.state.referenced_tracks.has(track_name)) {
+										const Vector&lt;int&gt; &amp;rt = collada.state.referenced_tracks[track_name];
+
+										for (int rti = 0; rti &lt; rt.size(); rti++) {
+											Collada::AnimationTrack *at = &amp;collada.state.animation_tracks.write[rt[rti]];
+
+											at-&gt;target = E.key;
+											at-&gt;param = &quot;morph/&quot; + collada.state.mesh_name_map[mesh_name];
+											at-&gt;property = true;
+											//at-&gt;param
+										}
+									}
+								}
+							}
+						}
+						source = morph.mesh;
+					} else {
+						source = &quot;&quot;; // for now nothing else supported
+					}
+				}
+
+			} break;
+		}
+	}
+}</pre></details></section><section><h2 id="f9"><code>void ColladaImport::create_animations(bool p_import_value_tracks)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp#L1446-L1483">Строки 1446–1483</a> · Объявление или определение<p>Вызовы в исходнике · <code>ColladaImport::create_animations</code>, <code>animation_clips.size</code>, <code>tracks.size</code>, <code>tracks_in_clips.insert</code>, <code>animation_tracks.size</code>, <code>node_map.has</code>, <code>node_name_map.has</code>, <code>valid_animated_properties.push_back</code></p><details><summary>Текст исходника</summary><pre>void ColladaImport::create_animations(bool p_import_value_tracks) {
+	_fix_param_animation_tracks();
+	for (int i = 0; i &lt; collada.state.animation_clips.size(); i++) {
+		for (int j = 0; j &lt; collada.state.animation_clips[i].tracks.size(); j++) {
+			tracks_in_clips.insert(collada.state.animation_clips[i].tracks[j]);
+		}
+	}
+
+	for (int i = 0; i &lt; collada.state.animation_tracks.size(); i++) {
+		const Collada::AnimationTrack &amp;at = collada.state.animation_tracks[i];
+
+		String node;
+
+		if (!node_map.has(at.target)) {
+			if (node_name_map.has(at.target)) {
+				node = node_name_map[at.target];
+			} else {
+				WARN_PRINT(&quot;Collada: Couldn&#x27;t find node: &quot; + at.target);
+				continue;
+			}
+		} else {
+			node = at.target;
+		}
+
+		if (at.property) {
+			valid_animated_properties.push_back(i);
+
+		} else {
+			node_map[node].anim_tracks.push_back(i);
+			valid_animated_nodes.insert(node);
+		}
+	}
+
+	create_animation(-1, p_import_value_tracks);
+	for (int i = 0; i &lt; collada.state.animation_clips.size(); i++) {
+		create_animation(i, p_import_value_tracks);
+	}
+}</pre></details></section><section><h2 id="f10"><code>void ColladaImport::create_animation(int p_clip,bool p_import_value_tracks)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp#L1485-L1795">Строки 1485–1795</a> · Объявление или определение<p>Вызовы в исходнике · <code>ColladaImport::create_animation</code>, <code>animation-&gt;set_name</code>, <code>animation_clips.size</code>, <code>tracks.size</code>, <code>by_id_tracks.has</code>, <code>ti.size</code>, <code>track_filter.insert</code>, <code>animation-&gt;set_loop</code></p><details><summary>Текст исходника</summary><pre>void ColladaImport::create_animation(int p_clip, bool p_import_value_tracks) {
+	Ref&lt;Animation&gt; animation = Ref&lt;Animation&gt;(memnew(Animation));
+
+	if (p_clip == -1) {
+		animation-&gt;set_name(&quot;default&quot;);
+	} else {
+		animation-&gt;set_name(collada.state.animation_clips[p_clip].name);
+	}
+
+	for (const KeyValue&lt;String, NodeMap&gt; &amp;E : node_map) {
+		if (E.value.bone &lt; 0) {
+			continue;
+		}
+		bones_with_animation[E.key] = false;
+	}
+	//store and validate tracks
+
+	if (p_clip == -1) {
+		//main anim
+	}
+
+	HashSet&lt;int&gt; track_filter;
+
+	if (p_clip == -1) {
+		for (int i = 0; i &lt; collada.state.animation_clips.size(); i++) {
+			int tc = collada.state.animation_clips[i].tracks.size();
+			for (int j = 0; j &lt; tc; j++) {
+				String n = collada.state.animation_clips[i].tracks[j];
+				if (collada.state.by_id_tracks.has(n)) {
+					const Vector&lt;int&gt; &amp;ti = collada.state.by_id_tracks[n];
+					for (int k = 0; k &lt; ti.size(); k++) {
+						track_filter.insert(ti[k]);
+					}
+				}
+			}
+		}
+	} else {
+		int tc = collada.state.animation_clips[p_clip].tracks.size();
+		for (int j = 0; j &lt; tc; j++) {
+			String n = collada.state.animation_clips[p_clip].tracks[j];
+			if (collada.state.by_id_tracks.has(n)) {
+				const Vector&lt;int&gt; &amp;ti = collada.state.by_id_tracks[n];
+				for (int k = 0; k &lt; ti.size(); k++) {
+					track_filter.insert(ti[k]);
+				}
+			}
+		}
+	}
+
+	//animation-&gt;set_loop(true);
+	//create animation tracks
+
+	Vector&lt;real_t&gt; base_snapshots;
+
+	float f = 0;
+	float snapshot_interval = 1.0 / bake_fps; //should be customizable somewhere...
+
+	float anim_length = collada.state.animation_length;
+	if (p_clip &gt;= 0 &amp;&amp; collada.state.animation_clips[p_clip].end) {
+		anim_length = collada.state.animation_clips[p_clip].end;
+	}
+
+	while (f &lt; anim_length) {
+		base_snapshots.push_back(f);
+
+		f += snapshot_interval;
+
+		if (f &gt;= anim_length) {
+			base_snapshots.push_back(anim_length);
+		}
+	}
+
+	animation-&gt;set_length(anim_length);
+	animation-&gt;set_step(snapshot_interval);
+
+	bool tracks_found = false;
+
+	for (const String &amp;E : valid_animated_nodes) {
+		// take snapshots
+
+		if (!collada.state.scene_map.has(E)) {
+			continue;
+		}
+
+		NodeMap &amp;nm = node_map[E];
+		String path = String(scene-&gt;get_path_to(nm.node));
+
+		if (nm.bone &gt;= 0) {
+			Skeleton3D *sk = static_cast&lt;Skeleton3D *&gt;(nm.node);
+			String name = sk-&gt;get_bone_name(nm.bone);
+			path = path + &quot;:&quot; + name;
+		}
+
+		bool found_anim = false;
+
+		Collada::Node *cn = collada.state.scene_map[E];
+		if (cn-&gt;ignore_anim) {
+			continue;
+		}
+
+		bool has_position = false;
+		bool has_rotation = false;
+		bool has_scale = false;
+
+		for (int i = 0; i &lt; cn-&gt;xform_list.size(); i++) {
+			switch (cn-&gt;xform_list[i].op) {
+				case Collada::Node::XForm::OP_ROTATE: {
+					has_rotation = true;
+				} break;
+				case Collada::Node::XForm::OP_SCALE: {
+					has_scale = true;
+				} break;
+				case Collada::Node::XForm::OP_TRANSLATE: {
+					has_position = true;
+				} break;
+				case Collada::Node::XForm::OP_MATRIX: {
+					has_position = true;
+					has_rotation = true;
+					has_scale = true;
+				} break;
+				case Collada::Node::XForm::OP_VISIBILITY: {
+				} break;
+			}
+		}
+
+		int base_track = animation-&gt;get_track_count();
+		int position_idx = -1;
+		if (has_position) {
+			position_idx = animation-&gt;get_track_count();
+			animation-&gt;add_track(Animation::TYPE_POSITION_3D);
+			animation-&gt;track_set_path(position_idx, path);
+			animation-&gt;track_set_imported(position_idx, true); //helps merging later
+		}
+
+		int rotation_idx = -1;
+		if (has_rotation) {
+			rotation_idx = animation-&gt;get_track_count();
+			animation-&gt;add_track(Animation::TYPE_ROTATION_3D);
+			animation-&gt;track_set_path(rotation_idx, path);
+			animation-&gt;track_set_imported(rotation_idx, true); //helps merging later
+		}
+
+		int scale_idx = -1;
+		if (has_scale) {
+			scale_idx = animation-&gt;get_track_count();
+			animation-&gt;add_track(Animation::TYPE_SCALE_3D);
+			animation-&gt;track_set_path(scale_idx, path);
+			animation-&gt;track_set_imported(scale_idx, true); //helps merging later
+		}
+
+		Vector&lt;real_t&gt; snapshots = base_snapshots;
+
+		if (nm.anim_tracks.size() == 1) {
+			//use snapshot keys from anim track instead, because this was most likely exported baked
+			const Collada::AnimationTrack &amp;at = collada.state.animation_tracks[nm.anim_tracks.front()-&gt;get()];
+			snapshots.clear();
+			for (int i = 0; i &lt; at.keys.size(); i++) {
+				snapshots.push_back(at.keys[i].time);
+			}
+		}
+
+		for (int i = 0; i &lt; snapshots.size(); i++) {
+			for (const int track_id : nm.anim_tracks) {
+				//apply tracks
+
+				if (p_clip == -1) {
+					if (track_filter.has(track_id)) {
+						continue;
+					}
+				} else {
+					if (!track_filter.has(track_id)) {
+						continue;
+					}
+				}
+
+				found_anim = true;
+
+				const Collada::AnimationTrack &amp;at = collada.state.animation_tracks[track_id];
+
+				int xform_idx = -1;
+				for (int j = 0; j &lt; cn-&gt;xform_list.size(); j++) {
+					if (cn-&gt;xform_list[j].id == at.param) {
+						xform_idx = j;
+						break;
+					}
+				}
+
+				if (xform_idx == -1) {
+					WARN_PRINT(&quot;Collada: Couldn&#x27;t find matching node &quot; + at.target + &quot; xform for track &quot; + at.param + &quot;.&quot;);
+					continue;
+				}
+
+				Vector&lt;float&gt; data = at.get_value_at_time(snapshots[i]);
+				ERR_CONTINUE(data.is_empty());
+
+				Collada::Node::XForm &amp;xf = cn-&gt;xform_list.write[xform_idx];
+
+				if (at.component == &quot;ANGLE&quot;) {
+					ERR_CONTINUE(data.size() != 1);
+					ERR_CONTINUE(xf.op != Collada::Node::XForm::OP_ROTATE);
+					ERR_CONTINUE(xf.data.size() &lt; 4);
+					xf.data.write[3] = data[0];
+				} else if (at.component == &quot;X&quot; || at.component == &quot;Y&quot; || at.component == &quot;Z&quot;) {
+					int cn2 = at.component[0] - &#x27;X&#x27;;
+					ERR_CONTINUE(cn2 &gt;= xf.data.size());
+					ERR_CONTINUE(data.size() &gt; 1);
+					xf.data.write[cn2] = data[0];
+				} else if (data.size() == xf.data.size()) {
+					xf.data = data;
+				} else {
+					ERR_CONTINUE_MSG(data.size() != xf.data.size(), &quot;Component &quot; + at.component + &quot; has datasize &quot; + itos(data.size()) + &quot;, xfdatasize &quot; + itos(xf.data.size()) + &quot;.&quot;);
+				}
+			}
+
+			Transform3D xform = cn-&gt;compute_transform(collada);
+			xform = collada.fix_transform(xform) * cn-&gt;post_transform;
+
+			Vector3 s = xform.basis.get_scale();
+			bool singular_matrix = Math::is_zero_approx(s.x) || Math::is_zero_approx(s.y) || Math::is_zero_approx(s.z);
+			Quaternion q = singular_matrix ? Quaternion() : xform.basis.get_rotation_quaternion();
+			Vector3 l = xform.origin;
+
+			if (position_idx &gt;= 0) {
+				animation-&gt;position_track_insert_key(position_idx, snapshots[i], l);
+			}
+			if (rotation_idx &gt;= 0) {
+				animation-&gt;rotation_track_insert_key(rotation_idx, snapshots[i], q);
+			}
+			if (scale_idx &gt;= 0) {
+				animation-&gt;scale_track_insert_key(scale_idx, snapshots[i], s);
+			}
+		}
+
+		if (nm.bone &gt;= 0) {
+			if (found_anim) {
+				bones_with_animation[E] = true;
+			}
+		}
+
+		if (found_anim) {
+			tracks_found = true;
+		} else {
+			if (position_idx &gt;= 0) {
+				animation-&gt;remove_track(base_track);
+			}
+			if (rotation_idx &gt;= 0) {
+				animation-&gt;remove_track(base_track);
+			}
+			if (scale_idx &gt;= 0) {
+				animation-&gt;remove_track(base_track);
+			}
+		}
+	}
+
+	if (p_import_value_tracks) {
+		for (int i = 0; i &lt; valid_animated_properties.size(); i++) {
+			int ti = valid_animated_properties[i];
+
+			if (p_clip == -1) {
+				if (track_filter.has(ti)) {
+					continue;
+				}
+			} else {
+				if (!track_filter.has(ti)) {
+					continue;
+				}
+			}
+
+			const Collada::AnimationTrack &amp;at = collada.state.animation_tracks[ti];
+
+			// take snapshots
+			if (!collada.state.scene_map.has(at.target)) {
+				continue;
+			}
+
+			NodeMap &amp;nm = node_map[at.target];
+			String path = String(scene-&gt;get_path_to(nm.node));
+
+			animation-&gt;add_track(Animation::TYPE_BLEND_SHAPE);
+			int track = animation-&gt;get_track_count() - 1;
+
+			path = path + &quot;:&quot; + at.param;
+			animation-&gt;track_set_path(track, path);
+			animation-&gt;track_set_imported(track, true); //helps merging later
+
+			for (int j = 0; j &lt; at.keys.size(); j++) {
+				float time = at.keys[j].time;
+				Variant value;
+				Vector&lt;float&gt; data = at.keys[j].data;
+				if (data.size() == 1) {
+					//push a float
+					value = data[0];
+
+				} else if (data.size() == 16) {
+					//matrix
+					WARN_PRINT(&quot;Collada: Value keys for matrices not supported.&quot;);
+				} else {
+					WARN_PRINT(&quot;Collada: Unexpected amount of value keys: &quot; + itos(data.size()));
+				}
+
+				animation-&gt;blend_shape_track_insert_key(track, time, value);
+			}
+
+			tracks_found = true;
+		}
+	}
+
+	if (tracks_found) {
+		animations.push_back(animation);
+	}
+}</pre></details></section><section><h2 id="f11"><code>void EditorSceneFormatImporterCollada::get_extensions(List&lt;String&gt; * r_extensions) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp#L1801-L1803">Строки 1801–1803</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorSceneFormatImporterCollada::get_extensions</code>, <code>r_extensions-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorSceneFormatImporterCollada::get_extensions(List&lt;String&gt; *r_extensions) const {
+	r_extensions-&gt;push_back(&quot;dae&quot;);
+}</pre></details></section><section><h2 id="f12"><code>Node * EditorSceneFormatImporterCollada::import_scene(const String &amp; p_path,uint32_t p_flags,const HashMap&lt;StringName,Variant&gt; &amp; p_options,List&lt;String&gt; * r_missing_deps,Error * r_err)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/import/3d/editor_import_collada.cpp#L1805-L1859">Строки 1805–1859</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(err != OK, nullptr, &quot;Cannot load scene from file &#x27;&quot; + p_path + &quot;&#x27;.&quot;);</code></p><p>Выражения возврата · <code>state.scene</code></p><p>Вызовы в исходнике · <code>EditorSceneFormatImporterCollada::import_scene</code>, <code>state.load</code>, <code>missing_textures.size</code>, <code>r_missing_deps-&gt;push_back</code>, <code>state.create_animations</code>, <code>animations.size</code>, <code>ap-&gt;has_animation_library</code>, <code>library.instantiate</code></p><details><summary>Текст исходника</summary><pre>Node *EditorSceneFormatImporterCollada::import_scene(const String &amp;p_path, uint32_t p_flags, const HashMap&lt;StringName, Variant&gt; &amp;p_options, List&lt;String&gt; *r_missing_deps, Error *r_err) {
+	if (r_err) {
+		*r_err = OK;
+	}
+	ColladaImport state;
+	uint32_t flags = Collada::IMPORT_FLAG_SCENE;
+	if (p_flags &amp; IMPORT_ANIMATION) {
+		flags |= Collada::IMPORT_FLAG_ANIMATION;
+	}
+
+	state.use_mesh_builtin_materials = true;
+	state.bake_fps = (float)p_options[&quot;animation/fps&quot;];
+
+	Error err = state.load(p_path, flags, p_flags &amp; EditorSceneFormatImporter::IMPORT_GENERATE_TANGENT_ARRAYS, !bool(p_flags &amp; EditorSceneFormatImporter::IMPORT_FORCE_DISABLE_MESH_COMPRESSION));
+
+	if (r_err) {
+		*r_err = err;
+	}
+
+	ERR_FAIL_COND_V_MSG(err != OK, nullptr, &quot;Cannot load scene from file &#x27;&quot; + p_path + &quot;&#x27;.&quot;);
+
+	if (state.missing_textures.size()) {
+		if (r_missing_deps) {
+			for (int i = 0; i &lt; state.missing_textures.size(); i++) {
+				r_missing_deps-&gt;push_back(state.missing_textures[i]);
+			}
+		}
+	}
+
+	if (p_flags &amp; IMPORT_ANIMATION) {
+		state.create_animations(true);
+		AnimationPlayer *ap = memnew(AnimationPlayer);
+		for (int i = 0; i &lt; state.animations.size(); i++) {
+			String name;
+			if (state.animations[i]-&gt;get_name().is_empty()) {
+				name = &quot;default&quot;;
+			} else {
+				name = state.animations[i]-&gt;get_name();
+			}
+
+			Ref&lt;AnimationLibrary&gt; library;
+			if (!ap-&gt;has_animation_library(&quot;&quot;)) {
+				library.instantiate();
+				ap-&gt;add_animation_library(&quot;&quot;, library);
+			} else {
+				library = ap-&gt;get_animation_library(&quot;&quot;);
+			}
+			library-&gt;add_animation(name, state.animations[i]);
+		}
+		state.scene-&gt;add_child(ap, true);
+		ap-&gt;set_owner(state.scene);
+	}
+
+	return state.scene;
+}</pre></details></section></main></html>

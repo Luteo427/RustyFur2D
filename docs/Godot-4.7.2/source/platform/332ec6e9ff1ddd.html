@@ -1,0 +1,135 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/stamp/SourceStampCertificateLineage.java</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/stamp/SourceStampCertificateLineage.java</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/stamp/SourceStampCertificateLineage.java">Файл в релизе</a><section><h2 id="f0"><code>SourceStampCertificateLineage::readSigningCertificateLineage(ByteBuffer inputBytes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/stamp/SourceStampCertificateLineage.java#L56-L156">Строки 56–156</a> · Объявление или определение<p>Выражения возврата · <code>null</code>, <code>result</code></p><p>Вызовы в исходнике · <code>inputBytes.hasRemaining</code>, <code>ApkSigningBlockUtilsLite.checkByteOrderLittleEndian</code>, <code>CertificateFactory.getInstance</code>, <code>inputBytes.getInt</code>, <code>nodeBytes.getInt</code>, <code>SignatureAlgorithm.findById</code>, <code>sigAlgorithm.getJcaSignatureAlgorithmAndParams</code>, <code>lastCert.getPublicKey</code></p><details><summary>Текст исходника</summary><pre>    public static List&lt;SigningCertificateNode&gt; readSigningCertificateLineage(ByteBuffer inputBytes)
+            throws IOException {
+        List&lt;SigningCertificateNode&gt; result = new ArrayList&lt;&gt;();
+        int nodeCount = 0;
+        if (inputBytes == null || !inputBytes.hasRemaining()) {
+            return null;
+        }
+
+        ApkSigningBlockUtilsLite.checkByteOrderLittleEndian(inputBytes);
+
+        CertificateFactory certFactory;
+        try {
+            certFactory = CertificateFactory.getInstance(&quot;X.509&quot;);
+        } catch (CertificateException e) {
+            throw new IllegalStateException(&quot;Failed to obtain X.509 CertificateFactory&quot;, e);
+        }
+
+        // FORMAT (little endian):
+        // * uint32: version code
+        // * sequence of length-prefixed (uint32): nodes
+        //   * length-prefixed bytes: signed data
+        //     * length-prefixed bytes: certificate
+        //     * uint32: signature algorithm id
+        //   * uint32: flags
+        //   * uint32: signature algorithm id (used by to sign next cert in lineage)
+        //   * length-prefixed bytes: signature over above signed data
+
+        X509Certificate lastCert = null;
+        int lastSigAlgorithmId = 0;
+
+        try {
+            int version = inputBytes.getInt();
+            if (version != CURRENT_VERSION) {
+                // we only have one version to worry about right now, so just check it
+                throw new IllegalArgumentException(&quot;Encoded SigningCertificateLineage has a version&quot;
+                        + &quot; different than any of which we are aware&quot;);
+            }
+            HashSet&lt;X509Certificate&gt; certHistorySet = new HashSet&lt;&gt;();
+            while (inputBytes.hasRemaining()) {
+                nodeCount++;
+                ByteBuffer nodeBytes = getLengthPrefixedSlice(inputBytes);
+                ByteBuffer signedData = getLengthPrefixedSlice(nodeBytes);
+                int flags = nodeBytes.getInt();
+                int sigAlgorithmId = nodeBytes.getInt();
+                SignatureAlgorithm sigAlgorithm = SignatureAlgorithm.findById(lastSigAlgorithmId);
+                byte[] signature = readLengthPrefixedByteArray(nodeBytes);
+
+                if (lastCert != null) {
+                    // Use previous level cert to verify current level
+                    String jcaSignatureAlgorithm =
+                            sigAlgorithm.getJcaSignatureAlgorithmAndParams().getFirst();
+                    AlgorithmParameterSpec jcaSignatureAlgorithmParams =
+                            sigAlgorithm.getJcaSignatureAlgorithmAndParams().getSecond();
+                    PublicKey publicKey = lastCert.getPublicKey();
+                    Signature sig = Signature.getInstance(jcaSignatureAlgorithm);
+                    sig.initVerify(publicKey);
+                    if (jcaSignatureAlgorithmParams != null) {
+                        sig.setParameter(jcaSignatureAlgorithmParams);
+                    }
+                    sig.update(signedData);
+                    if (!sig.verify(signature)) {
+                        throw new SecurityException(&quot;Unable to verify signature of certificate #&quot;
+                                + nodeCount + &quot; using &quot; + jcaSignatureAlgorithm + &quot; when verifying&quot;
+                                + &quot; SourceStampCertificateLineage object&quot;);
+                    }
+                }
+
+                signedData.rewind();
+                byte[] encodedCert = readLengthPrefixedByteArray(signedData);
+                int signedSigAlgorithm = signedData.getInt();
+                if (lastCert != null &amp;&amp; lastSigAlgorithmId != signedSigAlgorithm) {
+                    throw new SecurityException(&quot;Signing algorithm ID mismatch for certificate #&quot;
+                            + nodeBytes + &quot; when verifying SourceStampCertificateLineage object&quot;);
+                }
+                lastCert = (X509Certificate) certFactory.generateCertificate(
+                    new ByteArrayInputStream(encodedCert));
+                lastCert = new GuaranteedEncodedFormX509Certificate(lastCert, encodedCert);
+                if (certHistorySet.contains(lastCert)) {
+                    throw new SecurityException(&quot;Encountered duplicate entries in &quot;
+                            + &quot;SigningCertificateLineage at certificate #&quot; + nodeCount + &quot;.  All &quot;
+                            + &quot;signing certificates should be unique&quot;);
+                }
+                certHistorySet.add(lastCert);
+                lastSigAlgorithmId = sigAlgorithmId;
+                result.add(new SigningCertificateNode(
+                        lastCert, SignatureAlgorithm.findById(signedSigAlgorithm),
+                        SignatureAlgorithm.findById(sigAlgorithmId), signature, flags));
+            }
+        } catch(ApkFormatException | BufferUnderflowException e){
+            throw new IOException(&quot;Failed to parse SourceStampCertificateLineage object&quot;, e);
+        } catch(NoSuchAlgorithmException | InvalidKeyException
+                | InvalidAlgorithmParameterException | SignatureException e){
+            throw new SecurityException(
+                    &quot;Failed to verify signature over signed data for certificate #&quot; + nodeCount
+                            + &quot; when parsing SourceStampCertificateLineage object&quot;, e);
+        } catch(CertificateException e){
+            throw new SecurityException(&quot;Failed to decode certificate #&quot; + nodeCount
+                    + &quot; when parsing SourceStampCertificateLineage object&quot;, e);
+        }
+        return result;
+    }</pre></details></section><section><h2 id="f1"><code>SourceStampCertificateLineage.SigningCertificateNode::SigningCertificateNode( X509Certificate signingCert, SignatureAlgorithm parentSigAlgorithm, SignatureAlgorithm sigAlgorithm, byte[] signature, int flags)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/stamp/SourceStampCertificateLineage.java#L164-L175">Строки 164–175</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public SigningCertificateNode(
+                X509Certificate signingCert,
+                SignatureAlgorithm parentSigAlgorithm,
+                SignatureAlgorithm sigAlgorithm,
+                byte[] signature,
+                int flags) {
+            this.signingCert = signingCert;
+            this.parentSigAlgorithm = parentSigAlgorithm;
+            this.sigAlgorithm = sigAlgorithm;
+            this.signature = signature;
+            this.flags = flags;
+        }</pre></details></section><section><h2 id="f2"><code>SourceStampCertificateLineage.SigningCertificateNode::equals(Object o)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/stamp/SourceStampCertificateLineage.java#L178-L191">Строки 178–191</a> · Объявление или определение<p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>signingCert.equals</code>, <code>Arrays.equals</code></p><details><summary>Текст исходника</summary><pre>        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SigningCertificateNode)) return false;
+
+            SigningCertificateNode that = (SigningCertificateNode) o;
+            if (!signingCert.equals(that.signingCert)) return false;
+            if (parentSigAlgorithm != that.parentSigAlgorithm) return false;
+            if (sigAlgorithm != that.sigAlgorithm) return false;
+            if (!Arrays.equals(signature, that.signature)) return false;
+            if (flags != that.flags) return false;
+
+            // we made it
+            return true;
+        }</pre></details></section><section><h2 id="f3"><code>SourceStampCertificateLineage.SigningCertificateNode::hashCode()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java/editor/src/main/java/com/android/apksig/internal/apk/stamp/SourceStampCertificateLineage.java#L194-L204">Строки 194–204</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>signingCert.hashCode</code>, <code>parentSigAlgorithm.hashCode</code>, <code>sigAlgorithm.hashCode</code>, <code>Arrays.hashCode</code></p><details><summary>Текст исходника</summary><pre>        public int hashCode() {
+            final int prime = 31;
+            int result = 1;
+            result = prime * result + ((signingCert == null) ? 0 : signingCert.hashCode());
+            result = prime * result +
+                ((parentSigAlgorithm == null) ? 0 : parentSigAlgorithm.hashCode());
+            result = prime * result + ((sigAlgorithm == null) ? 0 : sigAlgorithm.hashCode());
+            result = prime * result + Arrays.hashCode(signature);
+            result = prime * result + flags;
+            return result;
+        }</pre></details></section></main></html>

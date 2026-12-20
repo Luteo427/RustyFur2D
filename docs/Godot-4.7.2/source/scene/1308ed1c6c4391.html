@@ -1,0 +1,722 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>scene/main/scene_tree_fti.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>scene/main/scene_tree_fti.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp">Файл в релизе</a><section><h2 id="f0"><code>void SceneTreeFTI::_reset_node3d_flags(Node3D &amp; r_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L56-L64">Строки 56–64</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTI::_reset_node3d_flags</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::_reset_node3d_flags(Node3D &amp;r_node) {
+	r_node.data.fti_on_tick_xform_list = false;
+	r_node.data.fti_on_tick_property_list = false;
+	r_node.data.fti_on_frame_xform_list = false;
+	r_node.data.fti_on_frame_property_list = false;
+	r_node.data.fti_global_xform_interp_set = false;
+	r_node.data.fti_frame_xform_force_update = false;
+	r_node.data.fti_processed = false;
+}</pre></details></section><section><h2 id="f1"><code>void SceneTreeFTI::_reset_flags(Node * p_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L66-L80">Строки 66–80</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTI::_reset_flags</code>, <code>s-&gt;get_transform</code>, <code>p_node-&gt;get_child_count</code>, <code>p_node-&gt;get_child</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::_reset_flags(Node *p_node) {
+	Node3D *s = Object::cast_to&lt;Node3D&gt;(p_node);
+
+	if (s) {
+		_reset_node3d_flags(*s);
+
+		// In most cases the later  NOTIFICATION_RESET_PHYSICS_INTERPOLATION
+		// will reset this, but this should help cover hidden nodes.
+		s-&gt;data.local_transform_prev = s-&gt;get_transform();
+	}
+
+	for (int n = 0; n &lt; p_node-&gt;get_child_count(); n++) {
+		_reset_flags(p_node-&gt;get_child(n));
+	}
+}</pre></details></section><section><h2 id="f2"><code>void SceneTreeFTI::set_enabled(Node * p_root,bool p_enabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L82-L108">Строки 82–108</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTI::set_enabled</code>, <code>frame_xform_list.clear</code>, <code>frame_xform_list_forced.clear</code>, <code>frame_property_list.clear</code>, <code>request_reset_list.clear</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::set_enabled(Node *p_root, bool p_enabled) {
+	if (data.enabled == p_enabled) {
+		return;
+	}
+	MutexLock lock(data.mutex);
+
+	data.tick_xform_list[0].clear();
+	data.tick_xform_list[1].clear();
+
+	data.frame_xform_list.clear();
+	data.frame_xform_list_forced.clear();
+
+	data.tick_property_list[0].clear();
+	data.tick_property_list[1].clear();
+
+	data.frame_property_list.clear();
+	data.request_reset_list.clear();
+
+	_clear_depth_lists();
+
+	// Node3D flags must be reset.
+	if (p_root) {
+		_reset_flags(p_root);
+	}
+
+	data.enabled = p_enabled;
+}</pre></details></section><section><h2 id="f3"><code>void SceneTreeFTI::tick_update()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L110-L201">Строки 110–201</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTI::tick_update</code>, <code>prev.size</code>, <code>s-&gt;fti_pump_xform</code>, <code>s-&gt;get_global_transform</code>, <code>prev_prop.size</code>, <code>s-&gt;fti_update_servers_property</code>, <code>frame_property_list.erase_unordered</code>, <code>frame_property_list.find</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::tick_update() {
+	if (!data.enabled) {
+		return;
+	}
+	MutexLock lock(data.mutex);
+
+	_update_request_resets();
+
+	uint32_t curr_mirror = data.mirror;
+	uint32_t prev_mirror = curr_mirror ? 0 : 1;
+
+	LocalVector&lt;Node3D *&gt; &amp;curr = data.tick_xform_list[curr_mirror];
+	LocalVector&lt;Node3D *&gt; &amp;prev = data.tick_xform_list[prev_mirror];
+
+	// First detect on the previous list but not on this tick list.
+	for (uint32_t n = 0; n &lt; prev.size(); n++) {
+		Node3D *s = prev[n];
+		if (!s-&gt;data.fti_on_tick_xform_list) {
+			// Needs a reset so jittering will stop.
+			s-&gt;fti_pump_xform();
+
+			// Optimization - detect whether we have rested at identity xform.
+			s-&gt;data.fti_is_identity_xform = s-&gt;data.local_transform == Transform3D();
+
+			// This may not get updated so set it to the same as global xform.
+			// TODO: double check this is the best value.
+			s-&gt;data.global_transform_interpolated = s-&gt;get_global_transform();
+
+			// Remove from interpolation list.
+			if (s-&gt;data.fti_on_frame_xform_list) {
+				_node_remove_from_frame_list(*s, false);
+			}
+
+			// Ensure that the node gets at least ONE further
+			// update in the resting position in the next frame update.
+			if (!s-&gt;data.fti_frame_xform_force_update) {
+				_node_add_to_frame_list(*s, true);
+			}
+		}
+	}
+
+	LocalVector&lt;Node3D *&gt; &amp;curr_prop = data.tick_property_list[curr_mirror];
+	LocalVector&lt;Node3D *&gt; &amp;prev_prop = data.tick_property_list[prev_mirror];
+
+	// Detect on the previous property list but not on this tick list.
+	for (uint32_t n = 0; n &lt; prev_prop.size(); n++) {
+		Node3D *s = prev_prop[n];
+
+		if (!s-&gt;data.fti_on_tick_property_list) {
+			// Needs a reset so jittering will stop.
+			s-&gt;fti_pump_xform();
+
+			// Ensure the servers are up to date with the final resting value.
+			s-&gt;fti_update_servers_property();
+
+			// Remove from interpolation list.
+			if (s-&gt;data.fti_on_frame_property_list) {
+				s-&gt;data.fti_on_frame_property_list = false;
+				data.frame_property_list.erase_unordered(s);
+
+#ifdef GODOT_SCENE_TREE_FTI_EXTRA_CHECKS
+				DEV_CHECK_ONCE(data.frame_property_list.find(s) == -1);
+#endif
+			}
+		}
+	}
+
+	// Pump all on the property list that are NOT on the tick list.
+	for (uint32_t n = 0; n &lt; curr_prop.size(); n++) {
+		Node3D *s = curr_prop[n];
+
+		// Reset, needs to be marked each tick.
+		s-&gt;data.fti_on_tick_property_list = false;
+		s-&gt;fti_pump_property();
+	}
+
+	// Now pump all on the current list.
+	for (uint32_t n = 0; n &lt; curr.size(); n++) {
+		Node3D *s = curr[n];
+
+		// Reset, needs to be marked each tick.
+		s-&gt;data.fti_on_tick_xform_list = false;
+
+		// Pump.
+		s-&gt;fti_pump_xform();
+	}
+
+	// Clear previous list and flip.
+	prev.clear();
+	prev_prop.clear();
+	data.mirror = prev_mirror;
+}</pre></details></section><section><h2 id="f4"><code>void SceneTreeFTI::_update_request_resets()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L203-L218">Строки 203–218</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTI::_update_request_resets</code>, <code>request_reset_list.size</code>, <code>s-&gt;_is_physics_interpolation_reset_requested</code>, <code>s-&gt;_is_vi_visible</code>, <code>s-&gt;_is_using_identity_transform</code>, <code>s-&gt;notification</code>, <code>s-&gt;_set_physics_interpolation_reset_requested</code>, <code>request_reset_list.clear</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::_update_request_resets() {
+	// For instance when first adding to the tree, when the previous transform is
+	// unset, to prevent streaking from the origin.
+	for (uint32_t n = 0; n &lt; data.request_reset_list.size(); n++) {
+		Node3D *s = data.request_reset_list[n];
+		if (s-&gt;_is_physics_interpolation_reset_requested()) {
+			if (s-&gt;_is_vi_visible() &amp;&amp; !s-&gt;_is_using_identity_transform()) {
+				s-&gt;notification(Node3D::NOTIFICATION_RESET_PHYSICS_INTERPOLATION);
+			}
+
+			s-&gt;_set_physics_interpolation_reset_requested(false);
+		}
+	}
+
+	data.request_reset_list.clear();
+}</pre></details></section><section><h2 id="f5"><code>void SceneTreeFTI::node_3d_request_reset(Node3D * p_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L220-L233">Строки 220–233</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(p_node);</code></p><p>Вызовы в исходнике · <code>SceneTreeFTI::node_3d_request_reset</code>, <code>p_node-&gt;_is_physics_interpolation_reset_requested</code>, <code>p_node-&gt;_set_physics_interpolation_reset_requested</code>, <code>request_reset_list.find</code>, <code>request_reset_list.push_back</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::node_3d_request_reset(Node3D *p_node) {
+	DEV_CHECK_ONCE(data.enabled);
+	DEV_ASSERT(p_node);
+
+	MutexLock lock(data.mutex);
+
+	if (!p_node-&gt;_is_physics_interpolation_reset_requested()) {
+		p_node-&gt;_set_physics_interpolation_reset_requested(true);
+#ifdef GODOT_SCENE_TREE_FTI_EXTRA_CHECKS
+		DEV_CHECK_ONCE(data.request_reset_list.find(p_node) == -1);
+#endif
+		data.request_reset_list.push_back(p_node);
+	}
+}</pre></details></section><section><h2 id="f6"><code>void SceneTreeFTI::_node_3d_notify_set_property(Node3D &amp; r_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L235-L262">Строки 235–262</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTI::_node_3d_notify_set_property</code>, <code>r_node.is_physics_interpolated</code>, <code>frame_property_list.find</code>, <code>frame_property_list.push_back</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::_node_3d_notify_set_property(Node3D &amp;r_node) {
+	if (!r_node.is_physics_interpolated()) {
+		return;
+	}
+
+	DEV_CHECK_ONCE(data.enabled);
+
+	// Note that a Node3D can be on BOTH the transform list and the property list.
+	if (!r_node.data.fti_on_tick_property_list) {
+		r_node.data.fti_on_tick_property_list = true;
+
+		// Should only appear once in the property list.
+#ifdef GODOT_SCENE_TREE_FTI_EXTRA_CHECKS
+		DEV_CHECK_ONCE(data.tick_property_list[data.mirror].find(&amp;r_node) == -1);
+#endif
+		data.tick_property_list[data.mirror].push_back(&amp;r_node);
+	}
+
+	if (!r_node.data.fti_on_frame_property_list) {
+		r_node.data.fti_on_frame_property_list = true;
+
+		// Should only appear once in the property frame list.
+#ifdef GODOT_SCENE_TREE_FTI_EXTRA_CHECKS
+		DEV_CHECK_ONCE(data.frame_property_list.find(&amp;r_node) == -1);
+#endif
+		data.frame_property_list.push_back(&amp;r_node);
+	}
+}</pre></details></section><section><h2 id="f7"><code>void SceneTreeFTI::_create_depth_lists()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L264-L317">Строки 264–317</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(depth &gt;= 0);</code>, <code>ERR_FAIL_COND(dest_list.find(s) != -1);</code>, <code>DEV_ASSERT(data.frame_xform_list_forced.find(s) != -1);</code></p><p>Вызовы в исходнике · <code>SceneTreeFTI::_create_depth_lists</code>, <code>source_list.size</code>, <code>s-&gt;_get_scene_tree_depth</code>, <code>dest_list.find</code>, <code>s-&gt;get_name</code>, <code>frame_xform_list_forced.find</code>, <code>dest_list.push_back</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::_create_depth_lists() {
+	uint32_t first_list = data.frame_start ? 0 : 1;
+
+	for (uint32_t l = first_list; l &lt; 2; l++) {
+		LocalVector&lt;Node3D *&gt; &amp;source_list = l == 0 ? data.frame_xform_list : data.frame_xform_list_forced;
+
+#ifdef DEBUG_ENABLED
+		bool log_nodes_moved_on_frame = (data.traversal_mode == TM_DEBUG) &amp;&amp; !data.frame_start &amp;&amp; data.periodic_debug_log;
+		if (log_nodes_moved_on_frame) {
+			if (source_list.size()) {
+				print_line(String(&quot;\n&quot;) + itos(source_list.size()) + &quot; nodes moved during frame:&quot;);
+			} else {
+				print_line(&quot;0 nodes moved during frame.&quot;);
+			}
+		}
+#endif
+
+		for (uint32_t n = 0; n &lt; source_list.size(); n++) {
+			Node3D *s = source_list[n];
+			s-&gt;data.fti_processed = false;
+
+			int32_t depth = s-&gt;_get_scene_tree_depth();
+
+			// This shouldn&#x27;t happen, but wouldn&#x27;t be terrible if it did.
+			DEV_ASSERT(depth &gt;= 0);
+			depth = MIN(depth, (int32_t)data.scene_tree_depth_limit - 1);
+
+			LocalVector&lt;Node3D *&gt; &amp;dest_list = data.dirty_node_depth_lists[depth];
+#ifdef GODOT_SCENE_TREE_FTI_EXTRA_CHECKS
+			// Shouldn&#x27;t really happen, but duplicates don&#x27;t really matter that much.
+			if (dest_list.find(s) != -1) {
+				ERR_FAIL_COND(dest_list.find(s) != -1);
+			}
+#endif
+
+#ifdef DEBUG_ENABLED
+			if (log_nodes_moved_on_frame) {
+				print_line(&quot;\t&quot; + s-&gt;get_name());
+			}
+#endif
+
+			// Prevent being added to the dest_list twice when on
+			// the frame_xform_list AND the frame_xform_list_forced.
+			if ((l == 0) &amp;&amp; s-&gt;data.fti_frame_xform_force_update) {
+#ifdef GODOT_SCENE_TREE_FTI_EXTRA_CHECKS
+				DEV_ASSERT(data.frame_xform_list_forced.find(s) != -1);
+#endif
+				continue;
+			}
+
+			dest_list.push_back(s);
+		}
+	}
+}</pre></details></section><section><h2 id="f8"><code>void SceneTreeFTI::_clear_depth_lists()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L319-L323">Строки 319–323</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTI::_clear_depth_lists</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::_clear_depth_lists() {
+	for (uint32_t d = 0; d &lt; data.scene_tree_depth_limit; d++) {
+		data.dirty_node_depth_lists[d].clear();
+	}
+}</pre></details></section><section><h2 id="f9"><code>void SceneTreeFTI::_node_add_to_frame_list(Node3D &amp; r_node,bool p_forced)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L325-L347">Строки 325–347</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(!r_node.data.fti_frame_xform_force_update);</code>, <code>ERR_FAIL_COND(found != -1);</code>, <code>DEV_ASSERT(!r_node.data.fti_on_frame_xform_list);</code></p><p>Вызовы в исходнике · <code>SceneTreeFTI::_node_add_to_frame_list</code>, <code>frame_xform_list_forced.find</code>, <code>frame_xform_list_forced.push_back</code>, <code>frame_xform_list.find</code>, <code>frame_xform_list.push_back</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::_node_add_to_frame_list(Node3D &amp;r_node, bool p_forced) {
+	if (p_forced) {
+		DEV_ASSERT(!r_node.data.fti_frame_xform_force_update);
+#ifdef GODOT_SCENE_TREE_FTI_EXTRA_CHECKS
+		int64_t found = data.frame_xform_list_forced.find(&amp;r_node);
+		if (found != -1) {
+			ERR_FAIL_COND(found != -1);
+		}
+#endif
+		data.frame_xform_list_forced.push_back(&amp;r_node);
+		r_node.data.fti_frame_xform_force_update = true;
+	} else {
+		DEV_ASSERT(!r_node.data.fti_on_frame_xform_list);
+#ifdef GODOT_SCENE_TREE_FTI_EXTRA_CHECKS
+		int64_t found = data.frame_xform_list.find(&amp;r_node);
+		if (found != -1) {
+			ERR_FAIL_COND(found != -1);
+		}
+#endif
+		data.frame_xform_list.push_back(&amp;r_node);
+		r_node.data.fti_on_frame_xform_list = true;
+	}
+}</pre></details></section><section><h2 id="f10"><code>void SceneTreeFTI::_node_remove_from_frame_list(Node3D &amp; r_node,bool p_forced)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L349-L359">Строки 349–359</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(r_node.data.fti_frame_xform_force_update);</code>, <code>DEV_ASSERT(r_node.data.fti_on_frame_xform_list);</code></p><p>Вызовы в исходнике · <code>SceneTreeFTI::_node_remove_from_frame_list</code>, <code>frame_xform_list_forced.erase_unordered</code>, <code>frame_xform_list.erase_unordered</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::_node_remove_from_frame_list(Node3D &amp;r_node, bool p_forced) {
+	if (p_forced) {
+		DEV_ASSERT(r_node.data.fti_frame_xform_force_update);
+		data.frame_xform_list_forced.erase_unordered(&amp;r_node);
+		r_node.data.fti_frame_xform_force_update = false;
+	} else {
+		DEV_ASSERT(r_node.data.fti_on_frame_xform_list);
+		data.frame_xform_list.erase_unordered(&amp;r_node);
+		r_node.data.fti_on_frame_xform_list = false;
+	}
+}</pre></details></section><section><h2 id="f11"><code>void SceneTreeFTI::_node_3d_notify_set_xform(Node3D &amp; r_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L361-L409">Строки 361–409</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTI::_node_3d_notify_set_xform</code>, <code>r_node.is_physics_interpolated</code>, <code>r_node.get_transform</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::_node_3d_notify_set_xform(Node3D &amp;r_node) {
+	DEV_CHECK_ONCE(data.enabled);
+
+	if (!r_node.is_physics_interpolated()) {
+		// Force an update of non-interpolated to servers
+		// on the next traversal.
+		if (!r_node.data.fti_frame_xform_force_update) {
+			_node_add_to_frame_list(r_node, true);
+		}
+
+		// ToDo: Double check this is a win,
+		// non-interpolated nodes we always check for identity,
+		// *just in case*.
+		r_node.data.fti_is_identity_xform = r_node.get_transform() == Transform3D();
+		return;
+	}
+
+	r_node.data.fti_is_identity_xform = false;
+
+	if (!r_node.data.fti_on_tick_xform_list) {
+		r_node.data.fti_on_tick_xform_list = true;
+
+		// Should only appear once in the xform list.
+#ifdef GODOT_SCENE_TREE_FTI_EXTRA_CHECKS
+		DEV_CHECK_ONCE(data.tick_xform_list[data.mirror].find(&amp;r_node) == -1);
+#endif
+		data.tick_xform_list[data.mirror].push_back(&amp;r_node);
+
+		// The following flag could have been previously set
+		// (for removal from the tick list).
+		// We no longer need this guarantee,
+		// however there is probably no downside to leaving it set
+		// as it will be cleared on the next frame anyway.
+		// This line is left for reference.
+		// r_node.data.fti_frame_xform_force_update = false;
+	}
+
+	if (!r_node.data.fti_on_frame_xform_list) {
+		_node_add_to_frame_list(r_node, false);
+	}
+
+	// If we are in the second half of a frame, always add to the force update list,
+	// because we ignore the tick update list during the second update.
+	if (data.in_frame) {
+		if (!r_node.data.fti_frame_xform_force_update) {
+			_node_add_to_frame_list(r_node, true);
+		}
+	}
+}</pre></details></section><section><h2 id="f12"><code>void SceneTreeFTI::node_3d_notify_delete(Node3D * p_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L411-L463">Строки 411–463</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(p_node);</code></p><p>Вызовы в исходнике · <code>SceneTreeFTI::node_3d_notify_delete</code>, <code>p_node-&gt;_set_physics_interpolation_reset_requested</code>, <code>frame_property_list.erase_unordered</code>, <code>request_reset_list.erase_unordered</code>, <code>frame_property_list.find</code>, <code>request_reset_list.find</code>, <code>frame_xform_list.find</code>, <code>frame_xform_list_forced.find</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::node_3d_notify_delete(Node3D *p_node) {
+	if (!data.enabled) {
+		return;
+	}
+
+	ERR_FAIL_NULL(p_node);
+
+	MutexLock lock(data.mutex);
+
+	// Remove from frame lists.
+	if (p_node-&gt;data.fti_on_frame_xform_list) {
+		_node_remove_from_frame_list(*p_node, false);
+	}
+	if (p_node-&gt;data.fti_frame_xform_force_update) {
+		_node_remove_from_frame_list(*p_node, true);
+	}
+
+	// Ensure this is kept in sync with the lists, in case a node
+	// is removed and re-added to the scene tree multiple times
+	// on the same frame / tick.
+	p_node-&gt;_set_physics_interpolation_reset_requested(false);
+
+	// Keep flags consistent for the same as a new node,
+	// because this node may re-enter the scene tree.
+	_reset_node3d_flags(*p_node);
+
+	// This can potentially be optimized for large scenes with large churn,
+	// as it will be doing a linear search through the lists.
+	data.tick_xform_list[0].erase_unordered(p_node);
+	data.tick_xform_list[1].erase_unordered(p_node);
+
+	data.tick_property_list[0].erase_unordered(p_node);
+	data.tick_property_list[1].erase_unordered(p_node);
+
+	data.frame_property_list.erase_unordered(p_node);
+	data.request_reset_list.erase_unordered(p_node);
+
+#ifdef GODOT_SCENE_TREE_FTI_EXTRA_CHECKS
+	// There should only be one occurrence on the lists.
+	// Check this in DEV_ENABLED builds.
+	DEV_CHECK_ONCE(data.tick_xform_list[0].find(p_node) == -1);
+	DEV_CHECK_ONCE(data.tick_xform_list[1].find(p_node) == -1);
+
+	DEV_CHECK_ONCE(data.tick_property_list[0].find(p_node) == -1);
+	DEV_CHECK_ONCE(data.tick_property_list[1].find(p_node) == -1);
+
+	DEV_CHECK_ONCE(data.frame_property_list.find(p_node) == -1);
+	DEV_CHECK_ONCE(data.request_reset_list.find(p_node) == -1);
+
+	DEV_CHECK_ONCE(data.frame_xform_list.find(p_node) == -1);
+	DEV_CHECK_ONCE(data.frame_xform_list_forced.find(p_node) == -1);
+#endif
+}</pre></details></section><section><h2 id="f13"><code>void SceneTreeFTI::_update_dirty_nodes(Node * p_node,uint32_t p_current_half_frame,float p_interpolation_fraction,bool p_active,const Transform3D * p_parent_global_xform,int p_depth)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L465-L602">Строки 465–602</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTI::_update_dirty_nodes</code>, <code>p_node-&gt;iterate_children</code>, <code>s-&gt;_test_dirty_bits</code>, <code>s-&gt;get_global_transform</code>, <code>s-&gt;get_name</code>, <code>p_node-&gt;get_name</code>, <code>s-&gt;get_transform</code>, <code>s-&gt;is_physics_interpolated</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::_update_dirty_nodes(Node *p_node, uint32_t p_current_half_frame, float p_interpolation_fraction, bool p_active, const Transform3D *p_parent_global_xform, int p_depth) {
+	Node3D *s = Object::cast_to&lt;Node3D&gt;(p_node);
+
+#ifdef DEBUG_ENABLED
+	data.debug_node_count++;
+#endif
+
+	// Don&#x27;t recurse into hidden branches.
+	if (s &amp;&amp; !s-&gt;data.visible) {
+		// NOTE : If we change from recursing entire tree, we should do an is_visible_in_tree()
+		// check for the first of the branch.
+		return;
+	}
+
+	// Not a Node3D.
+	// Could be e.g. a viewport or something
+	// so we should still recurse to children.
+	if (!s) {
+		for (Node *node : p_node-&gt;iterate_children()) {
+			_update_dirty_nodes(node, p_current_half_frame, p_interpolation_fraction, p_active, nullptr, p_depth + 1);
+		}
+		return;
+	}
+
+	// We are going to be using data.global_transform, so
+	// we need to ensure data.global_transform is not dirty!
+	if (s-&gt;_test_dirty_bits(Node3D::DIRTY_GLOBAL_TRANSFORM)) {
+		_ALLOW_DISCARD_ s-&gt;get_global_transform();
+	}
+
+	// Start the active interpolation chain from here onwards
+	// as we recurse further into the SceneTree.
+	// Once we hit an active (interpolated) node, we have to fully
+	// process all ancestors because their xform will also change.
+	// Anything not moving (inactive) higher in the tree need not be processed.
+	if (!p_active) {
+		if (data.frame_start) {
+			// On the frame start, activate whenever we hit something that requests interpolation.
+			if (s-&gt;data.fti_on_frame_xform_list || s-&gt;data.fti_frame_xform_force_update) {
+				p_active = true;
+			}
+		} else {
+			// On the frame end, we want to re-interpolate *anything* that has moved
+			// since the frame start.
+			if (s-&gt;_test_dirty_bits(Node3D::DIRTY_GLOBAL_INTERPOLATED_TRANSFORM)) {
+				p_active = true;
+
+#if 0
+				if (data.periodic_debug_log) {
+					print_line(&quot;activating on : &quot; + s-&gt;get_name());
+				}
+#endif
+			}
+		}
+	}
+
+	// ToDo : Check global_xform_interp is up to date for nodes
+	// that are not traversed by the depth lists.
+	if (data.frame_start) {
+		// Mark on the Node3D whether we have set global_transform_interp.
+		// This can later be used when calling `get_global_transform_interpolated()`
+		// to know which xform to return.
+		s-&gt;data.fti_global_xform_interp_set = p_active;
+	}
+
+	if (p_active) {
+#ifdef GODOT_SCENE_TREE_FTI_PRINT_TREE
+		bool dirty = s-&gt;_test_dirty_bits(Node3D::DIRTY_GLOBAL_INTERPOLATED_TRANSFORM);
+
+		if (data.periodic_debug_log &amp;&amp; !data.use_optimized_traversal_method &amp;&amp; !data.frame_start) {
+			String sz;
+			for (int n = 0; n &lt; p_depth; n++) {
+				sz += &quot;\t&quot;;
+			}
+			print_line(sz + p_node-&gt;get_name() + (dirty ? &quot; DIRTY&quot; : &quot;&quot;) + (s-&gt;get_transform() == Transform3D() ? &quot;\t[IDENTITY]&quot; : &quot;&quot;));
+		}
+#endif
+
+		// First calculate our local xform.
+		// This will either use interpolation, or just use the current local if not interpolated.
+		Transform3D local_interp;
+		if (s-&gt;is_physics_interpolated()) {
+			// There may be no need to interpolate if the node has not been moved recently
+			// and is therefore not on the tick list...
+			if (s-&gt;data.fti_on_tick_xform_list) {
+				// Make sure to call `get_transform()` rather than using local_transform directly, because
+				// local_transform may be dirty and need updating from rotation / scale.
+				TransformInterpolator::interpolate_transform_3d(s-&gt;data.local_transform_prev, s-&gt;get_transform(), local_interp, p_interpolation_fraction);
+			} else {
+				local_interp = s-&gt;get_transform();
+			}
+		} else {
+			local_interp = s-&gt;get_transform();
+		}
+
+		// Concatenate parent xform.
+		if (!s-&gt;is_set_as_top_level()) {
+			if (p_parent_global_xform) {
+				s-&gt;data.global_transform_interpolated = s-&gt;data.fti_is_identity_xform ? *p_parent_global_xform : ((*p_parent_global_xform) * local_interp);
+			} else {
+				const Node3D *parent = s-&gt;get_parent_node_3d();
+
+				if (parent) {
+					const Transform3D &amp;parent_glob = parent-&gt;data.fti_global_xform_interp_set ? parent-&gt;data.global_transform_interpolated : parent-&gt;get_global_transform();
+					s-&gt;data.global_transform_interpolated = s-&gt;data.fti_is_identity_xform ? parent_glob : parent_glob * local_interp;
+				} else {
+					s-&gt;data.global_transform_interpolated = local_interp;
+				}
+			}
+		} else {
+			s-&gt;data.global_transform_interpolated = local_interp;
+		}
+
+		// Watch for this, disable_scale can cause incredibly confusing bugs
+		// and must be checked for when calculating global xforms.
+		if (s-&gt;data.disable_scale) {
+			s-&gt;data.global_transform_interpolated.basis.orthonormalize();
+		}
+
+		// Upload to RenderingServer the interpolated global xform.
+		s-&gt;fti_update_servers_xform();
+
+		// Ensure branches are only processed once on each traversal.
+		s-&gt;data.fti_processed = true;
+
+#ifdef DEBUG_ENABLED
+		data.debug_nodes_processed++;
+#endif
+	} // if active.
+
+	// Remove the dirty interp flag from EVERYTHING as we go.
+	s-&gt;_clear_dirty_bits(Node3D::DIRTY_GLOBAL_INTERPOLATED_TRANSFORM);
+
+	// Recurse to children.
+	for (Node *node : p_node-&gt;iterate_children()) {
+		_update_dirty_nodes(node, p_current_half_frame, p_interpolation_fraction, p_active, s-&gt;data.fti_global_xform_interp_set ? &amp;s-&gt;data.global_transform_interpolated : &amp;s-&gt;data.global_transform, p_depth + 1);
+	}
+}</pre></details></section><section><h2 id="f14"><code>void SceneTreeFTI::frame_update(Node * p_root,bool p_frame_start)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L604-L758">Строки 604–758</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTI::frame_update</code>, <code>Engine::get_singleton</code>, <code>OS::get_singleton</code>, <code>_tests-&gt;frame_update</code>, <code>list.size</code>, <code>s-&gt;_is_vi_visible</code>, <code>s-&gt;is_visible_in_tree</code>, <code>frame_xform_list_forced.size</code></p><details><summary>Текст исходника</summary><pre>void SceneTreeFTI::frame_update(Node *p_root, bool p_frame_start) {
+	if (!data.enabled || !p_root) {
+		return;
+	}
+	MutexLock lock(data.mutex);
+
+	data.frame_start = p_frame_start;
+	data.in_frame = true;
+
+	_update_request_resets();
+
+	float interpolation_fraction = Engine::get_singleton()-&gt;get_physics_interpolation_fraction();
+	uint32_t frame = Engine::get_singleton()-&gt;get_frames_drawn();
+
+	uint64_t before = 0;
+#ifdef DEBUG_ENABLED
+	if (data.traversal_mode == TM_DEBUG) {
+		before = OS::get_singleton()-&gt;get_ticks_usec();
+
+		if (p_frame_start &amp;&amp; ((frame % ((60 * 15) - 3)) == 0)) {
+			data.periodic_debug_log = true;
+		}
+	}
+
+#ifdef GODOT_SCENE_TREE_FTI_PRINT_TREE
+	if (data.periodic_debug_log) {
+		print_line(String(&quot;\nScene: &quot;) + (data.frame_start ? &quot;start&quot; : &quot;end&quot;) + &quot;\n&quot;);
+	}
+#endif
+#endif
+
+	data.debug_node_count = 0;
+	data.debug_nodes_processed = 0;
+
+	uint32_t half_frame = p_frame_start ? (frame * 2) : ((frame * 2) + 1);
+
+	bool print_debug_stats = false;
+	switch (data.traversal_mode) {
+		case TM_LEGACY: {
+			data.use_optimized_traversal_method = false;
+		} break;
+		case TM_DEBUG: {
+			// Switch on alternate frames between the two methods.
+			data.use_optimized_traversal_method = (frame % 2) == 1;
+
+			// Odd number ensures we debug stats for both methods.
+			print_debug_stats = (frame % ((60 * 8) - 1)) == 0;
+		} break;
+		default: {
+			data.use_optimized_traversal_method = true;
+		} break;
+	}
+
+#ifdef GODOT_SCENE_TREE_FTI_VERIFY
+	_tests-&gt;frame_update(p_root, half_frame, interpolation_fraction);
+#else
+
+	uint32_t skipped = 0;
+
+	if (!data.use_optimized_traversal_method) {
+		// Reference approach.
+		// Traverse the entire scene tree.
+		// Slow, but robust.
+		_update_dirty_nodes(p_root, half_frame, interpolation_fraction, false);
+	} else {
+		// Optimized approach.
+		// Traverse from depth lists.
+		// Be sure to check against the reference
+		// implementation when making changes.
+		_create_depth_lists();
+
+		for (uint32_t d = 0; d &lt; data.scene_tree_depth_limit; d++) {
+			const LocalVector&lt;Node3D *&gt; &amp;list = data.dirty_node_depth_lists[d];
+
+#if 0
+			if (list.size() &gt; 0) {
+				print_line(&quot;depth &quot; + itos(d) + &quot;, contains &quot; + itos(list.size()));
+			}
+#endif
+
+			for (uint32_t n = 0; n &lt; list.size(); n++) {
+				// Already processed this frame?
+				Node3D *s = list[n];
+
+				if (s-&gt;data.fti_processed) {
+#ifdef DEBUG_ENABLED
+					skipped++;
+#endif
+					continue;
+				}
+
+				// The first node requires a recursive visibility check
+				// up the tree, because `is_visible()` only returns the node
+				// local flag.
+				if (Object::cast_to&lt;VisualInstance3D&gt;(s)) {
+					if (!s-&gt;_is_vi_visible()) {
+#ifdef DEBUG_ENABLED
+						skipped++;
+#endif
+						continue;
+					}
+				} else if (!s-&gt;is_visible_in_tree()) {
+#ifdef DEBUG_ENABLED
+					skipped++;
+#endif
+					continue;
+				}
+
+				_update_dirty_nodes(s, half_frame, interpolation_fraction, true);
+			}
+		}
+
+		_clear_depth_lists();
+	}
+
+	if (print_debug_stats) {
+		uint64_t after = OS::get_singleton()-&gt;get_ticks_usec();
+		print_line(String(data.use_optimized_traversal_method ? &quot;FTI optimized&quot; : &quot;FTI reference&quot;) + &quot; nodes traversed : &quot; + itos(data.debug_node_count) + (skipped == 0 ? &quot;&quot; : &quot;, skipped &quot; + itos(skipped)) + &quot;, processed : &quot; + itos(data.debug_nodes_processed) + &quot;, took &quot; + itos(after - before) + &quot; usec &quot; + (data.frame_start ? &quot;(start)&quot; : &quot;(end)&quot;));
+	}
+
+#endif //  not GODOT_SCENE_TREE_FTI_VERIFY
+
+	// In theory we could clear the `force_update` flags from the nodes in the traversal.
+	// The problem is that hidden nodes are not recursed into, therefore the flags would
+	// never get cleared and could get out of sync with the forced list.
+	// So instead we are clearing them here manually.
+	// This is not ideal in terms of cache coherence so perhaps another method can be
+	// explored in future.
+	uint32_t forced_list_size = data.frame_xform_list_forced.size();
+	for (uint32_t n = 0; n &lt; forced_list_size; n++) {
+		Node3D *s = data.frame_xform_list_forced[n];
+		s-&gt;data.fti_frame_xform_force_update = false;
+	}
+	data.frame_xform_list_forced.clear();
+
+	if (!p_frame_start &amp;&amp; data.periodic_debug_log) {
+		data.periodic_debug_log = false;
+	}
+
+	// Update the properties once off at the end of the frame.
+	// No need for two passes for properties.
+	if (!p_frame_start) {
+		for (uint32_t n = 0; n &lt; data.frame_property_list.size(); n++) {
+			Node3D *s = data.frame_property_list[n];
+			s-&gt;fti_update_servers_property();
+		}
+	}
+
+	// Marks the end of the frame.
+	// Enables us to recognize when change notifications
+	// come in _during_ a frame (they get treated differently).
+	if (!data.frame_start) {
+		data.in_frame = false;
+	}
+}</pre></details></section><section><h2 id="f15"><code>SceneTreeFTI::SceneTreeFTI()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L760-L800">Строки 760–800</a> · Объявление или определение<p>Вызовы в исходнике · <code>SceneTreeFTI::SceneTreeFTI</code>, <code>ProjectSettings::get_singleton</code></p><details><summary>Текст исходника</summary><pre>SceneTreeFTI::SceneTreeFTI() {
+#ifdef GODOT_SCENE_TREE_FTI_VERIFY
+	_tests = memnew(SceneTreeFTITests(*this));
+#endif
+
+	Variant traversal_mode_string = GLOBAL_DEF(&quot;physics/3d/physics_interpolation/scene_traversal&quot;, &quot;DEFAULT&quot;);
+	ProjectSettings::get_singleton()-&gt;set_custom_property_info(PropertyInfo(Variant::STRING, &quot;physics/3d/physics_interpolation/scene_traversal&quot;, PROPERTY_HINT_ENUM, &quot;DEFAULT,Legacy,Debug&quot;));
+
+	data.traversal_mode = TM_DEFAULT;
+
+	if (traversal_mode_string == &quot;Legacy&quot;) {
+		data.traversal_mode = TM_LEGACY;
+	} else if (traversal_mode_string == &quot;Debug&quot;) {
+		// Don&#x27;t allow debug mode in final exports,
+		// it will almost certainly be a mistake.
+#ifdef DEBUG_ENABLED
+		data.traversal_mode = TM_DEBUG;
+#else
+		data.traversal_mode = TM_DEFAULT;
+#endif
+	}
+
+	switch (data.traversal_mode) {
+		default: {
+			print_verbose(&quot;SceneTreeFTI: traversal method DEFAULT&quot;);
+		} break;
+		case TM_LEGACY: {
+			print_verbose(&quot;SceneTreeFTI: traversal method Legacy&quot;);
+		} break;
+		case TM_DEBUG: {
+			print_verbose(&quot;SceneTreeFTI: traversal method Debug&quot;);
+		} break;
+	}
+
+#ifdef GODOT_SCENE_TREE_FTI_EXTRA_CHECKS
+	print_line(&quot;SceneTreeFTI : GODOT_SCENE_TREE_FTI_EXTRA_CHECKS defined&quot;);
+#endif
+#ifdef GODOT_SCENE_TREE_FTI_PRINT_TREE
+	print_line(&quot;SceneTreeFTI : GODOT_SCENE_TREE_FTI_PRINT_TREE defined&quot;);
+#endif
+}</pre></details></section><section><h2 id="f16"><code>SceneTreeFTI::~SceneTreeFTI()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/scene/main/scene_tree_fti.cpp#L802-L809">Строки 802–809</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>SceneTreeFTI::~SceneTreeFTI() {
+#ifdef GODOT_SCENE_TREE_FTI_VERIFY
+	if (_tests) {
+		memfree(_tests);
+		_tests = nullptr;
+	}
+#endif
+}</pre></details></section></main></html>

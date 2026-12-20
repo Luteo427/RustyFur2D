@@ -1,0 +1,270 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/extension/make_interface_header.py</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/extension/make_interface_header.py</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py">Файл в релизе</a><section><h2 id="f0"><code>run(target, source, env)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L27-L136">Строки 27–136</a> · Объявление или определение<p>Вызовы в исходнике · <code>methods.get_buffer</code>, <code>json.loads</code>, <code>buffer.decode</code>, <code>methods.generated_wrapper</code>, <code>file.write</code>, <code>type_replacements.append</code>, <code>type.get</code>, <code>handles.append</code></p><details><summary>Текст исходника</summary><pre>def run(target, source, env):
+    filename = str(source[0])
+    buffer = methods.get_buffer(filename)
+    data = json.loads(buffer, object_pairs_hook=OrderedDict)
+    check_formatting(buffer.decode(&quot;utf-8&quot;), data, filename)
+    check_allowed_keys(data, [&quot;_copyright&quot;, &quot;$schema&quot;, &quot;format_version&quot;, &quot;types&quot;, &quot;interface&quot;])
+
+    valid_data_types = {}
+    for type in BASE_TYPES:
+        valid_data_types[type] = True
+
+    with methods.generated_wrapper(str(target[0])) as file:
+        file.write(&quot;&quot;&quot;\
+#ifndef __cplusplus
+#include &lt;stddef.h&gt;
+#include &lt;stdint.h&gt;
+
+typedef uint32_t char32_t;
+typedef uint16_t char16_t;
+#else
+#include &lt;cstddef&gt;
+#include &lt;cstdint&gt;
+
+extern &quot;C&quot; {
+#endif
+
+&quot;&quot;&quot;)
+
+        handles = []
+        type_replacements = []
+        for type in data[&quot;types&quot;]:
+            kind = type[&quot;kind&quot;]
+
+            check_type(kind, type, valid_data_types)
+            valid_data_types[type[&quot;name&quot;]] = type
+
+            if &quot;deprecated&quot; in type:
+                check_allowed_keys(type[&quot;deprecated&quot;], [&quot;since&quot;], [&quot;message&quot;, &quot;replace_with&quot;])
+                if &quot;replace_with&quot; in type[&quot;deprecated&quot;]:
+                    type_replacements.append((type[&quot;name&quot;], type[&quot;deprecated&quot;][&quot;replace_with&quot;]))
+
+            if &quot;description&quot; in type:
+                write_doc(file, type[&quot;description&quot;])
+
+            if kind == &quot;handle&quot;:
+                check_allowed_keys(
+                    type, [&quot;name&quot;, &quot;kind&quot;], [&quot;is_const&quot;, &quot;is_uninitialized&quot;, &quot;parent&quot;, &quot;description&quot;, &quot;deprecated&quot;]
+                )
+                if &quot;parent&quot; in type and type[&quot;parent&quot;] not in handles:
+                    raise UnknownTypeError(type[&quot;parent&quot;], type[&quot;name&quot;])
+                # @todo In the future, let&#x27;s write these as `struct *` so the compiler can help us with type checking.
+                type[&quot;type&quot;] = &quot;void*&quot; if not type.get(&quot;is_const&quot;, False) else &quot;const void*&quot;
+                write_simple_type(file, type)
+                handles.append(type[&quot;name&quot;])
+            elif kind == &quot;alias&quot;:
+                check_allowed_keys(type, [&quot;name&quot;, &quot;kind&quot;, &quot;type&quot;], [&quot;description&quot;, &quot;deprecated&quot;])
+                write_simple_type(file, type)
+            elif kind == &quot;enum&quot;:
+                check_allowed_keys(type, [&quot;name&quot;, &quot;kind&quot;, &quot;values&quot;], [&quot;is_bitfield&quot;, &quot;description&quot;, &quot;deprecated&quot;])
+                write_enum_type(file, type)
+            elif kind == &quot;function&quot;:
+                check_allowed_keys(type, [&quot;name&quot;, &quot;kind&quot;, &quot;arguments&quot;], [&quot;return_value&quot;, &quot;description&quot;, &quot;deprecated&quot;])
+                write_function_type(file, type)
+            elif kind == &quot;struct&quot;:
+                check_allowed_keys(type, [&quot;name&quot;, &quot;kind&quot;, &quot;members&quot;], [&quot;description&quot;, &quot;deprecated&quot;])
+                write_struct_type(file, type)
+            else:
+                raise Exception(f&quot;Unknown kind of type: {kind}&quot;)
+
+        for type_name, replace_with in type_replacements:
+            if replace_with not in valid_data_types:
+                raise Exception(f&quot;Unknown type &#x27;{replace_with}&#x27; used as replacement for &#x27;{type_name}&#x27;&quot;)
+            replacement = valid_data_types[replace_with]
+            if isinstance(replacement, dict) and &quot;deprecated&quot; in replacement:
+                raise Exception(
+                    f&quot;Cannot use &#x27;{replace_with}&#x27; as replacement for &#x27;{type_name}&#x27; because it&#x27;s deprecated too&quot;
+                )
+
+        interface_replacements = []
+        valid_interfaces = {}
+        for interface in data[&quot;interface&quot;]:
+            check_type(&quot;function&quot;, interface, valid_data_types)
+            check_allowed_keys(
+                interface,
+                [&quot;name&quot;, &quot;arguments&quot;, &quot;since&quot;, &quot;description&quot;],
+                [&quot;return_value&quot;, &quot;see&quot;, &quot;legacy_type_name&quot;, &quot;deprecated&quot;],
+            )
+            valid_interfaces[interface[&quot;name&quot;]] = interface
+            if &quot;deprecated&quot; in interface:
+                check_allowed_keys(interface[&quot;deprecated&quot;], [&quot;since&quot;], [&quot;message&quot;, &quot;replace_with&quot;])
+                if &quot;replace_with&quot; in interface[&quot;deprecated&quot;]:
+                    interface_replacements.append((interface[&quot;name&quot;], interface[&quot;deprecated&quot;][&quot;replace_with&quot;]))
+            write_interface(file, interface)
+
+        for function_name, replace_with in interface_replacements:
+            if replace_with not in valid_interfaces:
+                raise Exception(
+                    f&quot;Unknown interface function &#x27;{replace_with}&#x27; used as replacement for &#x27;{function_name}&#x27;&quot;
+                )
+            replacement = valid_interfaces[replace_with]
+            if &quot;deprecated&quot; in replacement:
+                raise Exception(
+                    f&quot;Cannot use &#x27;{replace_with}&#x27; as replacement for &#x27;{function_name}&#x27; because it&#x27;s deprecated too&quot;
+                )
+
+        file.write(&quot;&quot;&quot;\
+#ifdef __cplusplus
+}
+#endif
+&quot;&quot;&quot;)</pre></details></section><section><h2 id="f1"><code>check_formatting(buffer, data, filename)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L140-L158">Строки 140–158</a> · Объявление или определение<p>Вызовы в исходнике · <code>json.dumps</code>, <code>buffer.splitlines</code>, <code>buffer2.splitlines</code>, <code>difflib.unified_diff</code></p><details><summary>Текст исходника</summary><pre>def check_formatting(buffer, data, filename):
+    buffer2 = json.dumps(data, indent=4)
+
+    lines1 = buffer.splitlines()
+    lines2 = buffer2.splitlines()
+
+    diff = difflib.unified_diff(
+        lines1,
+        lines2,
+        fromfile=&quot;a/&quot; + filename,
+        tofile=&quot;b/&quot; + filename,
+        lineterm=&quot;&quot;,
+    )
+
+    diff = list(diff)
+    if len(diff) &gt; 0:
+        print(&quot; *** Apply this patch to fix: ***\n&quot;)
+        print(&quot;\n&quot;.join(diff))
+        raise Exception(f&quot;Formatting issues in {filename}&quot;)</pre></details></section><section><h2 id="f2"><code>check_allowed_keys(data, required, optional=[])</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L161-L169">Строки 161–169</a> · Объявление или определение<p>Вызовы в исходнике · <code>data.keys</code></p><details><summary>Текст исходника</summary><pre>def check_allowed_keys(data, required, optional=[]):
+    keys = data.keys()
+    allowed = required + optional
+    for k in keys:
+        if k not in allowed:
+            raise Exception(f&quot;Found unknown key &#x27;{k}&#x27;&quot;)
+    for r in required:
+        if r not in keys:
+            raise Exception(f&quot;Missing required key &#x27;{r}&#x27;&quot;)</pre></details></section><section><h2 id="f3"><code>base_type_name(type_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L183-L188">Строки 183–188</a> · Объявление или определение<p>Вызовы в исходнике · <code>type_name.startswith</code>, <code>type_name.endswith</code></p><details><summary>Текст исходника</summary><pre>def base_type_name(type_name):
+    if type_name.startswith(&quot;const &quot;):
+        type_name = type_name[6:]
+    if type_name.endswith(&quot;*&quot;):
+        type_name = type_name[:-1]
+    return type_name</pre></details></section><section><h2 id="f4"><code>format_type_and_name(type, name=None)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L191-L200">Строки 191–200</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>def format_type_and_name(type, name=None):
+    ret = type
+    if ret[-1] == &quot;*&quot;:
+        ret = ret[:-1] + &quot; *&quot;
+    if name:
+        if ret[-1] == &quot;*&quot;:
+            ret = ret + name
+        else:
+            ret = ret + &quot; &quot; + name
+    return ret</pre></details></section><section><h2 id="f5"><code>is_valid_type(type, valid_data_types)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L203-L207">Строки 203–207</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>def is_valid_type(type, valid_data_types):
+    if type in [&quot;void&quot;, &quot;const void&quot;]:
+        # The &quot;void&quot; type can only be used with the pointer modifier.
+        return False
+    return base_type_name(type) in valid_data_types</pre></details></section><section><h2 id="f6"><code>check_type(kind, type, valid_data_types)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L210-L224">Строки 210–224</a> · Объявление или определение<p>Вызовы в исходнике · <code>arg.get</code></p><details><summary>Текст исходника</summary><pre>def check_type(kind, type, valid_data_types):
+    if kind == &quot;alias&quot;:
+        if not is_valid_type(type[&quot;type&quot;], valid_data_types):
+            raise UnknownTypeError(type[&quot;type&quot;], type[&quot;name&quot;])
+    elif kind == &quot;struct&quot;:
+        for member in type[&quot;members&quot;]:
+            if not is_valid_type(member[&quot;type&quot;], valid_data_types):
+                raise UnknownTypeError(member[&quot;type&quot;], type[&quot;name&quot;], member[&quot;name&quot;])
+    elif kind == &quot;function&quot;:
+        for arg in type[&quot;arguments&quot;]:
+            if not is_valid_type(arg[&quot;type&quot;], valid_data_types):
+                raise UnknownTypeError(arg[&quot;type&quot;], type[&quot;name&quot;], arg.get(&quot;name&quot;))
+        if &quot;return_value&quot; in type:
+            if not is_valid_type(type[&quot;return_value&quot;][&quot;type&quot;], valid_data_types):
+                raise UnknownTypeError(type[&quot;return_value&quot;][&quot;type&quot;], type[&quot;name&quot;])</pre></details></section><section><h2 id="f7"><code>write_doc(file, doc, indent=&quot;&quot;)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L227-L243">Строки 227–243</a> · Объявление или определение<p>Вызовы в исходнике · <code>file.write</code></p><details><summary>Текст исходника</summary><pre>def write_doc(file, doc, indent=&quot;&quot;):
+    if len(doc) == 1:
+        file.write(f&quot;{indent}/* {doc[0]} */\n&quot;)
+        return
+
+    first = True
+    for line in doc:
+        if first:
+            file.write(indent + &quot;/*&quot;)
+            first = False
+        else:
+            file.write(indent + &quot; *&quot;)
+
+        if line != &quot;&quot;:
+            file.write(&quot; &quot; + line)
+        file.write(&quot;\n&quot;)
+    file.write(indent + &quot; */\n&quot;)</pre></details></section><section><h2 id="f8"><code>make_deprecated_message(data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L246-L252">Строки 246–252</a> · Объявление или определение<p>Вызовы в исходнике · <code>x.strip</code></p><details><summary>Текст исходника</summary><pre>def make_deprecated_message(data):
+    parts = [
+        f&quot;Deprecated in Godot {data[&#x27;since&#x27;]}.&quot;,
+        data[&quot;message&quot;] if &quot;message&quot; in data else &quot;&quot;,
+        f&quot;Use `{data[&#x27;replace_with&#x27;]}` instead.&quot; if &quot;replace_with&quot; in data else &quot;&quot;,
+    ]
+    return &quot; &quot;.join([x for x in parts if x.strip() != &quot;&quot;])</pre></details></section><section><h2 id="f9"><code>make_deprecated_comment_for_type(type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L255-L259">Строки 255–259</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>def make_deprecated_comment_for_type(type):
+    if &quot;deprecated&quot; not in type:
+        return &quot;&quot;
+    message = make_deprecated_message(type[&quot;deprecated&quot;])
+    return f&quot; /* {message} */&quot;</pre></details></section><section><h2 id="f10"><code>write_simple_type(file, type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L262-L263">Строки 262–263</a> · Объявление или определение<p>Вызовы в исходнике · <code>file.write</code></p><details><summary>Текст исходника</summary><pre>def write_simple_type(file, type):
+    file.write(f&quot;typedef {format_type_and_name(type[&#x27;type&#x27;], type[&#x27;name&#x27;])};{make_deprecated_comment_for_type(type)}\n&quot;)</pre></details></section><section><h2 id="f11"><code>write_enum_type(file, enum)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L266-L273">Строки 266–273</a> · Объявление или определение<p>Вызовы в исходнике · <code>file.write</code></p><details><summary>Текст исходника</summary><pre>def write_enum_type(file, enum):
+    file.write(&quot;typedef enum {\n&quot;)
+    for value in enum[&quot;values&quot;]:
+        check_allowed_keys(value, [&quot;name&quot;, &quot;value&quot;], [&quot;description&quot;, &quot;deprecated&quot;])
+        if &quot;description&quot; in value:
+            write_doc(file, value[&quot;description&quot;], &quot;\t&quot;)
+        file.write(f&quot;\t{value[&#x27;name&#x27;]} = {value[&#x27;value&#x27;]},\n&quot;)
+    file.write(f&quot;}} {enum[&#x27;name&#x27;]};{make_deprecated_comment_for_type(enum)}\n\n&quot;)</pre></details></section><section><h2 id="f12"><code>make_args_text(args)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L276-L281">Строки 276–281</a> · Объявление или определение<p>Вызовы в исходнике · <code>combined.append</code>, <code>arg.get</code></p><details><summary>Текст исходника</summary><pre>def make_args_text(args):
+    combined = []
+    for arg in args:
+        check_allowed_keys(arg, [&quot;type&quot;], [&quot;name&quot;, &quot;description&quot;])
+        combined.append(format_type_and_name(arg[&quot;type&quot;], arg.get(&quot;name&quot;)))
+    return &quot;, &quot;.join(combined)</pre></details></section><section><h2 id="f13"><code>write_function_type(file, fn)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L284-L288">Строки 284–288</a> · Объявление или определение<p>Вызовы в исходнике · <code>file.write</code></p><details><summary>Текст исходника</summary><pre>def write_function_type(file, fn):
+    args_text = make_args_text(fn[&quot;arguments&quot;]) if (&quot;arguments&quot; in fn) else &quot;&quot;
+    name_and_args = f&quot;(*{fn[&#x27;name&#x27;]})({args_text})&quot;
+    return_type = fn[&quot;return_value&quot;][&quot;type&quot;] if &quot;return_value&quot; in fn else &quot;void&quot;
+    file.write(f&quot;typedef {format_type_and_name(return_type, name_and_args)};{make_deprecated_comment_for_type(fn)}\n&quot;)</pre></details></section><section><h2 id="f14"><code>write_struct_type(file, struct)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L291-L298">Строки 291–298</a> · Объявление или определение<p>Вызовы в исходнике · <code>file.write</code></p><details><summary>Текст исходника</summary><pre>def write_struct_type(file, struct):
+    file.write(&quot;typedef struct {\n&quot;)
+    for member in struct[&quot;members&quot;]:
+        check_allowed_keys(member, [&quot;name&quot;, &quot;type&quot;], [&quot;description&quot;])
+        if &quot;description&quot; in member:
+            write_doc(file, member[&quot;description&quot;], &quot;\t&quot;)
+        file.write(f&quot;\t{format_type_and_name(member[&#x27;type&#x27;], member[&#x27;name&#x27;])};\n&quot;)
+    file.write(f&quot;}} {struct[&#x27;name&#x27;]};{make_deprecated_comment_for_type(struct)}\n\n&quot;)</pre></details></section><section><h2 id="f15"><code>write_interface(file, interface)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/extension/make_interface_header.py#L301-L353">Строки 301–353</a> · Объявление или определение<p>Вызовы в исходнике · <code>doc.append</code>, <code>file.write</code>, <code>interface.copy</code>, <code>word.capitalize</code></p><details><summary>Текст исходника</summary><pre>def write_interface(file, interface):
+    doc = [
+        f&quot;@name {interface[&#x27;name&#x27;]}&quot;,
+        f&quot;@since {interface[&#x27;since&#x27;]}&quot;,
+    ]
+
+    if &quot;deprecated&quot; in interface:
+        doc.append(f&quot;@deprecated {make_deprecated_message(interface[&#x27;deprecated&#x27;])}&quot;)
+
+    doc += [
+        &quot;&quot;,
+        interface[&quot;description&quot;][0],
+    ]
+
+    if len(interface[&quot;description&quot;]) &gt; 1:
+        doc.append(&quot;&quot;)
+        doc += interface[&quot;description&quot;][1:]
+
+    if &quot;arguments&quot; in interface:
+        doc.append(&quot;&quot;)
+        for arg in interface[&quot;arguments&quot;]:
+            if &quot;description&quot; not in arg:
+                raise Exception(f&quot;Interface function {interface[&#x27;name&#x27;]} is missing docs for {arg[&#x27;name&#x27;]} argument&quot;)
+            arg_doc = &quot; &quot;.join(arg[&quot;description&quot;])
+            doc.append(f&quot;@param {arg[&#x27;name&#x27;]} {arg_doc}&quot;)
+
+    if &quot;return_value&quot; in interface:
+        if &quot;description&quot; not in interface[&quot;return_value&quot;]:
+            raise Exception(f&quot;Interface function {interface[&#x27;name&#x27;]} is missing docs for return value&quot;)
+        ret_doc = &quot; &quot;.join(interface[&quot;return_value&quot;][&quot;description&quot;])
+        doc.append(&quot;&quot;)
+        doc.append(f&quot;@return {ret_doc}&quot;)
+
+    if &quot;see&quot; in interface:
+        doc.append(&quot;&quot;)
+        for see in interface[&quot;see&quot;]:
+            doc.append(f&quot;@see {see}&quot;)
+
+    file.write(&quot;/**\n&quot;)
+    for d in doc:
+        if d != &quot;&quot;:
+            file.write(f&quot; * {d}\n&quot;)
+        else:
+            file.write(&quot; *\n&quot;)
+    file.write(&quot; */\n&quot;)
+
+    fn = interface.copy()
+    if &quot;deprecated&quot; in fn:
+        del fn[&quot;deprecated&quot;]
+    fn[&quot;name&quot;] = &quot;GDExtensionInterface&quot; + &quot;&quot;.join(word.capitalize() for word in interface[&quot;name&quot;].split(&quot;_&quot;))
+    write_function_type(file, fn)
+
+    file.write(&quot;\n&quot;)</pre></details></section></main></html>

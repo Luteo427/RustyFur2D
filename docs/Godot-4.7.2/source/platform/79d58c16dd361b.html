@@ -1,0 +1,955 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/linuxbsd/freedesktop_portal_desktop.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/linuxbsd/freedesktop_portal_desktop.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool FreeDesktopPortalDesktop::try_parse_variant(DBusMessage * p_reply_message,ReadVariantType p_type,void * r_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L64-L118">Строки 64–118</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::try_parse_variant</code></p><details><summary>Текст исходника</summary><pre>bool FreeDesktopPortalDesktop::try_parse_variant(DBusMessage *p_reply_message, ReadVariantType p_type, void *r_value) {
+	DBusMessageIter iter[3];
+
+	dbus_message_iter_init(p_reply_message, &amp;iter[0]);
+	if (dbus_message_iter_get_arg_type(&amp;iter[0]) != DBUS_TYPE_VARIANT) {
+		return false;
+	}
+
+	dbus_message_iter_recurse(&amp;iter[0], &amp;iter[1]);
+	if (dbus_message_iter_get_arg_type(&amp;iter[1]) != DBUS_TYPE_VARIANT) {
+		return false;
+	}
+
+	dbus_message_iter_recurse(&amp;iter[1], &amp;iter[2]);
+	if (p_type == VAR_TYPE_COLOR) {
+		if (dbus_message_iter_get_arg_type(&amp;iter[2]) != DBUS_TYPE_STRUCT) {
+			return false;
+		}
+		DBusMessageIter struct_iter;
+		dbus_message_iter_recurse(&amp;iter[2], &amp;struct_iter);
+		int idx = 0;
+		while (dbus_message_iter_get_arg_type(&amp;struct_iter) == DBUS_TYPE_DOUBLE) {
+			double value = 0.0;
+			dbus_message_iter_get_basic(&amp;struct_iter, &amp;value);
+			if (value &lt; 0.0 || value &gt; 1.0) {
+				return false;
+			}
+			if (idx == 0) {
+				static_cast&lt;Color *&gt;(r_value)-&gt;r = value;
+			} else if (idx == 1) {
+				static_cast&lt;Color *&gt;(r_value)-&gt;g = value;
+			} else if (idx == 2) {
+				static_cast&lt;Color *&gt;(r_value)-&gt;b = value;
+			}
+			idx++;
+			if (!dbus_message_iter_next(&amp;struct_iter)) {
+				break;
+			}
+		}
+		if (idx != 3) {
+			return false;
+		}
+	} else if (p_type == VAR_TYPE_UINT32) {
+		if (dbus_message_iter_get_arg_type(&amp;iter[2]) != DBUS_TYPE_UINT32) {
+			return false;
+		}
+		dbus_message_iter_get_basic(&amp;iter[2], r_value);
+	} else if (p_type == VAR_TYPE_BOOL) {
+		if (dbus_message_iter_get_arg_type(&amp;iter[2]) != DBUS_TYPE_BOOLEAN) {
+			return false;
+		}
+		dbus_message_iter_get_basic(&amp;iter[2], r_value);
+	}
+	return true;
+}</pre></details></section><section><h2 id="f1"><code>bool FreeDesktopPortalDesktop::read_setting(const char * p_namespace,const char * p_key,ReadVariantType p_type,void * r_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L120-L164">Строки 120–164</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>success</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::read_setting</code>, <code>OS::get_singleton</code>, <code>String::utf8</code></p><details><summary>Текст исходника</summary><pre>bool FreeDesktopPortalDesktop::read_setting(const char *p_namespace, const char *p_key, ReadVariantType p_type, void *r_value) {
+	if (unsupported) {
+		return false;
+	}
+
+	DBusError error;
+	dbus_error_init(&amp;error);
+
+	DBusConnection *bus = dbus_bus_get(DBUS_BUS_SESSION, &amp;error);
+	if (dbus_error_is_set(&amp;error)) {
+		if (OS::get_singleton()-&gt;is_stdout_verbose()) {
+			ERR_PRINT(vformat(&quot;Error opening D-Bus connection: %s&quot;, String::utf8(error.message)));
+		}
+		dbus_error_free(&amp;error);
+		unsupported = true;
+		return false;
+	}
+
+	DBusMessage *message = dbus_message_new_method_call(
+			BUS_OBJECT_NAME, BUS_OBJECT_PATH, BUS_INTERFACE_SETTINGS,
+			&quot;Read&quot;);
+	dbus_message_append_args(
+			message,
+			DBUS_TYPE_STRING, &amp;p_namespace,
+			DBUS_TYPE_STRING, &amp;p_key,
+			DBUS_TYPE_INVALID);
+
+	DBusMessage *reply = dbus_connection_send_with_reply_and_block(bus, message, 50, &amp;error);
+	dbus_message_unref(message);
+	if (dbus_error_is_set(&amp;error)) {
+		if (OS::get_singleton()-&gt;is_stdout_verbose()) {
+			ERR_PRINT(vformat(&quot;Failed to read setting %s %s: %s&quot;, p_namespace, p_key, String::utf8(error.message)));
+		}
+		dbus_error_free(&amp;error);
+		dbus_connection_unref(bus);
+		return false;
+	}
+
+	bool success = try_parse_variant(reply, p_type, r_value);
+
+	dbus_message_unref(reply);
+	dbus_connection_unref(bus);
+
+	return success;
+}</pre></details></section><section><h2 id="f2"><code>uint32_t FreeDesktopPortalDesktop::get_appearance_color_scheme()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L166-L177">Строки 166–177</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>value</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::get_appearance_color_scheme</code></p><details><summary>Текст исходника</summary><pre>uint32_t FreeDesktopPortalDesktop::get_appearance_color_scheme() {
+	if (unsupported) {
+		return 0;
+	}
+
+	uint32_t value = 0;
+	if (read_setting(&quot;org.freedesktop.appearance&quot;, &quot;color-scheme&quot;, VAR_TYPE_UINT32, &amp;value)) {
+		return value;
+	} else {
+		return 0;
+	}
+}</pre></details></section><section><h2 id="f3"><code>Color FreeDesktopPortalDesktop::get_appearance_accent_color()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L179-L190">Строки 179–190</a> · Объявление или определение<p>Выражения возврата · <code>Color(0, 0, 0, 0)</code>, <code>value</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::get_appearance_accent_color</code></p><details><summary>Текст исходника</summary><pre>Color FreeDesktopPortalDesktop::get_appearance_accent_color() {
+	if (unsupported) {
+		return Color(0, 0, 0, 0);
+	}
+
+	Color value;
+	if (read_setting(&quot;org.freedesktop.appearance&quot;, &quot;accent-color&quot;, VAR_TYPE_COLOR, &amp;value)) {
+		return value;
+	} else {
+		return Color(0, 0, 0, 0);
+	}
+}</pre></details></section><section><h2 id="f4"><code>uint32_t FreeDesktopPortalDesktop::get_high_contrast()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L192-L202">Строки 192–202</a> · Объявление или определение<p>Выражения возврата · <code>-1</code>, <code>value</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::get_high_contrast</code></p><details><summary>Текст исходника</summary><pre>uint32_t FreeDesktopPortalDesktop::get_high_contrast() {
+	if (unsupported) {
+		return -1;
+	}
+
+	dbus_bool_t value = false;
+	if (read_setting(&quot;org.gnome.desktop.a11y.interface&quot;, &quot;high-contrast&quot;, VAR_TYPE_BOOL, &amp;value)) {
+		return value;
+	}
+	return -1;
+}</pre></details></section><section><h2 id="f5"><code>void FreeDesktopPortalDesktop::append_dbus_string(DBusMessageIter * p_iter,const String &amp; p_string)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L206-L214">Строки 206–214</a> · Объявление или определение<p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::append_dbus_string</code>, <code>p_string.utf8</code>, <code>cs.ptr</code></p><details><summary>Текст исходника</summary><pre>void FreeDesktopPortalDesktop::append_dbus_string(DBusMessageIter *p_iter, const String &amp;p_string) {
+	CharString cs = p_string.utf8();
+	const char *cs_ptr = cs.ptr();
+	if (cs_ptr) {
+		dbus_message_iter_append_basic(p_iter, DBUS_TYPE_STRING, &amp;cs_ptr);
+	} else {
+		dbus_message_iter_append_basic(p_iter, DBUS_TYPE_STRING, &amp;cs_empty);
+	}
+}</pre></details></section><section><h2 id="f6"><code>void FreeDesktopPortalDesktop::append_dbus_dict_options(DBusMessageIter * p_iter,const TypedArray&lt;Dictionary&gt; &amp; p_options,HashMap&lt;String,String&gt; &amp; r_ids)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L216-L264">Строки 216–264</a> · Объявление или определение<p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::append_dbus_dict_options</code>, <code>r_ids.clear</code>, <code>p_options.size</code>, <code>item.has</code>, <code>options.size</code>, <code>options.is_empty</code></p><details><summary>Текст исходника</summary><pre>void FreeDesktopPortalDesktop::append_dbus_dict_options(DBusMessageIter *p_iter, const TypedArray&lt;Dictionary&gt; &amp;p_options, HashMap&lt;String, String&gt; &amp;r_ids) {
+	DBusMessageIter dict_iter;
+	DBusMessageIter var_iter;
+	DBusMessageIter arr_iter;
+	const char *choices_key = &quot;choices&quot;;
+
+	dbus_message_iter_open_container(p_iter, DBUS_TYPE_DICT_ENTRY, nullptr, &amp;dict_iter);
+	dbus_message_iter_append_basic(&amp;dict_iter, DBUS_TYPE_STRING, &amp;choices_key);
+	dbus_message_iter_open_container(&amp;dict_iter, DBUS_TYPE_VARIANT, &quot;a(ssa(ss)s)&quot;, &amp;var_iter);
+	dbus_message_iter_open_container(&amp;var_iter, DBUS_TYPE_ARRAY, &quot;(ss(ss)s)&quot;, &amp;arr_iter);
+
+	r_ids.clear();
+	for (int i = 0; i &lt; p_options.size(); i++) {
+		const Dictionary &amp;item = p_options[i];
+		if (!item.has(&quot;name&quot;) || !item.has(&quot;values&quot;) || !item.has(&quot;default&quot;)) {
+			continue;
+		}
+		const String &amp;name = item[&quot;name&quot;];
+		const Vector&lt;String&gt; &amp;options = item[&quot;values&quot;];
+		int default_idx = item[&quot;default&quot;];
+
+		DBusMessageIter struct_iter;
+		DBusMessageIter array_iter;
+		DBusMessageIter array_struct_iter;
+		dbus_message_iter_open_container(&amp;arr_iter, DBUS_TYPE_STRUCT, nullptr, &amp;struct_iter);
+		append_dbus_string(&amp;struct_iter, &quot;option_&quot; + itos(i)); // ID.
+		append_dbus_string(&amp;struct_iter, name); // User visible name.
+		r_ids[&quot;option_&quot; + itos(i)] = name;
+
+		dbus_message_iter_open_container(&amp;struct_iter, DBUS_TYPE_ARRAY, &quot;(ss)&quot;, &amp;array_iter);
+		for (int j = 0; j &lt; options.size(); j++) {
+			dbus_message_iter_open_container(&amp;array_iter, DBUS_TYPE_STRUCT, nullptr, &amp;array_struct_iter);
+			append_dbus_string(&amp;array_struct_iter, itos(j));
+			append_dbus_string(&amp;array_struct_iter, options[j]);
+			dbus_message_iter_close_container(&amp;array_iter, &amp;array_struct_iter);
+		}
+		dbus_message_iter_close_container(&amp;struct_iter, &amp;array_iter);
+		if (options.is_empty()) {
+			append_dbus_string(&amp;struct_iter, (default_idx) ? &quot;true&quot; : &quot;false&quot;); // Default selection.
+		} else {
+			append_dbus_string(&amp;struct_iter, itos(default_idx)); // Default selection.
+		}
+
+		dbus_message_iter_close_container(&amp;arr_iter, &amp;struct_iter);
+	}
+	dbus_message_iter_close_container(&amp;var_iter, &amp;arr_iter);
+	dbus_message_iter_close_container(&amp;dict_iter, &amp;var_iter);
+	dbus_message_iter_close_container(p_iter, &amp;dict_iter);
+}</pre></details></section><section><h2 id="f7"><code>void FreeDesktopPortalDesktop::append_dbus_dict_filters(DBusMessageIter * p_iter,const Vector&lt;String&gt; &amp; p_filter_names,const Vector&lt;String&gt; &amp; p_filter_exts,const Vector&lt;String&gt; &amp; p_filter_mimes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L266-L325">Строки 266–325</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_filter_names.size() != p_filter_exts.size());</code>, <code>ERR_FAIL_COND(p_filter_names.size() != p_filter_mimes.size());</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::append_dbus_dict_filters</code>, <code>p_filter_names.size</code>, <code>p_filter_exts.size</code>, <code>p_filter_mimes.size</code>, <code>flt_orig.length</code>, <code>String::char_lowercase</code>, <code>String::char_uppercase</code>, <code>flt.get_slice_count</code></p><details><summary>Текст исходника</summary><pre>void FreeDesktopPortalDesktop::append_dbus_dict_filters(DBusMessageIter *p_iter, const Vector&lt;String&gt; &amp;p_filter_names, const Vector&lt;String&gt; &amp;p_filter_exts, const Vector&lt;String&gt; &amp;p_filter_mimes) {
+	DBusMessageIter dict_iter;
+	DBusMessageIter var_iter;
+	DBusMessageIter arr_iter;
+	const char *filters_key = &quot;filters&quot;;
+
+	ERR_FAIL_COND(p_filter_names.size() != p_filter_exts.size());
+	ERR_FAIL_COND(p_filter_names.size() != p_filter_mimes.size());
+
+	dbus_message_iter_open_container(p_iter, DBUS_TYPE_DICT_ENTRY, nullptr, &amp;dict_iter);
+	dbus_message_iter_append_basic(&amp;dict_iter, DBUS_TYPE_STRING, &amp;filters_key);
+	dbus_message_iter_open_container(&amp;dict_iter, DBUS_TYPE_VARIANT, &quot;a(sa(us))&quot;, &amp;var_iter);
+	dbus_message_iter_open_container(&amp;var_iter, DBUS_TYPE_ARRAY, &quot;(sa(us))&quot;, &amp;arr_iter);
+	for (int i = 0; i &lt; p_filter_names.size(); i++) {
+		DBusMessageIter struct_iter;
+		DBusMessageIter array_iter;
+		DBusMessageIter array_struct_iter;
+		dbus_message_iter_open_container(&amp;arr_iter, DBUS_TYPE_STRUCT, nullptr, &amp;struct_iter);
+		append_dbus_string(&amp;struct_iter, p_filter_names[i]);
+
+		dbus_message_iter_open_container(&amp;struct_iter, DBUS_TYPE_ARRAY, &quot;(us)&quot;, &amp;array_iter);
+		const String &amp;flt_orig = p_filter_exts[i];
+		String flt;
+		for (int j = 0; j &lt; flt_orig.length(); j++) {
+			if (is_unicode_letter(flt_orig[j])) {
+				flt += vformat(&quot;[%c%c]&quot;, String::char_lowercase(flt_orig[j]), String::char_uppercase(flt_orig[j]));
+			} else {
+				flt += flt_orig[j];
+			}
+		}
+		int filter_slice_count = flt.get_slice_count(&quot;,&quot;);
+		for (int j = 0; j &lt; filter_slice_count; j++) {
+			dbus_message_iter_open_container(&amp;array_iter, DBUS_TYPE_STRUCT, nullptr, &amp;array_struct_iter);
+			String str = (flt.get_slicec(&#x27;,&#x27;, j).strip_edges());
+			{
+				const unsigned flt_type = 0;
+				dbus_message_iter_append_basic(&amp;array_struct_iter, DBUS_TYPE_UINT32, &amp;flt_type);
+			}
+			append_dbus_string(&amp;array_struct_iter, str);
+			dbus_message_iter_close_container(&amp;array_iter, &amp;array_struct_iter);
+		}
+		const String &amp;mime = p_filter_mimes[i];
+		filter_slice_count = mime.get_slice_count(&quot;,&quot;);
+		for (int j = 0; j &lt; filter_slice_count; j++) {
+			dbus_message_iter_open_container(&amp;array_iter, DBUS_TYPE_STRUCT, nullptr, &amp;array_struct_iter);
+			String str = mime.get_slicec(&#x27;,&#x27;, j).strip_edges();
+			{
+				const unsigned flt_type = 1;
+				dbus_message_iter_append_basic(&amp;array_struct_iter, DBUS_TYPE_UINT32, &amp;flt_type);
+			}
+			append_dbus_string(&amp;array_struct_iter, str);
+			dbus_message_iter_close_container(&amp;array_iter, &amp;array_struct_iter);
+		}
+		dbus_message_iter_close_container(&amp;struct_iter, &amp;array_iter);
+		dbus_message_iter_close_container(&amp;arr_iter, &amp;struct_iter);
+	}
+	dbus_message_iter_close_container(&amp;var_iter, &amp;arr_iter);
+	dbus_message_iter_close_container(&amp;dict_iter, &amp;var_iter);
+	dbus_message_iter_close_container(p_iter, &amp;dict_iter);
+}</pre></details></section><section><h2 id="f8"><code>void FreeDesktopPortalDesktop::append_dbus_dict_string(DBusMessageIter * p_iter,const String &amp; p_key,const String &amp; p_value,bool p_as_byte_array)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L327-L350">Строки 327–350</a> · Объявление или определение<p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::append_dbus_dict_string</code>, <code>p_value.utf8</code>, <code>cs.get_data</code></p><details><summary>Текст исходника</summary><pre>void FreeDesktopPortalDesktop::append_dbus_dict_string(DBusMessageIter *p_iter, const String &amp;p_key, const String &amp;p_value, bool p_as_byte_array) {
+	DBusMessageIter dict_iter;
+	DBusMessageIter var_iter;
+	dbus_message_iter_open_container(p_iter, DBUS_TYPE_DICT_ENTRY, nullptr, &amp;dict_iter);
+	append_dbus_string(&amp;dict_iter, p_key);
+
+	if (p_as_byte_array) {
+		DBusMessageIter arr_iter;
+		dbus_message_iter_open_container(&amp;dict_iter, DBUS_TYPE_VARIANT, &quot;ay&quot;, &amp;var_iter);
+		dbus_message_iter_open_container(&amp;var_iter, DBUS_TYPE_ARRAY, &quot;y&quot;, &amp;arr_iter);
+		CharString cs = p_value.utf8();
+		const char *cs_ptr = cs.get_data();
+		do {
+			dbus_message_iter_append_basic(&amp;arr_iter, DBUS_TYPE_BYTE, cs_ptr);
+		} while (*cs_ptr++);
+		dbus_message_iter_close_container(&amp;var_iter, &amp;arr_iter);
+	} else {
+		dbus_message_iter_open_container(&amp;dict_iter, DBUS_TYPE_VARIANT, &quot;s&quot;, &amp;var_iter);
+		append_dbus_string(&amp;var_iter, p_value);
+	}
+
+	dbus_message_iter_close_container(&amp;dict_iter, &amp;var_iter);
+	dbus_message_iter_close_container(p_iter, &amp;dict_iter);
+}</pre></details></section><section><h2 id="f9"><code>void FreeDesktopPortalDesktop::append_dbus_dict_bool(DBusMessageIter * p_iter,const String &amp; p_key,bool p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L352-L366">Строки 352–366</a> · Объявление или определение<p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::append_dbus_dict_bool</code></p><details><summary>Текст исходника</summary><pre>void FreeDesktopPortalDesktop::append_dbus_dict_bool(DBusMessageIter *p_iter, const String &amp;p_key, bool p_value) {
+	DBusMessageIter dict_iter;
+	DBusMessageIter var_iter;
+	dbus_message_iter_open_container(p_iter, DBUS_TYPE_DICT_ENTRY, nullptr, &amp;dict_iter);
+	append_dbus_string(&amp;dict_iter, p_key);
+
+	dbus_message_iter_open_container(&amp;dict_iter, DBUS_TYPE_VARIANT, &quot;b&quot;, &amp;var_iter);
+	{
+		int val = p_value;
+		dbus_message_iter_append_basic(&amp;var_iter, DBUS_TYPE_BOOLEAN, &amp;val);
+	}
+
+	dbus_message_iter_close_container(&amp;dict_iter, &amp;var_iter);
+	dbus_message_iter_close_container(p_iter, &amp;dict_iter);
+}</pre></details></section><section><h2 id="f10"><code>bool FreeDesktopPortalDesktop::color_picker_parse_response(DBusMessageIter * p_iter,bool &amp; r_cancel,Color &amp; r_color)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L368-L421">Строки 368–421</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(dbus_message_iter_get_arg_type(p_iter) != DBUS_TYPE_UINT32, false);</code>, <code>ERR_FAIL_COND_V(!dbus_message_iter_next(p_iter), false);</code>, <code>ERR_FAIL_COND_V(dbus_message_iter_get_arg_type(p_iter) != DBUS_TYPE_ARRAY, false);</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::color_picker_parse_response</code></p><details><summary>Текст исходника</summary><pre>bool FreeDesktopPortalDesktop::color_picker_parse_response(DBusMessageIter *p_iter, bool &amp;r_cancel, Color &amp;r_color) {
+	ERR_FAIL_COND_V(dbus_message_iter_get_arg_type(p_iter) != DBUS_TYPE_UINT32, false);
+
+	dbus_uint32_t resp_code;
+	dbus_message_iter_get_basic(p_iter, &amp;resp_code);
+	if (resp_code != 0) {
+		r_cancel = true;
+	} else {
+		r_cancel = false;
+		ERR_FAIL_COND_V(!dbus_message_iter_next(p_iter), false);
+		ERR_FAIL_COND_V(dbus_message_iter_get_arg_type(p_iter) != DBUS_TYPE_ARRAY, false);
+
+		DBusMessageIter dict_iter;
+		dbus_message_iter_recurse(p_iter, &amp;dict_iter);
+		while (dbus_message_iter_get_arg_type(&amp;dict_iter) == DBUS_TYPE_DICT_ENTRY) {
+			DBusMessageIter iter;
+			dbus_message_iter_recurse(&amp;dict_iter, &amp;iter);
+			if (dbus_message_iter_get_arg_type(&amp;iter) == DBUS_TYPE_STRING) {
+				const char *key;
+				dbus_message_iter_get_basic(&amp;iter, &amp;key);
+				dbus_message_iter_next(&amp;iter);
+
+				DBusMessageIter var_iter;
+				dbus_message_iter_recurse(&amp;iter, &amp;var_iter);
+				if (strcmp(key, &quot;color&quot;) == 0) { // (ddd)
+					if (dbus_message_iter_get_arg_type(&amp;var_iter) == DBUS_TYPE_STRUCT) {
+						DBusMessageIter struct_iter;
+						dbus_message_iter_recurse(&amp;var_iter, &amp;struct_iter);
+						int idx = 0;
+						while (dbus_message_iter_get_arg_type(&amp;struct_iter) == DBUS_TYPE_DOUBLE) {
+							double value = 0.0;
+							dbus_message_iter_get_basic(&amp;struct_iter, &amp;value);
+							if (idx == 0) {
+								r_color.r = value;
+							} else if (idx == 1) {
+								r_color.g = value;
+							} else if (idx == 2) {
+								r_color.b = value;
+							}
+							idx++;
+							if (!dbus_message_iter_next(&amp;struct_iter)) {
+								break;
+							}
+						}
+					}
+				}
+			}
+			if (!dbus_message_iter_next(&amp;dict_iter)) {
+				break;
+			}
+		}
+	}
+	return true;
+}</pre></details></section><section><h2 id="f11"><code>bool FreeDesktopPortalDesktop::file_chooser_parse_response(DBusMessageIter * p_iter,const Vector&lt;String&gt; &amp; p_names,const HashMap&lt;String,String&gt; &amp; p_ids,bool &amp; r_cancel,Vector&lt;String&gt; &amp; r_urls,int &amp; r_index,Dictionary &amp; r_options)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L423-L514">Строки 423–514</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(dbus_message_iter_get_arg_type(p_iter) != DBUS_TYPE_UINT32, false);</code>, <code>ERR_FAIL_COND_V(!dbus_message_iter_next(p_iter), false);</code>, <code>ERR_FAIL_COND_V(dbus_message_iter_get_arg_type(p_iter) != DBUS_TYPE_ARRAY, false);</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::file_chooser_parse_response</code>, <code>String::utf8</code>, <code>p_names.find</code>, <code>p_ids.has</code>, <code>opt_sval.to_int</code>, <code>r_urls.push_back</code></p><details><summary>Текст исходника</summary><pre>bool FreeDesktopPortalDesktop::file_chooser_parse_response(DBusMessageIter *p_iter, const Vector&lt;String&gt; &amp;p_names, const HashMap&lt;String, String&gt; &amp;p_ids, bool &amp;r_cancel, Vector&lt;String&gt; &amp;r_urls, int &amp;r_index, Dictionary &amp;r_options) {
+	ERR_FAIL_COND_V(dbus_message_iter_get_arg_type(p_iter) != DBUS_TYPE_UINT32, false);
+
+	dbus_uint32_t resp_code;
+	dbus_message_iter_get_basic(p_iter, &amp;resp_code);
+	if (resp_code != 0) {
+		r_cancel = true;
+	} else {
+		r_cancel = false;
+		ERR_FAIL_COND_V(!dbus_message_iter_next(p_iter), false);
+		ERR_FAIL_COND_V(dbus_message_iter_get_arg_type(p_iter) != DBUS_TYPE_ARRAY, false);
+
+		DBusMessageIter dict_iter;
+		dbus_message_iter_recurse(p_iter, &amp;dict_iter);
+		while (dbus_message_iter_get_arg_type(&amp;dict_iter) == DBUS_TYPE_DICT_ENTRY) {
+			DBusMessageIter iter;
+			dbus_message_iter_recurse(&amp;dict_iter, &amp;iter);
+			if (dbus_message_iter_get_arg_type(&amp;iter) == DBUS_TYPE_STRING) {
+				const char *key;
+				dbus_message_iter_get_basic(&amp;iter, &amp;key);
+				dbus_message_iter_next(&amp;iter);
+
+				DBusMessageIter var_iter;
+				dbus_message_iter_recurse(&amp;iter, &amp;var_iter);
+				if (strcmp(key, &quot;current_filter&quot;) == 0) { // (sa(us))
+					if (dbus_message_iter_get_arg_type(&amp;var_iter) == DBUS_TYPE_STRUCT) {
+						DBusMessageIter struct_iter;
+						dbus_message_iter_recurse(&amp;var_iter, &amp;struct_iter);
+						while (dbus_message_iter_get_arg_type(&amp;struct_iter) == DBUS_TYPE_STRING) {
+							const char *value;
+							dbus_message_iter_get_basic(&amp;struct_iter, &amp;value);
+							String name = String::utf8(value);
+
+							r_index = p_names.find(name);
+							if (!dbus_message_iter_next(&amp;struct_iter)) {
+								break;
+							}
+						}
+					}
+				} else if (strcmp(key, &quot;choices&quot;) == 0) { // a(ss) {
+					if (dbus_message_iter_get_arg_type(&amp;var_iter) == DBUS_TYPE_ARRAY) {
+						DBusMessageIter struct_iter;
+						dbus_message_iter_recurse(&amp;var_iter, &amp;struct_iter);
+						while (dbus_message_iter_get_arg_type(&amp;struct_iter) == DBUS_TYPE_STRUCT) {
+							DBusMessageIter opt_iter;
+							dbus_message_iter_recurse(&amp;struct_iter, &amp;opt_iter);
+							const char *opt_key = nullptr;
+							dbus_message_iter_get_basic(&amp;opt_iter, &amp;opt_key);
+							String opt_skey = String::utf8(opt_key);
+							dbus_message_iter_next(&amp;opt_iter);
+							const char *opt_val = nullptr;
+							dbus_message_iter_get_basic(&amp;opt_iter, &amp;opt_val);
+							String opt_sval = String::utf8(opt_val);
+
+							if (p_ids.has(opt_skey)) {
+								opt_skey = p_ids[opt_skey];
+								if (opt_sval == &quot;true&quot;) {
+									r_options[opt_skey] = true;
+								} else if (opt_sval == &quot;false&quot;) {
+									r_options[opt_skey] = false;
+								} else {
+									r_options[opt_skey] = opt_sval.to_int();
+								}
+							}
+
+							if (!dbus_message_iter_next(&amp;struct_iter)) {
+								break;
+							}
+						}
+					}
+				} else if (strcmp(key, &quot;uris&quot;) == 0) { // as
+					if (dbus_message_iter_get_arg_type(&amp;var_iter) == DBUS_TYPE_ARRAY) {
+						DBusMessageIter uri_iter;
+						dbus_message_iter_recurse(&amp;var_iter, &amp;uri_iter);
+						while (dbus_message_iter_get_arg_type(&amp;uri_iter) == DBUS_TYPE_STRING) {
+							const char *value;
+							dbus_message_iter_get_basic(&amp;uri_iter, &amp;value);
+							r_urls.push_back(String::utf8(value).trim_prefix(&quot;file://&quot;).uri_file_decode());
+							if (!dbus_message_iter_next(&amp;uri_iter)) {
+								break;
+							}
+						}
+					}
+				}
+			}
+			if (!dbus_message_iter_next(&amp;dict_iter)) {
+				break;
+			}
+		}
+	}
+	return true;
+}</pre></details></section><section><h2 id="f12"><code>bool FreeDesktopPortalDesktop::color_picker(const String &amp; p_xid,const Callable &amp; p_callback)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L516-L551">Строки 516–551</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::color_picker</code>, <code>color_pickers.push_back</code></p><details><summary>Текст исходника</summary><pre>bool FreeDesktopPortalDesktop::color_picker(const String &amp;p_xid, const Callable &amp;p_callback) {
+	if (unsupported) {
+		return false;
+	}
+
+	// Open connection and add signal handler.
+	ColorPickerData cd;
+	cd.callback = p_callback;
+
+	String token;
+	if (make_request_token(token) != OK) {
+		return false;
+	}
+
+	DBusMessage *message = dbus_message_new_method_call(BUS_OBJECT_NAME, BUS_OBJECT_PATH, BUS_INTERFACE_SCREENSHOT, &quot;PickColor&quot;);
+	{
+		DBusMessageIter iter;
+		dbus_message_iter_init_append(message, &amp;iter);
+
+		append_dbus_string(&amp;iter, p_xid);
+
+		DBusMessageIter arr_iter;
+		dbus_message_iter_open_container(&amp;iter, DBUS_TYPE_ARRAY, &quot;{sv}&quot;, &amp;arr_iter);
+		append_dbus_dict_string(&amp;arr_iter, &quot;handle_token&quot;, token);
+		dbus_message_iter_close_container(&amp;iter, &amp;arr_iter);
+	}
+
+	if (!send_request(message, token, cd.path, cd.filter)) {
+		return false;
+	}
+
+	MutexLock lock(color_picker_mutex);
+	color_pickers.push_back(cd);
+
+	return true;
+}</pre></details></section><section><h2 id="f13"><code>bool FreeDesktopPortalDesktop::_is_interface_supported(const char * p_iface,uint32_t p_minimum_version)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L553-L590">Строки 553–590</a> · Объявление или определение<p>Выражения возврата · <code>supported</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::_is_interface_supported</code></p><details><summary>Текст исходника</summary><pre>bool FreeDesktopPortalDesktop::_is_interface_supported(const char *p_iface, uint32_t p_minimum_version) {
+	bool supported = false;
+	DBusError err;
+	dbus_error_init(&amp;err);
+	DBusConnection *bus = dbus_bus_get(DBUS_BUS_SESSION, &amp;err);
+	if (dbus_error_is_set(&amp;err)) {
+		dbus_error_free(&amp;err);
+	} else {
+		DBusMessage *message = dbus_message_new_method_call(BUS_OBJECT_NAME, BUS_OBJECT_PATH, BUS_INTERFACE_PROPERTIES, &quot;Get&quot;);
+		if (message) {
+			const char *name_space = p_iface;
+			const char *key = &quot;version&quot;;
+			dbus_message_append_args(
+					message,
+					DBUS_TYPE_STRING, &amp;name_space,
+					DBUS_TYPE_STRING, &amp;key,
+					DBUS_TYPE_INVALID);
+			DBusMessage *reply = dbus_connection_send_with_reply_and_block(bus, message, 250, &amp;err);
+			if (dbus_error_is_set(&amp;err)) {
+				dbus_error_free(&amp;err);
+			} else if (reply) {
+				DBusMessageIter iter;
+				if (dbus_message_iter_init(reply, &amp;iter)) {
+					DBusMessageIter iter_ver;
+					dbus_message_iter_recurse(&amp;iter, &amp;iter_ver);
+					dbus_uint32_t ver_code;
+					dbus_message_iter_get_basic(&amp;iter_ver, &amp;ver_code);
+					print_verbose(vformat(&quot;PortalDesktop: %s version %d detected, version %d required.&quot;, p_iface, ver_code, p_minimum_version));
+					supported = ver_code &gt;= p_minimum_version;
+				}
+				dbus_message_unref(reply);
+			}
+			dbus_message_unref(message);
+		}
+		dbus_connection_unref(bus);
+	}
+	return supported;
+}</pre></details></section><section><h2 id="f14"><code>bool FreeDesktopPortalDesktop::is_file_chooser_supported()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L592-L598">Строки 592–598</a> · Объявление или определение<p>Выражения возврата · <code>supported</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::is_file_chooser_supported</code></p><details><summary>Текст исходника</summary><pre>bool FreeDesktopPortalDesktop::is_file_chooser_supported() {
+	static int supported = -1;
+	if (supported == -1) {
+		supported = _is_interface_supported(BUS_INTERFACE_FILE_CHOOSER, 3);
+	}
+	return supported;
+}</pre></details></section><section><h2 id="f15"><code>bool FreeDesktopPortalDesktop::is_settings_supported()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L600-L606">Строки 600–606</a> · Объявление или определение<p>Выражения возврата · <code>supported</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::is_settings_supported</code></p><details><summary>Текст исходника</summary><pre>bool FreeDesktopPortalDesktop::is_settings_supported() {
+	static int supported = -1;
+	if (supported == -1) {
+		supported = _is_interface_supported(BUS_INTERFACE_SETTINGS, 1);
+	}
+	return supported;
+}</pre></details></section><section><h2 id="f16"><code>bool FreeDesktopPortalDesktop::is_screenshot_supported()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L608-L614">Строки 608–614</a> · Объявление или определение<p>Выражения возврата · <code>supported</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::is_screenshot_supported</code></p><details><summary>Текст исходника</summary><pre>bool FreeDesktopPortalDesktop::is_screenshot_supported() {
+	static int supported = -1;
+	if (supported == -1) {
+		supported = _is_interface_supported(BUS_INTERFACE_SCREENSHOT, 1);
+	}
+	return supported;
+}</pre></details></section><section><h2 id="f17"><code>bool FreeDesktopPortalDesktop::is_inhibit_supported()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L616-L623">Строки 616–623</a> · Объявление или определение<p>Выражения возврата · <code>supported</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::is_inhibit_supported</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>bool FreeDesktopPortalDesktop::is_inhibit_supported() {
+	static int supported = -1;
+	if (supported == -1) {
+		// If not sandboxed, prefer to use org.freedesktop.ScreenSaver
+		supported = OS::get_singleton()-&gt;is_sandboxed() &amp;&amp; _is_interface_supported(BUS_INTERFACE_INHIBIT, 1);
+	}
+	return supported;
+}</pre></details></section><section><h2 id="f18"><code>Error FreeDesktopPortalDesktop::make_request_token(String &amp; r_token)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L625-L634">Строки 625–634</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(rng.init(), FAILED, &quot;Failed to initialize random number generator.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(rng_err, rng_err, &quot;Failed to generate unique token.&quot;);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::make_request_token</code>, <code>rng.init</code>, <code>rng.get_random_bytes</code>, <code>String::hex_encode_buffer</code></p><details><summary>Текст исходника</summary><pre>Error FreeDesktopPortalDesktop::make_request_token(String &amp;r_token) {
+	CryptoCore::RandomGenerator rng;
+	ERR_FAIL_COND_V_MSG(rng.init(), FAILED, &quot;Failed to initialize random number generator.&quot;);
+	uint8_t uuid[64];
+	Error rng_err = rng.get_random_bytes(uuid, 64);
+	ERR_FAIL_COND_V_MSG(rng_err, rng_err, &quot;Failed to generate unique token.&quot;);
+
+	r_token = String::hex_encode_buffer(uuid, 64);
+	return OK;
+}</pre></details></section><section><h2 id="f19"><code>bool FreeDesktopPortalDesktop::send_request(DBusMessage * p_message,const String &amp; r_token,String &amp; r_response_path,String &amp; r_response_filter)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L636-L683">Строки 636–683</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::send_request</code>, <code>String::utf8</code>, <code>dbus_unique_name.replace_char</code>, <code>r_response_filter.utf8</code></p><details><summary>Текст исходника</summary><pre>bool FreeDesktopPortalDesktop::send_request(DBusMessage *p_message, const String &amp;r_token, String &amp;r_response_path, String &amp;r_response_filter) {
+	String dbus_unique_name = String::utf8(dbus_bus_get_unique_name(monitor_connection));
+
+	r_response_path = vformat(&quot;/org/freedesktop/portal/desktop/request/%s/%s&quot;, dbus_unique_name.replace_char(&#x27;.&#x27;, &#x27;_&#x27;).remove_char(&#x27;:&#x27;), r_token);
+	r_response_filter = vformat(&quot;type=&#x27;signal&#x27;,sender=&#x27;org.freedesktop.portal.Desktop&#x27;,path=&#x27;%s&#x27;,interface=&#x27;org.freedesktop.portal.Request&#x27;,member=&#x27;Response&#x27;,destination=&#x27;%s&#x27;&quot;, r_response_path, dbus_unique_name);
+
+	DBusError err;
+	dbus_error_init(&amp;err);
+
+	dbus_bus_add_match(monitor_connection, r_response_filter.utf8().get_data(), &amp;err);
+	if (dbus_error_is_set(&amp;err)) {
+		ERR_PRINT(vformat(&quot;Failed to add DBus match: %s.&quot;, String::utf8(err.message)));
+		dbus_error_free(&amp;err);
+		return false;
+	}
+
+	DBusMessage *reply = dbus_connection_send_with_reply_and_block(monitor_connection, p_message, DBUS_TIMEOUT_INFINITE, &amp;err);
+	dbus_message_unref(p_message);
+
+	if (!reply || dbus_error_is_set(&amp;err)) {
+		ERR_PRINT(vformat(&quot;Failed to send DBus message: %s.&quot;, String::utf8(err.message)));
+		dbus_error_free(&amp;err);
+		dbus_bus_remove_match(monitor_connection, r_response_filter.utf8().get_data(), &amp;err);
+		return false;
+	}
+
+	// Check request path matches our expectation
+	{
+		DBusMessageIter iter;
+		if (dbus_message_iter_init(reply, &amp;iter)) {
+			if (dbus_message_iter_get_arg_type(&amp;iter) == DBUS_TYPE_OBJECT_PATH) {
+				const char *new_path = nullptr;
+				dbus_message_iter_get_basic(&amp;iter, &amp;new_path);
+				if (String::utf8(new_path) != r_response_path) {
+					ERR_PRINT(vformat(&quot;Expected request path %s but actual path was %s.&quot;, r_response_path, new_path));
+					dbus_bus_remove_match(monitor_connection, r_response_filter.utf8().get_data(), &amp;err);
+					if (dbus_error_is_set(&amp;err)) {
+						ERR_PRINT(vformat(&quot;Failed to remove DBus match: %s.&quot;, String::utf8(err.message)));
+						dbus_error_free(&amp;err);
+					}
+					return false;
+				}
+			}
+		}
+	}
+	dbus_message_unref(reply);
+	return true;
+}</pre></details></section><section><h2 id="f20"><code>Error FreeDesktopPortalDesktop::file_dialog_show(DisplayServerEnums::WindowID p_window_id,const String &amp; p_xid,const String &amp; p_title,const String &amp; p_current_directory,const String &amp; p_root,const String &amp; p_filename,DisplayServerEnums::FileDialogMode p_mode,const Vector&lt;String&gt; &amp; p_filters,const TypedArray&lt;Dictionary&gt; &amp; p_options,const Callable &amp; p_callback,bool p_options_in_cb)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L685-L783">Строки 685–783</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(int(p_mode), DisplayServerEnums::FILE_DIALOG_MODE_SAVE_MAX, FAILED);</code>, <code>ERR_FAIL_NULL_V(monitor_connection, FAILED);</code></p><p>Выражения возврата · <code>FAILED</code>, <code>err</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::file_dialog_show</code>, <code>p_filters.size</code>, <code>tokens.size</code>, <code>flt.is_empty</code>, <code>mime.is_empty</code>, <code>filter_exts.push_back</code>, <code>filter_mimes.push_back</code>, <code>filter_names.push_back</code></p><details><summary>Текст исходника</summary><pre>Error FreeDesktopPortalDesktop::file_dialog_show(DisplayServerEnums::WindowID p_window_id, const String &amp;p_xid, const String &amp;p_title, const String &amp;p_current_directory, const String &amp;p_root, const String &amp;p_filename, DisplayServerEnums::FileDialogMode p_mode, const Vector&lt;String&gt; &amp;p_filters, const TypedArray&lt;Dictionary&gt; &amp;p_options, const Callable &amp;p_callback, bool p_options_in_cb) {
+	if (unsupported) {
+		return FAILED;
+	}
+
+	ERR_FAIL_INDEX_V(int(p_mode), DisplayServerEnums::FILE_DIALOG_MODE_SAVE_MAX, FAILED);
+	ERR_FAIL_NULL_V(monitor_connection, FAILED);
+
+	Vector&lt;String&gt; filter_names;
+	Vector&lt;String&gt; filter_exts;
+	Vector&lt;String&gt; filter_mimes;
+	for (int i = 0; i &lt; p_filters.size(); i++) {
+		Vector&lt;String&gt; tokens = p_filters[i].split(&quot;;&quot;);
+		if (tokens.size() &gt;= 1) {
+			String flt = tokens[0].strip_edges();
+			String mime = (tokens.size() &gt;= 3) ? tokens[2].strip_edges() : String();
+			if (!flt.is_empty() || !mime.is_empty()) {
+				if (tokens.size() &gt;= 2) {
+					if (flt == &quot;*.*&quot;) {
+						filter_exts.push_back(&quot;*&quot;);
+					} else {
+						filter_exts.push_back(flt);
+					}
+					filter_mimes.push_back(mime);
+					filter_names.push_back(tokens[1]);
+				} else {
+					if (flt == &quot;*.*&quot;) {
+						filter_exts.push_back(&quot;*&quot;);
+						filter_names.push_back(RTR(&quot;All Files&quot;) + &quot; (*.*)&quot;);
+					} else {
+						filter_exts.push_back(flt);
+						filter_names.push_back(flt);
+					}
+					filter_mimes.push_back(mime);
+				}
+			}
+		}
+	}
+	if (filter_names.is_empty()) {
+		filter_exts.push_back(&quot;*&quot;);
+		filter_mimes.push_back(&quot;&quot;);
+		filter_names.push_back(RTR(&quot;All Files&quot;) + &quot; (*.*)&quot;);
+	}
+
+	// Open connection and add signal handler.
+	FileDialogData fd;
+	fd.callback = p_callback;
+	fd.prev_focus = p_window_id;
+	fd.filter_names = filter_names;
+	fd.opt_in_cb = p_options_in_cb;
+
+	String token;
+	Error err = make_request_token(token);
+	if (err != OK) {
+		return err;
+	}
+
+	// Generate FileChooser message.
+	const char *method = nullptr;
+	if (p_mode == DisplayServerEnums::FILE_DIALOG_MODE_SAVE_FILE) {
+		method = &quot;SaveFile&quot;;
+	} else {
+		method = &quot;OpenFile&quot;;
+	}
+
+	DBusMessage *message = dbus_message_new_method_call(BUS_OBJECT_NAME, BUS_OBJECT_PATH, BUS_INTERFACE_FILE_CHOOSER, method);
+	{
+		DBusMessageIter iter;
+		dbus_message_iter_init_append(message, &amp;iter);
+
+		append_dbus_string(&amp;iter, p_xid);
+		append_dbus_string(&amp;iter, p_title);
+
+		DBusMessageIter arr_iter;
+		dbus_message_iter_open_container(&amp;iter, DBUS_TYPE_ARRAY, &quot;{sv}&quot;, &amp;arr_iter);
+
+		append_dbus_dict_string(&amp;arr_iter, &quot;handle_token&quot;, token);
+		append_dbus_dict_bool(&amp;arr_iter, &quot;multiple&quot;, p_mode == DisplayServerEnums::FILE_DIALOG_MODE_OPEN_FILES);
+		append_dbus_dict_bool(&amp;arr_iter, &quot;directory&quot;, p_mode == DisplayServerEnums::FILE_DIALOG_MODE_OPEN_DIR);
+		append_dbus_dict_filters(&amp;arr_iter, filter_names, filter_exts, filter_mimes);
+
+		append_dbus_dict_options(&amp;arr_iter, p_options, fd.option_ids);
+		append_dbus_dict_string(&amp;arr_iter, &quot;current_folder&quot;, p_current_directory, true);
+		if (p_mode == DisplayServerEnums::FILE_DIALOG_MODE_SAVE_FILE) {
+			append_dbus_dict_string(&amp;arr_iter, &quot;current_name&quot;, p_filename);
+		}
+
+		dbus_message_iter_close_container(&amp;iter, &amp;arr_iter);
+	}
+
+	if (!send_request(message, token, fd.path, fd.filter)) {
+		return FAILED;
+	}
+
+	MutexLock lock(file_dialog_mutex);
+	file_dialogs.push_back(fd);
+
+	return OK;
+}</pre></details></section><section><h2 id="f21"><code>bool FreeDesktopPortalDesktop::inhibit(const String &amp; p_xid)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L785-L826">Строки 785–826</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(!inhibit_path.is_empty(), false, &quot;Another inhibit request is already open.&quot;);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::inhibit</code>, <code>inhibit_path.is_empty</code></p><details><summary>Текст исходника</summary><pre>bool FreeDesktopPortalDesktop::inhibit(const String &amp;p_xid) {
+	if (unsupported) {
+		return false;
+	}
+
+	MutexLock lock(inhibit_mutex);
+	ERR_FAIL_COND_V_MSG(!inhibit_path.is_empty(), false, &quot;Another inhibit request is already open.&quot;);
+
+	String token;
+	if (make_request_token(token) != OK) {
+		return false;
+	}
+
+	DBusMessage *message = dbus_message_new_method_call(BUS_OBJECT_NAME, BUS_OBJECT_PATH, BUS_INTERFACE_INHIBIT, &quot;Inhibit&quot;);
+	{
+		DBusMessageIter iter;
+		dbus_message_iter_init_append(message, &amp;iter);
+
+		append_dbus_string(&amp;iter, p_xid);
+
+		dbus_uint32_t flags = INHIBIT_FLAG_IDLE;
+		dbus_message_iter_append_basic(&amp;iter, DBUS_TYPE_UINT32, &amp;flags);
+
+		{
+			DBusMessageIter arr_iter;
+			dbus_message_iter_open_container(&amp;iter, DBUS_TYPE_ARRAY, &quot;{sv}&quot;, &amp;arr_iter);
+
+			append_dbus_dict_string(&amp;arr_iter, &quot;handle_token&quot;, token);
+
+			const char *reason = &quot;Running Godot Engine Project&quot;;
+			append_dbus_dict_string(&amp;arr_iter, &quot;reason&quot;, reason);
+
+			dbus_message_iter_close_container(&amp;iter, &amp;arr_iter);
+		}
+	}
+
+	if (!send_request(message, token, inhibit_path, inhibit_filter)) {
+		return false;
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f22"><code>void FreeDesktopPortalDesktop::uninhibit()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L828-L857">Строки 828–857</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(inhibit_path.is_empty(), &quot;No inhibit request is active.&quot;);</code></p><p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::uninhibit</code>, <code>inhibit_path.is_empty</code>, <code>inhibit_path.utf8</code>, <code>String::utf8</code>, <code>inhibit_filter.utf8</code>, <code>inhibit_path.clear</code>, <code>inhibit_filter.clear</code></p><details><summary>Текст исходника</summary><pre>void FreeDesktopPortalDesktop::uninhibit() {
+	if (unsupported) {
+		return;
+	}
+
+	MutexLock lock(inhibit_mutex);
+	ERR_FAIL_COND_MSG(inhibit_path.is_empty(), &quot;No inhibit request is active.&quot;);
+
+	DBusError error;
+	dbus_error_init(&amp;error);
+
+	DBusMessage *message = dbus_message_new_method_call(BUS_OBJECT_NAME, inhibit_path.utf8().get_data(), BUS_INTERFACE_REQUEST, &quot;Close&quot;);
+	DBusMessage *reply = dbus_connection_send_with_reply_and_block(monitor_connection, message, DBUS_TIMEOUT_USE_DEFAULT, &amp;error);
+	dbus_message_unref(message);
+	if (dbus_error_is_set(&amp;error)) {
+		ERR_PRINT(vformat(&quot;Failed to uninhibit: %s.&quot;, String::utf8(error.message)));
+		dbus_error_free(&amp;error);
+	} else if (reply) {
+		dbus_message_unref(reply);
+	}
+
+	dbus_bus_remove_match(monitor_connection, inhibit_filter.utf8().get_data(), &amp;error);
+	if (dbus_error_is_set(&amp;error)) {
+		ERR_PRINT(vformat(&quot;Failed to remove match: %s.&quot;, String::utf8(error.message)));
+		dbus_error_free(&amp;error);
+	}
+
+	inhibit_path.clear();
+	inhibit_filter.clear();
+}</pre></details></section><section><h2 id="f23"><code>void FreeDesktopPortalDesktop::process_callbacks()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L859-L903">Строки 859–903</a> · Объявление или определение<p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::process_callbacks</code>, <code>pending_file_cbs.is_empty</code>, <code>pending_file_cbs.front</code>, <code>pending_file_cbs.pop_front</code>, <code>callback.callp</code>, <code>Variant::get_callable_error_text</code>, <code>pending_color_cbs.is_empty</code>, <code>pending_color_cbs.front</code></p><details><summary>Текст исходника</summary><pre>void FreeDesktopPortalDesktop::process_callbacks() {
+	{
+		MutexLock lock(file_dialog_mutex);
+		while (!pending_file_cbs.is_empty()) {
+			FileDialogCallback cb = pending_file_cbs.front()-&gt;get();
+			pending_file_cbs.pop_front();
+
+			if (cb.opt_in_cb) {
+				Variant ret;
+				Callable::CallError ce;
+				const Variant *args[4] = { &amp;cb.status, &amp;cb.files, &amp;cb.index, &amp;cb.options };
+
+				cb.callback.callp(args, 4, ret, ce);
+				if (ce.error != Callable::CallError::CALL_OK) {
+					ERR_PRINT(vformat(&quot;Failed to execute file dialog callback: %s.&quot;, Variant::get_callable_error_text(cb.callback, args, 4, ce)));
+				}
+			} else {
+				Variant ret;
+				Callable::CallError ce;
+				const Variant *args[3] = { &amp;cb.status, &amp;cb.files, &amp;cb.index };
+
+				cb.callback.callp(args, 3, ret, ce);
+				if (ce.error != Callable::CallError::CALL_OK) {
+					ERR_PRINT(vformat(&quot;Failed to execute file dialog callback: %s.&quot;, Variant::get_callable_error_text(cb.callback, args, 3, ce)));
+				}
+			}
+		}
+	}
+	{
+		MutexLock lock(color_picker_mutex);
+		while (!pending_color_cbs.is_empty()) {
+			ColorPickerCallback cb = pending_color_cbs.front()-&gt;get();
+			pending_color_cbs.pop_front();
+
+			Variant ret;
+			Callable::CallError ce;
+			const Variant *args[2] = { &amp;cb.status, &amp;cb.color };
+
+			cb.callback.callp(args, 2, ret, ce);
+			if (ce.error != Callable::CallError::CALL_OK) {
+				ERR_PRINT(vformat(&quot;Failed to execute color picker callback: %s.&quot;, Variant::get_callable_error_text(cb.callback, args, 2, ce)));
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f24"><code>void FreeDesktopPortalDesktop::_thread_monitor(void * p_ud)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L905-L1020">Строки 905–1020</a> · Объявление или определение<p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::_thread_monitor</code>, <code>monitor_thread_abort.is_set</code>, <code>String::utf8</code>, <code>file_dialogs.size</code>, <code>callback.is_valid</code>, <code>pending_file_cbs.push_back</code>, <code>DisplayServer::get_singleton</code>, <code>filter.utf8</code></p><details><summary>Текст исходника</summary><pre>void FreeDesktopPortalDesktop::_thread_monitor(void *p_ud) {
+	FreeDesktopPortalDesktop *portal = (FreeDesktopPortalDesktop *)p_ud;
+
+	while (!portal-&gt;monitor_thread_abort.is_set()) {
+		if (portal-&gt;monitor_connection) {
+			while (true) {
+				DBusMessage *msg = dbus_connection_pop_message(portal-&gt;monitor_connection);
+				if (!msg) {
+					break;
+				} else if (dbus_message_is_signal(msg, &quot;org.freedesktop.portal.Settings&quot;, &quot;SettingChanged&quot;)) {
+					DBusMessageIter iter;
+					if (dbus_message_iter_init(msg, &amp;iter)) {
+						const char *value;
+						dbus_message_iter_get_basic(&amp;iter, &amp;value);
+						String name_space = String::utf8(value);
+						dbus_message_iter_next(&amp;iter);
+						dbus_message_iter_get_basic(&amp;iter, &amp;value);
+						String key = String::utf8(value);
+
+						if (name_space == &quot;org.freedesktop.appearance&quot; &amp;&amp; (key == &quot;color-scheme&quot; || key == &quot;accent-color&quot;)) {
+							callable_mp(portal, &amp;FreeDesktopPortalDesktop::_system_theme_changed_callback).call_deferred();
+						}
+					}
+				} else if (dbus_message_is_signal(msg, &quot;org.freedesktop.portal.Request&quot;, &quot;Response&quot;)) {
+					String path = String::utf8(dbus_message_get_path(msg));
+					{
+						MutexLock lock(portal-&gt;file_dialog_mutex);
+						for (int i = 0; i &lt; portal-&gt;file_dialogs.size(); i++) {
+							FreeDesktopPortalDesktop::FileDialogData &amp;fd = portal-&gt;file_dialogs.write[i];
+							if (fd.path == path) {
+								DBusMessageIter iter;
+								if (dbus_message_iter_init(msg, &amp;iter)) {
+									bool cancel = false;
+									Vector&lt;String&gt; uris;
+									Dictionary options;
+									int index = 0;
+									file_chooser_parse_response(&amp;iter, fd.filter_names, fd.option_ids, cancel, uris, index, options);
+
+									if (fd.callback.is_valid()) {
+										FileDialogCallback cb;
+										cb.callback = fd.callback;
+										cb.status = !cancel;
+										cb.files = uris;
+										cb.index = index;
+										cb.options = options;
+										cb.opt_in_cb = fd.opt_in_cb;
+										portal-&gt;pending_file_cbs.push_back(cb);
+									}
+									if (fd.prev_focus != DisplayServerEnums::INVALID_WINDOW_ID) {
+										callable_mp(DisplayServer::get_singleton(), &amp;DisplayServer::window_move_to_foreground).call_deferred(fd.prev_focus);
+									}
+								}
+
+								DBusError err;
+								dbus_error_init(&amp;err);
+								dbus_bus_remove_match(portal-&gt;monitor_connection, fd.filter.utf8().get_data(), &amp;err);
+								dbus_error_free(&amp;err);
+
+								portal-&gt;file_dialogs.remove_at(i);
+								break;
+							}
+						}
+					}
+					{
+						MutexLock lock(portal-&gt;color_picker_mutex);
+						for (int i = 0; i &lt; portal-&gt;color_pickers.size(); i++) {
+							FreeDesktopPortalDesktop::ColorPickerData &amp;cd = portal-&gt;color_pickers.write[i];
+							if (cd.path == path) {
+								DBusMessageIter iter;
+								if (dbus_message_iter_init(msg, &amp;iter)) {
+									bool cancel = false;
+									Color c;
+									color_picker_parse_response(&amp;iter, cancel, c);
+
+									if (cd.callback.is_valid()) {
+										ColorPickerCallback cb;
+										cb.callback = cd.callback;
+										cb.color = c;
+										cb.status = !cancel;
+										portal-&gt;pending_color_cbs.push_back(cb);
+									}
+								}
+
+								DBusError err;
+								dbus_error_init(&amp;err);
+								dbus_bus_remove_match(portal-&gt;monitor_connection, cd.filter.utf8().get_data(), &amp;err);
+								dbus_error_free(&amp;err);
+
+								portal-&gt;color_pickers.remove_at(i);
+								break;
+							}
+						}
+					}
+					{
+						MutexLock lock(portal-&gt;inhibit_mutex);
+						if (portal-&gt;inhibit_path == path) {
+							DBusMessageIter iter;
+							if (dbus_message_iter_init(msg, &amp;iter) &amp;&amp; dbus_message_iter_get_arg_type(&amp;iter) == DBUS_TYPE_UINT32) {
+								dbus_uint32_t resp_code;
+								dbus_message_iter_get_basic(&amp;iter, &amp;resp_code);
+								if (resp_code != 0) {
+									// The protocol does not give any further details
+									ERR_PRINT(vformat(&quot;Inhibit portal request failed with reason %u.&quot;, resp_code));
+								}
+							}
+						}
+					}
+				}
+				dbus_message_unref(msg);
+			}
+			dbus_connection_read_write(portal-&gt;monitor_connection, 0);
+		}
+
+		OS::get_singleton()-&gt;delay_usec(50&#x27;000);
+	}
+}</pre></details></section><section><h2 id="f25"><code>void FreeDesktopPortalDesktop::_system_theme_changed_callback()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L1022-L1031">Строки 1022–1031</a> · Объявление или определение<p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::_system_theme_changed_callback</code>, <code>system_theme_changed.is_valid</code>, <code>system_theme_changed.callp</code>, <code>Variant::get_callable_error_text</code></p><details><summary>Текст исходника</summary><pre>void FreeDesktopPortalDesktop::_system_theme_changed_callback() {
+	if (system_theme_changed.is_valid()) {
+		Variant ret;
+		Callable::CallError ce;
+		system_theme_changed.callp(nullptr, 0, ret, ce);
+		if (ce.error != Callable::CallError::CALL_OK) {
+			ERR_PRINT(vformat(&quot;Failed to execute system theme changed callback: %s.&quot;, Variant::get_callable_error_text(system_theme_changed, nullptr, 0, ce)));
+		}
+	}
+}</pre></details></section><section><h2 id="f26"><code>FreeDesktopPortalDesktop::FreeDesktopPortalDesktop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L1033-L1054">Строки 1033–1054</a> · Объявление или определение<p>Вызовы в исходнике · <code>FreeDesktopPortalDesktop::FreeDesktopPortalDesktop</code>, <code>theme_path.utf8</code>, <code>monitor_thread_abort.clear</code>, <code>monitor_thread.start</code></p><details><summary>Текст исходника</summary><pre>FreeDesktopPortalDesktop::FreeDesktopPortalDesktop() {
+	DBusError err;
+	dbus_error_init(&amp;err);
+	monitor_connection = dbus_bus_get(DBUS_BUS_SESSION, &amp;err);
+	if (dbus_error_is_set(&amp;err)) {
+		dbus_error_free(&amp;err);
+	} else {
+		theme_path = &quot;type=&#x27;signal&#x27;,sender=&#x27;org.freedesktop.portal.Desktop&#x27;,interface=&#x27;org.freedesktop.portal.Settings&#x27;,member=&#x27;SettingChanged&#x27;&quot;;
+		dbus_bus_add_match(monitor_connection, theme_path.utf8().get_data(), &amp;err);
+		if (dbus_error_is_set(&amp;err)) {
+			dbus_error_free(&amp;err);
+			dbus_connection_unref(monitor_connection);
+			monitor_connection = nullptr;
+		}
+		dbus_connection_read_write(monitor_connection, 0);
+	}
+
+	if (!unsupported) {
+		monitor_thread_abort.clear();
+		monitor_thread.start(FreeDesktopPortalDesktop::_thread_monitor, this);
+	}
+}</pre></details></section><section><h2 id="f27"><code>FreeDesktopPortalDesktop::~FreeDesktopPortalDesktop()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/freedesktop_portal_desktop.cpp#L1056-L1074">Строки 1056–1074</a> · Объявление или определение<p>Вызовы в исходнике · <code>monitor_thread_abort.set</code>, <code>monitor_thread.is_started</code>, <code>monitor_thread.wait_to_finish</code>, <code>filter.utf8</code>, <code>theme_path.utf8</code></p><details><summary>Текст исходника</summary><pre>FreeDesktopPortalDesktop::~FreeDesktopPortalDesktop() {
+	monitor_thread_abort.set();
+	if (monitor_thread.is_started()) {
+		monitor_thread.wait_to_finish();
+	}
+
+	if (monitor_connection) {
+		DBusError err;
+		for (FreeDesktopPortalDesktop::FileDialogData &amp;fd : file_dialogs) {
+			dbus_error_init(&amp;err);
+			dbus_bus_remove_match(monitor_connection, fd.filter.utf8().get_data(), &amp;err);
+			dbus_error_free(&amp;err);
+		}
+		dbus_error_init(&amp;err);
+		dbus_bus_remove_match(monitor_connection, theme_path.utf8().get_data(), &amp;err);
+		dbus_error_free(&amp;err);
+		dbus_connection_unref(monitor_connection);
+	}
+}</pre></details></section></main></html>

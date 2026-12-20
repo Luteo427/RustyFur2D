@@ -1,0 +1,95 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/dds/tests/test_dds.h</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/dds/tests/test_dds.h</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/dds/tests/test_dds.h">Файл в релизе</a><section><h2 id="f0"><code>String TestDDS::init(const String &amp; p_test,const String &amp; p_copy_target=String ())</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/dds/tests/test_dds.h#L43-L76">Строки 43–76</a> · Объявление или определение<p>Выражения возврата · <code>old_resource_path</code></p><p>Вызовы в исходнике · <code>TestProjectSettingsInternalsAccessor::resource_path</code>, <code>TestUtils::get_temp_path</code>, <code>p_test.get_file</code>, <code>ProjectSettings::get_singleton</code>, <code>ps-&gt;setup</code>, <code>DirAccess::create</code>, <code>da-&gt;make_dir_recursive</code>, <code>ps-&gt;globalize_path</code></p><details><summary>Текст исходника</summary><pre>String init(const String &amp;p_test, const String &amp;p_copy_target = String()) {
+	String old_resource_path = TestProjectSettingsInternalsAccessor::resource_path();
+	Error err;
+	// Setup project settings with `res://` set to a temporary path.
+	String project_folder = TestUtils::get_temp_path(p_test.get_file().get_basename());
+	TestProjectSettingsInternalsAccessor::resource_path() = project_folder;
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	err = ps-&gt;setup(project_folder, String(), true);
+
+	// Create the imported files folder as the editor import process expects it to exist.
+	Ref&lt;DirAccess&gt; da = DirAccess::create(DirAccess::ACCESS_RESOURCES);
+	da-&gt;make_dir_recursive(ps-&gt;globalize_path(ps-&gt;get_imported_files_path()));
+
+	if (p_copy_target.is_empty()) {
+		return old_resource_path;
+	}
+
+	// Copy all the necessary test data files to the res:// directory.
+	String test_data = String(&quot;tests/data&quot;).path_join(p_test);
+	da = DirAccess::open(test_data);
+	CHECK_MESSAGE(da.is_valid(), &quot;Unable to open folder.&quot;);
+	da-&gt;list_dir_begin();
+	for (String item = da-&gt;get_next(); !item.is_empty(); item = da-&gt;get_next()) {
+		if (!FileAccess::exists(test_data.path_join(item))) {
+			continue;
+		}
+		Ref&lt;FileAccess&gt; output = FileAccess::open(p_copy_target.path_join(item), FileAccess::WRITE, &amp;err);
+		CHECK_MESSAGE(err == OK, &quot;Unable to open output file.&quot;);
+		output-&gt;store_buffer(FileAccess::get_file_as_bytes(test_data.path_join(item)));
+		output-&gt;close();
+	}
+	da-&gt;list_dir_end();
+	return old_resource_path;
+}</pre></details></section><section><h2 id="f1"><code>TEST_CASE (&quot;[SceneTree][DDSSaver] Save DDS - Save valid image with mipmap&quot;*) TestDDS::doctest::skip(true)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/dds/tests/test_dds.h#L78-L99">Строки 78–99</a> · Объявление или определение<p>Вызовы в исходнике · <code>doctest::skip</code>, <code>Image::create_empty</code>, <code>image-&gt;fill</code>, <code>image-&gt;generate_mipmaps</code>, <code>image-&gt;compress_from_channels</code>, <code>loaded_image.instantiate</code>, <code>FileAccess::get_file_as_bytes</code>, <code>loaded_image-&gt;load_dds_from_buffer</code></p><details><summary>Текст исходника</summary><pre>TEST_CASE(&quot;[SceneTree][DDSSaver] Save DDS - Save valid image with mipmap&quot; * doctest::skip(true)) {
+	String old_resource_path = init(&quot;save_dds_valid_image_with_mipmap&quot;);
+	Ref&lt;Image&gt; image = Image::create_empty(4, 4, false, Image::FORMAT_RGBA8);
+	image-&gt;fill(Color(1, 0, 0)); // Fill with red color
+	image-&gt;generate_mipmaps();
+	image-&gt;compress_from_channels(Image::COMPRESS_S3TC, Image::USED_CHANNELS_RGBA);
+	Error err = save_dds(&quot;res://valid_image_with_mipmap.dds&quot;, image);
+	CHECK(err == OK);
+
+	Ref&lt;Image&gt; loaded_image;
+	loaded_image.instantiate();
+	Vector&lt;uint8_t&gt; buffer = FileAccess::get_file_as_bytes(&quot;res://valid_image_with_mipmap.dds&quot;, &amp;err);
+	CHECK(err == OK);
+	err = loaded_image-&gt;load_dds_from_buffer(buffer);
+	CHECK(err == OK);
+	Dictionary metrics = image-&gt;compute_image_metrics(loaded_image, false);
+	CHECK(metrics.size() &gt; 0);
+	CHECK_MESSAGE(metrics.has(&quot;root_mean_squared&quot;), &quot;Metrics dictionary contains &#x27;root_mean_squared&#x27;.&quot;);
+	float rms = metrics[&quot;root_mean_squared&quot;];
+	CHECK(rms == 0.0f);
+	TestProjectSettingsInternalsAccessor::resource_path() = old_resource_path;
+}</pre></details></section><section><h2 id="f2"><code>TEST_CASE (&quot;[SceneTree][DDSSaver] Save DDS - Save valid image with BPTC and S3TC compression&quot;*) TestDDS::doctest::skip(true)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/dds/tests/test_dds.h#L101-L141">Строки 101–141</a> · Объявление или определение<p>Вызовы в исходнике · <code>doctest::skip</code>, <code>Image::create_empty</code>, <code>image_bptc-&gt;fill</code>, <code>image_bptc-&gt;compress_from_channels</code>, <code>image_bptc-&gt;save_dds</code>, <code>image_s3tc-&gt;fill</code>, <code>image_s3tc-&gt;compress_from_channels</code>, <code>image_s3tc-&gt;save_dds</code></p><details><summary>Текст исходника</summary><pre>TEST_CASE(&quot;[SceneTree][DDSSaver] Save DDS - Save valid image with BPTC and S3TC compression&quot; * doctest::skip(true)) {
+	String old_resource_path = init(&quot;save_dds_valid_image_bptc_s3tc&quot;);
+	Ref&lt;Image&gt; image_bptc = Image::create_empty(4, 4, false, Image::FORMAT_RGBA8);
+	image_bptc-&gt;fill(Color(0, 0, 1)); // Fill with blue color
+	image_bptc-&gt;compress_from_channels(Image::COMPRESS_BPTC, Image::USED_CHANNELS_RGBA);
+	Error err_bptc = image_bptc-&gt;save_dds(&quot;res://valid_image_bptc.dds&quot;);
+	CHECK(err_bptc == OK);
+
+	Ref&lt;Image&gt; image_s3tc = Image::create_empty(4, 4, false, Image::FORMAT_RGBA8);
+	image_s3tc-&gt;fill(Color(1, 1, 1)); // Fill with white color
+	image_s3tc-&gt;compress_from_channels(Image::COMPRESS_S3TC, Image::USED_CHANNELS_RGBA);
+	Error err_s3tc = image_s3tc-&gt;save_dds(&quot;res://valid_image_s3tc_combined.dds&quot;);
+	CHECK(err_s3tc == OK);
+
+	// Validate BPTC image
+	Ref&lt;Image&gt; loaded_image_bptc;
+	loaded_image_bptc.instantiate();
+	Vector&lt;uint8_t&gt; buffer_bptc = FileAccess::get_file_as_bytes(&quot;res://valid_image_bptc.dds&quot;, &amp;err_bptc);
+	CHECK(err_bptc == OK);
+	err_bptc = loaded_image_bptc-&gt;load_dds_from_buffer(buffer_bptc);
+	CHECK(err_bptc == OK);
+	Dictionary metrics_bptc = image_bptc-&gt;compute_image_metrics(loaded_image_bptc, false);
+	CHECK(metrics_bptc.size() &gt; 0);
+	CHECK_MESSAGE(metrics_bptc.has(&quot;root_mean_squared&quot;), &quot;Metrics dictionary contains &#x27;root_mean_squared&#x27; for BPTC.&quot;);
+	float rms_bptc = metrics_bptc[&quot;root_mean_squared&quot;];
+	CHECK(rms_bptc == 0.0f);
+
+	// Validate S3TC image
+	Ref&lt;Image&gt; loaded_image_s3tc;
+	loaded_image_s3tc.instantiate();
+	Vector&lt;uint8_t&gt; buffer_s3tc = FileAccess::get_file_as_bytes(&quot;res://valid_image_s3tc_combined.dds&quot;, &amp;err_s3tc);
+	CHECK(err_s3tc == OK);
+	err_s3tc = loaded_image_s3tc-&gt;load_dds_from_buffer(buffer_s3tc);
+	CHECK(err_s3tc == OK);
+	Dictionary metrics_s3tc = image_s3tc-&gt;compute_image_metrics(loaded_image_s3tc, false);
+	CHECK(metrics_s3tc.size() &gt; 0);
+	CHECK_MESSAGE(metrics_s3tc.has(&quot;root_mean_squared&quot;), &quot;Metrics dictionary contains &#x27;root_mean_squared&#x27; for S3TC.&quot;);
+	float rms_s3tc = metrics_s3tc[&quot;root_mean_squared&quot;];
+	CHECK(rms_s3tc == 0.0f);
+	TestProjectSettingsInternalsAccessor::resource_path() = old_resource_path;
+}</pre></details></section></main></html>

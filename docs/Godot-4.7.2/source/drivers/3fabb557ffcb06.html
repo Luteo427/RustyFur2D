@@ -1,0 +1,742 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/gles3/storage/light_storage.h</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/gles3/storage/light_storage.h</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h">Файл в релизе</a><section><h2 id="f0"><code>GLES3::LightInstance::LightInstance()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L113">Строки 113–113</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	LightInstance() {}</pre></details></section><section><h2 id="f1"><code>light_instance_get_gl_id(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L208-L638">Строки 208–638</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);</code>, <code>ERR_FAIL_NULL_V(light, 0);</code>, <code>ERR_FAIL_NULL_V(light, RID());</code>, <code>ERR_FAIL_NULL_V(light, Color());</code></p><p>Выражения возврата · <code>light-&gt;type</code>, <code>light-&gt;param[p_param]</code>, <code>light-&gt;projector</code>, <code>light-&gt;color</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code>, <code>light_owner.owns</code>, <code>TextureStorage::get_singleton</code>, <code>light_instance_owner.get_or_null</code>, <code>light_instance_owner.owns</code>, <code>p_position.distance_to</code>, <code>shadow_atlases.has</code>, <code>shadow_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>class LightStorage : public RendererLightStorage {
+public:
+	enum ShadowAtlastQuadrant : uint32_t {
+		QUADRANT_SHIFT = 27,
+		OMNI_LIGHT_FLAG = 1 &lt;&lt; 26,
+		SHADOW_INDEX_MASK = OMNI_LIGHT_FLAG - 1,
+		SHADOW_INVALID = 0xFFFFFFFF
+	};
+
+private:
+	static LightStorage *singleton;
+
+	/* LIGHT */
+	mutable RID_Owner&lt;Light, true&gt; light_owner;
+
+	/* Light instance */
+	mutable RID_Owner&lt;LightInstance&gt; light_instance_owner;
+
+	/* REFLECTION PROBE */
+	mutable RID_Owner&lt;ReflectionProbe, true&gt; reflection_probe_owner;
+
+	/* REFLECTION ATLAS */
+	mutable RID_Owner&lt;ReflectionAtlas&gt; reflection_atlas_owner;
+
+	/* REFLECTION PROBE INSTANCE */
+
+	mutable RID_Owner&lt;ReflectionProbeInstance&gt; reflection_probe_instance_owner;
+
+	/* LIGHTMAP */
+	float lightmap_probe_capture_update_speed = 4;
+
+	mutable RID_Owner&lt;Lightmap, true&gt; lightmap_owner;
+
+	/* LIGHTMAP INSTANCE */
+
+	mutable RID_Owner&lt;LightmapInstance&gt; lightmap_instance_owner;
+
+	/* SHADOW ATLAS */
+
+	// Note: The ShadowAtlas in the OpenGL is virtual. Each light gets assigned its
+	// own texture which is the same size as it would be if it were in a real atlas.
+	// This allows us to maintain the same behavior as the other renderers.
+
+	struct ShadowAtlas {
+		struct Quadrant {
+			uint32_t subdivision = 0;
+
+			struct Shadow {
+				RID owner;
+				bool owner_is_omni = false;
+				uint64_t version = 0;
+				uint64_t alloc_tick = 0;
+
+				Shadow() {}
+			};
+
+			Vector&lt;Shadow&gt; shadows;
+			LocalVector&lt;GLuint&gt; textures;
+			LocalVector&lt;GLuint&gt; fbos;
+
+			Quadrant() {}
+		} quadrants[4];
+
+		// Ordered from smallest (worst) shadow size to largest (best).
+		int size_order[4] = { 0, 1, 2, 3 };
+		uint32_t smallest_subdiv = 0;
+
+		int size = 0;
+		bool use_16_bits = true;
+
+		GLuint debug_texture = 0;
+		GLuint debug_fbo = 0;
+
+		HashMap&lt;RID, uint32_t&gt; shadow_owners;
+	};
+
+	uint64_t shadow_atlas_realloc_tolerance_msec = 500;
+	RID_Owner&lt;ShadowAtlas&gt; shadow_atlas_owner;
+
+	void _shadow_atlas_invalidate_shadow(ShadowAtlas::Quadrant::Shadow *p_shadow, RID p_atlas, ShadowAtlas *p_shadow_atlas, uint32_t p_quadrant, uint32_t p_shadow_idx);
+	bool _shadow_atlas_find_shadow(ShadowAtlas *shadow_atlas, int *p_in_quadrants, int p_quadrant_count, int p_current_subdiv, uint64_t p_tick, bool p_omni, int &amp;r_quadrant, int &amp;r_shadow);
+
+	/* DIRECTIONAL SHADOW */
+
+	struct DirectionalShadow {
+		GLuint depth = 0;
+		GLuint fbo = 0;
+
+		int light_count = 0;
+		int size = 0;
+		bool use_16_bits = true;
+		int current_light = 0;
+	} directional_shadow;
+
+public:
+	static LightStorage *get_singleton();
+
+	LightStorage();
+	virtual ~LightStorage();
+
+	/* Light API */
+
+	Light *get_light(RID p_rid) { return light_owner.get_or_null(p_rid); }
+	bool owns_light(RID p_rid) { return light_owner.owns(p_rid); }
+
+	void _light_initialize(RID p_rid, RSE::LightType p_type);
+
+	virtual RID directional_light_allocate() override;
+	virtual void directional_light_initialize(RID p_rid) override;
+	virtual RID omni_light_allocate() override;
+	virtual void omni_light_initialize(RID p_rid) override;
+	virtual RID spot_light_allocate() override;
+	virtual void spot_light_initialize(RID p_rid) override;
+	virtual RID area_light_allocate() override;
+	virtual void area_light_initialize(RID p_rid) override;
+
+	virtual void light_free(RID p_rid) override;
+
+	virtual void light_set_color(RID p_light, const Color &amp;p_color) override;
+	virtual void light_set_param(RID p_light, RSE::LightParam p_param, float p_value) override;
+	virtual void light_set_shadow(RID p_light, bool p_enabled) override;
+	virtual void light_set_projector(RID p_light, RID p_texture) override;
+	virtual void light_set_negative(RID p_light, bool p_enable) override;
+	virtual void light_set_cull_mask(RID p_light, uint32_t p_mask) override;
+	virtual void light_set_distance_fade(RID p_light, bool p_enabled, float p_begin, float p_shadow, float p_length) override;
+	virtual void light_set_reverse_cull_face_mode(RID p_light, bool p_enabled) override;
+	virtual void light_set_shadow_caster_mask(RID p_light, uint32_t p_caster_mask) override;
+	virtual uint32_t light_get_shadow_caster_mask(RID p_light) const override;
+	virtual void light_set_bake_mode(RID p_light, RSE::LightBakeMode p_bake_mode) override;
+	virtual void light_set_max_sdfgi_cascade(RID p_light, uint32_t p_cascade) override {}
+
+	virtual void light_omni_set_shadow_mode(RID p_light, RSE::LightOmniShadowMode p_mode) override;
+
+	virtual void light_directional_set_shadow_mode(RID p_light, RSE::LightDirectionalShadowMode p_mode) override;
+	virtual void light_directional_set_blend_splits(RID p_light, bool p_enable) override;
+	virtual bool light_directional_get_blend_splits(RID p_light) const override;
+	virtual void light_directional_set_sky_mode(RID p_light, RSE::LightDirectionalSkyMode p_mode) override;
+	virtual RSE::LightDirectionalSkyMode light_directional_get_sky_mode(RID p_light) const override;
+
+	virtual void light_area_set_size(RID p_light, const Vector2 &amp;p_size) override;
+	virtual Vector2 light_area_get_size(RID p_light) const override;
+
+	virtual void light_area_set_normalize_energy(RID p_light, bool p_enabled) override;
+	virtual bool light_area_get_normalize_energy(RID p_light) const override;
+	virtual void light_area_set_texture(RID p_light, RID p_texture) override;
+	virtual RID light_area_get_texture(RID p_light) const override;
+
+	virtual RSE::LightDirectionalShadowMode light_directional_get_shadow_mode(RID p_light) override;
+	virtual RSE::LightOmniShadowMode light_omni_get_shadow_mode(RID p_light) override;
+	virtual RSE::LightType light_get_type(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return light-&gt;type;
+	}
+	virtual AABB light_get_aabb(RID p_light) const override;
+
+	virtual float light_get_param(RID p_light, RSE::LightParam p_param) override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, 0);
+
+		return light-&gt;param[p_param];
+	}
+
+	_FORCE_INLINE_ RID light_get_projector(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RID());
+
+		return light-&gt;projector;
+	}
+
+	virtual Color light_get_color(RID p_light) override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, Color());
+
+		return light-&gt;color;
+	}
+
+	_FORCE_INLINE_ bool light_is_distance_fade_enabled(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade;
+	}
+
+	_FORCE_INLINE_ float light_get_distance_fade_begin(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade_begin;
+	}
+
+	_FORCE_INLINE_ float light_get_distance_fade_shadow(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade_shadow;
+	}
+
+	_FORCE_INLINE_ float light_get_distance_fade_length(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade_length;
+	}
+
+	virtual bool light_has_shadow(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return light-&gt;shadow;
+	}
+
+	virtual bool light_has_projector(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return TextureStorage::get_singleton()-&gt;owns_texture(light-&gt;projector);
+	}
+
+	_FORCE_INLINE_ bool light_is_negative(RID p_light) const {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return light-&gt;negative;
+	}
+
+	_FORCE_INLINE_ float light_get_transmittance_bias(RID p_light) const {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, 0.0);
+
+		return light-&gt;param[RSE::LIGHT_PARAM_TRANSMITTANCE_BIAS];
+	}
+
+	virtual bool light_get_reverse_cull_face_mode(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, false);
+
+		return light-&gt;reverse_cull;
+	}
+
+	virtual RSE::LightBakeMode light_get_bake_mode(RID p_light) override;
+	virtual uint32_t light_get_max_sdfgi_cascade(RID p_light) override { return 0; }
+	virtual uint64_t light_get_version(RID p_light) const override;
+	virtual uint32_t light_get_cull_mask(RID p_light) const override;
+
+	/* LIGHT INSTANCE API */
+
+	LightInstance *get_light_instance(RID p_rid) { return light_instance_owner.get_or_null(p_rid); }
+	bool owns_light_instance(RID p_rid) { return light_instance_owner.owns(p_rid); }
+
+	virtual RID light_instance_create(RID p_light) override;
+	virtual void light_instance_free(RID p_light_instance) override;
+
+	virtual void light_instance_set_transform(RID p_light_instance, const Transform3D &amp;p_transform) override;
+	virtual void light_instance_set_aabb(RID p_light_instance, const AABB &amp;p_aabb) override;
+	virtual void light_instance_set_shadow_transform(RID p_light_instance, const Projection &amp;p_projection, const Transform3D &amp;p_transform, float p_far, float p_split, int p_pass, float p_shadow_texel_size, float p_bias_scale = 1.0, float p_range_begin = 0, const Vector2 &amp;p_uv_scale = Vector2()) override;
+	virtual void light_instance_mark_visible(RID p_light_instance) override;
+
+	virtual bool light_instance_is_shadow_visible_at_position(RID p_light_instance, const Vector3 &amp;p_position) const override {
+		const LightInstance *light_instance = light_instance_owner.get_or_null(p_light_instance);
+		ERR_FAIL_NULL_V(light_instance, false);
+		const Light *light = light_owner.get_or_null(light_instance-&gt;light);
+		ERR_FAIL_NULL_V(light, false);
+
+		if (!light-&gt;shadow) {
+			return false;
+		}
+
+		if (!light-&gt;distance_fade) {
+			return true;
+		}
+
+		real_t distance = p_position.distance_to(light_instance-&gt;transform.origin);
+
+		if (distance &gt; light-&gt;distance_fade_shadow + light-&gt;distance_fade_length) {
+			return false;
+		}
+
+		return true;
+	}
+
+	_FORCE_INLINE_ RID light_instance_get_base_light(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;light;
+	}
+
+	_FORCE_INLINE_ Transform3D light_instance_get_base_transform(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;transform;
+	}
+
+	_FORCE_INLINE_ AABB light_instance_get_base_aabb(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;aabb;
+	}
+
+	_FORCE_INLINE_ void light_instance_set_cull_mask(RID p_light_instance, uint32_t p_cull_mask) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;cull_mask = p_cull_mask;
+	}
+
+	_FORCE_INLINE_ uint32_t light_instance_get_cull_mask(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;cull_mask;
+	}
+
+	_FORCE_INLINE_ GLuint light_instance_get_shadow_texture(RID p_light_instance, RID p_shadow_atlas) {
+#ifdef DEBUG_ENABLED
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		ERR_FAIL_COND_V(!li-&gt;shadow_atlases.has(p_shadow_atlas), 0);
+#endif
+		ShadowAtlas *shadow_atlas = shadow_atlas_owner.get_or_null(p_shadow_atlas);
+		ERR_FAIL_NULL_V(shadow_atlas, 0);
+#ifdef DEBUG_ENABLED
+		ERR_FAIL_COND_V(!shadow_atlas-&gt;shadow_owners.has(p_light_instance), 0);
+#endif
+		uint32_t key = shadow_atlas-&gt;shadow_owners[p_light_instance];
+
+		uint32_t quadrant = (key &gt;&gt; QUADRANT_SHIFT) &amp; 0x3;
+		uint32_t shadow = key &amp; SHADOW_INDEX_MASK;
+
+		ERR_FAIL_COND_V(shadow &gt;= (uint32_t)shadow_atlas-&gt;quadrants[quadrant].shadows.size(), 0);
+
+		return shadow_atlas_get_quadrant_shadow_texture(p_shadow_atlas, quadrant, shadow);
+	}
+
+	_FORCE_INLINE_ bool light_instance_has_shadow_atlas(RID p_light_instance, RID p_shadow_atlas) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_atlases.has(p_shadow_atlas);
+	}
+
+	_FORCE_INLINE_ float light_instance_get_shadow_texel_size(RID p_light_instance, RID p_shadow_atlas) {
+#ifdef DEBUG_ENABLED
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		ERR_FAIL_COND_V(!li-&gt;shadow_atlases.has(p_shadow_atlas), 0);
+#endif
+		ShadowAtlas *shadow_atlas = shadow_atlas_owner.get_or_null(p_shadow_atlas);
+		ERR_FAIL_NULL_V(shadow_atlas, 0);
+#ifdef DEBUG_ENABLED
+		ERR_FAIL_COND_V(!shadow_atlas-&gt;shadow_owners.has(p_light_instance), 0);
+#endif
+		uint32_t key = shadow_atlas-&gt;shadow_owners[p_light_instance];
+
+		uint32_t quadrant = (key &gt;&gt; QUADRANT_SHIFT) &amp; 0x3;
+
+		uint32_t quadrant_size = shadow_atlas-&gt;size &gt;&gt; 1;
+
+		uint32_t shadow_size = (quadrant_size / shadow_atlas-&gt;quadrants[quadrant].subdivision);
+
+		return float(1.0) / shadow_size;
+	}
+
+	_FORCE_INLINE_ Projection light_instance_get_shadow_camera(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].camera;
+	}
+
+	_FORCE_INLINE_ Transform3D light_instance_get_shadow_transform(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].transform;
+	}
+	_FORCE_INLINE_ float light_instance_get_shadow_bias_scale(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].bias_scale;
+	}
+	_FORCE_INLINE_ float light_instance_get_shadow_range(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].farplane;
+	}
+	_FORCE_INLINE_ float light_instance_get_shadow_range_begin(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].range_begin;
+	}
+
+	_FORCE_INLINE_ Vector2 light_instance_get_shadow_uv_scale(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].uv_scale;
+	}
+
+	_FORCE_INLINE_ void light_instance_set_directional_shadow_atlas_rect(RID p_light_instance, int p_index, const Rect2 p_atlas_rect) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;shadow_transform[p_index].atlas_rect = p_atlas_rect;
+	}
+
+	_FORCE_INLINE_ Rect2 light_instance_get_directional_shadow_atlas_rect(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].atlas_rect;
+	}
+
+	_FORCE_INLINE_ float light_instance_get_directional_shadow_split(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].split;
+	}
+
+	_FORCE_INLINE_ float light_instance_get_directional_shadow_texel_size(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].shadow_texel_size;
+	}
+
+	_FORCE_INLINE_ void light_instance_set_render_pass(RID p_light_instance, uint64_t p_pass) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;last_pass = p_pass;
+	}
+
+	_FORCE_INLINE_ uint64_t light_instance_get_render_pass(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;last_pass;
+	}
+
+	_FORCE_INLINE_ void light_instance_set_shadow_pass(RID p_light_instance, uint64_t p_pass) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;last_scene_shadow_pass = p_pass;
+	}
+
+	_FORCE_INLINE_ uint64_t light_instance_get_shadow_pass(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;last_scene_shadow_pass;
+	}
+
+	_FORCE_INLINE_ void light_instance_set_directional_rect(RID p_light_instance, const Rect2 &amp;p_directional_rect) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;directional_rect = p_directional_rect;
+	}
+
+	_FORCE_INLINE_ Rect2 light_instance_get_directional_rect(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;directional_rect;
+	}
+
+	_FORCE_INLINE_ RSE::LightType light_instance_get_type(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;light_type;
+	}
+
+	_FORCE_INLINE_ int32_t light_instance_get_gl_id(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;gl_id;
+	}</pre></details></section><section><h2 id="f2"><code>GLES3::LightStorage::ShadowAtlas::Quadrant::Shadow::Shadow()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L261">Строки 261–261</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>				Shadow() {}</pre></details></section><section><h2 id="f3"><code>GLES3::LightStorage::ShadowAtlas::Quadrant::Quadrant()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L268">Строки 268–268</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>			Quadrant() {}</pre></details></section><section><h2 id="f4"><code>Light * GLES3::LightStorage::get_light(RID p_rid)</code></h2><p>Возвращает <code>light_owner.get_or_null(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L310">Строки 310–310</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	Light *get_light(RID p_rid) { return light_owner.get_or_null(p_rid); }</pre></details></section><section><h2 id="f5"><code>bool GLES3::LightStorage::owns_light(RID p_rid)</code></h2><p>Возвращает <code>light_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L311">Строки 311–311</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_light(RID p_rid) { return light_owner.owns(p_rid); }</pre></details></section><section><h2 id="f6"><code>void GLES3::LightStorage::light_set_max_sdfgi_cascade(RID p_light,uint32_t p_cascade)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L337">Строки 337–337</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual void light_set_max_sdfgi_cascade(RID p_light, uint32_t p_cascade) override {}</pre></details></section><section><h2 id="f7"><code>RSE::LightType GLES3::LightStorage::light_get_type(RID p_light) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L357-L362">Строки 357–362</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);</code></p><p>Выражения возврата · <code>light-&gt;type</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	virtual RSE::LightType light_get_type(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return light-&gt;type;
+	}</pre></details></section><section><h2 id="f8"><code>float GLES3::LightStorage::light_get_param(RID p_light,RSE::LightParam p_param)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L365-L370">Строки 365–370</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, 0);</code></p><p>Выражения возврата · <code>light-&gt;param[p_param]</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	virtual float light_get_param(RID p_light, RSE::LightParam p_param) override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, 0);
+
+		return light-&gt;param[p_param];
+	}</pre></details></section><section><h2 id="f9"><code>_FORCE_INLINE_ RID GLES3::LightStorage::light_get_projector(RID p_light)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L372-L377">Строки 372–377</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, RID());</code></p><p>Выражения возврата · <code>light-&gt;projector</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID light_get_projector(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RID());
+
+		return light-&gt;projector;
+	}</pre></details></section><section><h2 id="f10"><code>Color GLES3::LightStorage::light_get_color(RID p_light)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L379-L384">Строки 379–384</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, Color());</code></p><p>Выражения возврата · <code>light-&gt;color</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	virtual Color light_get_color(RID p_light) override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, Color());
+
+		return light-&gt;color;
+	}</pre></details></section><section><h2 id="f11"><code>_FORCE_INLINE_ bool GLES3::LightStorage::light_is_distance_fade_enabled(RID p_light)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L386-L389">Строки 386–389</a> · Объявление или определение<p>Выражения возврата · <code>light-&gt;distance_fade</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool light_is_distance_fade_enabled(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade;
+	}</pre></details></section><section><h2 id="f12"><code>_FORCE_INLINE_ float GLES3::LightStorage::light_get_distance_fade_begin(RID p_light)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L391-L394">Строки 391–394</a> · Объявление или определение<p>Выражения возврата · <code>light-&gt;distance_fade_begin</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_get_distance_fade_begin(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade_begin;
+	}</pre></details></section><section><h2 id="f13"><code>_FORCE_INLINE_ float GLES3::LightStorage::light_get_distance_fade_shadow(RID p_light)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L396-L399">Строки 396–399</a> · Объявление или определение<p>Выражения возврата · <code>light-&gt;distance_fade_shadow</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_get_distance_fade_shadow(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade_shadow;
+	}</pre></details></section><section><h2 id="f14"><code>_FORCE_INLINE_ float GLES3::LightStorage::light_get_distance_fade_length(RID p_light)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L401-L404">Строки 401–404</a> · Объявление или определение<p>Выражения возврата · <code>light-&gt;distance_fade_length</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_get_distance_fade_length(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade_length;
+	}</pre></details></section><section><h2 id="f15"><code>bool GLES3::LightStorage::light_has_shadow(RID p_light) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L406-L411">Строки 406–411</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);</code></p><p>Выражения возврата · <code>light-&gt;shadow</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	virtual bool light_has_shadow(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return light-&gt;shadow;
+	}</pre></details></section><section><h2 id="f16"><code>bool GLES3::LightStorage::light_has_projector(RID p_light) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L413-L418">Строки 413–418</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);</code></p><p>Выражения возврата · <code>TextureStorage::get_singleton()-&gt;owns_texture(light-&gt;projector)</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code>, <code>TextureStorage::get_singleton</code></p><details><summary>Текст исходника</summary><pre>	virtual bool light_has_projector(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return TextureStorage::get_singleton()-&gt;owns_texture(light-&gt;projector);
+	}</pre></details></section><section><h2 id="f17"><code>_FORCE_INLINE_ bool GLES3::LightStorage::light_is_negative(RID p_light) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L420-L425">Строки 420–425</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);</code></p><p>Выражения возврата · <code>light-&gt;negative</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool light_is_negative(RID p_light) const {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return light-&gt;negative;
+	}</pre></details></section><section><h2 id="f18"><code>_FORCE_INLINE_ float GLES3::LightStorage::light_get_transmittance_bias(RID p_light) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L427-L432">Строки 427–432</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, 0.0);</code></p><p>Выражения возврата · <code>light-&gt;param[RSE::LIGHT_PARAM_TRANSMITTANCE_BIAS]</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_get_transmittance_bias(RID p_light) const {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, 0.0);
+
+		return light-&gt;param[RSE::LIGHT_PARAM_TRANSMITTANCE_BIAS];
+	}</pre></details></section><section><h2 id="f19"><code>bool GLES3::LightStorage::light_get_reverse_cull_face_mode(RID p_light) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L434-L439">Строки 434–439</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, false);</code></p><p>Выражения возврата · <code>light-&gt;reverse_cull</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	virtual bool light_get_reverse_cull_face_mode(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, false);
+
+		return light-&gt;reverse_cull;
+	}</pre></details></section><section><h2 id="f20"><code>uint32_t GLES3::LightStorage::light_get_max_sdfgi_cascade(RID p_light)</code></h2><p>Возвращает <code>0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L442">Строки 442–442</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	virtual uint32_t light_get_max_sdfgi_cascade(RID p_light) override { return 0; }</pre></details></section><section><h2 id="f21"><code>LightInstance * GLES3::LightStorage::get_light_instance(RID p_rid)</code></h2><p>Возвращает <code>light_instance_owner.get_or_null(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L448">Строки 448–448</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	LightInstance *get_light_instance(RID p_rid) { return light_instance_owner.get_or_null(p_rid); }</pre></details></section><section><h2 id="f22"><code>bool GLES3::LightStorage::owns_light_instance(RID p_rid)</code></h2><p>Возвращает <code>light_instance_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L449">Строки 449–449</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_instance_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_light_instance(RID p_rid) { return light_instance_owner.owns(p_rid); }</pre></details></section><section><h2 id="f23"><code>bool GLES3::LightStorage::light_instance_is_shadow_visible_at_position(RID p_light_instance,const Vector3 &amp; p_position) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L459-L480">Строки 459–480</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light_instance, false);</code>, <code>ERR_FAIL_NULL_V(light, false);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code>, <code>light_owner.get_or_null</code>, <code>p_position.distance_to</code></p><details><summary>Текст исходника</summary><pre>	virtual bool light_instance_is_shadow_visible_at_position(RID p_light_instance, const Vector3 &amp;p_position) const override {
+		const LightInstance *light_instance = light_instance_owner.get_or_null(p_light_instance);
+		ERR_FAIL_NULL_V(light_instance, false);
+		const Light *light = light_owner.get_or_null(light_instance-&gt;light);
+		ERR_FAIL_NULL_V(light, false);
+
+		if (!light-&gt;shadow) {
+			return false;
+		}
+
+		if (!light-&gt;distance_fade) {
+			return true;
+		}
+
+		real_t distance = p_position.distance_to(light_instance-&gt;transform.origin);
+
+		if (distance &gt; light-&gt;distance_fade_shadow + light-&gt;distance_fade_length) {
+			return false;
+		}
+
+		return true;
+	}</pre></details></section><section><h2 id="f24"><code>_FORCE_INLINE_ RID GLES3::LightStorage::light_instance_get_base_light(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L482-L485">Строки 482–485</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;light</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID light_instance_get_base_light(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;light;
+	}</pre></details></section><section><h2 id="f25"><code>_FORCE_INLINE_ Transform3D GLES3::LightStorage::light_instance_get_base_transform(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L487-L490">Строки 487–490</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;transform</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Transform3D light_instance_get_base_transform(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;transform;
+	}</pre></details></section><section><h2 id="f26"><code>_FORCE_INLINE_ AABB GLES3::LightStorage::light_instance_get_base_aabb(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L492-L495">Строки 492–495</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;aabb</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ AABB light_instance_get_base_aabb(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;aabb;
+	}</pre></details></section><section><h2 id="f27"><code>_FORCE_INLINE_ void GLES3::LightStorage::light_instance_set_cull_mask(RID p_light_instance,uint32_t p_cull_mask)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L497-L500">Строки 497–500</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void light_instance_set_cull_mask(RID p_light_instance, uint32_t p_cull_mask) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;cull_mask = p_cull_mask;
+	}</pre></details></section><section><h2 id="f28"><code>_FORCE_INLINE_ uint32_t GLES3::LightStorage::light_instance_get_cull_mask(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L502-L505">Строки 502–505</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;cull_mask</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t light_instance_get_cull_mask(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;cull_mask;
+	}</pre></details></section><section><h2 id="f29"><code>_FORCE_INLINE_ GLuint GLES3::LightStorage::light_instance_get_shadow_texture(RID p_light_instance,RID p_shadow_atlas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L507-L525">Строки 507–525</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!li-&gt;shadow_atlases.has(p_shadow_atlas), 0);</code>, <code>ERR_FAIL_NULL_V(shadow_atlas, 0);</code>, <code>ERR_FAIL_COND_V(!shadow_atlas-&gt;shadow_owners.has(p_light_instance), 0);</code>, <code>ERR_FAIL_COND_V(shadow &gt;= (uint32_t)shadow_atlas-&gt;quadrants[quadrant].shadows.size(), 0);</code></p><p>Выражения возврата · <code>shadow_atlas_get_quadrant_shadow_texture(p_shadow_atlas, quadrant, shadow)</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code>, <code>shadow_atlases.has</code>, <code>shadow_atlas_owner.get_or_null</code>, <code>shadow_owners.has</code>, <code>shadows.size</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ GLuint light_instance_get_shadow_texture(RID p_light_instance, RID p_shadow_atlas) {
+#ifdef DEBUG_ENABLED
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		ERR_FAIL_COND_V(!li-&gt;shadow_atlases.has(p_shadow_atlas), 0);
+#endif
+		ShadowAtlas *shadow_atlas = shadow_atlas_owner.get_or_null(p_shadow_atlas);
+		ERR_FAIL_NULL_V(shadow_atlas, 0);
+#ifdef DEBUG_ENABLED
+		ERR_FAIL_COND_V(!shadow_atlas-&gt;shadow_owners.has(p_light_instance), 0);
+#endif
+		uint32_t key = shadow_atlas-&gt;shadow_owners[p_light_instance];
+
+		uint32_t quadrant = (key &gt;&gt; QUADRANT_SHIFT) &amp; 0x3;
+		uint32_t shadow = key &amp; SHADOW_INDEX_MASK;
+
+		ERR_FAIL_COND_V(shadow &gt;= (uint32_t)shadow_atlas-&gt;quadrants[quadrant].shadows.size(), 0);
+
+		return shadow_atlas_get_quadrant_shadow_texture(p_shadow_atlas, quadrant, shadow);
+	}</pre></details></section><section><h2 id="f30"><code>_FORCE_INLINE_ bool GLES3::LightStorage::light_instance_has_shadow_atlas(RID p_light_instance,RID p_shadow_atlas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L527-L530">Строки 527–530</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_atlases.has(p_shadow_atlas)</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code>, <code>shadow_atlases.has</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool light_instance_has_shadow_atlas(RID p_light_instance, RID p_shadow_atlas) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_atlases.has(p_shadow_atlas);
+	}</pre></details></section><section><h2 id="f31"><code>_FORCE_INLINE_ float GLES3::LightStorage::light_instance_get_shadow_texel_size(RID p_light_instance,RID p_shadow_atlas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L532-L551">Строки 532–551</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!li-&gt;shadow_atlases.has(p_shadow_atlas), 0);</code>, <code>ERR_FAIL_NULL_V(shadow_atlas, 0);</code>, <code>ERR_FAIL_COND_V(!shadow_atlas-&gt;shadow_owners.has(p_light_instance), 0);</code></p><p>Выражения возврата · <code>float(1.0) / shadow_size</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code>, <code>shadow_atlases.has</code>, <code>shadow_atlas_owner.get_or_null</code>, <code>shadow_owners.has</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_instance_get_shadow_texel_size(RID p_light_instance, RID p_shadow_atlas) {
+#ifdef DEBUG_ENABLED
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		ERR_FAIL_COND_V(!li-&gt;shadow_atlases.has(p_shadow_atlas), 0);
+#endif
+		ShadowAtlas *shadow_atlas = shadow_atlas_owner.get_or_null(p_shadow_atlas);
+		ERR_FAIL_NULL_V(shadow_atlas, 0);
+#ifdef DEBUG_ENABLED
+		ERR_FAIL_COND_V(!shadow_atlas-&gt;shadow_owners.has(p_light_instance), 0);
+#endif
+		uint32_t key = shadow_atlas-&gt;shadow_owners[p_light_instance];
+
+		uint32_t quadrant = (key &gt;&gt; QUADRANT_SHIFT) &amp; 0x3;
+
+		uint32_t quadrant_size = shadow_atlas-&gt;size &gt;&gt; 1;
+
+		uint32_t shadow_size = (quadrant_size / shadow_atlas-&gt;quadrants[quadrant].subdivision);
+
+		return float(1.0) / shadow_size;
+	}</pre></details></section><section><h2 id="f32"><code>_FORCE_INLINE_ Projection GLES3::LightStorage::light_instance_get_shadow_camera(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L553-L556">Строки 553–556</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].camera</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Projection light_instance_get_shadow_camera(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].camera;
+	}</pre></details></section><section><h2 id="f33"><code>_FORCE_INLINE_ Transform3D GLES3::LightStorage::light_instance_get_shadow_transform(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L558-L561">Строки 558–561</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].transform</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Transform3D light_instance_get_shadow_transform(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].transform;
+	}</pre></details></section><section><h2 id="f34"><code>_FORCE_INLINE_ float GLES3::LightStorage::light_instance_get_shadow_bias_scale(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L562-L565">Строки 562–565</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].bias_scale</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_instance_get_shadow_bias_scale(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].bias_scale;
+	}</pre></details></section><section><h2 id="f35"><code>_FORCE_INLINE_ float GLES3::LightStorage::light_instance_get_shadow_range(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L566-L569">Строки 566–569</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].farplane</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_instance_get_shadow_range(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].farplane;
+	}</pre></details></section><section><h2 id="f36"><code>_FORCE_INLINE_ float GLES3::LightStorage::light_instance_get_shadow_range_begin(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L570-L573">Строки 570–573</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].range_begin</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_instance_get_shadow_range_begin(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].range_begin;
+	}</pre></details></section><section><h2 id="f37"><code>_FORCE_INLINE_ Vector2 GLES3::LightStorage::light_instance_get_shadow_uv_scale(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L575-L578">Строки 575–578</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].uv_scale</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Vector2 light_instance_get_shadow_uv_scale(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].uv_scale;
+	}</pre></details></section><section><h2 id="f38"><code>_FORCE_INLINE_ void GLES3::LightStorage::light_instance_set_directional_shadow_atlas_rect(RID p_light_instance,int p_index,const Rect2 p_atlas_rect)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L580-L583">Строки 580–583</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void light_instance_set_directional_shadow_atlas_rect(RID p_light_instance, int p_index, const Rect2 p_atlas_rect) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;shadow_transform[p_index].atlas_rect = p_atlas_rect;
+	}</pre></details></section><section><h2 id="f39"><code>_FORCE_INLINE_ Rect2 GLES3::LightStorage::light_instance_get_directional_shadow_atlas_rect(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L585-L588">Строки 585–588</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].atlas_rect</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Rect2 light_instance_get_directional_shadow_atlas_rect(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].atlas_rect;
+	}</pre></details></section><section><h2 id="f40"><code>_FORCE_INLINE_ float GLES3::LightStorage::light_instance_get_directional_shadow_split(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L590-L593">Строки 590–593</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].split</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_instance_get_directional_shadow_split(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].split;
+	}</pre></details></section><section><h2 id="f41"><code>_FORCE_INLINE_ float GLES3::LightStorage::light_instance_get_directional_shadow_texel_size(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L595-L598">Строки 595–598</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].shadow_texel_size</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_instance_get_directional_shadow_texel_size(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].shadow_texel_size;
+	}</pre></details></section><section><h2 id="f42"><code>_FORCE_INLINE_ void GLES3::LightStorage::light_instance_set_render_pass(RID p_light_instance,uint64_t p_pass)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L600-L603">Строки 600–603</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void light_instance_set_render_pass(RID p_light_instance, uint64_t p_pass) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;last_pass = p_pass;
+	}</pre></details></section><section><h2 id="f43"><code>_FORCE_INLINE_ uint64_t GLES3::LightStorage::light_instance_get_render_pass(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L605-L608">Строки 605–608</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;last_pass</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint64_t light_instance_get_render_pass(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;last_pass;
+	}</pre></details></section><section><h2 id="f44"><code>_FORCE_INLINE_ void GLES3::LightStorage::light_instance_set_shadow_pass(RID p_light_instance,uint64_t p_pass)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L610-L613">Строки 610–613</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void light_instance_set_shadow_pass(RID p_light_instance, uint64_t p_pass) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;last_scene_shadow_pass = p_pass;
+	}</pre></details></section><section><h2 id="f45"><code>_FORCE_INLINE_ uint64_t GLES3::LightStorage::light_instance_get_shadow_pass(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L615-L618">Строки 615–618</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;last_scene_shadow_pass</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint64_t light_instance_get_shadow_pass(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;last_scene_shadow_pass;
+	}</pre></details></section><section><h2 id="f46"><code>_FORCE_INLINE_ void GLES3::LightStorage::light_instance_set_directional_rect(RID p_light_instance,const Rect2 &amp; p_directional_rect)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L620-L623">Строки 620–623</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void light_instance_set_directional_rect(RID p_light_instance, const Rect2 &amp;p_directional_rect) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;directional_rect = p_directional_rect;
+	}</pre></details></section><section><h2 id="f47"><code>_FORCE_INLINE_ Rect2 GLES3::LightStorage::light_instance_get_directional_rect(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L625-L628">Строки 625–628</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;directional_rect</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Rect2 light_instance_get_directional_rect(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;directional_rect;
+	}</pre></details></section><section><h2 id="f48"><code>_FORCE_INLINE_ RSE::LightType GLES3::LightStorage::light_instance_get_type(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L630-L633">Строки 630–633</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;light_type</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RSE::LightType light_instance_get_type(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;light_type;
+	}</pre></details></section><section><h2 id="f49"><code>_FORCE_INLINE_ int32_t GLES3::LightStorage::light_instance_get_gl_id(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L635-L638">Строки 635–638</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;gl_id</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int32_t light_instance_get_gl_id(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;gl_id;
+	}</pre></details></section><section><h2 id="f50"><code>_FORCE_INLINE_ int32_t GLES3::LightStorage::light_instance_get_shadow_id(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L640-L643">Строки 640–643</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_id</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int32_t light_instance_get_shadow_id(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_id;
+	}</pre></details></section><section><h2 id="f51"><code>ReflectionProbe * GLES3::LightStorage::get_reflection_probe(RID p_rid)</code></h2><p>Возвращает <code>reflection_probe_owner.get_or_null(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L647">Строки 647–647</a> · Объявление или определение<p>Вызовы в исходнике · <code>reflection_probe_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	ReflectionProbe *get_reflection_probe(RID p_rid) { return reflection_probe_owner.get_or_null(p_rid); }</pre></details></section><section><h2 id="f52"><code>bool GLES3::LightStorage::owns_reflection_probe(RID p_rid)</code></h2><p>Возвращает <code>reflection_probe_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L648">Строки 648–648</a> · Объявление или определение<p>Вызовы в исходнике · <code>reflection_probe_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_reflection_probe(RID p_rid) { return reflection_probe_owner.owns(p_rid); }</pre></details></section><section><h2 id="f53"><code>bool GLES3::LightStorage::owns_reflection_atlas(RID p_rid)</code></h2><p>Возвращает <code>reflection_atlas_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L685">Строки 685–685</a> · Объявление или определение<p>Вызовы в исходнике · <code>reflection_atlas_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_reflection_atlas(RID p_rid) { return reflection_atlas_owner.owns(p_rid); }</pre></details></section><section><h2 id="f54"><code>bool GLES3::LightStorage::owns_reflection_probe_instance(RID p_rid)</code></h2><p>Возвращает <code>reflection_probe_instance_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L694">Строки 694–694</a> · Объявление или определение<p>Вызовы в исходнике · <code>reflection_probe_instance_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_reflection_probe_instance(RID p_rid) { return reflection_probe_instance_owner.owns(p_rid); }</pre></details></section><section><h2 id="f55"><code>_FORCE_INLINE_ RID GLES3::LightStorage::reflection_probe_instance_get_probe(RID p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L708-L713">Строки 708–713</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(rpi, RID());</code></p><p>Выражения возврата · <code>rpi-&gt;probe</code></p><p>Вызовы в исходнике · <code>reflection_probe_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID reflection_probe_instance_get_probe(RID p_instance) {
+		ReflectionProbeInstance *rpi = reflection_probe_instance_owner.get_or_null(p_instance);
+		ERR_FAIL_NULL_V(rpi, RID());
+
+		return rpi-&gt;probe;
+	}</pre></details></section><section><h2 id="f56"><code>_FORCE_INLINE_ RID GLES3::LightStorage::reflection_probe_instance_get_atlas(RID p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L714-L719">Строки 714–719</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(rpi, RID());</code></p><p>Выражения возврата · <code>rpi-&gt;atlas</code></p><p>Вызовы в исходнике · <code>reflection_probe_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID reflection_probe_instance_get_atlas(RID p_instance) {
+		ReflectionProbeInstance *rpi = reflection_probe_instance_owner.get_or_null(p_instance);
+		ERR_FAIL_NULL_V(rpi, RID());
+
+		return rpi-&gt;atlas;
+	}</pre></details></section><section><h2 id="f57"><code>Transform3D GLES3::LightStorage::reflection_probe_instance_get_transform(RID p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L720-L725">Строки 720–725</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(rpi, Transform3D());</code></p><p>Выражения возврата · <code>rpi-&gt;transform</code></p><p>Вызовы в исходнике · <code>reflection_probe_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	Transform3D reflection_probe_instance_get_transform(RID p_instance) {
+		ReflectionProbeInstance *rpi = reflection_probe_instance_owner.get_or_null(p_instance);
+		ERR_FAIL_NULL_V(rpi, Transform3D());
+
+		return rpi-&gt;transform;
+	}</pre></details></section><section><h2 id="f58"><code>Lightmap * GLES3::LightStorage::get_lightmap(RID p_rid)</code></h2><p>Возвращает <code>lightmap_owner.get_or_null(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L731">Строки 731–731</a> · Объявление или определение<p>Вызовы в исходнике · <code>lightmap_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	Lightmap *get_lightmap(RID p_rid) { return lightmap_owner.get_or_null(p_rid); }</pre></details></section><section><h2 id="f59"><code>bool GLES3::LightStorage::owns_lightmap(RID p_rid)</code></h2><p>Возвращает <code>lightmap_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L732">Строки 732–732</a> · Объявление или определение<p>Вызовы в исходнике · <code>lightmap_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_lightmap(RID p_rid) { return lightmap_owner.owns(p_rid); }</pre></details></section><section><h2 id="f60"><code>LightmapInstance * GLES3::LightStorage::get_lightmap_instance(RID p_rid)</code></h2><p>Возвращает <code>lightmap_instance_owner.get_or_null(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L759">Строки 759–759</a> · Объявление или определение<p>Вызовы в исходнике · <code>lightmap_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	LightmapInstance *get_lightmap_instance(RID p_rid) { return lightmap_instance_owner.get_or_null(p_rid); }</pre></details></section><section><h2 id="f61"><code>bool GLES3::LightStorage::owns_lightmap_instance(RID p_rid)</code></h2><p>Возвращает <code>lightmap_instance_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L760">Строки 760–760</a> · Объявление или определение<p>Вызовы в исходнике · <code>lightmap_instance_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_lightmap_instance(RID p_rid) { return lightmap_instance_owner.owns(p_rid); }</pre></details></section><section><h2 id="f62"><code>bool GLES3::LightStorage::owns_shadow_atlas(RID p_rid)</code></h2><p>Возвращает <code>shadow_atlas_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L767">Строки 767–767</a> · Объявление или определение<p>Вызовы в исходнике · <code>shadow_atlas_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_shadow_atlas(RID p_rid) { return shadow_atlas_owner.owns(p_rid); }</pre></details></section><section><h2 id="f63"><code>_FORCE_INLINE_ bool GLES3::LightStorage::shadow_atlas_owns_light_instance(RID p_atlas,RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L775-L779">Строки 775–779</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, false);</code></p><p>Выражения возврата · <code>atlas-&gt;shadow_owners.has(p_light_instance)</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code>, <code>shadow_owners.has</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool shadow_atlas_owns_light_instance(RID p_atlas, RID p_light_instance) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, false);
+		return atlas-&gt;shadow_owners.has(p_light_instance);
+	}</pre></details></section><section><h2 id="f64"><code>_FORCE_INLINE_ uint32_t GLES3::LightStorage::shadow_atlas_get_light_instance_key(RID p_atlas,RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L780-L784">Строки 780–784</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, -1);</code></p><p>Выражения возврата · <code>atlas-&gt;shadow_owners[p_light_instance]</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t shadow_atlas_get_light_instance_key(RID p_atlas, RID p_light_instance) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, -1);
+		return atlas-&gt;shadow_owners[p_light_instance];
+	}</pre></details></section><section><h2 id="f65"><code>_FORCE_INLINE_ int GLES3::LightStorage::shadow_atlas_get_size(RID p_atlas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L786-L790">Строки 786–790</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0);</code></p><p>Выражения возврата · <code>atlas-&gt;size</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int shadow_atlas_get_size(RID p_atlas) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, 0);
+		return atlas-&gt;size;
+	}</pre></details></section><section><h2 id="f66"><code>_FORCE_INLINE_ GLuint GLES3::LightStorage::shadow_atlas_get_debug_fb(RID p_atlas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L792-L814">Строки 792–814</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0);</code></p><p>Выражения возврата · <code>atlas-&gt;debug_fbo</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ GLuint shadow_atlas_get_debug_fb(RID p_atlas) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, 0);
+
+		if (atlas-&gt;debug_fbo != 0) {
+			return atlas-&gt;debug_fbo;
+		}
+		glGenFramebuffers(1, &amp;atlas-&gt;debug_fbo);
+		glBindFramebuffer(GL_FRAMEBUFFER, atlas-&gt;debug_fbo);
+
+		if (atlas-&gt;debug_texture == 0) {
+			atlas-&gt;debug_texture = shadow_atlas_get_debug_texture(p_atlas);
+		}
+
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, atlas-&gt;debug_texture);
+
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, atlas-&gt;debug_texture, 0);
+
+		glBindFramebuffer(GL_FRAMEBUFFER, GLES3::TextureStorage::system_fbo);
+
+		return atlas-&gt;debug_fbo;
+	}</pre></details></section><section><h2 id="f67"><code>_FORCE_INLINE_ GLuint GLES3::LightStorage::shadow_atlas_get_debug_texture(RID p_atlas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L816-L842">Строки 816–842</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0);</code></p><p>Выражения возврата · <code>atlas-&gt;debug_texture</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ GLuint shadow_atlas_get_debug_texture(RID p_atlas) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, 0);
+
+		if (atlas-&gt;debug_texture != 0) {
+			return atlas-&gt;debug_texture;
+		}
+
+		glGenTextures(1, &amp;atlas-&gt;debug_texture);
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, atlas-&gt;debug_texture);
+
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, atlas-&gt;size, atlas-&gt;size, 0, GL_RED, GL_UNSIGNED_INT, nullptr);
+
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_RED);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_RED);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ONE);
+
+		glBindTexture(GL_TEXTURE_2D, 0);
+
+		return atlas-&gt;debug_texture;
+	}</pre></details></section><section><h2 id="f68"><code>_FORCE_INLINE_ int GLES3::LightStorage::shadow_atlas_get_quadrant_shadows_length(RID p_atlas,uint32_t p_quadrant)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L844-L849">Строки 844–849</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0);</code>, <code>ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);</code></p><p>Выражения возврата · <code>atlas-&gt;quadrants[p_quadrant].shadows.size()</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code>, <code>shadows.size</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int shadow_atlas_get_quadrant_shadows_length(RID p_atlas, uint32_t p_quadrant) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, 0);
+		ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);
+		return atlas-&gt;quadrants[p_quadrant].shadows.size();
+	}</pre></details></section><section><h2 id="f69"><code>_FORCE_INLINE_ uint32_t GLES3::LightStorage::shadow_atlas_get_quadrant_shadows_allocated(RID p_atlas,uint32_t p_quadrant)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L851-L856">Строки 851–856</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0);</code>, <code>ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);</code></p><p>Выражения возврата · <code>atlas-&gt;quadrants[p_quadrant].textures.size()</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code>, <code>textures.size</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t shadow_atlas_get_quadrant_shadows_allocated(RID p_atlas, uint32_t p_quadrant) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, 0);
+		ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);
+		return atlas-&gt;quadrants[p_quadrant].textures.size();
+	}</pre></details></section><section><h2 id="f70"><code>_FORCE_INLINE_ uint32_t GLES3::LightStorage::shadow_atlas_get_quadrant_subdivision(RID p_atlas,uint32_t p_quadrant)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L858-L863">Строки 858–863</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0);</code>, <code>ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);</code></p><p>Выражения возврата · <code>atlas-&gt;quadrants[p_quadrant].subdivision</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t shadow_atlas_get_quadrant_subdivision(RID p_atlas, uint32_t p_quadrant) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, 0);
+		ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);
+		return atlas-&gt;quadrants[p_quadrant].subdivision;
+	}</pre></details></section><section><h2 id="f71"><code>_FORCE_INLINE_ GLuint GLES3::LightStorage::shadow_atlas_get_quadrant_shadow_texture(RID p_atlas,uint32_t p_quadrant,uint32_t p_shadow)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L865-L871">Строки 865–871</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0);</code>, <code>ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);</code>, <code>ERR_FAIL_UNSIGNED_INDEX_V(p_shadow, atlas-&gt;quadrants[p_quadrant].textures.size(), 0);</code></p><p>Выражения возврата · <code>atlas-&gt;quadrants[p_quadrant].textures[p_shadow]</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code>, <code>textures.size</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ GLuint shadow_atlas_get_quadrant_shadow_texture(RID p_atlas, uint32_t p_quadrant, uint32_t p_shadow) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, 0);
+		ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);
+		ERR_FAIL_UNSIGNED_INDEX_V(p_shadow, atlas-&gt;quadrants[p_quadrant].textures.size(), 0);
+		return atlas-&gt;quadrants[p_quadrant].textures[p_shadow];
+	}</pre></details></section><section><h2 id="f72"><code>_FORCE_INLINE_ GLuint GLES3::LightStorage::shadow_atlas_get_quadrant_shadow_fb(RID p_atlas,uint32_t p_quadrant,uint32_t p_shadow)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L873-L879">Строки 873–879</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0);</code>, <code>ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);</code>, <code>ERR_FAIL_UNSIGNED_INDEX_V(p_shadow, atlas-&gt;quadrants[p_quadrant].fbos.size(), 0);</code></p><p>Выражения возврата · <code>atlas-&gt;quadrants[p_quadrant].fbos[p_shadow]</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code>, <code>fbos.size</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ GLuint shadow_atlas_get_quadrant_shadow_fb(RID p_atlas, uint32_t p_quadrant, uint32_t p_shadow) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, 0);
+		ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);
+		ERR_FAIL_UNSIGNED_INDEX_V(p_shadow, atlas-&gt;quadrants[p_quadrant].fbos.size(), 0);
+		return atlas-&gt;quadrants[p_quadrant].fbos[p_shadow];
+	}</pre></details></section><section><h2 id="f73"><code>_FORCE_INLINE_ int GLES3::LightStorage::shadow_atlas_get_quadrant_shadow_size(RID p_atlas,uint32_t p_quadrant)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L881-L886">Строки 881–886</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0);</code>, <code>ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);</code></p><p>Выражения возврата · <code>(atlas-&gt;size &gt;&gt; 1) / atlas-&gt;quadrants[p_quadrant].subdivision</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int shadow_atlas_get_quadrant_shadow_size(RID p_atlas, uint32_t p_quadrant) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, 0);
+		ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);
+		return (atlas-&gt;size &gt;&gt; 1) / atlas-&gt;quadrants[p_quadrant].subdivision;
+	}</pre></details></section><section><h2 id="f74"><code>_FORCE_INLINE_ bool GLES3::LightStorage::shadow_atlas_get_quadrant_shadow_is_omni(RID p_atlas,uint32_t p_quadrant,uint32_t p_shadow)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L888-L894">Строки 888–894</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, false);</code>, <code>ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, false);</code>, <code>ERR_FAIL_UNSIGNED_INDEX_V(p_shadow, (uint32_t)atlas-&gt;quadrants[p_quadrant].shadows.size(), false);</code></p><p>Выражения возврата · <code>atlas-&gt;quadrants[p_quadrant].shadows[p_shadow].owner_is_omni</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code>, <code>shadows.size</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool shadow_atlas_get_quadrant_shadow_is_omni(RID p_atlas, uint32_t p_quadrant, uint32_t p_shadow) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, false);
+		ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, false);
+		ERR_FAIL_UNSIGNED_INDEX_V(p_shadow, (uint32_t)atlas-&gt;quadrants[p_quadrant].shadows.size(), false);
+		return atlas-&gt;quadrants[p_quadrant].shadows[p_shadow].owner_is_omni;
+	}</pre></details></section><section><h2 id="f75"><code>_FORCE_INLINE_ GLuint GLES3::LightStorage::directional_shadow_get_texture()</code></h2><p>Возвращает <code>directional_shadow.depth</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L905-L907">Строки 905–907</a> · Объявление или определение<p>Выражения возврата · <code>directional_shadow.depth</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ GLuint directional_shadow_get_texture() {
+		return directional_shadow.depth;
+	}</pre></details></section><section><h2 id="f76"><code>_FORCE_INLINE_ int GLES3::LightStorage::directional_shadow_get_size()</code></h2><p>Возвращает <code>directional_shadow.size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L909-L911">Строки 909–911</a> · Объявление или определение<p>Выражения возврата · <code>directional_shadow.size</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int directional_shadow_get_size() {
+		return directional_shadow.size;
+	}</pre></details></section><section><h2 id="f77"><code>_FORCE_INLINE_ GLuint GLES3::LightStorage::direction_shadow_get_fb()</code></h2><p>Возвращает <code>directional_shadow.fbo</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L913-L915">Строки 913–915</a> · Объявление или определение<p>Выражения возврата · <code>directional_shadow.fbo</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ GLuint direction_shadow_get_fb() {
+		return directional_shadow.fbo;
+	}</pre></details></section><section><h2 id="f78"><code>_FORCE_INLINE_ void GLES3::LightStorage::directional_shadow_increase_current_light()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/storage/light_storage.h#L917-L919">Строки 917–919</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void directional_shadow_increase_current_light() {
+		directional_shadow.current_light++;
+	}</pre></details></section></main></html>

@@ -1,0 +1,288 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/export/lipo.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/export/lipo.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/lipo.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool LipO::is_lipo(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/lipo.cpp#L35-L40">Строки 35–40</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fb.is_null(), false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));</code></p><p>Выражения возврата · <code>(magic == 0xbebafeca || magic == 0xcafebabe || magic == 0xbfbafeca || magic == 0xcafebabf)</code></p><p>Вызовы в исходнике · <code>LipO::is_lipo</code>, <code>FileAccess::open</code>, <code>fb.is_null</code>, <code>fb-&gt;get_32</code></p><details><summary>Текст исходника</summary><pre>bool LipO::is_lipo(const String &amp;p_path) {
+	Ref&lt;FileAccess&gt; fb = FileAccess::open(p_path, FileAccess::READ);
+	ERR_FAIL_COND_V_MSG(fb.is_null(), false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));
+	uint32_t magic = fb-&gt;get_32();
+	return (magic == 0xbebafeca || magic == 0xcafebabe || magic == 0xbfbafeca || magic == 0xcafebabf);
+}</pre></details></section><section><h2 id="f1"><code>bool LipO::create_file(const String &amp; p_output_path,const Vector&lt;String&gt; &amp; p_files)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/lipo.cpp#L42-L128">Строки 42–128</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_output_path));</code>, <code>ERR_FAIL_V_MSG(false, vformat(&quot;LipO: Invalid MachO file: \&quot;%s\&quot;.&quot;, p_files[i]));</code>, <code>ERR_FAIL_V_MSG(false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_files[i]));</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>LipO::create_file</code>, <code>FileAccess::open</code>, <code>fa.is_null</code>, <code>p_files.size</code>, <code>mh.open_file</code>, <code>mh.get_cputype</code>, <code>mh.get_cpusubtype</code>, <code>mh.get_size</code></p><details><summary>Текст исходника</summary><pre>bool LipO::create_file(const String &amp;p_output_path, const Vector&lt;String&gt; &amp;p_files) {
+	close();
+
+	fa = FileAccess::open(p_output_path, FileAccess::WRITE);
+	ERR_FAIL_COND_V_MSG(fa.is_null(), false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_output_path));
+
+	uint64_t max_size = 0;
+	for (int i = 0; i &lt; p_files.size(); i++) {
+		{
+			MachO mh;
+			if (!mh.open_file(p_files[i])) {
+				ERR_FAIL_V_MSG(false, vformat(&quot;LipO: Invalid MachO file: \&quot;%s\&quot;.&quot;, p_files[i]));
+			}
+
+			FatArch arch;
+			arch.cputype = mh.get_cputype();
+			arch.cpusubtype = mh.get_cpusubtype();
+			arch.offset = 0;
+			arch.size = mh.get_size();
+			arch.align = mh.get_align();
+			max_size += arch.size;
+
+			archs.push_back(arch);
+		}
+
+		Ref&lt;FileAccess&gt; fb = FileAccess::open(p_files[i], FileAccess::READ);
+		if (fb.is_null()) {
+			close();
+			ERR_FAIL_V_MSG(false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_files[i]));
+		}
+	}
+
+	// Write header.
+	bool is_64 = (max_size &gt;= std::numeric_limits&lt;uint32_t&gt;::max());
+	if (is_64) {
+		fa-&gt;store_32(0xbfbafeca);
+	} else {
+		fa-&gt;store_32(0xbebafeca);
+	}
+	fa-&gt;store_32(BSWAP32(archs.size()));
+	uint64_t offset = archs.size() * (is_64 ? 32 : 20) + 8;
+	for (int i = 0; i &lt; archs.size(); i++) {
+		archs.write[i].offset = offset + PAD(offset, uint64_t(1) &lt;&lt; archs[i].align);
+		if (is_64) {
+			fa-&gt;store_32(BSWAP32(archs[i].cputype));
+			fa-&gt;store_32(BSWAP32(archs[i].cpusubtype));
+			fa-&gt;store_64(BSWAP64(archs[i].offset));
+			fa-&gt;store_64(BSWAP64(archs[i].size));
+			fa-&gt;store_32(BSWAP32(archs[i].align));
+			fa-&gt;store_32(0);
+		} else {
+			fa-&gt;store_32(BSWAP32(archs[i].cputype));
+			fa-&gt;store_32(BSWAP32(archs[i].cpusubtype));
+			fa-&gt;store_32(BSWAP32(archs[i].offset));
+			fa-&gt;store_32(BSWAP32(archs[i].size));
+			fa-&gt;store_32(BSWAP32(archs[i].align));
+		}
+		offset = archs[i].offset + archs[i].size;
+	}
+
+	// Write files and padding.
+	for (int i = 0; i &lt; archs.size(); i++) {
+		Ref&lt;FileAccess&gt; fb = FileAccess::open(p_files[i], FileAccess::READ);
+		if (fb.is_null()) {
+			close();
+			ERR_FAIL_V_MSG(false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_files[i]));
+		}
+		uint64_t cur = fa-&gt;get_position();
+		for (uint64_t j = cur; j &lt; archs[i].offset; j++) {
+			fa-&gt;store_8(0);
+		}
+		int pages = archs[i].size / 4096;
+		int remain = archs[i].size % 4096;
+		unsigned char step[4096];
+		for (int j = 0; j &lt; pages; j++) {
+			uint64_t br = fb-&gt;get_buffer(step, 4096);
+			if (br &gt; 0) {
+				fa-&gt;store_buffer(step, br);
+			}
+		}
+		uint64_t br = fb-&gt;get_buffer(step, remain);
+		if (br &gt; 0) {
+			fa-&gt;store_buffer(step, br);
+		}
+	}
+	return true;
+}</pre></details></section><section><h2 id="f2"><code>bool LipO::create_file(const String &amp; p_output_path,const Vector&lt;String&gt; &amp; p_files,const Vector&lt;Vector2i&gt; &amp; p_cputypes)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/lipo.cpp#L130-L222">Строки 130–222</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_output_path));</code>, <code>ERR_FAIL_COND_V(p_files.size() != p_cputypes.size(), false);</code>, <code>ERR_FAIL_V_MSG(false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_files[i]));</code>, <code>ERR_FAIL_V_MSG(arch.cputype != (uint32_t)p_cputypes[i].x || arch.cpusubtype != (uint32_t)p_cputypes[i].y, vformat(&quot;Mismatching MachO architecture: \&quot;%s\&quot;.&quot;, p_files[i]));</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>LipO::create_file</code>, <code>FileAccess::open</code>, <code>fa.is_null</code>, <code>p_files.size</code>, <code>p_cputypes.size</code>, <code>fb.is_null</code>, <code>MachO::is_macho</code>, <code>mh.open_file</code></p><details><summary>Текст исходника</summary><pre>bool LipO::create_file(const String &amp;p_output_path, const Vector&lt;String&gt; &amp;p_files, const Vector&lt;Vector2i&gt; &amp;p_cputypes) {
+	close();
+
+	fa = FileAccess::open(p_output_path, FileAccess::WRITE);
+	ERR_FAIL_COND_V_MSG(fa.is_null(), false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_output_path));
+	ERR_FAIL_COND_V(p_files.size() != p_cputypes.size(), false);
+
+	uint64_t max_size = 0;
+	for (int i = 0; i &lt; p_files.size(); i++) {
+		Ref&lt;FileAccess&gt; fb = FileAccess::open(p_files[i], FileAccess::READ);
+		if (fb.is_null()) {
+			close();
+			ERR_FAIL_V_MSG(false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_files[i]));
+		}
+
+		{
+			FatArch arch;
+			MachO mh;
+			if (MachO::is_macho(p_files[i]) &amp;&amp; mh.open_file(p_files[i])) {
+				arch.cputype = mh.get_cputype();
+				arch.cpusubtype = mh.get_cpusubtype();
+				arch.offset = 0;
+				arch.size = mh.get_size();
+				arch.align = mh.get_align();
+				ERR_FAIL_V_MSG(arch.cputype != (uint32_t)p_cputypes[i].x || arch.cpusubtype != (uint32_t)p_cputypes[i].y, vformat(&quot;Mismatching MachO architecture: \&quot;%s\&quot;.&quot;, p_files[i]));
+			} else {
+				arch.cputype = (uint32_t)p_cputypes[i].x;
+				arch.cpusubtype = (uint32_t)p_cputypes[i].y;
+				arch.offset = 0;
+				arch.size = fb-&gt;get_length();
+				arch.align = 0x03;
+			}
+			max_size += arch.size;
+
+			archs.push_back(arch);
+		}
+	}
+
+	// Write header.
+	bool is_64 = (max_size &gt;= std::numeric_limits&lt;uint32_t&gt;::max());
+	if (is_64) {
+		fa-&gt;store_32(0xbfbafeca);
+	} else {
+		fa-&gt;store_32(0xbebafeca);
+	}
+	fa-&gt;store_32(BSWAP32(archs.size()));
+	uint64_t offset = archs.size() * (is_64 ? 32 : 20) + 8;
+	for (int i = 0; i &lt; archs.size(); i++) {
+		archs.write[i].offset = offset + PAD(offset, uint64_t(1) &lt;&lt; archs[i].align);
+		if (is_64) {
+			fa-&gt;store_32(BSWAP32(archs[i].cputype));
+			fa-&gt;store_32(BSWAP32(archs[i].cpusubtype));
+			fa-&gt;store_64(BSWAP64(archs[i].offset));
+			fa-&gt;store_64(BSWAP64(archs[i].size));
+			fa-&gt;store_32(BSWAP32(archs[i].align));
+			fa-&gt;store_32(0);
+		} else {
+			fa-&gt;store_32(BSWAP32(archs[i].cputype));
+			fa-&gt;store_32(BSWAP32(archs[i].cpusubtype));
+			fa-&gt;store_32(BSWAP32(archs[i].offset));
+			fa-&gt;store_32(BSWAP32(archs[i].size));
+			fa-&gt;store_32(BSWAP32(archs[i].align));
+		}
+		offset = archs[i].offset + archs[i].size;
+	}
+
+	// Write files and padding.
+	for (int i = 0; i &lt; archs.size(); i++) {
+		Ref&lt;FileAccess&gt; fb = FileAccess::open(p_files[i], FileAccess::READ);
+		if (fb.is_null()) {
+			close();
+			ERR_FAIL_V_MSG(false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_files[i]));
+		}
+		uint64_t cur = fa-&gt;get_position();
+		for (uint64_t j = cur; j &lt; archs[i].offset; j++) {
+			fa-&gt;store_8(0);
+		}
+		int pages = archs[i].size / 4096;
+		int remain = archs[i].size % 4096;
+		unsigned char step[4096];
+		for (int j = 0; j &lt; pages; j++) {
+			uint64_t br = fb-&gt;get_buffer(step, 4096);
+			if (br &gt; 0) {
+				fa-&gt;store_buffer(step, br);
+			}
+		}
+		uint64_t br = fb-&gt;get_buffer(step, remain);
+		if (br &gt; 0) {
+			fa-&gt;store_buffer(step, br);
+		}
+	}
+	return true;
+}</pre></details></section><section><h2 id="f3"><code>bool LipO::open_file(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/lipo.cpp#L224-L290">Строки 224–290</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));</code>, <code>ERR_FAIL_V_MSG(false, vformat(&quot;LipO: Invalid fat binary: \&quot;%s\&quot;.&quot;, p_path));</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>LipO::open_file</code>, <code>FileAccess::open</code>, <code>fa.is_null</code>, <code>fa-&gt;get_32</code>, <code>archs.push_back</code>, <code>fa-&gt;get_64</code></p><details><summary>Текст исходника</summary><pre>bool LipO::open_file(const String &amp;p_path) {
+	close();
+
+	fa = FileAccess::open(p_path, FileAccess::READ);
+	ERR_FAIL_COND_V_MSG(fa.is_null(), false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));
+
+	uint32_t magic = fa-&gt;get_32();
+	if (magic == 0xbebafeca) {
+		// 32-bit fat binary, bswap.
+		uint32_t nfat_arch = BSWAP32(fa-&gt;get_32());
+		for (uint32_t i = 0; i &lt; nfat_arch; i++) {
+			FatArch arch;
+			arch.cputype = BSWAP32(fa-&gt;get_32());
+			arch.cpusubtype = BSWAP32(fa-&gt;get_32());
+			arch.offset = BSWAP32(fa-&gt;get_32());
+			arch.size = BSWAP32(fa-&gt;get_32());
+			arch.align = BSWAP32(fa-&gt;get_32());
+
+			archs.push_back(arch);
+		}
+	} else if (magic == 0xcafebabe) {
+		// 32-bit fat binary.
+		uint32_t nfat_arch = fa-&gt;get_32();
+		for (uint32_t i = 0; i &lt; nfat_arch; i++) {
+			FatArch arch;
+			arch.cputype = fa-&gt;get_32();
+			arch.cpusubtype = fa-&gt;get_32();
+			arch.offset = fa-&gt;get_32();
+			arch.size = fa-&gt;get_32();
+			arch.align = fa-&gt;get_32();
+
+			archs.push_back(arch);
+		}
+	} else if (magic == 0xbfbafeca) {
+		// 64-bit fat binary, bswap.
+		uint32_t nfat_arch = BSWAP32(fa-&gt;get_32());
+		for (uint32_t i = 0; i &lt; nfat_arch; i++) {
+			FatArch arch;
+			arch.cputype = BSWAP32(fa-&gt;get_32());
+			arch.cpusubtype = BSWAP32(fa-&gt;get_32());
+			arch.offset = BSWAP64(fa-&gt;get_64());
+			arch.size = BSWAP64(fa-&gt;get_64());
+			arch.align = BSWAP32(fa-&gt;get_32());
+			fa-&gt;get_32(); // Skip, reserved.
+
+			archs.push_back(arch);
+		}
+	} else if (magic == 0xcafebabf) {
+		// 64-bit fat binary.
+		uint32_t nfat_arch = fa-&gt;get_32();
+		for (uint32_t i = 0; i &lt; nfat_arch; i++) {
+			FatArch arch;
+			arch.cputype = fa-&gt;get_32();
+			arch.cpusubtype = fa-&gt;get_32();
+			arch.offset = fa-&gt;get_64();
+			arch.size = fa-&gt;get_64();
+			arch.align = fa-&gt;get_32();
+			fa-&gt;get_32(); // Skip, reserved.
+
+			archs.push_back(arch);
+		}
+	} else {
+		close();
+		ERR_FAIL_V_MSG(false, vformat(&quot;LipO: Invalid fat binary: \&quot;%s\&quot;.&quot;, p_path));
+	}
+	return true;
+}</pre></details></section><section><h2 id="f4"><code>int LipO::get_arch_count() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/lipo.cpp#L292-L295">Строки 292–295</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;LipO: File not opened.&quot;);</code></p><p>Выражения возврата · <code>archs.size()</code></p><p>Вызовы в исходнике · <code>LipO::get_arch_count</code>, <code>fa.is_null</code>, <code>archs.size</code></p><details><summary>Текст исходника</summary><pre>int LipO::get_arch_count() const {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;LipO: File not opened.&quot;);
+	return archs.size();
+}</pre></details></section><section><h2 id="f5"><code>uint32_t LipO::get_arch_cputype(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/lipo.cpp#L297-L301">Строки 297–301</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;LipO: File not opened.&quot;);</code>, <code>ERR_FAIL_INDEX_V(p_index, archs.size(), 0);</code></p><p>Выражения возврата · <code>archs[p_index].cputype</code></p><p>Вызовы в исходнике · <code>LipO::get_arch_cputype</code>, <code>fa.is_null</code>, <code>archs.size</code></p><details><summary>Текст исходника</summary><pre>uint32_t LipO::get_arch_cputype(int p_index) const {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;LipO: File not opened.&quot;);
+	ERR_FAIL_INDEX_V(p_index, archs.size(), 0);
+	return archs[p_index].cputype;
+}</pre></details></section><section><h2 id="f6"><code>uint32_t LipO::get_arch_cpusubtype(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/lipo.cpp#L303-L307">Строки 303–307</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;LipO: File not opened.&quot;);</code>, <code>ERR_FAIL_INDEX_V(p_index, archs.size(), 0);</code></p><p>Выражения возврата · <code>archs[p_index].cpusubtype</code></p><p>Вызовы в исходнике · <code>LipO::get_arch_cpusubtype</code>, <code>fa.is_null</code>, <code>archs.size</code></p><details><summary>Текст исходника</summary><pre>uint32_t LipO::get_arch_cpusubtype(int p_index) const {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), 0, &quot;LipO: File not opened.&quot;);
+	ERR_FAIL_INDEX_V(p_index, archs.size(), 0);
+	return archs[p_index].cpusubtype;
+}</pre></details></section><section><h2 id="f7"><code>bool LipO::extract_arch(int p_index,const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/lipo.cpp#L309-L332">Строки 309–332</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fa.is_null(), false, &quot;LipO: File not opened.&quot;);</code>, <code>ERR_FAIL_INDEX_V(p_index, archs.size(), false);</code>, <code>ERR_FAIL_COND_V_MSG(fb.is_null(), false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>LipO::extract_arch</code>, <code>fa.is_null</code>, <code>archs.size</code>, <code>FileAccess::open</code>, <code>fb.is_null</code>, <code>fa-&gt;seek</code>, <code>fa-&gt;get_buffer</code>, <code>fb-&gt;store_buffer</code></p><details><summary>Текст исходника</summary><pre>bool LipO::extract_arch(int p_index, const String &amp;p_path) {
+	ERR_FAIL_COND_V_MSG(fa.is_null(), false, &quot;LipO: File not opened.&quot;);
+	ERR_FAIL_INDEX_V(p_index, archs.size(), false);
+
+	Ref&lt;FileAccess&gt; fb = FileAccess::open(p_path, FileAccess::WRITE);
+	ERR_FAIL_COND_V_MSG(fb.is_null(), false, vformat(&quot;LipO: Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));
+
+	fa-&gt;seek(archs[p_index].offset);
+
+	int pages = archs[p_index].size / 4096;
+	int remain = archs[p_index].size % 4096;
+	unsigned char step[4096];
+	for (int i = 0; i &lt; pages; i++) {
+		uint64_t br = fa-&gt;get_buffer(step, 4096);
+		if (br &gt; 0) {
+			fb-&gt;store_buffer(step, br);
+		}
+	}
+	uint64_t br = fa-&gt;get_buffer(step, remain);
+	if (br &gt; 0) {
+		fb-&gt;store_buffer(step, br);
+	}
+	return true;
+}</pre></details></section><section><h2 id="f8"><code>void LipO::close()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/lipo.cpp#L334-L336">Строки 334–336</a> · Объявление или определение<p>Вызовы в исходнике · <code>LipO::close</code>, <code>archs.clear</code></p><details><summary>Текст исходника</summary><pre>void LipO::close() {
+	archs.clear();
+}</pre></details></section><section><h2 id="f9"><code>LipO::~LipO()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/lipo.cpp#L338-L340">Строки 338–340</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>LipO::~LipO() {
+	close();
+}</pre></details></section></main></html>

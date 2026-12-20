@@ -1,0 +1,442 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/navigation_2d/2d/nav_mesh_generator_2d.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/navigation_2d/2d/nav_mesh_generator_2d.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp">Файл в релизе</a><section><h2 id="f0"><code>NavMeshGenerator2D * NavMeshGenerator2D::get_singleton()</code></h2><p>Возвращает <code>singleton</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L56-L58">Строки 56–58</a> · Объявление или определение<p>Выражения возврата · <code>singleton</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator2D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>NavMeshGenerator2D *NavMeshGenerator2D::get_singleton() {
+	return singleton;
+}</pre></details></section><section><h2 id="f1"><code>NavMeshGenerator2D::NavMeshGenerator2D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L60-L70">Строки 60–70</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(singleton != nullptr);</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator2D::NavMeshGenerator2D</code></p><details><summary>Текст исходника</summary><pre>NavMeshGenerator2D::NavMeshGenerator2D() {
+	ERR_FAIL_COND(singleton != nullptr);
+	singleton = this;
+
+	baking_use_multiple_threads = GLOBAL_GET(&quot;navigation/baking/thread_model/baking_use_multiple_threads&quot;);
+	baking_use_high_priority_threads = GLOBAL_GET(&quot;navigation/baking/thread_model/baking_use_high_priority_threads&quot;);
+
+	// Using threads might cause problems on certain exports or with the Editor on certain devices.
+	// This is the main switch to turn threaded navmesh baking off should the need arise.
+	use_threads = baking_use_multiple_threads;
+}</pre></details></section><section><h2 id="f2"><code>NavMeshGenerator2D::~NavMeshGenerator2D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L72-L74">Строки 72–74</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>NavMeshGenerator2D::~NavMeshGenerator2D() {
+	cleanup();
+}</pre></details></section><section><h2 id="f3"><code>void NavMeshGenerator2D::sync()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L76-L108">Строки 76–108</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(generator_task-&gt;status == NavMeshGeneratorTask2D::TaskStatus::BAKING_FINISHED);</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator2D::sync</code>, <code>generator_tasks.is_empty</code>, <code>WorkerThreadPool::get_singleton</code>, <code>finished_task_ids.push_back</code>, <code>baking_navmeshes.erase</code>, <code>callback.is_valid</code>, <code>navigation_mesh-&gt;emit_changed</code>, <code>generator_tasks.erase</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator2D::sync() {
+	if (generator_tasks.is_empty()) {
+		return;
+	}
+
+	MutexLock baking_navmesh_lock(baking_navmesh_mutex);
+	{
+		MutexLock generator_task_lock(generator_task_mutex);
+
+		LocalVector&lt;WorkerThreadPool::TaskID&gt; finished_task_ids;
+
+		for (KeyValue&lt;WorkerThreadPool::TaskID, NavMeshGeneratorTask2D *&gt; &amp;E : generator_tasks) {
+			if (WorkerThreadPool::get_singleton()-&gt;is_task_completed(E.key)) {
+				WorkerThreadPool::get_singleton()-&gt;wait_for_task_completion(E.key);
+				finished_task_ids.push_back(E.key);
+
+				NavMeshGeneratorTask2D *generator_task = E.value;
+				DEV_ASSERT(generator_task-&gt;status == NavMeshGeneratorTask2D::TaskStatus::BAKING_FINISHED);
+
+				baking_navmeshes.erase(generator_task-&gt;navigation_mesh);
+				if (generator_task-&gt;callback.is_valid()) {
+					generator_emit_callback(generator_task-&gt;callback);
+				}
+				generator_task-&gt;navigation_mesh-&gt;emit_changed();
+				memdelete(generator_task);
+			}
+		}
+
+		for (WorkerThreadPool::TaskID finished_task_id : finished_task_ids) {
+			generator_tasks.erase(finished_task_id);
+		}
+	}
+}</pre></details></section><section><h2 id="f4"><code>void NavMeshGenerator2D::cleanup()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L110-L128">Строки 110–128</a> · Объявление или определение<p>Вызовы в исходнике · <code>NavMeshGenerator2D::cleanup</code>, <code>baking_navmeshes.clear</code>, <code>WorkerThreadPool::get_singleton</code>, <code>generator_tasks.clear</code>, <code>generator_parsers_rwlock.write_lock</code>, <code>generator_parsers.clear</code>, <code>generator_parsers_rwlock.write_unlock</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator2D::cleanup() {
+	MutexLock baking_navmesh_lock(baking_navmesh_mutex);
+	{
+		MutexLock generator_task_lock(generator_task_mutex);
+
+		baking_navmeshes.clear();
+
+		for (KeyValue&lt;WorkerThreadPool::TaskID, NavMeshGeneratorTask2D *&gt; &amp;E : generator_tasks) {
+			WorkerThreadPool::get_singleton()-&gt;wait_for_task_completion(E.key);
+			NavMeshGeneratorTask2D *generator_task = E.value;
+			memdelete(generator_task);
+		}
+		generator_tasks.clear();
+
+		generator_parsers_rwlock.write_lock();
+		generator_parsers.clear();
+		generator_parsers_rwlock.write_unlock();
+	}
+}</pre></details></section><section><h2 id="f5"><code>void NavMeshGenerator2D::finish()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L130-L132">Строки 130–132</a> · Объявление или определение<p>Вызовы в исходнике · <code>NavMeshGenerator2D::finish</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator2D::finish() {
+	cleanup();
+}</pre></details></section><section><h2 id="f6"><code>void NavMeshGenerator2D::parse_source_geometry_data(Ref&lt;NavigationPolygon&gt; p_navigation_mesh,Ref&lt;NavigationMeshSourceGeometryData2D&gt; p_source_geometry_data,Node * p_root_node,const Callable &amp; p_callback)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L134-L146">Строки 134–146</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!Thread::is_main_thread());</code>, <code>ERR_FAIL_COND(p_navigation_mesh.is_null());</code>, <code>ERR_FAIL_NULL(p_root_node);</code>, <code>ERR_FAIL_COND(!p_root_node-&gt;is_inside_tree());</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator2D::parse_source_geometry_data</code>, <code>Thread::is_main_thread</code>, <code>p_navigation_mesh.is_null</code>, <code>p_root_node-&gt;is_inside_tree</code>, <code>p_source_geometry_data.is_null</code>, <code>p_callback.is_valid</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator2D::parse_source_geometry_data(Ref&lt;NavigationPolygon&gt; p_navigation_mesh, Ref&lt;NavigationMeshSourceGeometryData2D&gt; p_source_geometry_data, Node *p_root_node, const Callable &amp;p_callback) {
+	ERR_FAIL_COND(!Thread::is_main_thread());
+	ERR_FAIL_COND(p_navigation_mesh.is_null());
+	ERR_FAIL_NULL(p_root_node);
+	ERR_FAIL_COND(!p_root_node-&gt;is_inside_tree());
+	ERR_FAIL_COND(p_source_geometry_data.is_null());
+
+	generator_parse_source_geometry_data(p_navigation_mesh, p_source_geometry_data, p_root_node);
+
+	if (p_callback.is_valid()) {
+		generator_emit_callback(p_callback);
+	}
+}</pre></details></section><section><h2 id="f7"><code>void NavMeshGenerator2D::bake_from_source_geometry_data(Ref&lt;NavigationPolygon&gt; p_navigation_mesh,Ref&lt;NavigationMeshSourceGeometryData2D&gt; p_source_geometry_data,const Callable &amp; p_callback)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L148-L179">Строки 148–179</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_navigation_mesh.is_null());</code>, <code>ERR_FAIL_COND(p_source_geometry_data.is_null());</code>, <code>ERR_FAIL_MSG(&quot;NavigationPolygon is already baking. Wait for current bake to finish.&quot;);</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator2D::bake_from_source_geometry_data</code>, <code>p_navigation_mesh.is_null</code>, <code>p_source_geometry_data.is_null</code>, <code>p_navigation_mesh-&gt;get_outline_count</code>, <code>p_source_geometry_data-&gt;has_data</code>, <code>p_navigation_mesh-&gt;clear</code>, <code>p_callback.is_valid</code>, <code>p_navigation_mesh-&gt;emit_changed</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator2D::bake_from_source_geometry_data(Ref&lt;NavigationPolygon&gt; p_navigation_mesh, Ref&lt;NavigationMeshSourceGeometryData2D&gt; p_source_geometry_data, const Callable &amp;p_callback) {
+	ERR_FAIL_COND(p_navigation_mesh.is_null());
+	ERR_FAIL_COND(p_source_geometry_data.is_null());
+
+	if (p_navigation_mesh-&gt;get_outline_count() == 0 &amp;&amp; !p_source_geometry_data-&gt;has_data()) {
+		p_navigation_mesh-&gt;clear();
+		if (p_callback.is_valid()) {
+			generator_emit_callback(p_callback);
+		}
+		p_navigation_mesh-&gt;emit_changed();
+		return;
+	}
+
+	if (is_baking(p_navigation_mesh)) {
+		ERR_FAIL_MSG(&quot;NavigationPolygon is already baking. Wait for current bake to finish.&quot;);
+	}
+	baking_navmesh_mutex.lock();
+	baking_navmeshes.insert(p_navigation_mesh);
+	baking_navmesh_mutex.unlock();
+
+	generator_bake_from_source_geometry_data(p_navigation_mesh, p_source_geometry_data);
+
+	baking_navmesh_mutex.lock();
+	baking_navmeshes.erase(p_navigation_mesh);
+	baking_navmesh_mutex.unlock();
+
+	if (p_callback.is_valid()) {
+		generator_emit_callback(p_callback);
+	}
+
+	p_navigation_mesh-&gt;emit_changed();
+}</pre></details></section><section><h2 id="f8"><code>void NavMeshGenerator2D::bake_from_source_geometry_data_async(Ref&lt;NavigationPolygon&gt; p_navigation_mesh,Ref&lt;NavigationMeshSourceGeometryData2D&gt; p_source_geometry_data,const Callable &amp; p_callback)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L181-L214">Строки 181–214</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_navigation_mesh.is_null());</code>, <code>ERR_FAIL_COND(p_source_geometry_data.is_null());</code>, <code>ERR_FAIL_MSG(&quot;NavigationPolygon is already baking. Wait for current bake to finish.&quot;);</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator2D::bake_from_source_geometry_data_async</code>, <code>p_navigation_mesh.is_null</code>, <code>p_source_geometry_data.is_null</code>, <code>p_navigation_mesh-&gt;get_outline_count</code>, <code>p_source_geometry_data-&gt;has_data</code>, <code>p_navigation_mesh-&gt;clear</code>, <code>p_callback.is_valid</code>, <code>p_navigation_mesh-&gt;emit_changed</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator2D::bake_from_source_geometry_data_async(Ref&lt;NavigationPolygon&gt; p_navigation_mesh, Ref&lt;NavigationMeshSourceGeometryData2D&gt; p_source_geometry_data, const Callable &amp;p_callback) {
+	ERR_FAIL_COND(p_navigation_mesh.is_null());
+	ERR_FAIL_COND(p_source_geometry_data.is_null());
+
+	if (p_navigation_mesh-&gt;get_outline_count() == 0 &amp;&amp; !p_source_geometry_data-&gt;has_data()) {
+		p_navigation_mesh-&gt;clear();
+		if (p_callback.is_valid()) {
+			generator_emit_callback(p_callback);
+		}
+		p_navigation_mesh-&gt;emit_changed();
+		return;
+	}
+
+	if (!use_threads) {
+		bake_from_source_geometry_data(p_navigation_mesh, p_source_geometry_data, p_callback);
+		return;
+	}
+
+	if (is_baking(p_navigation_mesh)) {
+		ERR_FAIL_MSG(&quot;NavigationPolygon is already baking. Wait for current bake to finish.&quot;);
+	}
+	baking_navmesh_mutex.lock();
+	baking_navmeshes.insert(p_navigation_mesh);
+	baking_navmesh_mutex.unlock();
+
+	MutexLock generator_task_lock(generator_task_mutex);
+	NavMeshGeneratorTask2D *generator_task = memnew(NavMeshGeneratorTask2D);
+	generator_task-&gt;navigation_mesh = p_navigation_mesh;
+	generator_task-&gt;source_geometry_data = p_source_geometry_data;
+	generator_task-&gt;callback = p_callback;
+	generator_task-&gt;status = NavMeshGeneratorTask2D::TaskStatus::BAKING_STARTED;
+	generator_task-&gt;thread_task_id = WorkerThreadPool::get_singleton()-&gt;add_native_task(&amp;NavMeshGenerator2D::generator_thread_bake, generator_task, NavMeshGenerator2D::baking_use_high_priority_threads, &quot;NavMeshGeneratorBake2D&quot;);
+	generator_tasks.insert(generator_task-&gt;thread_task_id, generator_task);
+}</pre></details></section><section><h2 id="f9"><code>bool NavMeshGenerator2D::is_baking(Ref&lt;NavigationPolygon&gt; p_navigation_polygon)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L216-L219">Строки 216–219</a> · Объявление или определение<p>Выражения возврата · <code>baking_navmeshes.has(p_navigation_polygon)</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator2D::is_baking</code>, <code>baking_navmeshes.has</code></p><details><summary>Текст исходника</summary><pre>bool NavMeshGenerator2D::is_baking(Ref&lt;NavigationPolygon&gt; p_navigation_polygon) {
+	MutexLock baking_navmesh_lock(baking_navmesh_mutex);
+	return baking_navmeshes.has(p_navigation_polygon);
+}</pre></details></section><section><h2 id="f10"><code>void NavMeshGenerator2D::generator_thread_bake(void * p_arg)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L221-L227">Строки 221–227</a> · Объявление или определение<p>Вызовы в исходнике · <code>NavMeshGenerator2D::generator_thread_bake</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator2D::generator_thread_bake(void *p_arg) {
+	NavMeshGeneratorTask2D *generator_task = static_cast&lt;NavMeshGeneratorTask2D *&gt;(p_arg);
+
+	generator_bake_from_source_geometry_data(generator_task-&gt;navigation_mesh, generator_task-&gt;source_geometry_data);
+
+	generator_task-&gt;status = NavMeshGeneratorTask2D::TaskStatus::BAKING_FINISHED;
+}</pre></details></section><section><h2 id="f11"><code>void NavMeshGenerator2D::generator_parse_geometry_node(Ref&lt;NavigationPolygon&gt; p_navigation_mesh,Ref&lt;NavigationMeshSourceGeometryData2D&gt; p_source_geometry_data,Node * p_node,bool p_recurse_children)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L229-L244">Строки 229–244</a> · Объявление или определение<p>Вызовы в исходнике · <code>NavMeshGenerator2D::generator_parse_geometry_node</code>, <code>generator_parsers_rwlock.read_lock</code>, <code>callback.is_valid</code>, <code>callback.call</code>, <code>generator_parsers_rwlock.read_unlock</code>, <code>p_node-&gt;get_child_count</code>, <code>p_node-&gt;get_child</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator2D::generator_parse_geometry_node(Ref&lt;NavigationPolygon&gt; p_navigation_mesh, Ref&lt;NavigationMeshSourceGeometryData2D&gt; p_source_geometry_data, Node *p_node, bool p_recurse_children) {
+	generator_parsers_rwlock.read_lock();
+	for (const NavMeshGeometryParser2D *parser : generator_parsers) {
+		if (!parser-&gt;callback.is_valid()) {
+			continue;
+		}
+		parser-&gt;callback.call(p_navigation_mesh, p_source_geometry_data, p_node);
+	}
+	generator_parsers_rwlock.read_unlock();
+
+	if (p_recurse_children) {
+		for (int i = 0; i &lt; p_node-&gt;get_child_count(); i++) {
+			generator_parse_geometry_node(p_navigation_mesh, p_source_geometry_data, p_node-&gt;get_child(i), p_recurse_children);
+		}
+	}
+}</pre></details></section><section><h2 id="f12"><code>void NavMeshGenerator2D::set_generator_parsers(const LocalVector&lt;NavMeshGeometryParser2D * &gt; &amp; p_parsers)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L246-L249">Строки 246–249</a> · Объявление или определение<p>Вызовы в исходнике · <code>NavMeshGenerator2D::set_generator_parsers</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator2D::set_generator_parsers(const LocalVector&lt;NavMeshGeometryParser2D *&gt; &amp;p_parsers) {
+	RWLockWrite write_lock(generator_parsers_rwlock);
+	generator_parsers = p_parsers;
+}</pre></details></section><section><h2 id="f13"><code>void NavMeshGenerator2D::generator_parse_source_geometry_data(Ref&lt;NavigationPolygon&gt; p_navigation_mesh,Ref&lt;NavigationMeshSourceGeometryData2D&gt; p_source_geometry_data,Node * p_root_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L251-L273">Строки 251–273</a> · Объявление или определение<p>Вызовы в исходнике · <code>NavMeshGenerator2D::generator_parse_source_geometry_data</code>, <code>p_navigation_mesh-&gt;get_source_geometry_mode</code>, <code>parse_nodes.push_back</code>, <code>p_root_node-&gt;get_tree</code>, <code>p_navigation_mesh-&gt;get_source_geometry_group_name</code>, <code>p_source_geometry_data-&gt;clear</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator2D::generator_parse_source_geometry_data(Ref&lt;NavigationPolygon&gt; p_navigation_mesh, Ref&lt;NavigationMeshSourceGeometryData2D&gt; p_source_geometry_data, Node *p_root_node) {
+	Vector&lt;Node *&gt; parse_nodes;
+
+	if (p_navigation_mesh-&gt;get_source_geometry_mode() == NavigationPolygon::SOURCE_GEOMETRY_ROOT_NODE_CHILDREN) {
+		parse_nodes.push_back(p_root_node);
+	} else {
+		parse_nodes = p_root_node-&gt;get_tree()-&gt;get_nodes_in_group(p_navigation_mesh-&gt;get_source_geometry_group_name());
+	}
+
+	Transform2D root_node_transform = Transform2D();
+	if (Object::cast_to&lt;Node2D&gt;(p_root_node)) {
+		root_node_transform = Object::cast_to&lt;Node2D&gt;(p_root_node)-&gt;get_global_transform().affine_inverse();
+	}
+
+	p_source_geometry_data-&gt;clear();
+	p_source_geometry_data-&gt;root_node_transform = root_node_transform;
+
+	bool recurse_children = p_navigation_mesh-&gt;get_source_geometry_mode() != NavigationPolygon::SOURCE_GEOMETRY_GROUPS_EXPLICIT;
+
+	for (Node *E : parse_nodes) {
+		generator_parse_geometry_node(p_navigation_mesh, p_source_geometry_data, E, recurse_children);
+	}
+}</pre></details></section><section><h2 id="f14"><code>void generator_recursive_process_polytree_items(List&lt;TPPLPoly&gt; &amp; p_tppl_in_polygon,const Clipper2Lib::PolyPathD * p_polypath_item)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L275-L300">Строки 275–300</a> · Объявление или определение<p>Вызовы в исходнике · <code>p_polypath_item-&gt;Polygon</code>, <code>tp.Init</code>, <code>p_polypath_item-&gt;IsHole</code>, <code>tp.SetOrientation</code>, <code>tp.SetHole</code>, <code>p_tppl_in_polygon.push_back</code>, <code>p_polypath_item-&gt;Count</code>, <code>p_polypath_item-&gt;Child</code></p><details><summary>Текст исходника</summary><pre>static void generator_recursive_process_polytree_items(List&lt;TPPLPoly&gt; &amp;p_tppl_in_polygon, const Clipper2Lib::PolyPathD *p_polypath_item) {
+	using namespace Clipper2Lib;
+
+	TPPLPoly tp;
+	int size = p_polypath_item-&gt;Polygon().size();
+	tp.Init(size);
+
+	int j = 0;
+	for (const PointD &amp;polypath_point : p_polypath_item-&gt;Polygon()) {
+		tp[j] = Vector2(static_cast&lt;real_t&gt;(polypath_point.x), static_cast&lt;real_t&gt;(polypath_point.y));
+		++j;
+	}
+
+	if (p_polypath_item-&gt;IsHole()) {
+		tp.SetOrientation(TPPL_ORIENTATION_CW);
+		tp.SetHole(true);
+	} else {
+		tp.SetOrientation(TPPL_ORIENTATION_CCW);
+	}
+	p_tppl_in_polygon.push_back(tp);
+
+	for (size_t i = 0; i &lt; p_polypath_item-&gt;Count(); i++) {
+		const PolyPathD *polypath_item = p_polypath_item-&gt;Child(i);
+		generator_recursive_process_polytree_items(p_tppl_in_polygon, polypath_item);
+	}
+}</pre></details></section><section><h2 id="f15"><code>bool NavMeshGenerator2D::generator_emit_callback(const Callable &amp; p_callback)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L302-L310">Строки 302–310</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!p_callback.is_valid(), false);</code></p><p>Выражения возврата · <code>ce.error == Callable::CallError::CALL_OK</code></p><p>Вызовы в исходнике · <code>NavMeshGenerator2D::generator_emit_callback</code>, <code>p_callback.is_valid</code>, <code>p_callback.callp</code></p><details><summary>Текст исходника</summary><pre>bool NavMeshGenerator2D::generator_emit_callback(const Callable &amp;p_callback) {
+	ERR_FAIL_COND_V(!p_callback.is_valid(), false);
+
+	Callable::CallError ce;
+	Variant result;
+	p_callback.callp(nullptr, 0, result, ce);
+
+	return ce.error == Callable::CallError::CALL_OK;
+}</pre></details></section><section><h2 id="f16"><code>void NavMeshGenerator2D::generator_bake_from_source_geometry_data(Ref&lt;NavigationPolygon&gt; p_navigation_mesh,Ref&lt;NavigationMeshSourceGeometryData2D&gt; p_source_geometry_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/navigation_2d/2d/nav_mesh_generator_2d.cpp#L312-L529">Строки 312–529</a> · Объявление или определение<p>Вызовы в исходнике · <code>NavMeshGenerator2D::generator_bake_from_source_geometry_data</code>, <code>p_navigation_mesh.is_null</code>, <code>p_source_geometry_data.is_null</code>, <code>p_navigation_mesh-&gt;get_outline_count</code>, <code>p_source_geometry_data-&gt;has_data</code>, <code>traversable_outlines.is_empty</code>, <code>traversable_polygon_paths.reserve</code>, <code>traversable_outlines.size</code></p><details><summary>Текст исходника</summary><pre>void NavMeshGenerator2D::generator_bake_from_source_geometry_data(Ref&lt;NavigationPolygon&gt; p_navigation_mesh, Ref&lt;NavigationMeshSourceGeometryData2D&gt; p_source_geometry_data) {
+	if (p_navigation_mesh.is_null() || p_source_geometry_data.is_null()) {
+		return;
+	}
+
+	using namespace Clipper2Lib;
+	PathsD traversable_polygon_paths;
+	PathsD obstruction_polygon_paths;
+	bool empty_projected_obstructions = true;
+	{
+		RWLockRead read_lock(p_source_geometry_data-&gt;geometry_rwlock);
+
+		const Vector&lt;Vector&lt;Vector2&gt;&gt; &amp;traversable_outlines = p_source_geometry_data-&gt;traversable_outlines;
+		int outline_count = p_navigation_mesh-&gt;get_outline_count();
+
+		if (outline_count == 0 &amp;&amp; (!p_source_geometry_data-&gt;has_data() || (traversable_outlines.is_empty()))) {
+			return;
+		}
+
+		const Vector&lt;Vector&lt;Vector2&gt;&gt; &amp;obstruction_outlines = p_source_geometry_data-&gt;obstruction_outlines;
+		const Vector&lt;NavigationMeshSourceGeometryData2D::ProjectedObstruction&gt; &amp;projected_obstructions = p_source_geometry_data-&gt;_projected_obstructions;
+
+		traversable_polygon_paths.reserve(outline_count + traversable_outlines.size());
+		obstruction_polygon_paths.reserve(obstruction_outlines.size());
+
+		for (int i = 0; i &lt; outline_count; i++) {
+			const Vector&lt;Vector2&gt; &amp;traversable_outline = p_navigation_mesh-&gt;get_outline(i);
+			PathD subject_path;
+			subject_path.reserve(traversable_outline.size());
+			for (const Vector2 &amp;traversable_point : traversable_outline) {
+				subject_path.emplace_back(traversable_point.x, traversable_point.y);
+			}
+			traversable_polygon_paths.push_back(std::move(subject_path));
+		}
+
+		for (const Vector&lt;Vector2&gt; &amp;traversable_outline : traversable_outlines) {
+			PathD subject_path;
+			subject_path.reserve(traversable_outline.size());
+			for (const Vector2 &amp;traversable_point : traversable_outline) {
+				subject_path.emplace_back(traversable_point.x, traversable_point.y);
+			}
+			traversable_polygon_paths.push_back(std::move(subject_path));
+		}
+
+		empty_projected_obstructions = projected_obstructions.is_empty();
+		if (!empty_projected_obstructions) {
+			for (const NavigationMeshSourceGeometryData2D::ProjectedObstruction &amp;projected_obstruction : projected_obstructions) {
+				if (projected_obstruction.carve) {
+					continue;
+				}
+				if (projected_obstruction.vertices.is_empty() || projected_obstruction.vertices.size() % 2 != 0) {
+					continue;
+				}
+
+				PathD clip_path;
+				clip_path.reserve(projected_obstruction.vertices.size() / 2);
+				for (int i = 0; i &lt; projected_obstruction.vertices.size() / 2; i++) {
+					clip_path.emplace_back(projected_obstruction.vertices[i * 2], projected_obstruction.vertices[i * 2 + 1]);
+				}
+				if (!IsPositive(clip_path)) {
+					std::reverse(clip_path.begin(), clip_path.end());
+				}
+				obstruction_polygon_paths.push_back(std::move(clip_path));
+			}
+		}
+
+		for (const Vector&lt;Vector2&gt; &amp;obstruction_outline : obstruction_outlines) {
+			PathD clip_path;
+			clip_path.reserve(obstruction_outline.size());
+			for (const Vector2 &amp;obstruction_point : obstruction_outline) {
+				clip_path.emplace_back(obstruction_point.x, obstruction_point.y);
+			}
+			obstruction_polygon_paths.push_back(std::move(clip_path));
+		}
+	}
+
+	Rect2 baking_rect = p_navigation_mesh-&gt;get_baking_rect();
+	if (baking_rect.has_area()) {
+		Vector2 baking_rect_offset = p_navigation_mesh-&gt;get_baking_rect_offset();
+
+		const int rect_begin_x = baking_rect.position[0] + baking_rect_offset.x;
+		const int rect_begin_y = baking_rect.position[1] + baking_rect_offset.y;
+		const int rect_end_x = baking_rect.position[0] + baking_rect.size[0] + baking_rect_offset.x;
+		const int rect_end_y = baking_rect.position[1] + baking_rect.size[1] + baking_rect_offset.y;
+
+		RectD clipper_rect = RectD(rect_begin_x, rect_begin_y, rect_end_x, rect_end_y);
+
+		traversable_polygon_paths = RectClip(clipper_rect, traversable_polygon_paths);
+		obstruction_polygon_paths = RectClip(clipper_rect, obstruction_polygon_paths);
+	}
+
+	// first merge all traversable polygons according to user specified fill rule
+	PathsD dummy_clip_path;
+	traversable_polygon_paths = Union(traversable_polygon_paths, dummy_clip_path, FillRule::NonZero);
+	// merge all obstruction polygons, don&#x27;t allow holes for what is considered &quot;solid&quot; 2D geometry
+	obstruction_polygon_paths = Union(obstruction_polygon_paths, dummy_clip_path, FillRule::NonZero);
+
+	PathsD path_solution = Difference(traversable_polygon_paths, obstruction_polygon_paths, FillRule::NonZero);
+
+	real_t agent_radius_offset = p_navigation_mesh-&gt;get_agent_radius();
+	if (agent_radius_offset &gt; 0.0) {
+		path_solution = InflatePaths(path_solution, -agent_radius_offset, JoinType::Miter, EndType::Polygon);
+	}
+
+	// Apply obstructions that are not affected by agent radius, the ones with carve enabled.
+	if (!empty_projected_obstructions) {
+		RWLockRead read_lock(p_source_geometry_data-&gt;geometry_rwlock);
+		const Vector&lt;NavigationMeshSourceGeometryData2D::ProjectedObstruction&gt; &amp;projected_obstructions = p_source_geometry_data-&gt;_projected_obstructions;
+		obstruction_polygon_paths.resize(0);
+		for (const NavigationMeshSourceGeometryData2D::ProjectedObstruction &amp;projected_obstruction : projected_obstructions) {
+			if (!projected_obstruction.carve) {
+				continue;
+			}
+			if (projected_obstruction.vertices.is_empty() || projected_obstruction.vertices.size() % 2 != 0) {
+				continue;
+			}
+
+			PathD clip_path;
+			clip_path.reserve(projected_obstruction.vertices.size() / 2);
+			for (int i = 0; i &lt; projected_obstruction.vertices.size() / 2; i++) {
+				clip_path.emplace_back(projected_obstruction.vertices[i * 2], projected_obstruction.vertices[i * 2 + 1]);
+			}
+			if (!IsPositive(clip_path)) {
+				std::reverse(clip_path.begin(), clip_path.end());
+			}
+			obstruction_polygon_paths.push_back(std::move(clip_path));
+		}
+		if (obstruction_polygon_paths.size() &gt; 0) {
+			path_solution = Difference(path_solution, obstruction_polygon_paths, FillRule::NonZero);
+		}
+	}
+
+	//path_solution = RamerDouglasPeucker(path_solution, 0.025); //
+
+	real_t border_size = p_navigation_mesh-&gt;get_border_size();
+	if (baking_rect.has_area() &amp;&amp; border_size &gt; 0.0) {
+		Vector2 baking_rect_offset = p_navigation_mesh-&gt;get_baking_rect_offset();
+
+		const double rect_begin_x = baking_rect.position[0] + baking_rect_offset.x + border_size;
+		const double rect_begin_y = baking_rect.position[1] + baking_rect_offset.y + border_size;
+		const double rect_end_x = baking_rect.position[0] + baking_rect.size[0] + baking_rect_offset.x - border_size;
+		const double rect_end_y = baking_rect.position[1] + baking_rect.size[1] + baking_rect_offset.y - border_size;
+
+		RectD clipper_rect = RectD(rect_begin_x, rect_begin_y, rect_end_x, rect_end_y);
+
+		path_solution = RectClip(clipper_rect, path_solution);
+	}
+
+	if (path_solution.size() == 0) {
+		p_navigation_mesh-&gt;clear();
+		return;
+	}
+
+	ClipType clipper_cliptype = ClipType::Union;
+
+	List&lt;TPPLPoly&gt; tppl_in_polygon, tppl_out_polygon;
+
+	PolyTreeD polytree;
+	ClipperD clipper_D;
+
+	clipper_D.AddSubject(path_solution);
+	clipper_D.Execute(clipper_cliptype, FillRule::NonZero, polytree);
+
+	for (size_t i = 0; i &lt; polytree.Count(); i++) {
+		const PolyPathD *polypath_item = polytree[i];
+		generator_recursive_process_polytree_items(tppl_in_polygon, polypath_item);
+	}
+
+	TPPLPartition tpart;
+
+	NavigationPolygon::SamplePartitionType sample_partition_type = p_navigation_mesh-&gt;get_sample_partition_type();
+
+	switch (sample_partition_type) {
+		case NavigationPolygon::SamplePartitionType::SAMPLE_PARTITION_CONVEX_PARTITION:
+			if (tpart.ConvexPartition_HM(&amp;tppl_in_polygon, &amp;tppl_out_polygon) == 0) {
+				ERR_PRINT(&quot;NavigationPolygon polygon convex partition failed. Unable to create a valid navigation mesh polygon layout from provided source geometry.&quot;);
+				p_navigation_mesh-&gt;set_vertices(Vector&lt;Vector2&gt;());
+				p_navigation_mesh-&gt;clear_polygons();
+				return;
+			}
+			break;
+		case NavigationPolygon::SamplePartitionType::SAMPLE_PARTITION_TRIANGULATE:
+			if (tpart.Triangulate_EC(&amp;tppl_in_polygon, &amp;tppl_out_polygon) == 0) {
+				ERR_PRINT(&quot;NavigationPolygon polygon triangulation failed. Unable to create a valid navigation mesh polygon layout from provided source geometry.&quot;);
+				p_navigation_mesh-&gt;set_vertices(Vector&lt;Vector2&gt;());
+				p_navigation_mesh-&gt;clear_polygons();
+				return;
+			}
+			break;
+		default: {
+			ERR_PRINT(&quot;NavigationPolygon polygon partitioning failed. Unrecognized partition type.&quot;);
+			p_navigation_mesh-&gt;set_vertices(Vector&lt;Vector2&gt;());
+			p_navigation_mesh-&gt;clear_polygons();
+			return;
+		}
+	}
+
+	Vector&lt;Vector2&gt; new_vertices;
+	Vector&lt;Vector&lt;int&gt;&gt; new_polygons;
+
+	HashMap&lt;Vector2, int&gt; points;
+	for (const TPPLPoly &amp;tp : tppl_out_polygon) {
+		Vector&lt;int&gt; new_polygon;
+
+		for (int64_t i = 0; i &lt; tp.GetNumPoints(); i++) {
+			HashMap&lt;Vector2, int&gt;::Iterator E = points.find(tp[i]);
+			if (!E) {
+				E = points.insert(tp[i], new_vertices.size());
+				new_vertices.push_back(tp[i]);
+			}
+			new_polygon.push_back(E-&gt;value);
+		}
+
+		new_polygons.push_back(new_polygon);
+	}
+
+	p_navigation_mesh-&gt;set_data(new_vertices, new_polygons);
+}</pre></details></section></main></html>

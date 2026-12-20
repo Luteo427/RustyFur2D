@@ -1,0 +1,280 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptSerializationGenerator.cs</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptSerializationGenerator.cs</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptSerializationGenerator.cs">Файл в релизе</a><section><h2 id="f0"><code>Godot.SourceGenerators.ScriptSerializationGenerator::Initialize(GeneratorInitializationContext context)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptSerializationGenerator.cs#L13-L15">Строки 13–15</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public void Initialize(GeneratorInitializationContext context)
+        {
+        }</pre></details></section><section><h2 id="f1"><code>Godot.SourceGenerators.ScriptSerializationGenerator::Execute(GeneratorExecutionContext context)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptSerializationGenerator.cs#L17-L57">Строки 17–57</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>context.IsGodotSourceGeneratorDisabled</code>, <code>tree.GetRoot</code>, <code>cds.IsPartial</code>, <code>cds.IsNested</code>, <code>cds.AreAllOuterTypesPartial</code>, <code>MarshalUtils.TypeCache</code></p><details><summary>Текст исходника</summary><pre>        public void Execute(GeneratorExecutionContext context)
+        {
+            if (context.IsGodotSourceGeneratorDisabled(&quot;ScriptSerialization&quot;))
+                return;
+
+            INamedTypeSymbol[] godotClasses = context
+                .Compilation.SyntaxTrees
+                .SelectMany(tree =&gt;
+                    tree.GetRoot().DescendantNodes()
+                        .OfType&lt;ClassDeclarationSyntax&gt;()
+                        .SelectGodotScriptClasses(context.Compilation)
+                        // Report and skip non-partial classes
+                        .Where(x =&gt;
+                        {
+                            if (x.cds.IsPartial())
+                            {
+                                if (x.cds.IsNested() &amp;&amp; !x.cds.AreAllOuterTypesPartial(out _))
+                                {
+                                    return false;
+                                }
+
+                                return true;
+                            }
+
+                            return false;
+                        })
+                        .Select(x =&gt; x.symbol)
+                )
+                .Distinct&lt;INamedTypeSymbol&gt;(SymbolEqualityComparer.Default)
+                .ToArray();
+
+            if (godotClasses.Length &gt; 0)
+            {
+                var typeCache = new MarshalUtils.TypeCache(context.Compilation);
+
+                foreach (var godotClass in godotClasses)
+                {
+                    VisitGodotScriptClass(context, typeCache, godotClass);
+                }
+            }
+        }</pre></details></section><section><h2 id="f2"><code>Godot.SourceGenerators.ScriptSerializationGenerator::VisitGodotScriptClass( GeneratorExecutionContext context, MarshalUtils.TypeCache typeCache, INamedTypeSymbol symbol )</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptSerializationGenerator.cs#L59-L296">Строки 59–296</a> · Объявление или определение<p>Вызовы в исходнике · <code>namespaceSymbol.FullQualifiedNameOmitGlobal</code>, <code>symbol.FullQualifiedNameOmitGlobal</code>, <code>source.Append</code>, <code>containingType.GetDeclarationKeyword</code>, <code>containingType.ToDisplayString</code>, <code>symbol.ToDisplayString</code>, <code>symbol.GetMembers</code>, <code>propertySymbols.Where</code></p><details><summary>Текст исходника</summary><pre>        private static void VisitGodotScriptClass(
+            GeneratorExecutionContext context,
+            MarshalUtils.TypeCache typeCache,
+            INamedTypeSymbol symbol
+        )
+        {
+            INamespaceSymbol namespaceSymbol = symbol.ContainingNamespace;
+            string classNs = namespaceSymbol != null &amp;&amp; !namespaceSymbol.IsGlobalNamespace ?
+                namespaceSymbol.FullQualifiedNameOmitGlobal() :
+                string.Empty;
+            bool hasNamespace = classNs.Length != 0;
+
+            bool isInnerClass = symbol.ContainingType != null;
+
+            string uniqueHint = symbol.FullQualifiedNameOmitGlobal().SanitizeQualifiedNameForUniqueHint()
+                                + &quot;_ScriptSerialization.generated&quot;;
+
+            var source = new StringBuilder();
+
+            source.Append(&quot;using Godot;\n&quot;);
+            source.Append(&quot;using Godot.NativeInterop;\n&quot;);
+            source.Append(&quot;\n&quot;);
+
+            if (hasNamespace)
+            {
+                source.Append(&quot;namespace &quot;);
+                source.Append(classNs);
+                source.Append(&quot; {\n\n&quot;);
+            }
+
+            if (isInnerClass)
+            {
+                var containingType = symbol.ContainingType;
+                AppendPartialContainingTypeDeclarations(containingType);
+
+                void AppendPartialContainingTypeDeclarations(INamedTypeSymbol? containingType)
+                {
+                    if (containingType == null)
+                        return;
+
+                    AppendPartialContainingTypeDeclarations(containingType.ContainingType);
+
+                    source.Append(&quot;partial &quot;);
+                    source.Append(containingType.GetDeclarationKeyword());
+                    source.Append(&quot; &quot;);
+                    source.Append(containingType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
+                    source.Append(&quot;\n{\n&quot;);
+                }
+            }
+
+            source.Append(&quot;partial class &quot;);
+            source.Append(symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
+            source.Append(&quot;\n{\n&quot;);
+
+            var members = symbol.GetMembers();
+
+            var propertySymbols = members
+                .Where(s =&gt; !s.IsStatic &amp;&amp; s.Kind == SymbolKind.Property)
+                .Cast&lt;IPropertySymbol&gt;()
+                .Where(s =&gt; !s.IsIndexer &amp;&amp; s.ExplicitInterfaceImplementations.Length == 0);
+
+            var fieldSymbols = members
+                .Where(s =&gt; !s.IsStatic &amp;&amp; s.Kind == SymbolKind.Field &amp;&amp; !s.IsImplicitlyDeclared)
+                .Cast&lt;IFieldSymbol&gt;();
+
+            // TODO: We should still restore read-only properties after reloading assembly. Two possible ways: reflection or turn RestoreGodotObjectData into a constructor overload.
+            // Ignore properties without a getter, without a setter or with an init-only setter. Godot properties must be both readable and writable.
+            var godotClassProperties = propertySymbols.Where(property =&gt; !(property.IsReadOnly || property.IsWriteOnly || property.SetMethod!.IsInitOnly))
+                .WhereIsGodotCompatibleType(typeCache)
+                .ToArray();
+            var godotClassFields = fieldSymbols.Where(property =&gt; !property.IsReadOnly)
+                .WhereIsGodotCompatibleType(typeCache)
+                .ToArray();
+
+            var signalDelegateSymbols = members
+                .Where(s =&gt; s.Kind == SymbolKind.NamedType)
+                .Cast&lt;INamedTypeSymbol&gt;()
+                .Where(namedTypeSymbol =&gt; namedTypeSymbol.TypeKind == TypeKind.Delegate)
+                .Where(s =&gt; s.GetAttributes()
+                    .Any(a =&gt; a.AttributeClass?.IsGodotSignalAttribute() ?? false));
+
+            List&lt;GodotSignalDelegateData&gt; godotSignalDelegates = new();
+
+            foreach (var signalDelegateSymbol in signalDelegateSymbols)
+            {
+                if (!signalDelegateSymbol.Name.EndsWith(ScriptSignalsGenerator.SignalDelegateSuffix))
+                    continue;
+
+                string signalName = signalDelegateSymbol.Name;
+                signalName = signalName.Substring(0,
+                    signalName.Length - ScriptSignalsGenerator.SignalDelegateSuffix.Length);
+
+                var invokeMethodData = signalDelegateSymbol
+                    .DelegateInvokeMethod?.HasGodotCompatibleSignature(typeCache);
+
+                if (invokeMethodData == null)
+                    continue;
+
+                godotSignalDelegates.Add(new(signalName, signalDelegateSymbol, invokeMethodData.Value));
+            }
+
+            source.Append(&quot;    /// &lt;inheritdoc/&gt;\n&quot;);
+            source.Append(&quot;    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]\n&quot;);
+            source.Append(
+                &quot;    protected override void SaveGodotObjectData(global::Godot.Bridge.GodotSerializationInfo info)\n    {\n&quot;);
+            source.Append(&quot;        base.SaveGodotObjectData(info);\n&quot;);
+
+            // Save properties
+
+            foreach (var property in godotClassProperties)
+            {
+                string propertyName = property.PropertySymbol.Name;
+
+                source.Append(&quot;        info.AddProperty(PropertyName.@&quot;)
+                    .Append(propertyName)
+                    .Append(&quot;, &quot;)
+                    .AppendManagedToVariantExpr(string.Concat(&quot;this.@&quot;, propertyName),
+                        property.PropertySymbol.Type, property.Type)
+                    .Append(&quot;);\n&quot;);
+            }
+
+            // Save fields
+
+            foreach (var field in godotClassFields)
+            {
+                string fieldName = field.FieldSymbol.Name;
+
+                source.Append(&quot;        info.AddProperty(PropertyName.@&quot;)
+                    .Append(fieldName)
+                    .Append(&quot;, &quot;)
+                    .AppendManagedToVariantExpr(string.Concat(&quot;this.@&quot;, fieldName),
+                        field.FieldSymbol.Type, field.Type)
+                    .Append(&quot;);\n&quot;);
+            }
+
+            // Save signal events
+
+            foreach (var signalDelegate in godotSignalDelegates)
+            {
+                string signalName = signalDelegate.Name;
+
+                source.Append(&quot;        info.AddSignalEventDelegate(SignalName.@&quot;)
+                    .Append(signalName)
+                    .Append(&quot;, this.backing_&quot;)
+                    .Append(signalName)
+                    .Append(&quot;);\n&quot;);
+            }
+
+            source.Append(&quot;    }\n&quot;);
+
+            source.Append(&quot;    /// &lt;inheritdoc/&gt;\n&quot;);
+            source.Append(&quot;    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]\n&quot;);
+            source.Append(
+                &quot;    protected override void RestoreGodotObjectData(global::Godot.Bridge.GodotSerializationInfo info)\n    {\n&quot;);
+            source.Append(&quot;        base.RestoreGodotObjectData(info);\n&quot;);
+
+            // Restore properties
+
+            foreach (var property in godotClassProperties)
+            {
+                string propertyName = property.PropertySymbol.Name;
+
+                source.Append(&quot;        if (info.TryGetProperty(PropertyName.@&quot;)
+                    .Append(propertyName)
+                    .Append(&quot;, out var _value_&quot;)
+                    .Append(propertyName)
+                    .Append(&quot;))\n&quot;)
+                    .Append(&quot;            this.@&quot;)
+                    .Append(propertyName)
+                    .Append(&quot; = &quot;)
+                    .AppendVariantToManagedExpr(string.Concat(&quot;_value_&quot;, propertyName),
+                        property.PropertySymbol.Type, property.Type)
+                    .Append(&quot;;\n&quot;);
+            }
+
+            // Restore fields
+
+            foreach (var field in godotClassFields)
+            {
+                string fieldName = field.FieldSymbol.Name;
+
+                source.Append(&quot;        if (info.TryGetProperty(PropertyName.@&quot;)
+                    .Append(fieldName)
+                    .Append(&quot;, out var _value_&quot;)
+                    .Append(fieldName)
+                    .Append(&quot;))\n&quot;)
+                    .Append(&quot;            this.@&quot;)
+                    .Append(fieldName)
+                    .Append(&quot; = &quot;)
+                    .AppendVariantToManagedExpr(string.Concat(&quot;_value_&quot;, fieldName),
+                        field.FieldSymbol.Type, field.Type)
+                    .Append(&quot;;\n&quot;);
+            }
+
+            // Restore signal events
+
+            foreach (var signalDelegate in godotSignalDelegates)
+            {
+                string signalName = signalDelegate.Name;
+                string signalDelegateQualifiedName = signalDelegate.DelegateSymbol.FullQualifiedNameIncludeGlobal();
+
+                source.Append(&quot;        if (info.TryGetSignalEventDelegate&lt;&quot;)
+                    .Append(signalDelegateQualifiedName)
+                    .Append(&quot;&gt;(SignalName.@&quot;)
+                    .Append(signalName)
+                    .Append(&quot;, out var _value_&quot;)
+                    .Append(signalName)
+                    .Append(&quot;))\n&quot;)
+                    .Append(&quot;            this.backing_&quot;)
+                    .Append(signalName)
+                    .Append(&quot; = _value_&quot;)
+                    .Append(signalName)
+                    .Append(&quot;;\n&quot;);
+            }
+
+            source.Append(&quot;    }\n&quot;);
+
+            source.Append(&quot;}\n&quot;); // partial class
+
+            if (isInnerClass)
+            {
+                var containingType = symbol.ContainingType;
+
+                while (containingType != null)
+                {
+                    source.Append(&quot;}\n&quot;); // outer class
+
+                    containingType = containingType.ContainingType;
+                }
+            }
+
+            if (hasNamespace)
+            {
+                source.Append(&quot;\n}\n&quot;);
+            }
+
+            context.AddSource(uniqueHint, SourceText.From(source.ToString(), Encoding.UTF8));
+        }</pre></details></section></main></html>

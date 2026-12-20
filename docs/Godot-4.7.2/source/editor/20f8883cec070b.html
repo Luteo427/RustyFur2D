@@ -1,0 +1,1041 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/animation/animation_blend_space_1d_editor.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/animation/animation_blend_space_1d_editor.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp">Файл в релизе</a><section><h2 id="f0"><code>StringName AnimationNodeBlendSpace1DEditor::get_blend_position_path() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L53-L56">Строки 53–56</a> · Объявление или определение<p>Выражения возврата · <code>path</code></p><p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::get_blend_position_path</code>, <code>AnimationTreeEditor::get_singleton</code></p><details><summary>Текст исходника</summary><pre>StringName AnimationNodeBlendSpace1DEditor::get_blend_position_path() const {
+	StringName path = AnimationTreeEditor::get_singleton()-&gt;get_base_path() + &quot;blend_position&quot;;
+	return path;
+}</pre></details></section><section><h2 id="f1"><code>void AnimationNodeBlendSpace1DEditor::_blend_space_gui_input(const Ref&lt;InputEvent&gt; &amp; p_event)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L58-L283">Строки 58–283</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_blend_space_gui_input</code>, <code>AnimationTreeEditor::get_singleton</code>, <code>k.is_valid</code>, <code>k-&gt;is_pressed</code>, <code>k-&gt;is_echo</code>, <code>k-&gt;get_keycode</code>, <code>tool_select-&gt;is_pressed</code>, <code>blend_space_draw-&gt;get_size</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_blend_space_gui_input(const Ref&lt;InputEvent&gt; &amp;p_event) {
+	AnimationTree *tree = AnimationTreeEditor::get_singleton()-&gt;get_animation_tree();
+	if (!tree) {
+		return;
+	}
+
+	Ref&lt;InputEventKey&gt; k = p_event;
+
+	if (k.is_valid() &amp;&amp; k-&gt;is_pressed() &amp;&amp; !k-&gt;is_echo()) {
+		if (k-&gt;get_keycode() == Key::ESCAPE &amp;&amp; editing_point != -1) {
+			_cancel_inline_edit();
+			accept_event();
+			return;
+		}
+
+		if (tool_select-&gt;is_pressed() &amp;&amp; k-&gt;get_keycode() == Key::KEY_DELETE) {
+			if (selected_point != -1) {
+				if (!read_only) {
+					_erase_selected();
+				}
+				accept_event();
+			}
+		}
+	}
+
+	const float pm = POINT_MARGIN * EDSCALE;
+
+	const Vector2 margin_ofs(pm, pm); // Offset all drawing into the inner area.
+	const Size2 inner_size = blend_space_draw-&gt;get_size() - margin_ofs * 2; // Inner size, for coordinate math.
+
+	Ref&lt;InputEventMouseButton&gt; mb = p_event;
+
+	if (mb.is_valid() &amp;&amp; mb-&gt;is_pressed() &amp;&amp; ((tool_select-&gt;is_pressed() &amp;&amp; mb-&gt;get_button_index() == MouseButton::RIGHT) || (mb-&gt;get_button_index() == MouseButton::LEFT &amp;&amp; tool_create-&gt;is_pressed()))) {
+		if (!read_only) {
+			menu-&gt;clear(false);
+			animations_menu-&gt;clear();
+			animations_to_add.clear();
+
+			LocalVector&lt;StringName&gt; classes;
+			ClassDB::get_inheriters_from_class(SNAME(&quot;AnimationRootNode&quot;), classes);
+			classes.sort_custom&lt;StringName::AlphCompare&gt;();
+
+			menu-&gt;add_submenu_node_item(TTR(&quot;Add Animation&quot;), animations_menu);
+
+			const LocalVector&lt;StringName&gt; &amp;animation_list = tree-&gt;get_sorted_animation_list();
+			if (animation_list.is_empty()) {
+				animations_menu-&gt;add_item(TTR(&quot;No available animations&quot;));
+				animations_menu-&gt;set_item_disabled(-1, true);
+			} else {
+				for (const StringName &amp;E : animation_list) {
+					animations_menu-&gt;add_icon_item(get_editor_theme_icon(SNAME(&quot;Animation&quot;)), E);
+					animations_to_add.push_back(E);
+				}
+			}
+
+			for (const StringName &amp;E : classes) {
+				String name = String(E).replace_first(&quot;AnimationNode&quot;, &quot;&quot;);
+				if (name == &quot;Animation&quot; || name == &quot;StartState&quot; || name == &quot;EndState&quot;) {
+					continue;
+				}
+
+				int idx = menu-&gt;get_item_count();
+				menu-&gt;add_item(vformat(TTR(&quot;Add %s&quot;), name), idx);
+				menu-&gt;set_item_metadata(idx, E);
+			}
+
+			Ref&lt;AnimationNode&gt; clipb = EditorSettings::get_singleton()-&gt;get_resource_clipboard();
+			if (clipb.is_valid()) {
+				menu-&gt;add_separator();
+				menu-&gt;add_item(TTR(&quot;Paste&quot;), MENU_PASTE);
+			}
+			menu-&gt;add_separator();
+			menu-&gt;add_item(TTR(&quot;Load...&quot;), MENU_LOAD_FILE);
+
+			menu-&gt;set_position(blend_space_draw-&gt;get_screen_position() + mb-&gt;get_position());
+			menu-&gt;reset_size();
+			menu-&gt;popup();
+
+			add_point_pos = ((mb-&gt;get_position() - margin_ofs) / inner_size).x;
+			add_point_pos *= (blend_space-&gt;get_max_space() - blend_space-&gt;get_min_space());
+			add_point_pos += blend_space-&gt;get_min_space();
+
+			if (snap-&gt;is_pressed()) {
+				add_point_pos = Math::snapped(add_point_pos, blend_space-&gt;get_snap());
+			}
+		}
+	}
+
+	if (mb.is_valid() &amp;&amp; mb-&gt;is_pressed() &amp;&amp; tool_select-&gt;is_pressed() &amp;&amp; !mb-&gt;is_shift_pressed() &amp;&amp; !mb-&gt;is_command_or_control_pressed() &amp;&amp; mb-&gt;get_button_index() == MouseButton::LEFT) {
+		blend_space_draw-&gt;queue_redraw(); // why not
+
+		// try to see if a point can be selected
+		_set_selected_point(-1);
+
+		// Check if clicking on text areas first.
+		for (int i = 0; i &lt; text_rects.size(); i++) {
+			if (text_rects[i].has_point(mb-&gt;get_position())) {
+				_set_selected_point(i);
+
+				dragging_selected_attempt = true;
+				drag_from = mb-&gt;get_position();
+				_update_edited_point_name();
+				return;
+			}
+		}
+
+		// Then check point positions.
+		// points[] are stored in control-local space (margin-offset included).
+		for (int i = 0; i &lt; points.size(); i++) {
+			if (Math::abs(float(points[i] - mb-&gt;get_position().x)) &lt; 10 * EDSCALE) {
+				_set_selected_point(i);
+
+				Ref&lt;AnimationNode&gt; node = blend_space-&gt;get_blend_point_node(i);
+				if (mb-&gt;is_double_click() &amp;&amp; AnimationTreeEditor::get_singleton()-&gt;can_edit(node)) {
+					_open_editor();
+					return;
+				}
+
+				dragging_selected_attempt = true;
+				drag_from = mb-&gt;get_position();
+				_update_edited_point_name();
+				return;
+			}
+		}
+	}
+
+	if (mb.is_valid() &amp;&amp; !mb-&gt;is_pressed() &amp;&amp; dragging_selected_attempt &amp;&amp; mb-&gt;get_button_index() == MouseButton::LEFT) {
+		// Check if releasing over text without any dragging - if so, start text editing instead.
+		if (!read_only &amp;&amp; !dragging_selected) {
+			for (int i = 0; i &lt; text_rects.size(); i++) {
+				if (text_rects[i].has_point(mb-&gt;get_position())) {
+					_start_inline_edit(i);
+					dragging_selected_attempt = false;
+					return;
+				}
+			}
+		}
+
+		if (!read_only) {
+			if (dragging_selected) {
+				// move
+				float point = blend_space-&gt;get_blend_point_position(selected_point);
+				point += drag_ofs.x;
+
+				if (snap-&gt;is_pressed()) {
+					point = Math::snapped(point, blend_space-&gt;get_snap());
+				}
+				point = CLAMP(point, blend_space-&gt;get_min_space(), blend_space-&gt;get_max_space());
+
+				updating = true;
+				EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+				undo_redo-&gt;create_action(TTR(&quot;Move BlendSpace1D Node Point&quot;));
+				undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;set_blend_point_position&quot;, selected_point, point);
+				undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;set_blend_point_position&quot;, selected_point, blend_space-&gt;get_blend_point_position(selected_point));
+				undo_redo-&gt;add_do_method(this, &quot;_update_space&quot;);
+				undo_redo-&gt;add_undo_method(this, &quot;_update_space&quot;);
+				undo_redo-&gt;add_do_method(this, &quot;_update_edited_point_pos&quot;);
+				undo_redo-&gt;add_undo_method(this, &quot;_update_edited_point_pos&quot;);
+				undo_redo-&gt;commit_action();
+				updating = false;
+			}
+
+			dragging_selected_attempt = false;
+			dragging_selected = false;
+			blend_space_draw-&gt;queue_redraw();
+		}
+	}
+
+	// *set* the blend
+	if (mb.is_valid() &amp;&amp; mb-&gt;is_pressed() &amp;&amp; !dragging_selected_attempt &amp;&amp; ((tool_select-&gt;is_pressed() &amp;&amp; mb-&gt;is_shift_pressed()) || tool_blend-&gt;is_pressed()) &amp;&amp; mb-&gt;get_button_index() == MouseButton::LEFT) {
+		float blend_pos = (mb-&gt;get_position().x - pm) / inner_size.x;
+		blend_pos *= blend_space-&gt;get_max_space() - blend_space-&gt;get_min_space();
+		blend_pos += blend_space-&gt;get_min_space();
+
+		tree-&gt;set(get_blend_position_path(), blend_pos);
+
+		dragging_blend_position = true;
+		blend_space_draw-&gt;queue_redraw();
+	}
+
+	if (mb.is_valid() &amp;&amp; !mb-&gt;is_pressed() &amp;&amp; dragging_blend_position &amp;&amp; mb-&gt;get_button_index() == MouseButton::LEFT) {
+		dragging_blend_position = false;
+	}
+
+	Ref&lt;InputEventMouseMotion&gt; mm = p_event;
+
+	if (mm.is_valid() &amp;&amp; dragging_selected_attempt) {
+		dragging_selected = true;
+		// drag_from and mm-&gt;get_position() are both in the same padded coordinate space, so their delta is unaffected by POINT_MARGIN.
+		drag_ofs = ((mm-&gt;get_position() - drag_from) / inner_size) * ((blend_space-&gt;get_max_space() - blend_space-&gt;get_min_space()) * Vector2(1, 0));
+		blend_space_draw-&gt;queue_redraw();
+		_update_edited_point_pos();
+	}
+
+	if (mm.is_valid() &amp;&amp; dragging_blend_position &amp;&amp; !dragging_selected_attempt &amp;&amp; ((tool_select-&gt;is_pressed() &amp;&amp; mm-&gt;is_shift_pressed()) || tool_blend-&gt;is_pressed()) &amp;&amp; (mm-&gt;get_button_mask().has_flag(MouseButtonMask::LEFT))) {
+		float blend_pos = (mm-&gt;get_position().x - pm) / inner_size.x;
+		blend_pos *= blend_space-&gt;get_max_space() - blend_space-&gt;get_min_space();
+		blend_pos += blend_space-&gt;get_min_space();
+
+		tree-&gt;set(get_blend_position_path(), blend_pos);
+
+		blend_space_draw-&gt;queue_redraw();
+	}
+
+	// Handle mousewheel for reordering points.
+	Ref&lt;InputEventMouseButton&gt; mw = p_event;
+	if (mw.is_valid() &amp;&amp; mw-&gt;is_pressed() &amp;&amp; (mw-&gt;get_button_index() == MouseButton::WHEEL_UP || mw-&gt;get_button_index() == MouseButton::WHEEL_DOWN)) {
+		if (!read_only &amp;&amp; tool_select-&gt;is_pressed()) {
+			int hovered_point = -1;
+			for (int i = 0; i &lt; points.size(); i++) {
+				if (Math::abs(float(points[i] - mw-&gt;get_position().x)) &lt; 10 * EDSCALE) {
+					hovered_point = i;
+					break;
+				}
+			}
+
+			if (hovered_point != -1) {
+				int direction = (mw-&gt;get_button_index() == MouseButton::WHEEL_DOWN) ? -1 : 1;
+				int new_index = hovered_point + direction;
+				_set_selected_point(hovered_point);
+				_edit_point_index(new_index);
+				accept_event();
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>void AnimationNodeBlendSpace1DEditor::_blend_space_draw()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L285-L409">Строки 285–409</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_blend_space_draw</code>, <code>AnimationTreeEditor::get_singleton</code>, <code>text_rects.clear</code>, <code>blend_space_draw-&gt;get_size</code>, <code>blend_space-&gt;get_min_space</code>, <code>blend_space-&gt;get_max_space</code>, <code>blend_space_draw-&gt;draw_line</code>, <code>Math::round</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_blend_space_draw() {
+	AnimationTree *tree = AnimationTreeEditor::get_singleton()-&gt;get_animation_tree();
+	if (!tree) {
+		return;
+	}
+
+	// Clear text rectangles for fresh click detection.
+	text_rects.clear();
+
+	Color linecolor = get_theme_color(SceneStringName(font_color), SNAME(&quot;Label&quot;));
+	Color linecolor_soft = linecolor;
+	linecolor_soft.a *= 0.5;
+
+	Ref&lt;Font&gt; font = get_theme_font(SceneStringName(font), SNAME(&quot;Label&quot;));
+	int font_size = get_theme_font_size(SceneStringName(font_size), SNAME(&quot;Label&quot;));
+	Ref&lt;Texture2D&gt; icon = get_editor_theme_icon(SNAME(&quot;KeyValue&quot;));
+	Ref&lt;Texture2D&gt; icon_selected = get_editor_theme_icon(SNAME(&quot;KeySelected&quot;));
+	Ref&lt;Texture2D&gt; icon_invalid = get_editor_theme_icon(SNAME(&quot;KeyInvalid&quot;));
+
+	const float pm = POINT_MARGIN * EDSCALE;
+
+	const Vector2 ofs(pm, pm); // Offset all drawing into the inner area.
+	const Size2 s = blend_space_draw-&gt;get_size() - ofs * 2; // Inner size, for coordinate math.
+
+	if (blend_space-&gt;get_min_space() &lt;= 0 &amp;&amp; blend_space-&gt;get_max_space() &gt;= 0) {
+		float point = 0.0;
+		point = (point - blend_space-&gt;get_min_space()) / (blend_space-&gt;get_max_space() - blend_space-&gt;get_min_space());
+		point *= s.width;
+
+		float x = point;
+
+		blend_space_draw-&gt;draw_line(ofs + Point2(x, s.height - 1), ofs + Point2(x, s.height - 5 * EDSCALE), linecolor, Math::round(EDSCALE));
+		blend_space_draw-&gt;draw_string(font, ofs + Point2(x + 4 * EDSCALE, s.height - font-&gt;get_height(font_size) + font-&gt;get_ascent(font_size)), &quot;0&quot;, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, linecolor);
+		blend_space_draw-&gt;draw_line(ofs + Point2(x, s.height - 5 * EDSCALE), ofs + Point2(x, 0), linecolor_soft, Math::round(EDSCALE));
+	}
+
+	if (snap-&gt;is_pressed()) {
+		linecolor_soft.a = linecolor.a * 0.1;
+
+		if (blend_space-&gt;get_snap() &gt; 0) {
+			int prev_idx = -1;
+
+			for (int i = 0; i &lt;= s.x; i++) {
+				float v = blend_space-&gt;get_min_space() + i * (blend_space-&gt;get_max_space() - blend_space-&gt;get_min_space()) / s.x;
+				int idx = int(v / blend_space-&gt;get_snap());
+
+				if (i &gt; 0 &amp;&amp; prev_idx != idx) {
+					blend_space_draw-&gt;draw_line(ofs + Point2(i, 0), ofs + Point2(i, s.height), linecolor_soft, Math::round(EDSCALE));
+				}
+
+				prev_idx = idx;
+			}
+		}
+	}
+
+	points.clear();
+	for (int i = 0; i &lt; blend_space-&gt;get_blend_point_count(); i++) {
+		float point = blend_space-&gt;get_blend_point_position(i);
+		if (!read_only &amp;&amp; dragging_selected &amp;&amp; selected_point == i) {
+			point += drag_ofs.x;
+			if (snap-&gt;is_pressed()) {
+				point = Math::snapped(point, blend_space-&gt;get_snap());
+			}
+			point = CLAMP(point, blend_space-&gt;get_min_space(), blend_space-&gt;get_max_space());
+		}
+
+		point = (point - blend_space-&gt;get_min_space()) / (blend_space-&gt;get_max_space() - blend_space-&gt;get_min_space());
+		point *= s.width;
+
+		points.push_back(point + ofs.x);
+
+		// Draw × marker on non-AnimationNodeAnimation points when in cyclic mode.
+		bool is_key_valid = true;
+		AnimationNodeBlendSpace1D::SyncMode sync_mode = blend_space-&gt;get_sync_mode();
+		if (sync_mode == AnimationNodeBlendSpace1D::SYNC_MODE_CYCLIC_MUTABLE || sync_mode == AnimationNodeBlendSpace1D::SYNC_MODE_CYCLIC_CONSTANT) {
+			Ref&lt;AnimationNode&gt; node = blend_space-&gt;get_blend_point_node(i);
+			Ref&lt;AnimationNodeAnimation&gt; anim_node = node;
+			if (anim_node.is_null()) {
+				is_key_valid = false;
+			}
+		}
+		Vector2 gui_point = (ofs + Vector2(point, s.height / 2.0) - icon-&gt;get_size() / 2.0).floor();
+		blend_space_draw-&gt;draw_texture(is_key_valid ? (i == selected_point ? icon_selected : icon) : icon_invalid, gui_point);
+
+		if (point &gt;= 0.0 &amp;&amp; point &lt;= s.width &amp;&amp; editing_point != i) {
+			String name_text = show_indices ? itos(i) : String(blend_space-&gt;get_blend_point_name(i));
+			Vector2 text_size = font-&gt;get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size);
+			Vector2 text_pos = ofs + Vector2(CLAMP(point - text_size.x / 2.0, 0, s.width - text_size.x), gui_point.y - ofs.y - 4 * EDSCALE);
+
+			Color name_color = i == selected_point ? get_theme_color(SNAME(&quot;accent_color&quot;), EditorStringName(Editor)) : linecolor;
+			blend_space_draw-&gt;draw_string(font, text_pos, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, name_color);
+
+			if (text_rects.size() &lt;= i) {
+				text_rects.resize(i + 1);
+			}
+
+			text_rects.write[i] = Rect2(Vector2(text_pos.x, text_pos.y - font-&gt;get_ascent(font_size)), text_size);
+		}
+	}
+
+	// blend position
+	{
+		Color color;
+		if (tool_blend-&gt;is_pressed()) {
+			color = get_theme_color(SNAME(&quot;accent_color&quot;), EditorStringName(Editor));
+		} else {
+			color = linecolor;
+			color.a *= 0.5;
+		}
+
+		float point = tree-&gt;get(get_blend_position_path());
+
+		point = (point - blend_space-&gt;get_min_space()) / (blend_space-&gt;get_max_space() - blend_space-&gt;get_min_space());
+		point *= s.width;
+
+		Vector2 gui_point = ofs + Vector2(point, s.height / 2.0);
+
+		float mind = 5 * EDSCALE;
+		float maxd = 15 * EDSCALE;
+		blend_space_draw-&gt;draw_line(gui_point + Vector2(mind, 0), gui_point + Vector2(maxd, 0), color, Math::round(2 * EDSCALE));
+		blend_space_draw-&gt;draw_line(gui_point + Vector2(-mind, 0), gui_point + Vector2(-maxd, 0), color, Math::round(2 * EDSCALE));
+		blend_space_draw-&gt;draw_line(gui_point + Vector2(0, mind), gui_point + Vector2(0, maxd), color, Math::round(2 * EDSCALE));
+		blend_space_draw-&gt;draw_line(gui_point + Vector2(0, -mind), gui_point + Vector2(0, -maxd), color, Math::round(2 * EDSCALE));
+	}
+}</pre></details></section><section><h2 id="f3"><code>void AnimationNodeBlendSpace1DEditor::_update_space()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L411-L435">Строки 411–435</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_update_space</code>, <code>blend_space.is_null</code>, <code>max_value-&gt;set_value</code>, <code>blend_space-&gt;get_max_space</code>, <code>min_value-&gt;set_value</code>, <code>blend_space-&gt;get_min_space</code>, <code>sync-&gt;select</code>, <code>blend_space-&gt;get_sync_mode</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_update_space() {
+	// edge case when undoing action after editor has changed
+	if (updating || blend_space.is_null()) {
+		return;
+	}
+
+	updating = true;
+
+	max_value-&gt;set_value(blend_space-&gt;get_max_space());
+	min_value-&gt;set_value(blend_space-&gt;get_min_space());
+
+	sync-&gt;select(blend_space-&gt;get_sync_mode());
+	cyclic_length_value-&gt;set_value(blend_space-&gt;get_cyclic_length());
+	cyclic_length_value-&gt;set_visible(blend_space-&gt;get_sync_mode() == AnimationNodeBlendSpace1D::SYNC_MODE_CYCLIC_CONSTANT);
+
+	interpolation-&gt;select(blend_space-&gt;get_blend_mode());
+
+	label_value-&gt;set_text(blend_space-&gt;get_value_label());
+
+	snap_value-&gt;set_value(blend_space-&gt;get_snap());
+
+	blend_space_draw-&gt;queue_redraw();
+
+	updating = false;
+}</pre></details></section><section><h2 id="f4"><code>void AnimationNodeBlendSpace1DEditor::_config_changed(double)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L437-L470">Строки 437–470</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_config_changed</code>, <code>min_value-&gt;set_max</code>, <code>max_value-&gt;get_value</code>, <code>max_value-&gt;set_min</code>, <code>min_value-&gt;get_value</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;create_action</code>, <code>undo_redo-&gt;add_do_method</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_config_changed(double) {
+	if (updating) {
+		return;
+	}
+
+	updating = true;
+
+	min_value-&gt;set_max(max_value-&gt;get_value() - STEP_UNIT);
+	max_value-&gt;set_min(min_value-&gt;get_value() + STEP_UNIT);
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;Change BlendSpace1D Config&quot;));
+	undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;set_max_space&quot;, max_value-&gt;get_value());
+	undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;set_max_space&quot;, blend_space-&gt;get_max_space());
+	undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;set_min_space&quot;, min_value-&gt;get_value());
+	undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;set_min_space&quot;, blend_space-&gt;get_min_space());
+	undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;set_snap&quot;, snap_value-&gt;get_value());
+	undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;set_snap&quot;, blend_space-&gt;get_snap());
+	undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;set_sync_mode&quot;, sync-&gt;get_selected());
+	undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;set_sync_mode&quot;, blend_space-&gt;get_sync_mode());
+	undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;set_cyclic_length&quot;, cyclic_length_value-&gt;get_value());
+	undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;set_cyclic_length&quot;, blend_space-&gt;get_cyclic_length());
+	undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;set_blend_mode&quot;, interpolation-&gt;get_selected());
+	undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;set_blend_mode&quot;, blend_space-&gt;get_blend_mode());
+	undo_redo-&gt;add_do_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;add_undo_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;commit_action();
+	updating = false;
+
+	// Update cyclic_length visibility immediately (undo/redo calls _update_space while updating=true).
+	cyclic_length_value-&gt;set_visible(sync-&gt;get_selected() == AnimationNodeBlendSpace1D::SYNC_MODE_CYCLIC_CONSTANT);
+
+	blend_space_draw-&gt;queue_redraw();
+}</pre></details></section><section><h2 id="f5"><code>void AnimationNodeBlendSpace1DEditor::_labels_changed(String)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L472-L486">Строки 472–486</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_labels_changed</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;create_action</code>, <code>undo_redo-&gt;add_do_method</code>, <code>blend_space.ptr</code>, <code>label_value-&gt;get_text</code>, <code>undo_redo-&gt;add_undo_method</code>, <code>blend_space-&gt;get_value_label</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_labels_changed(String) {
+	if (updating) {
+		return;
+	}
+
+	updating = true;
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;Change BlendSpace1D Labels&quot;), UndoRedo::MERGE_ENDS);
+	undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;set_value_label&quot;, label_value-&gt;get_text());
+	undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;set_value_label&quot;, blend_space-&gt;get_value_label());
+	undo_redo-&gt;add_do_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;add_undo_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;commit_action();
+	updating = false;
+}</pre></details></section><section><h2 id="f6"><code>void AnimationNodeBlendSpace1DEditor::_snap_toggled()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L488-L490">Строки 488–490</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_snap_toggled</code>, <code>blend_space_draw-&gt;queue_redraw</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_snap_toggled() {
+	blend_space_draw-&gt;queue_redraw();
+}</pre></details></section><section><h2 id="f7"><code>void AnimationNodeBlendSpace1DEditor::_file_opened(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L492-L499">Строки 492–499</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_file_opened</code>, <code>ResourceLoader::load</code>, <code>file_loaded.is_valid</code>, <code>EditorNode::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_file_opened(const String &amp;p_file) {
+	file_loaded = ResourceLoader::load(p_file);
+	if (file_loaded.is_valid()) {
+		_add_menu_type(MENU_LOAD_FILE_CONFIRM);
+	} else {
+		EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;This type of node can&#x27;t be used. Only animation nodes are allowed.&quot;));
+	}
+}</pre></details></section><section><h2 id="f8"><code>String AnimationNodeBlendSpace1DEditor::_get_safe_name(const Ref&lt;AnimationNodeBlendSpace1D&gt; &amp; p_blend_space,const String &amp; p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L501-L512">Строки 501–512</a> · Объявление или определение<p>Выражения возврата · <code>final_name</code></p><p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_get_safe_name</code>, <code>p_blend_space-&gt;find_blend_point_by_name</code></p><details><summary>Текст исходника</summary><pre>String AnimationNodeBlendSpace1DEditor::_get_safe_name(const Ref&lt;AnimationNodeBlendSpace1D&gt; &amp;p_blend_space, const String &amp;p_name) {
+	String final_name = p_name;
+
+	// Append a number suffix if there&#x27;s a naming conflict.
+	int suffix = 1;
+	while (p_blend_space-&gt;find_blend_point_by_name(final_name) != -1) {
+		suffix++;
+		final_name = p_name + &quot; &quot; + itos(suffix);
+	}
+
+	return final_name;
+}</pre></details></section><section><h2 id="f9"><code>void AnimationNodeBlendSpace1DEditor::_add_menu_type(int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L514-L557">Строки 514–557</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(obj);</code>, <code>ERR_FAIL_NULL(an);</code></p><p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_add_menu_type</code>, <code>open_file-&gt;clear_filters</code>, <code>ResourceLoader::get_recognized_extensions_for_type</code>, <code>open_file-&gt;add_filter</code>, <code>open_file-&gt;popup_file_dialog</code>, <code>file_loaded.unref</code>, <code>EditorSettings::get_singleton</code>, <code>menu-&gt;get_item_metadata</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_add_menu_type(int p_index) {
+	Ref&lt;AnimationRootNode&gt; node;
+	if (p_index == MENU_LOAD_FILE) {
+		open_file-&gt;clear_filters();
+		List&lt;String&gt; filters;
+		ResourceLoader::get_recognized_extensions_for_type(&quot;AnimationRootNode&quot;, &amp;filters);
+		for (const String &amp;E : filters) {
+			open_file-&gt;add_filter(&quot;*.&quot; + E);
+		}
+		open_file-&gt;popup_file_dialog();
+		return;
+	} else if (p_index == MENU_LOAD_FILE_CONFIRM) {
+		node = file_loaded;
+		file_loaded.unref();
+	} else if (p_index == MENU_PASTE) {
+		node = EditorSettings::get_singleton()-&gt;get_resource_clipboard();
+	} else {
+		String type = menu-&gt;get_item_metadata(p_index);
+
+		Object *obj = ClassDB::instantiate(type);
+		ERR_FAIL_NULL(obj);
+		AnimationNode *an = Object::cast_to&lt;AnimationNode&gt;(obj);
+		ERR_FAIL_NULL(an);
+
+		node = Ref&lt;AnimationNode&gt;(an);
+	}
+
+	if (node.is_null()) {
+		EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;This type of node can&#x27;t be used. Only root nodes are allowed.&quot;));
+		return;
+	}
+
+	updating = true;
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;Add Node Point&quot;));
+	undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;add_blend_point&quot;, node, add_point_pos, -1, _get_safe_name(blend_space, node-&gt;get_class().replace_first(&quot;AnimationNode&quot;, &quot;&quot;)));
+	undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;remove_blend_point&quot;, blend_space-&gt;get_blend_point_count());
+	undo_redo-&gt;add_do_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;add_undo_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;commit_action();
+	updating = false;
+
+	blend_space_draw-&gt;queue_redraw();
+}</pre></details></section><section><h2 id="f10"><code>void AnimationNodeBlendSpace1DEditor::_add_animation_type(int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L559-L576">Строки 559–576</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_add_animation_type</code>, <code>anim.instantiate</code>, <code>anim-&gt;set_animation</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;create_action</code>, <code>undo_redo-&gt;add_do_method</code>, <code>blend_space.ptr</code>, <code>undo_redo-&gt;add_undo_method</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_add_animation_type(int p_index) {
+	Ref&lt;AnimationNodeAnimation&gt; anim;
+	anim.instantiate();
+
+	anim-&gt;set_animation(animations_to_add[p_index]);
+
+	updating = true;
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;Add Animation Point&quot;));
+	undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;add_blend_point&quot;, anim, add_point_pos, -1, _get_safe_name(blend_space, String(animations_to_add[p_index]).validate_node_name()));
+	undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;remove_blend_point&quot;, blend_space-&gt;get_blend_point_count());
+	undo_redo-&gt;add_do_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;add_undo_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;commit_action();
+	updating = false;
+
+	blend_space_draw-&gt;queue_redraw();
+}</pre></details></section><section><h2 id="f11"><code>void AnimationNodeBlendSpace1DEditor::_tool_switch(int p_tool)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L578-L589">Строки 578–589</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_tool_switch</code>, <code>tool_erase-&gt;show</code>, <code>tool_erase_sep-&gt;show</code>, <code>tool_erase-&gt;hide</code>, <code>tool_erase_sep-&gt;hide</code>, <code>blend_space_draw-&gt;queue_redraw</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_tool_switch(int p_tool) {
+	if (p_tool == 0) {
+		tool_erase-&gt;show();
+		tool_erase_sep-&gt;show();
+	} else {
+		tool_erase-&gt;hide();
+		tool_erase_sep-&gt;hide();
+	}
+
+	_update_tool_erase();
+	blend_space_draw-&gt;queue_redraw();
+}</pre></details></section><section><h2 id="f12"><code>void AnimationNodeBlendSpace1DEditor::_update_edited_point_pos()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L591-L615">Строки 591–615</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_update_edited_point_pos</code>, <code>blend_space.is_null</code>, <code>blend_space-&gt;get_blend_point_count</code>, <code>blend_space-&gt;get_blend_point_position</code>, <code>snap-&gt;is_pressed</code>, <code>Math::snapped</code>, <code>blend_space-&gt;get_snap</code>, <code>blend_space-&gt;get_min_space</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_update_edited_point_pos() {
+	if (updating || blend_space.is_null()) {
+		return;
+	}
+
+	if (selected_point &gt;= 0 &amp;&amp; selected_point &lt; blend_space-&gt;get_blend_point_count()) {
+		float pos = blend_space-&gt;get_blend_point_position(selected_point);
+
+		if (dragging_selected) {
+			pos += drag_ofs.x;
+
+			if (snap-&gt;is_pressed()) {
+				pos = Math::snapped(pos, blend_space-&gt;get_snap());
+			}
+			pos = CLAMP(pos, blend_space-&gt;get_min_space(), blend_space-&gt;get_max_space());
+		}
+
+		updating = true;
+		edit_value-&gt;set_value(pos);
+		index_edit-&gt;set_max(blend_space-&gt;get_blend_point_count() - 1);
+		index_edit-&gt;set_value(selected_point);
+		index_edit-&gt;set_editable(blend_space-&gt;get_blend_point_count() &gt; 1 &amp;&amp; !read_only);
+		updating = false;
+	}
+}</pre></details></section><section><h2 id="f13"><code>void AnimationNodeBlendSpace1DEditor::_update_edited_point_name()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L617-L621">Строки 617–621</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_update_edited_point_name</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_update_edited_point_name() {
+	if (updating) {
+		return;
+	}
+}</pre></details></section><section><h2 id="f14"><code>void AnimationNodeBlendSpace1DEditor::_update_tool_erase()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L623-L646">Строки 623–646</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_update_tool_erase</code>, <code>blend_space-&gt;get_blend_point_count</code>, <code>tool_erase-&gt;set_disabled</code>, <code>blend_space-&gt;get_blend_point_node</code>, <code>AnimationTreeEditor::get_singleton</code>, <code>open_editor-&gt;show</code>, <code>open_editor_sep-&gt;show</code>, <code>open_editor-&gt;hide</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_update_tool_erase() {
+	bool point_valid = selected_point &gt;= 0 &amp;&amp; selected_point &lt; blend_space-&gt;get_blend_point_count();
+	tool_erase-&gt;set_disabled(!point_valid || read_only);
+
+	if (point_valid) {
+		Ref&lt;AnimationNode&gt; an = blend_space-&gt;get_blend_point_node(selected_point);
+
+		if (AnimationTreeEditor::get_singleton()-&gt;can_edit(an)) {
+			open_editor-&gt;show();
+			open_editor_sep-&gt;show();
+		} else {
+			open_editor-&gt;hide();
+			open_editor_sep-&gt;hide();
+		}
+
+		if (!read_only) {
+			edit_hb-&gt;show();
+		} else {
+			edit_hb-&gt;hide();
+		}
+	} else {
+		edit_hb-&gt;hide();
+	}
+}</pre></details></section><section><h2 id="f15"><code>void AnimationNodeBlendSpace1DEditor::_erase_selected()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L648-L670">Строки 648–670</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_erase_selected</code>, <code>blend_space-&gt;get_blend_point_node</code>, <code>blend_space-&gt;get_blend_point_position</code>, <code>blend_space-&gt;get_blend_point_name</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;create_action</code>, <code>undo_redo-&gt;add_do_method</code>, <code>blend_space.ptr</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_erase_selected() {
+	if (selected_point != -1) {
+		updating = true;
+
+		Ref&lt;AnimationRootNode&gt; node = blend_space-&gt;get_blend_point_node(selected_point);
+		float position = blend_space-&gt;get_blend_point_position(selected_point);
+		String point_name = blend_space-&gt;get_blend_point_name(selected_point);
+
+		EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+		undo_redo-&gt;create_action(TTR(&quot;Remove BlendSpace1D Point&quot;));
+		undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;remove_blend_point&quot;, selected_point);
+		undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;add_blend_point&quot;, node, position, selected_point, point_name);
+		undo_redo-&gt;add_do_method(this, &quot;_update_space&quot;);
+		undo_redo-&gt;add_undo_method(this, &quot;_update_space&quot;);
+		undo_redo-&gt;commit_action();
+
+		_set_selected_point(-1);
+
+		updating = false;
+
+		blend_space_draw-&gt;queue_redraw();
+	}
+}</pre></details></section><section><h2 id="f16"><code>void AnimationNodeBlendSpace1DEditor::_edit_point_pos(double)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L672-L690">Строки 672–690</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_edit_point_pos</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;create_action</code>, <code>undo_redo-&gt;add_do_method</code>, <code>blend_space.ptr</code>, <code>edit_value-&gt;get_value</code>, <code>undo_redo-&gt;add_undo_method</code>, <code>blend_space-&gt;get_blend_point_position</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_edit_point_pos(double) {
+	if (updating) {
+		return;
+	}
+
+	updating = true;
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;Move BlendSpace1D Node Point&quot;));
+	undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;set_blend_point_position&quot;, selected_point, edit_value-&gt;get_value());
+	undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;set_blend_point_position&quot;, selected_point, blend_space-&gt;get_blend_point_position(selected_point));
+	undo_redo-&gt;add_do_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;add_undo_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;add_do_method(this, &quot;_update_edited_point_pos&quot;);
+	undo_redo-&gt;add_undo_method(this, &quot;_update_edited_point_pos&quot;);
+	undo_redo-&gt;commit_action();
+	updating = false;
+
+	blend_space_draw-&gt;queue_redraw();
+}</pre></details></section><section><h2 id="f17"><code>void AnimationNodeBlendSpace1DEditor::_edit_point_index(double p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L692-L717">Строки 692–717</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_edit_point_index</code>, <code>blend_space-&gt;get_blend_point_count</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;create_action</code>, <code>undo_redo-&gt;add_do_method</code>, <code>blend_space.ptr</code>, <code>undo_redo-&gt;add_undo_method</code>, <code>undo_redo-&gt;commit_action</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_edit_point_index(double p_index) {
+	if (updating || selected_point &lt; 0 || selected_point &gt;= blend_space-&gt;get_blend_point_count()) {
+		return;
+	}
+
+	int new_index = (int)p_index;
+	if (new_index &lt; 0 || new_index &gt;= blend_space-&gt;get_blend_point_count() || new_index == selected_point) {
+		return;
+	}
+
+	updating = true;
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;Reorder BlendSpace1D Point Index&quot;));
+	undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;reorder_blend_point&quot;, selected_point, new_index);
+	undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;reorder_blend_point&quot;, new_index, selected_point);
+	undo_redo-&gt;add_do_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;add_undo_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;add_do_method(this, &quot;_set_selected_point&quot;, new_index);
+	undo_redo-&gt;add_undo_method(this, &quot;_set_selected_point&quot;, selected_point);
+	undo_redo-&gt;add_do_method(this, &quot;_show_indices_with_cooldown&quot;);
+	undo_redo-&gt;add_undo_method(this, &quot;_show_indices_with_cooldown&quot;);
+	undo_redo-&gt;commit_action();
+	updating = false;
+
+	blend_space_draw-&gt;queue_redraw();
+}</pre></details></section><section><h2 id="f18"><code>void AnimationNodeBlendSpace1DEditor::_set_selected_point(int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L719-L733">Строки 719–733</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_set_selected_point</code>, <code>blend_space.is_null</code>, <code>blend_space-&gt;get_blend_point_node</code>, <code>EditorNode::get_singleton</code>, <code>node.ptr</code>, <code>blend_space.ptr</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_set_selected_point(int p_index) {
+	selected_point = p_index;
+	if (blend_space.is_null()) {
+		return;
+	}
+	_update_tool_erase();
+	if (p_index != -1) {
+		_update_edited_point_pos();
+		Ref&lt;AnimationNode&gt; node = blend_space-&gt;get_blend_point_node(p_index);
+		EditorNode::get_singleton()-&gt;push_item(node.ptr(), &quot;&quot;, true);
+	} else {
+		// Return selection to host BlendSpace1D node.
+		EditorNode::get_singleton()-&gt;push_item(blend_space.ptr(), &quot;&quot;, true);
+	}
+}</pre></details></section><section><h2 id="f19"><code>void AnimationNodeBlendSpace1DEditor::_edit_point_name(const String &amp; p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L735-L759">Строки 735–759</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_edit_point_name</code>, <code>p_name.is_empty</code>, <code>blend_space-&gt;get_blend_point_name</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;create_action</code>, <code>undo_redo-&gt;add_do_method</code>, <code>blend_space.ptr</code>, <code>undo_redo-&gt;add_undo_method</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_edit_point_name(const String &amp;p_name) {
+	if (updating || selected_point == -1 || p_name.is_empty()) {
+		return;
+	}
+
+	String old_name = blend_space-&gt;get_blend_point_name(selected_point);
+	if (p_name == old_name) {
+		return;
+	}
+	String safe_name = _get_safe_name(blend_space, p_name);
+
+	updating = true;
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;Change BlendSpace1D Point Name&quot;));
+	undo_redo-&gt;add_do_method(blend_space.ptr(), &quot;set_blend_point_name&quot;, selected_point, safe_name);
+	undo_redo-&gt;add_undo_method(blend_space.ptr(), &quot;set_blend_point_name&quot;, selected_point, old_name);
+	undo_redo-&gt;add_do_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;add_undo_method(this, &quot;_update_space&quot;);
+	undo_redo-&gt;add_do_method(this, &quot;_update_edited_point_name&quot;);
+	undo_redo-&gt;add_undo_method(this, &quot;_update_edited_point_name&quot;);
+	undo_redo-&gt;commit_action();
+	updating = false;
+
+	blend_space_draw-&gt;queue_redraw();
+}</pre></details></section><section><h2 id="f20"><code>void AnimationNodeBlendSpace1DEditor::_open_editor()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L761-L767">Строки 761–767</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(an.is_null());</code></p><p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_open_editor</code>, <code>blend_space-&gt;get_blend_point_count</code>, <code>blend_space-&gt;get_blend_point_node</code>, <code>an.is_null</code>, <code>AnimationTreeEditor::get_singleton</code>, <code>blend_space-&gt;get_blend_point_name</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_open_editor() {
+	if (selected_point &gt;= 0 &amp;&amp; selected_point &lt; blend_space-&gt;get_blend_point_count()) {
+		Ref&lt;AnimationNode&gt; an = blend_space-&gt;get_blend_point_node(selected_point);
+		ERR_FAIL_COND(an.is_null());
+		AnimationTreeEditor::get_singleton()-&gt;enter_editor(blend_space-&gt;get_blend_point_name(selected_point));
+	}
+}</pre></details></section><section><h2 id="f21"><code>void AnimationNodeBlendSpace1DEditor::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L769-L785">Строки 769–785</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_notification</code>, <code>panel-&gt;add_theme_style_override</code>, <code>tool_blend-&gt;set_button_icon</code>, <code>tool_select-&gt;set_button_icon</code>, <code>tool_create-&gt;set_button_icon</code>, <code>tool_erase-&gt;set_button_icon</code>, <code>snap-&gt;set_button_icon</code>, <code>open_editor-&gt;set_button_icon</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_THEME_CHANGED: {
+			panel-&gt;add_theme_style_override(SceneStringName(panel), get_theme_stylebox(SceneStringName(panel), SNAME(&quot;GraphBlendSpace&quot;)));
+			tool_blend-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;EditPivot&quot;)));
+			tool_select-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;ToolSelect&quot;)));
+			tool_create-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;EditKey&quot;)));
+			tool_erase-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;Remove&quot;)));
+			snap-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;SnapGrid&quot;)));
+			open_editor-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;Edit&quot;)));
+			interpolation-&gt;clear();
+			interpolation-&gt;add_icon_item(get_editor_theme_icon(SNAME(&quot;TrackContinuous&quot;)), TTR(&quot;Continuous&quot;), 0);
+			interpolation-&gt;add_icon_item(get_editor_theme_icon(SNAME(&quot;TrackDiscrete&quot;)), TTR(&quot;Discrete&quot;), 1);
+			interpolation-&gt;add_icon_item(get_editor_theme_icon(SNAME(&quot;TrackCapture&quot;)), TTR(&quot;Capture&quot;), 2);
+		} break;
+	}
+}</pre></details></section><section><h2 id="f22"><code>void AnimationNodeBlendSpace1DEditor::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L787-L795">Строки 787–795</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_bind_methods() {
+	ClassDB::bind_method(&quot;_update_space&quot;, &amp;AnimationNodeBlendSpace1DEditor::_update_space);
+	ClassDB::bind_method(&quot;_update_tool_erase&quot;, &amp;AnimationNodeBlendSpace1DEditor::_update_tool_erase);
+
+	ClassDB::bind_method(&quot;_update_edited_point_pos&quot;, &amp;AnimationNodeBlendSpace1DEditor::_update_edited_point_pos);
+	ClassDB::bind_method(&quot;_update_edited_point_name&quot;, &amp;AnimationNodeBlendSpace1DEditor::_update_edited_point_name);
+	ClassDB::bind_method(&quot;_set_selected_point&quot;, &amp;AnimationNodeBlendSpace1DEditor::_set_selected_point);
+	ClassDB::bind_method(&quot;_show_indices_with_cooldown&quot;, &amp;AnimationNodeBlendSpace1DEditor::_show_indices_with_cooldown);
+}</pre></details></section><section><h2 id="f23"><code>bool AnimationNodeBlendSpace1DEditor::can_edit(const Ref&lt;AnimationNode&gt; &amp; p_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L797-L800">Строки 797–800</a> · Объявление или определение<p>Выражения возврата · <code>b1d.is_valid()</code></p><p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::can_edit</code>, <code>b1d.is_valid</code></p><details><summary>Текст исходника</summary><pre>bool AnimationNodeBlendSpace1DEditor::can_edit(const Ref&lt;AnimationNode&gt; &amp;p_node) {
+	Ref&lt;AnimationNodeBlendSpace1D&gt; b1d = p_node;
+	return b1d.is_valid();
+}</pre></details></section><section><h2 id="f24"><code>void AnimationNodeBlendSpace1DEditor::edit(const Ref&lt;AnimationNode&gt; &amp; p_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L802-L821">Строки 802–821</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::edit</code>, <code>blend_space.is_valid</code>, <code>EditorNode::get_singleton</code>, <code>tool_create-&gt;set_disabled</code>, <code>edit_value-&gt;set_editable</code>, <code>index_edit-&gt;set_editable</code>, <code>label_value-&gt;set_editable</code>, <code>min_value-&gt;set_editable</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::edit(const Ref&lt;AnimationNode&gt; &amp;p_node) {
+	blend_space = p_node;
+	read_only = false;
+
+	if (blend_space.is_valid()) {
+		read_only = EditorNode::get_singleton()-&gt;is_resource_read_only(blend_space);
+
+		_update_space();
+	}
+
+	tool_create-&gt;set_disabled(read_only);
+	edit_value-&gt;set_editable(!read_only);
+	index_edit-&gt;set_editable(!read_only);
+	label_value-&gt;set_editable(!read_only);
+	min_value-&gt;set_editable(!read_only);
+	max_value-&gt;set_editable(!read_only);
+	sync-&gt;set_disabled(read_only);
+	cyclic_length_value-&gt;set_editable(!read_only);
+	interpolation-&gt;set_disabled(read_only);
+}</pre></details></section><section><h2 id="f25"><code>void AnimationNodeBlendSpace1DEditor::_start_inline_edit(int p_point)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L823-L873">Строки 823–873</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_start_inline_edit</code>, <code>blend_space-&gt;get_blend_point_count</code>, <code>blend_space_draw-&gt;add_child</code>, <code>inline_editor-&gt;add_theme_color_override</code>, <code>Color::named</code>, <code>empty_style-&gt;set_content_margin_all</code>, <code>inline_editor-&gt;add_theme_style_override</code>, <code>inline_editor-&gt;add_theme_constant_override</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_start_inline_edit(int p_point) {
+	if (editing_point != -1 || p_point &lt; 0 || p_point &gt;= blend_space-&gt;get_blend_point_count()) {
+		return;
+	}
+
+	editing_point = p_point;
+	_set_selected_point(p_point);
+
+	inline_editor = memnew(LineEdit);
+	blend_space_draw-&gt;add_child(inline_editor);
+
+	inline_editor-&gt;add_theme_color_override(SceneStringName(font_color), get_theme_color(SNAME(&quot;accent_color&quot;), EditorStringName(Editor)));
+	inline_editor-&gt;add_theme_color_override(&quot;font_selected_color&quot;, Color::named(&quot;white&quot;));
+	inline_editor-&gt;add_theme_color_override(&quot;selection_color&quot;, get_theme_color(SNAME(&quot;accent_color&quot;), EditorStringName(Editor)));
+	Ref&lt;StyleBoxEmpty&gt; empty_style = memnew(StyleBoxEmpty);
+	empty_style-&gt;set_content_margin_all(0);
+	inline_editor-&gt;add_theme_style_override(CoreStringName(normal), empty_style);
+	inline_editor-&gt;add_theme_style_override(&quot;focus&quot;, memnew(StyleBoxEmpty));
+	inline_editor-&gt;add_theme_style_override(&quot;read_only&quot;, memnew(StyleBoxEmpty));
+	inline_editor-&gt;add_theme_constant_override(&quot;minimum_character_width&quot;, 0);
+	inline_editor-&gt;set_flat(true);
+
+	inline_editor-&gt;set_text(blend_space-&gt;get_blend_point_name(p_point));
+	inline_editor-&gt;set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	inline_editor-&gt;set_expand_to_text_length_enabled(true);
+
+	if (p_point &lt; text_rects.size() &amp;&amp; p_point &lt; points.size()) {
+		Rect2 text_rect = text_rects[p_point];
+
+		inline_editor_point_x = points[p_point];
+
+		float editor_width = text_rect.size.x;
+		inline_editor-&gt;set_size(Vector2(editor_width, text_rect.size.y));
+
+		const float pm = POINT_MARGIN * EDSCALE;
+		const Size2 s = blend_space_draw-&gt;get_size() - Vector2(pm * 2, pm * 2);
+
+		float editor_x = inline_editor_point_x - editor_width / 2.0;
+		editor_x = CLAMP(editor_x, pm, pm + s.width - editor_width);
+		inline_editor-&gt;set_position(Vector2(editor_x, text_rect.position.y - 1 * EDSCALE));
+	}
+
+	inline_editor-&gt;connect(SceneStringName(text_changed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_inline_editor_text_changed));
+	inline_editor-&gt;connect(SceneStringName(text_submitted), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_finish_inline_edit_with_text));
+	inline_editor-&gt;connect(SceneStringName(focus_exited), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_finish_inline_edit));
+
+	inline_editor-&gt;grab_focus();
+	inline_editor-&gt;select_all();
+
+	blend_space_draw-&gt;queue_redraw();
+}</pre></details></section><section><h2 id="f26"><code>void AnimationNodeBlendSpace1DEditor::_finish_inline_edit()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L875-L884">Строки 875–884</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_finish_inline_edit</code>, <code>inline_editor-&gt;get_text</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_finish_inline_edit() {
+	if (editing_point == -1 || !inline_editor) {
+		return;
+	}
+
+	String new_name = inline_editor-&gt;get_text();
+	_edit_point_name(new_name);
+
+	_cancel_inline_edit();
+}</pre></details></section><section><h2 id="f27"><code>void AnimationNodeBlendSpace1DEditor::_finish_inline_edit_with_text(const String &amp; p_text)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L886-L894">Строки 886–894</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_finish_inline_edit_with_text</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_finish_inline_edit_with_text(const String &amp;p_text) {
+	if (editing_point == -1 || !inline_editor) {
+		return;
+	}
+
+	_edit_point_name(p_text);
+
+	_cancel_inline_edit();
+}</pre></details></section><section><h2 id="f28"><code>void AnimationNodeBlendSpace1DEditor::_cancel_inline_edit()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L896-L903">Строки 896–903</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_cancel_inline_edit</code>, <code>inline_editor-&gt;queue_free</code>, <code>blend_space_draw-&gt;queue_redraw</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_cancel_inline_edit() {
+	if (inline_editor) {
+		inline_editor-&gt;queue_free();
+		inline_editor = nullptr;
+	}
+	editing_point = -1;
+	blend_space_draw-&gt;queue_redraw();
+}</pre></details></section><section><h2 id="f29"><code>void AnimationNodeBlendSpace1DEditor::_inline_editor_text_changed(const String &amp; p_text)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L905-L920">Строки 905–920</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_inline_editor_text_changed</code>, <code>inline_editor-&gt;get_size</code>, <code>inline_editor-&gt;set_size</code>, <code>blend_space_draw-&gt;get_size</code>, <code>inline_editor-&gt;set_position</code>, <code>inline_editor-&gt;get_position</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_inline_editor_text_changed(const String &amp;p_text) {
+	if (!inline_editor) {
+		return;
+	}
+
+	Vector2 editor_size = inline_editor-&gt;get_size();
+	inline_editor-&gt;set_size(Vector2(0, editor_size.y));
+
+	const float pm = POINT_MARGIN * EDSCALE;
+	const Size2 s = blend_space_draw-&gt;get_size() - Vector2(pm * 2, pm * 2);
+
+	float editor_x = inline_editor_point_x - editor_size.x / 2.0;
+	editor_x = CLAMP(editor_x, pm, pm + s.width - editor_size.x);
+
+	inline_editor-&gt;set_position(Vector2(editor_x, inline_editor-&gt;get_position().y));
+}</pre></details></section><section><h2 id="f30"><code>void AnimationNodeBlendSpace1DEditor::_index_edit_focus_entered()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L922-L929">Строки 922–929</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_index_edit_focus_entered</code>, <code>index_focus_cooldown_timer-&gt;is_stopped</code>, <code>index_focus_cooldown_timer-&gt;stop</code>, <code>blend_space_draw-&gt;queue_redraw</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_index_edit_focus_entered() {
+	if (index_focus_cooldown_timer-&gt;is_stopped() == false) {
+		index_focus_cooldown_timer-&gt;stop();
+	}
+	index_edit_has_focus = true;
+	show_indices = true;
+	blend_space_draw-&gt;queue_redraw();
+}</pre></details></section><section><h2 id="f31"><code>void AnimationNodeBlendSpace1DEditor::_index_edit_focus_exited()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L931-L934">Строки 931–934</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_index_edit_focus_exited</code>, <code>index_focus_cooldown_timer-&gt;start</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_index_edit_focus_exited() {
+	index_edit_has_focus = false;
+	index_focus_cooldown_timer-&gt;start();
+}</pre></details></section><section><h2 id="f32"><code>void AnimationNodeBlendSpace1DEditor::_index_focus_cooldown_timeout()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L936-L941">Строки 936–941</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_index_focus_cooldown_timeout</code>, <code>blend_space_draw-&gt;queue_redraw</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_index_focus_cooldown_timeout() {
+	if (!index_edit_has_focus) {
+		show_indices = false;
+		blend_space_draw-&gt;queue_redraw();
+	}
+}</pre></details></section><section><h2 id="f33"><code>void AnimationNodeBlendSpace1DEditor::_show_indices_with_cooldown()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L943-L950">Строки 943–950</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::_show_indices_with_cooldown</code>, <code>index_focus_cooldown_timer-&gt;is_stopped</code>, <code>index_focus_cooldown_timer-&gt;stop</code>, <code>index_focus_cooldown_timer-&gt;start</code>, <code>blend_space_draw-&gt;queue_redraw</code></p><details><summary>Текст исходника</summary><pre>void AnimationNodeBlendSpace1DEditor::_show_indices_with_cooldown() {
+	if (index_focus_cooldown_timer-&gt;is_stopped() == false) {
+		index_focus_cooldown_timer-&gt;stop();
+	}
+	show_indices = true;
+	index_focus_cooldown_timer-&gt;start();
+	blend_space_draw-&gt;queue_redraw();
+}</pre></details></section><section><h2 id="f34"><code>AnimationNodeBlendSpace1DEditor::AnimationNodeBlendSpace1DEditor()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_blend_space_1d_editor.cpp#L954-L1163">Строки 954–1163</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationNodeBlendSpace1DEditor::AnimationNodeBlendSpace1DEditor</code>, <code>bg.instantiate</code>, <code>tool_select-&gt;set_theme_type_variation</code>, <code>tool_select-&gt;set_toggle_mode</code>, <code>tool_select-&gt;set_button_group</code>, <code>top_hb-&gt;add_child</code>, <code>tool_select-&gt;set_pressed</code>, <code>tool_select-&gt;set_tooltip_text</code></p><details><summary>Текст исходника</summary><pre>AnimationNodeBlendSpace1DEditor::AnimationNodeBlendSpace1DEditor() {
+	singleton = this;
+
+	HBoxContainer *top_hb = memnew(HBoxContainer);
+	add_child(top_hb);
+
+	Ref&lt;ButtonGroup&gt; bg;
+	bg.instantiate();
+
+	tool_select = memnew(Button);
+	tool_select-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	tool_select-&gt;set_toggle_mode(true);
+	tool_select-&gt;set_button_group(bg);
+	top_hb-&gt;add_child(tool_select);
+	tool_select-&gt;set_pressed(true);
+	tool_select-&gt;set_tooltip_text(TTR(&quot;Select and move points.\nRMB: Create point at position clicked.\nShift+LMB+Drag: Set the blending position within the space.\nScroll: Increment or decrement index.&quot;));
+	tool_select-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_tool_switch).bind(0));
+
+	tool_create = memnew(Button);
+	tool_create-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	tool_create-&gt;set_toggle_mode(true);
+	tool_create-&gt;set_button_group(bg);
+	top_hb-&gt;add_child(tool_create);
+	tool_create-&gt;set_tooltip_text(TTR(&quot;Create points.&quot;));
+	tool_create-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_tool_switch).bind(1));
+
+	tool_blend = memnew(Button);
+	tool_blend-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	tool_blend-&gt;set_toggle_mode(true);
+	tool_blend-&gt;set_button_group(bg);
+	top_hb-&gt;add_child(tool_blend);
+	tool_blend-&gt;set_tooltip_text(TTR(&quot;Set the blending position within the space.&quot;));
+	tool_blend-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_tool_switch).bind(2));
+
+	tool_erase_sep = memnew(VSeparator);
+	top_hb-&gt;add_child(tool_erase_sep);
+	tool_erase = memnew(Button);
+	tool_erase-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	top_hb-&gt;add_child(tool_erase);
+	tool_erase-&gt;set_tooltip_text(TTR(&quot;Erase points.&quot;));
+	tool_erase-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_erase_selected));
+
+	top_hb-&gt;add_child(memnew(VSeparator));
+
+	snap = memnew(Button);
+	snap-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	snap-&gt;set_toggle_mode(true);
+	top_hb-&gt;add_child(snap);
+	snap-&gt;set_pressed(true);
+	snap-&gt;set_tooltip_text(TTR(&quot;Enable snap and show grid.&quot;));
+	snap-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_snap_toggled));
+
+	snap_value = memnew(SpinBox);
+	top_hb-&gt;add_child(snap_value);
+	snap_value-&gt;set_min(0.01);
+	snap_value-&gt;set_step(0.01);
+	snap_value-&gt;set_max(1000);
+	snap_value-&gt;set_accessibility_name(TTRC(&quot;Grid Step&quot;));
+
+	top_hb-&gt;add_child(memnew(VSeparator));
+	top_hb-&gt;add_child(memnew(Label(TTR(&quot;Sync&quot;))));
+	sync = memnew(OptionButton);
+	sync-&gt;add_item(TTR(&quot;None&quot;));
+	sync-&gt;add_item(TTR(&quot;Independent&quot;));
+	sync-&gt;add_item(TTR(&quot;Cyclic Mutable&quot;));
+	sync-&gt;add_item(TTR(&quot;Cyclic Constant&quot;));
+	top_hb-&gt;add_child(sync);
+	sync-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_config_changed));
+
+	cyclic_length_value = memnew(SpinBox);
+	cyclic_length_value-&gt;set_min(0.0);
+	cyclic_length_value-&gt;set_max(99.0);
+	cyclic_length_value-&gt;set_step(0.001);
+	cyclic_length_value-&gt;set_allow_greater(true);
+	cyclic_length_value-&gt;set_suffix(&quot;s&quot;);
+	cyclic_length_value-&gt;set_accessibility_name(TTRC(&quot;Cyclic Length&quot;));
+	cyclic_length_value-&gt;set_tooltip_text(TTR(&quot;Cycle length in seconds for cyclic sync. All animations are time-scaled to complete one cycle in this duration.&quot;));
+	top_hb-&gt;add_child(cyclic_length_value);
+	cyclic_length_value-&gt;connect(SceneStringName(value_changed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_config_changed));
+
+	top_hb-&gt;add_child(memnew(VSeparator));
+
+	top_hb-&gt;add_child(memnew(Label(TTR(&quot;Blend&quot;))));
+	interpolation = memnew(OptionButton);
+	top_hb-&gt;add_child(interpolation);
+	interpolation-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_config_changed));
+
+	top_hb-&gt;add_spacer();
+
+	edit_hb = memnew(HBoxContainer);
+	top_hb-&gt;add_child(edit_hb);
+
+	open_editor = memnew(Button);
+	edit_hb-&gt;add_child(open_editor);
+	open_editor-&gt;set_text(TTR(&quot;Open Editor&quot;));
+	open_editor-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_open_editor), CONNECT_DEFERRED);
+	open_editor_sep = memnew(VSeparator);
+	edit_hb-&gt;add_child(open_editor_sep);
+
+	edit_hb-&gt;add_child(memnew(Label(TTR(&quot;Index&quot;))));
+	index_edit = memnew(SpinBox);
+	edit_hb-&gt;add_child(index_edit);
+	index_edit-&gt;set_min(0);
+	index_edit-&gt;set_step(1);
+	index_edit-&gt;set_allow_greater(false);
+	index_edit-&gt;set_allow_lesser(false);
+	index_edit-&gt;set_accessibility_name(TTRC(&quot;Blend Point Index&quot;));
+	index_edit-&gt;set_tooltip_text(TTR(&quot;Index of the blend point.\nValues outside of the valid range will be clamped to the nearest index.&quot;));
+	index_edit-&gt;connect(SceneStringName(value_changed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_edit_point_index));
+	index_edit-&gt;get_line_edit()-&gt;connect(SceneStringName(focus_entered), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_index_edit_focus_entered));
+	index_edit-&gt;get_line_edit()-&gt;connect(SceneStringName(focus_exited), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_index_edit_focus_exited));
+
+	edit_hb-&gt;add_child(memnew(VSeparator));
+
+	edit_hb-&gt;add_child(memnew(Label(TTR(&quot;Position&quot;))));
+	edit_value = memnew(SpinBox);
+	edit_hb-&gt;add_child(edit_value);
+	edit_value-&gt;set_min(-ABS_MAX);
+	edit_value-&gt;set_max(ABS_MAX);
+	edit_value-&gt;set_step(STEP_UNIT);
+	edit_value-&gt;set_accessibility_name(TTRC(&quot;Blend Value&quot;));
+	edit_value-&gt;connect(SceneStringName(value_changed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_edit_point_pos));
+
+	edit_hb-&gt;hide();
+	open_editor-&gt;hide();
+	open_editor_sep-&gt;hide();
+
+	VBoxContainer *main_vb = memnew(VBoxContainer);
+	add_child(main_vb);
+	main_vb-&gt;set_v_size_flags(SIZE_EXPAND_FILL);
+
+	panel = memnew(PanelContainer);
+	panel-&gt;set_clip_contents(true);
+	main_vb-&gt;add_child(panel);
+	panel-&gt;set_h_size_flags(SIZE_EXPAND_FILL);
+	panel-&gt;set_v_size_flags(SIZE_EXPAND_FILL);
+
+	blend_space_draw = memnew(Control);
+	blend_space_draw-&gt;connect(SceneStringName(gui_input), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_blend_space_gui_input));
+	blend_space_draw-&gt;connect(SceneStringName(draw), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_blend_space_draw));
+	blend_space_draw-&gt;set_focus_mode(FOCUS_ALL);
+
+	blend_space_draw-&gt;set_anchors_preset(PRESET_FULL_RECT);
+
+	panel-&gt;add_child(blend_space_draw);
+
+	{
+		HBoxContainer *bottom_hb = memnew(HBoxContainer);
+		main_vb-&gt;add_child(bottom_hb);
+		bottom_hb-&gt;set_h_size_flags(SIZE_EXPAND_FILL);
+
+		min_value = memnew(SpinBox);
+		min_value-&gt;set_min(-ABS_MAX);
+		min_value-&gt;set_max(ABS_MAX - STEP_UNIT);
+		min_value-&gt;set_step(STEP_UNIT);
+		min_value-&gt;get_line_edit()-&gt;set_expand_to_text_length_enabled(true);
+		min_value-&gt;set_horizontal_alignment(HORIZONTAL_ALIGNMENT_LEFT);
+		min_value-&gt;set_accessibility_name(TTRC(&quot;Min&quot;));
+
+		max_value = memnew(SpinBox);
+		max_value-&gt;set_min(-ABS_MAX + STEP_UNIT);
+		max_value-&gt;set_max(ABS_MAX);
+		max_value-&gt;set_step(STEP_UNIT);
+		max_value-&gt;get_line_edit()-&gt;set_expand_to_text_length_enabled(true);
+		max_value-&gt;set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
+		max_value-&gt;set_accessibility_name(TTRC(&quot;Max&quot;));
+
+		label_value = memnew(LineEdit);
+		label_value-&gt;set_expand_to_text_length_enabled(true);
+		label_value-&gt;set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+		label_value-&gt;set_accessibility_name(TTRC(&quot;Value&quot;));
+
+		// now add
+
+		bottom_hb-&gt;add_child(min_value);
+		bottom_hb-&gt;add_spacer();
+		bottom_hb-&gt;add_child(label_value);
+		bottom_hb-&gt;add_spacer();
+		bottom_hb-&gt;add_child(max_value);
+	}
+
+	snap_value-&gt;connect(SceneStringName(value_changed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_config_changed));
+	min_value-&gt;connect(SceneStringName(value_changed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_config_changed));
+	max_value-&gt;connect(SceneStringName(value_changed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_config_changed));
+	label_value-&gt;connect(SceneStringName(text_changed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_labels_changed));
+
+	menu = memnew(PopupMenu);
+	add_child(menu);
+	menu-&gt;connect(SceneStringName(id_pressed), callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_add_menu_type));
+
+	animations_menu = memnew(PopupMenu);
+	animations_menu-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	menu-&gt;add_child(animations_menu);
+	animations_menu-&gt;connect(&quot;index_pressed&quot;, callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_add_animation_type));
+
+	open_file = memnew(EditorFileDialog);
+	add_child(open_file);
+	open_file-&gt;set_title(TTR(&quot;Open Animation Node&quot;));
+	open_file-&gt;set_file_mode(EditorFileDialog::FILE_MODE_OPEN_FILE);
+	open_file-&gt;connect(&quot;file_selected&quot;, callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_file_opened));
+
+	// Create timer for index focus cooldown (1.5 seconds).
+	index_focus_cooldown_timer = memnew(Timer);
+	add_child(index_focus_cooldown_timer);
+	index_focus_cooldown_timer-&gt;set_wait_time(1.5);
+	index_focus_cooldown_timer-&gt;set_one_shot(true);
+	index_focus_cooldown_timer-&gt;connect(&quot;timeout&quot;, callable_mp(this, &amp;AnimationNodeBlendSpace1DEditor::_index_focus_cooldown_timeout));
+
+	set_custom_minimum_size(Size2(0, 150 * EDSCALE));
+}</pre></details></section></main></html>

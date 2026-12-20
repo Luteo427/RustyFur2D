@@ -1,0 +1,179 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPathAttributeGenerator.cs</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPathAttributeGenerator.cs</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPathAttributeGenerator.cs">Файл в релизе</a><section><h2 id="f0"><code>Godot.SourceGenerators.ScriptPathAttributeGenerator::Execute(GeneratorExecutionContext context)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPathAttributeGenerator.cs#L15-L72">Строки 15–72</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>context.IsGodotSourceGeneratorDisabled</code>, <code>context.IsGodotToolsProject</code>, <code>context.TryGetGlobalAnalyzerProperty</code>, <code>UTF8.GetString</code>, <code>Convert.FromBase64String</code>, <code>tree.GetRoot</code>, <code>cds.IsNested</code>, <code>cds.IsPartial</code></p><details><summary>Текст исходника</summary><pre>        public void Execute(GeneratorExecutionContext context)
+        {
+            if (context.IsGodotSourceGeneratorDisabled(&quot;ScriptPathAttribute&quot;))
+                return;
+
+            if (context.IsGodotToolsProject())
+                return;
+
+            // NOTE: NotNullWhen diagnostics don&#x27;t work on projects targeting .NET Standard 2.0
+            // ReSharper disable once ReplaceWithStringIsNullOrEmpty
+            if (!context.TryGetGlobalAnalyzerProperty(&quot;GodotProjectDirBase64&quot;, out string? godotProjectDir) || godotProjectDir!.Length == 0)
+            {
+                if (!context.TryGetGlobalAnalyzerProperty(&quot;GodotProjectDir&quot;, out godotProjectDir) || godotProjectDir!.Length == 0)
+                {
+                    throw new InvalidOperationException(&quot;Property &#x27;GodotProjectDir&#x27; is null or empty.&quot;);
+                }
+            }
+            else
+            {
+                // Workaround for https://github.com/dotnet/roslyn/issues/51692
+                godotProjectDir = Encoding.UTF8.GetString(Convert.FromBase64String(godotProjectDir));
+            }
+
+            Dictionary&lt;INamedTypeSymbol, IEnumerable&lt;ClassDeclarationSyntax&gt;&gt; godotClasses = context
+                .Compilation.SyntaxTrees
+                .SelectMany(tree =&gt;
+                    tree.GetRoot().DescendantNodes()
+                        .OfType&lt;ClassDeclarationSyntax&gt;()
+                        // Ignore inner classes
+                        .Where(cds =&gt; !cds.IsNested())
+                        .SelectGodotScriptClasses(context.Compilation)
+                        // Report and skip non-partial classes
+                        .Where(x =&gt;
+                        {
+                            if (x.cds.IsPartial())
+                                return true;
+                            return false;
+                        })
+                )
+                .Where(x =&gt;
+                    // Ignore classes whose name is not the same as the file name
+                    Path.GetFileNameWithoutExtension(x.cds.SyntaxTree.FilePath) == x.symbol.Name)
+                .GroupBy&lt;(ClassDeclarationSyntax cds, INamedTypeSymbol symbol), INamedTypeSymbol&gt;(x =&gt; x.symbol, SymbolEqualityComparer.Default)
+                .ToDictionary&lt;IGrouping&lt;INamedTypeSymbol, (ClassDeclarationSyntax cds, INamedTypeSymbol symbol)&gt;, INamedTypeSymbol, IEnumerable&lt;ClassDeclarationSyntax&gt;&gt;(g =&gt; g.Key, g =&gt; g.Select(x =&gt; x.cds), SymbolEqualityComparer.Default);
+
+            var usedPaths = new HashSet&lt;string&gt;();
+            foreach (var godotClass in godotClasses)
+            {
+                VisitGodotScriptClass(context, godotProjectDir, usedPaths,
+                    symbol: godotClass.Key,
+                    classDeclarations: godotClass.Value);
+            }
+
+            if (godotClasses.Count &lt;= 0)
+                return;
+
+            AddScriptTypesAssemblyAttr(context, godotClasses);
+        }</pre></details></section><section><h2 id="f1"><code>Godot.SourceGenerators.ScriptPathAttributeGenerator::VisitGodotScriptClass( GeneratorExecutionContext context, string godotProjectDir, HashSet&lt;string&gt; usedPaths, INamedTypeSymbol symbol, IEnumerable&lt;ClassDeclarationSyntax&gt; classDeclarations )</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPathAttributeGenerator.cs#L74-L150">Строки 74–150</a> · Объявление или определение<p>Вызовы в исходнике · <code>attributedTrees.Contains</code>, <code>attributedTrees.Add</code>, <code>attributes.Append</code>, <code>usedPaths.Add</code>, <code>context.ReportDiagnostic</code>, <code>Diagnostic.Create</code>, <code>Identifier.GetLocation</code>, <code>namespaceSymbol.FullQualifiedNameOmitGlobal</code></p><details><summary>Текст исходника</summary><pre>        private static void VisitGodotScriptClass(
+            GeneratorExecutionContext context,
+            string godotProjectDir,
+            HashSet&lt;string&gt; usedPaths,
+            INamedTypeSymbol symbol,
+            IEnumerable&lt;ClassDeclarationSyntax&gt; classDeclarations
+        )
+        {
+            var attributes = new StringBuilder();
+
+            // Remember syntax trees for which we already added an attribute, to prevent unnecessary duplicates.
+            var attributedTrees = new List&lt;SyntaxTree&gt;();
+
+            foreach (var cds in classDeclarations)
+            {
+                if (attributedTrees.Contains(cds.SyntaxTree))
+                    continue;
+
+                attributedTrees.Add(cds.SyntaxTree);
+
+                if (attributes.Length != 0)
+                    attributes.Append(&quot;\n&quot;);
+
+                string scriptPath = RelativeToDir(cds.SyntaxTree.FilePath, godotProjectDir);
+                if (!usedPaths.Add(scriptPath))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Common.MultipleClassesInGodotScriptRule,
+                        cds.Identifier.GetLocation(),
+                        symbol.Name
+                    ));
+                    return;
+                }
+
+                attributes.Append(@&quot;[ScriptPathAttribute(&quot;&quot;res://&quot;);
+                attributes.Append(scriptPath);
+                attributes.Append(@&quot;&quot;&quot;)]&quot;);
+            }
+
+            INamespaceSymbol namespaceSymbol = symbol.ContainingNamespace;
+            string classNs = namespaceSymbol != null &amp;&amp; !namespaceSymbol.IsGlobalNamespace ?
+                namespaceSymbol.FullQualifiedNameOmitGlobal() :
+                string.Empty;
+            bool hasNamespace = classNs.Length != 0;
+
+            string uniqueHint = symbol.FullQualifiedNameOmitGlobal().SanitizeQualifiedNameForUniqueHint()
+                             + &quot;_ScriptPath.generated&quot;;
+
+            var source = new StringBuilder();
+
+            // using Godot;
+            // namespace {classNs} {
+            //     {attributesBuilder}
+            //     partial class {className} { }
+            // }
+
+            source.Append(&quot;using Godot;\n&quot;);
+
+            if (hasNamespace)
+            {
+                source.Append(&quot;namespace &quot;);
+                source.Append(classNs);
+                source.Append(&quot; {\n\n&quot;);
+            }
+
+            source.Append(attributes);
+            source.Append(&quot;\npartial class &quot;);
+            source.Append(symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
+            source.Append(&quot;\n{\n}\n&quot;);
+
+            if (hasNamespace)
+            {
+                source.Append(&quot;\n}\n&quot;);
+            }
+
+            context.AddSource(uniqueHint, SourceText.From(source.ToString(), Encoding.UTF8));
+        }</pre></details></section><section><h2 id="f2"><code>Godot.SourceGenerators.ScriptPathAttributeGenerator::AddScriptTypesAssemblyAttr(GeneratorExecutionContext context, Dictionary&lt;INamedTypeSymbol, IEnumerable&lt;ClassDeclarationSyntax&gt;&gt; godotClasses)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPathAttributeGenerator.cs#L152-L182">Строки 152–182</a> · Объявление или определение<p>Вызовы в исходнике · <code>sourceBuilder.Append</code>, <code>Key.ToDisplayString</code>, <code>TypeParameters.Count</code>, <code>context.AddSource</code>, <code>SourceText.From</code>, <code>sourceBuilder.ToString</code></p><details><summary>Текст исходника</summary><pre>        private static void AddScriptTypesAssemblyAttr(GeneratorExecutionContext context,
+            Dictionary&lt;INamedTypeSymbol, IEnumerable&lt;ClassDeclarationSyntax&gt;&gt; godotClasses)
+        {
+            var sourceBuilder = new StringBuilder();
+
+            sourceBuilder.Append(&quot;[assembly:&quot;);
+            sourceBuilder.Append(GodotClasses.AssemblyHasScriptsAttr);
+            sourceBuilder.Append(&quot;(new System.Type[] {&quot;);
+
+            bool first = true;
+
+            foreach (var godotClass in godotClasses)
+            {
+                var qualifiedName = godotClass.Key.ToDisplayString(
+                    NullableFlowState.NotNull, SymbolDisplayFormat.FullyQualifiedFormat
+                        .WithGenericsOptions(SymbolDisplayGenericsOptions.None));
+                if (!first)
+                    sourceBuilder.Append(&quot;, &quot;);
+                first = false;
+                sourceBuilder.Append(&quot;typeof(&quot;);
+                sourceBuilder.Append(qualifiedName);
+                if (godotClass.Key.IsGenericType)
+                    sourceBuilder.Append($&quot;&lt;{new string(&#x27;,&#x27;, godotClass.Key.TypeParameters.Count() - 1)}&gt;&quot;);
+                sourceBuilder.Append(&quot;)&quot;);
+            }
+
+            sourceBuilder.Append(&quot;})]\n&quot;);
+
+            context.AddSource(&quot;AssemblyScriptTypes.generated&quot;,
+                SourceText.From(sourceBuilder.ToString(), Encoding.UTF8));
+        }</pre></details></section><section><h2 id="f3"><code>Godot.SourceGenerators.ScriptPathAttributeGenerator::Initialize(GeneratorInitializationContext context)</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPathAttributeGenerator.cs#L184-L186">Строки 184–186</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>        public void Initialize(GeneratorInitializationContext context)
+        {
+        }</pre></details></section><section><h2 id="f4"><code>Godot.SourceGenerators.ScriptPathAttributeGenerator::RelativeToDir(string path, string dir)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/editor/Godot.NET.Sdk/Godot.SourceGenerators/ScriptPathAttributeGenerator.cs#L188-L201">Строки 188–201</a> · Объявление или определение<p>Выражения возврата · <code>Uri.UnescapeDataString(relRoot.MakeRelativeUri(fullPath).ToString())</code></p><p>Вызовы в исходнике · <code>Path.Combine</code>, <code>dir.Replace</code>, <code>Path.GetFullPath</code>, <code>Uri.UnescapeDataString</code>, <code>relRoot.MakeRelativeUri</code></p><details><summary>Текст исходника</summary><pre>        private static string RelativeToDir(string path, string dir)
+        {
+            // Make sure the directory ends with a path separator
+            dir = Path.Combine(dir, &quot; &quot;).TrimEnd();
+
+            if (Path.DirectorySeparatorChar == &#x27;\\&#x27;)
+                dir = dir.Replace(&quot;/&quot;, &quot;\\&quot;) + &quot;\\&quot;;
+
+            var fullPath = new Uri(Path.GetFullPath(path), UriKind.Absolute);
+            var relRoot = new Uri(Path.GetFullPath(dir), UriKind.Absolute);
+
+            // MakeRelativeUri converts spaces to %20, hence why we need UnescapeDataString
+            return Uri.UnescapeDataString(relRoot.MakeRelativeUri(fullPath).ToString());
+        }</pre></details></section></main></html>

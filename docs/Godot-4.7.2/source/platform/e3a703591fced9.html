@@ -1,0 +1,305 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/windows/drop_target_windows.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/windows/drop_target_windows.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp">Файл в релизе</a><section><h2 id="f0"><code>String create_temp_dir()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L42-L67">Строки 42–67</a> · Объявление или определение<p>Выражения возврата · <code>&quot;&quot;</code>, <code>res_dir</code></p><p>Вызовы в исходнике · <code>buf.resize_uninitialized</code>, <code>buf.ptrw</code>, <code>String::utf16</code>, <code>buf.ptr</code>, <code>Time::get_singleton</code>, <code>gen.rand</code>, <code>String::num_uint64</code>, <code>tmp_dir.path_join</code></p><details><summary>Текст исходника</summary><pre>static String create_temp_dir() {
+	Char16String buf;
+	int bufsize = GetTempPathW(0, nullptr) + 1;
+	buf.resize_uninitialized(bufsize);
+	if (GetTempPathW(bufsize, (LPWSTR)buf.ptrw()) == 0) {
+		return &quot;&quot;;
+	}
+
+	String tmp_dir = String::utf16((const char16_t *)buf.ptr());
+	RandomPCG gen(Time::get_singleton()-&gt;get_ticks_usec());
+
+	const int attempts = 4;
+
+	for (int i = 0; i &lt; attempts; ++i) {
+		uint32_t rnd = gen.rand();
+		String dirname = &quot;godot_tmp_&quot; + String::num_uint64(rnd);
+		String res_dir = tmp_dir.path_join(dirname);
+		Char16String res_dir16 = res_dir.utf16();
+
+		if (CreateDirectoryW((LPCWSTR)res_dir16.ptr(), nullptr)) {
+			return res_dir;
+		}
+	}
+
+	return &quot;&quot;;
+}</pre></details></section><section><h2 id="f1"><code>bool remove_dir_recursive(const String &amp; p_dir)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L69-L75">Строки 69–75</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>dir_access-&gt;erase_contents_recursive() == OK</code></p><p>Вызовы в исходнике · <code>DirAccess::create</code>, <code>dir_access-&gt;change_dir</code>, <code>dir_access-&gt;erase_contents_recursive</code></p><details><summary>Текст исходника</summary><pre>static bool remove_dir_recursive(const String &amp;p_dir) {
+	Ref&lt;DirAccess&gt; dir_access = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
+	if (dir_access-&gt;change_dir(p_dir) != OK) {
+		return false;
+	}
+	return dir_access-&gt;erase_contents_recursive() == OK;
+}</pre></details></section><section><h2 id="f2"><code>bool stream2file(IStream * p_stream,FILEDESCRIPTORW * p_desc,const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L77-L132">Строки 77–132</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>result</code></p><p>Вызовы в исходнике · <code>DirAccess::make_dir_recursive_absolute</code>, <code>p_path.get_base_dir</code>, <code>p_path.utf16</code>, <code>path16.ptr</code>, <code>p_stream-&gt;Read</code></p><details><summary>Текст исходника</summary><pre>static bool stream2file(IStream *p_stream, FILEDESCRIPTORW *p_desc, const String &amp;p_path) {
+	if (DirAccess::make_dir_recursive_absolute(p_path.get_base_dir()) != OK) {
+		return false;
+	}
+
+	Char16String path16 = p_path.utf16();
+	DWORD dwFlagsAndAttributes = FILE_ATTRIBUTE_NORMAL;
+
+	if (p_desc-&gt;dwFlags &amp; FD_ATTRIBUTES) {
+		dwFlagsAndAttributes = p_desc-&gt;dwFileAttributes;
+	}
+
+	HANDLE file = CreateFileW(
+			(LPCWSTR)path16.ptr(),
+			GENERIC_WRITE,
+			0,
+			nullptr,
+			CREATE_NEW,
+			dwFlagsAndAttributes,
+			nullptr);
+
+	if (!file) {
+		return false;
+	}
+
+	const int bufsize = 4096;
+	char buf[bufsize];
+	ULONG nread = 0;
+	DWORD nwritten = 0;
+	HRESULT read_result = S_OK;
+	bool result = true;
+
+	while (true) {
+		read_result = p_stream-&gt;Read(buf, bufsize, &amp;nread);
+		if (read_result != S_OK &amp;&amp; read_result != S_FALSE) {
+			result = false;
+			goto cleanup;
+		}
+
+		if (!nread) {
+			break;
+		}
+
+		while (nread &gt; 0) {
+			if (!WriteFile(file, buf, nread, &amp;nwritten, nullptr) || !nwritten) {
+				result = false;
+				goto cleanup;
+			}
+			nread -= nwritten;
+		}
+	}
+
+cleanup:
+	CloseHandle(file);
+	return result;
+}</pre></details></section><section><h2 id="f3"><code>bool DropTargetWindows::is_valid_filedescriptor()</code></h2><p>Возвращает <code>cf_filedescriptor != 0 &amp;&amp; cf_filecontents != 0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L136-L138">Строки 136–138</a> · Объявление или определение<p>Выражения возврата · <code>cf_filedescriptor != 0 &amp;&amp; cf_filecontents != 0</code></p><p>Вызовы в исходнике · <code>DropTargetWindows::is_valid_filedescriptor</code></p><details><summary>Текст исходника</summary><pre>bool DropTargetWindows::is_valid_filedescriptor() {
+	return cf_filedescriptor != 0 &amp;&amp; cf_filecontents != 0;
+}</pre></details></section><section><h2 id="f4"><code>HRESULT DropTargetWindows::handle_hdrop_format(Vector&lt;String&gt; * p_files,IDataObject * pDataObj)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L140-L176">Строки 140–176</a> · Объявление или определение<p>Выражения возврата · <code>E_UNEXPECTED</code>, <code>res</code></p><p>Вызовы в исходнике · <code>DropTargetWindows::handle_hdrop_format</code>, <code>pDataObj-&gt;GetData</code>, <code>buf.resize_uninitialized</code>, <code>buf.ptrw</code>, <code>String::utf16</code>, <code>buf.ptr</code>, <code>p_files-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>HRESULT DropTargetWindows::handle_hdrop_format(Vector&lt;String&gt; *p_files, IDataObject *pDataObj) {
+	FORMATETC fmt = { CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+	STGMEDIUM stg;
+	HRESULT res = S_OK;
+
+	if (pDataObj-&gt;GetData(&amp;fmt, &amp;stg) != S_OK) {
+		return E_UNEXPECTED;
+	}
+
+	HDROP hDropInfo = (HDROP)GlobalLock(stg.hGlobal);
+
+	Char16String buf;
+
+	if (hDropInfo == nullptr) {
+		ReleaseStgMedium(&amp;stg);
+		return E_UNEXPECTED;
+	}
+
+	int fcount = DragQueryFileW(hDropInfo, 0xFFFFFFFF, nullptr, 0);
+
+	for (int i = 0; i &lt; fcount; i++) {
+		int buffsize = DragQueryFileW(hDropInfo, i, nullptr, 0);
+		buf.resize_uninitialized(buffsize + 1);
+		if (DragQueryFileW(hDropInfo, i, (LPWSTR)buf.ptrw(), buffsize + 1) == 0) {
+			res = E_UNEXPECTED;
+			goto cleanup;
+		}
+		String file = String::utf16((const char16_t *)buf.ptr());
+		p_files-&gt;push_back(file);
+	}
+
+cleanup:
+	GlobalUnlock(stg.hGlobal);
+	ReleaseStgMedium(&amp;stg);
+
+	return res;
+}</pre></details></section><section><h2 id="f5"><code>HRESULT DropTargetWindows::handle_filedescriptor_format(Vector&lt;String&gt; * p_files,IDataObject * pDataObj)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L178-L229">Строки 178–229</a> · Объявление или определение<p>Выражения возврата · <code>E_UNEXPECTED</code>, <code>res</code></p><p>Вызовы в исходнике · <code>DropTargetWindows::handle_filedescriptor_format</code>, <code>pDataObj-&gt;GetData</code>, <code>DirAccess::create</code>, <code>dir_access-&gt;change_dir</code>, <code>dir_access-&gt;get_files</code>, <code>p_files-&gt;push_back</code>, <code>tmp_path.path_join</code>, <code>dir_access-&gt;get_directories</code></p><details><summary>Текст исходника</summary><pre>HRESULT DropTargetWindows::handle_filedescriptor_format(Vector&lt;String&gt; *p_files, IDataObject *pDataObj) {
+	FORMATETC fmt = { cf_filedescriptor, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+	STGMEDIUM stg;
+	HRESULT res = S_OK;
+
+	if (pDataObj-&gt;GetData(&amp;fmt, &amp;stg) != S_OK) {
+		return E_UNEXPECTED;
+	}
+
+	FILEGROUPDESCRIPTORW *filegroup_desc = (FILEGROUPDESCRIPTORW *)GlobalLock(stg.hGlobal);
+
+	if (!filegroup_desc) {
+		ReleaseStgMedium(&amp;stg);
+		return E_UNEXPECTED;
+	}
+
+	tmp_path = create_temp_dir();
+	Ref&lt;DirAccess&gt; dir_access = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
+	PackedStringArray copied;
+
+	if (dir_access-&gt;change_dir(tmp_path) != OK) {
+		res = E_UNEXPECTED;
+		goto cleanup;
+	}
+
+	for (int i = 0; i &lt; (int)filegroup_desc-&gt;cItems; ++i) {
+		res = save_as_file(tmp_path, filegroup_desc-&gt;fgd + i, pDataObj, i);
+		if (res != S_OK) {
+			res = E_UNEXPECTED;
+			goto cleanup;
+		}
+	}
+
+	copied = dir_access-&gt;get_files();
+	for (const String &amp;file : copied) {
+		p_files-&gt;push_back(tmp_path.path_join(file));
+	}
+
+	copied = dir_access-&gt;get_directories();
+	for (const String &amp;dir : copied) {
+		p_files-&gt;push_back(tmp_path.path_join(dir));
+	}
+
+cleanup:
+	GlobalUnlock(filegroup_desc);
+	ReleaseStgMedium(&amp;stg);
+	if (res != S_OK) {
+		remove_dir_recursive(tmp_path);
+		tmp_path.clear();
+	}
+	return res;
+}</pre></details></section><section><h2 id="f6"><code>HRESULT DropTargetWindows::save_as_file(const String &amp; p_out_dir,FILEDESCRIPTORW * p_file_desc,IDataObject * pDataObj,int p_file_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L231-L264">Строки 231–264</a> · Объявление или определение<p>Выражения возврата · <code>E_UNEXPECTED</code>, <code>S_OK</code>, <code>res</code></p><p>Вызовы в исходнике · <code>DropTargetWindows::save_as_file</code>, <code>String::utf16</code>, <code>p_out_dir.path_join</code>, <code>DirAccess::make_dir_recursive_absolute</code>, <code>pDataObj-&gt;GetData</code></p><details><summary>Текст исходника</summary><pre>HRESULT DropTargetWindows::save_as_file(const String &amp;p_out_dir, FILEDESCRIPTORW *p_file_desc, IDataObject *pDataObj, int p_file_idx) {
+	String relpath = String::utf16((const char16_t *)p_file_desc-&gt;cFileName);
+	String fullpath = p_out_dir.path_join(relpath);
+
+	if (p_file_desc-&gt;dwFileAttributes &amp; FILE_ATTRIBUTE_DIRECTORY) {
+		if (DirAccess::make_dir_recursive_absolute(fullpath) != OK) {
+			return E_UNEXPECTED;
+		}
+		return S_OK;
+	}
+
+	FORMATETC fmt = { cf_filecontents, nullptr, DVASPECT_CONTENT, p_file_idx, TYMED_ISTREAM };
+	STGMEDIUM stg;
+	HRESULT res = S_OK;
+
+	if (pDataObj-&gt;GetData(&amp;fmt, &amp;stg) != S_OK) {
+		return E_UNEXPECTED;
+	}
+
+	IStream *stream = stg.pstm;
+	if (stream == nullptr) {
+		res = E_UNEXPECTED;
+		goto cleanup;
+	}
+
+	if (!stream2file(stream, p_file_desc, fullpath)) {
+		res = E_UNEXPECTED;
+		goto cleanup;
+	}
+
+cleanup:
+	ReleaseStgMedium(&amp;stg);
+	return res;
+}</pre></details></section><section><h2 id="f7"><code>DropTargetWindows::DropTargetWindows(DisplayServerWindows::WindowData * p_window_data)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L266-L270">Строки 266–270</a> · Объявление или определение<p>Вызовы в исходнике · <code>DropTargetWindows::DropTargetWindows</code></p><details><summary>Текст исходника</summary><pre>DropTargetWindows::DropTargetWindows(DisplayServerWindows::WindowData *p_window_data) :
+		ref_count(1), window_data(p_window_data) {
+	cf_filedescriptor = RegisterClipboardFormat(CFSTR_FILEDESCRIPTORW);
+	cf_filecontents = RegisterClipboardFormat(CFSTR_FILECONTENTS);
+}</pre></details></section><section><h2 id="f8"><code>HRESULT STDMETHODCALLTYPE DropTargetWindows::QueryInterface(REFIID riid,void ** ppvObject)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L272-L280">Строки 272–280</a> · Объявление или определение<p>Выражения возврата · <code>S_OK</code>, <code>E_NOINTERFACE</code></p><p>Вызовы в исходнике · <code>DropTargetWindows::QueryInterface</code></p><details><summary>Текст исходника</summary><pre>HRESULT STDMETHODCALLTYPE DropTargetWindows::QueryInterface(REFIID riid, void **ppvObject) {
+	if (riid == IID_IUnknown || riid == IID_IDropTarget) {
+		*ppvObject = static_cast&lt;IDropTarget *&gt;(this);
+		AddRef();
+		return S_OK;
+	}
+	*ppvObject = nullptr;
+	return E_NOINTERFACE;
+}</pre></details></section><section><h2 id="f9"><code>ULONG STDMETHODCALLTYPE DropTargetWindows::AddRef()</code></h2><p>Возвращает <code>InterlockedIncrement(&amp;ref_count)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L282-L284">Строки 282–284</a> · Объявление или определение<p>Выражения возврата · <code>InterlockedIncrement(&amp;ref_count)</code></p><p>Вызовы в исходнике · <code>DropTargetWindows::AddRef</code></p><details><summary>Текст исходника</summary><pre>ULONG STDMETHODCALLTYPE DropTargetWindows::AddRef() {
+	return InterlockedIncrement(&amp;ref_count);
+}</pre></details></section><section><h2 id="f10"><code>ULONG STDMETHODCALLTYPE DropTargetWindows::Release()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L286-L292">Строки 286–292</a> · Объявление или определение<p>Выражения возврата · <code>count</code></p><p>Вызовы в исходнике · <code>DropTargetWindows::Release</code></p><details><summary>Текст исходника</summary><pre>ULONG STDMETHODCALLTYPE DropTargetWindows::Release() {
+	ULONG count = InterlockedDecrement(&amp;ref_count);
+	if (count == 0) {
+		memfree(this);
+	}
+	return count;
+}</pre></details></section><section><h2 id="f11"><code>HRESULT STDMETHODCALLTYPE DropTargetWindows::DragEnter(IDataObject * pDataObj,DWORD grfKeyState,POINTL pt,DWORD * pdwEffect)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L294-L312">Строки 294–312</a> · Объявление или определение<p>Выражения возврата · <code>S_OK</code></p><p>Вызовы в исходнике · <code>DropTargetWindows::DragEnter</code>, <code>drop_files_callback.is_valid</code>, <code>pDataObj-&gt;QueryGetData</code></p><details><summary>Текст исходника</summary><pre>HRESULT STDMETHODCALLTYPE DropTargetWindows::DragEnter(IDataObject *pDataObj, DWORD grfKeyState, POINTL pt, DWORD *pdwEffect) {
+	(void)grfKeyState;
+	(void)pt;
+
+	FORMATETC hdrop_fmt = { CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+	FORMATETC filedesc_fmt = { cf_filedescriptor, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+
+	if (!window_data-&gt;drop_files_callback.is_valid()) {
+		*pdwEffect = DROPEFFECT_NONE;
+	} else if (pDataObj-&gt;QueryGetData(&amp;hdrop_fmt) == S_OK) {
+		*pdwEffect = DROPEFFECT_COPY;
+	} else if (is_valid_filedescriptor() &amp;&amp; pDataObj-&gt;QueryGetData(&amp;filedesc_fmt) == S_OK) {
+		*pdwEffect = DROPEFFECT_COPY;
+	} else {
+		*pdwEffect = DROPEFFECT_NONE;
+	}
+
+	return S_OK;
+}</pre></details></section><section><h2 id="f12"><code>HRESULT STDMETHODCALLTYPE DropTargetWindows::DragOver(DWORD grfKeyState,POINTL pt,DWORD * pdwEffect)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L314-L320">Строки 314–320</a> · Объявление или определение<p>Выражения возврата · <code>S_OK</code></p><p>Вызовы в исходнике · <code>DropTargetWindows::DragOver</code></p><details><summary>Текст исходника</summary><pre>HRESULT STDMETHODCALLTYPE DropTargetWindows::DragOver(DWORD grfKeyState, POINTL pt, DWORD *pdwEffect) {
+	(void)grfKeyState;
+	(void)pt;
+
+	*pdwEffect = DROPEFFECT_COPY;
+	return S_OK;
+}</pre></details></section><section><h2 id="f13"><code>HRESULT STDMETHODCALLTYPE DropTargetWindows::DragLeave()</code></h2><p>Возвращает <code>S_OK</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L322-L324">Строки 322–324</a> · Объявление или определение<p>Выражения возврата · <code>S_OK</code></p><p>Вызовы в исходнике · <code>DropTargetWindows::DragLeave</code></p><details><summary>Текст исходника</summary><pre>HRESULT STDMETHODCALLTYPE DropTargetWindows::DragLeave() {
+	return S_OK;
+}</pre></details></section><section><h2 id="f14"><code>HRESULT STDMETHODCALLTYPE DropTargetWindows::Drop(IDataObject * pDataObj,DWORD grfKeyState,POINTL pt,DWORD * pdwEffect)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/windows/drop_target_windows.cpp#L326-L376">Строки 326–376</a> · Объявление или определение<p>Выражения возврата · <code>S_OK</code>, <code>res</code>, <code>E_UNEXPECTED</code></p><p>Вызовы в исходнике · <code>DropTargetWindows::Drop</code>, <code>drop_files_callback.is_valid</code>, <code>pDataObj-&gt;QueryGetData</code>, <code>files.size</code>, <code>drop_files_callback.callp</code>, <code>tmp_path.is_empty</code>, <code>tmp_path.clear</code>, <code>Variant::get_callable_error_text</code></p><details><summary>Текст исходника</summary><pre>HRESULT STDMETHODCALLTYPE DropTargetWindows::Drop(IDataObject *pDataObj, DWORD grfKeyState, POINTL pt, DWORD *pdwEffect) {
+	(void)grfKeyState;
+	(void)pt;
+
+	*pdwEffect = DROPEFFECT_NONE;
+
+	if (!window_data-&gt;drop_files_callback.is_valid()) {
+		return S_OK;
+	}
+
+	FORMATETC hdrop_fmt = { CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+	FORMATETC filedesc_fmt = { cf_filedescriptor, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+	Vector&lt;String&gt; files;
+
+	if (pDataObj-&gt;QueryGetData(&amp;hdrop_fmt) == S_OK) {
+		HRESULT res = handle_hdrop_format(&amp;files, pDataObj);
+		if (res != S_OK) {
+			return res;
+		}
+	} else if (pDataObj-&gt;QueryGetData(&amp;filedesc_fmt) == S_OK &amp;&amp; is_valid_filedescriptor()) {
+		HRESULT res = handle_filedescriptor_format(&amp;files, pDataObj);
+		if (res != S_OK) {
+			return res;
+		}
+	} else {
+		return E_UNEXPECTED;
+	}
+
+	if (!files.size()) {
+		return S_OK;
+	}
+
+	Variant v_files = files;
+	const Variant *v_args[1] = { &amp;v_files };
+	Variant ret;
+	Callable::CallError ce;
+	window_data-&gt;drop_files_callback.callp((const Variant **)&amp;v_args, 1, ret, ce);
+
+	if (!tmp_path.is_empty()) {
+		remove_dir_recursive(tmp_path);
+		tmp_path.clear();
+	}
+
+	if (ce.error != Callable::CallError::CALL_OK) {
+		ERR_PRINT(vformat(&quot;Failed to execute drop files callback: %s.&quot;, Variant::get_callable_error_text(window_data-&gt;drop_files_callback, v_args, 1, ce)));
+		return E_UNEXPECTED;
+	}
+
+	*pdwEffect = DROPEFFECT_COPY;
+	return S_OK;
+}</pre></details></section></main></html>

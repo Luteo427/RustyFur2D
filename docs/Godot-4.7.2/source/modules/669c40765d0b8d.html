@@ -1,0 +1,1733 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/gridmap/grid_map.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/gridmap/grid_map.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool GridMap::_set(const StringName &amp; p_name,const Variant &amp; p_value)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L64-L118">Строки 64–118</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(amount % 3, false);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>GridMap::_set</code>, <code>d.has</code>, <code>cells.size</code>, <code>cells.ptr</code>, <code>cell_map.clear</code>, <code>meshes.size</code>, <code>mesh.is_null</code>, <code>RS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>bool GridMap::_set(const StringName &amp;p_name, const Variant &amp;p_value) {
+	String name = p_name;
+
+	if (name == &quot;data&quot;) {
+		Dictionary d = p_value;
+
+		if (d.has(&quot;cells&quot;)) {
+			Vector&lt;int&gt; cells = d[&quot;cells&quot;];
+			int amount = cells.size();
+			const int *r = cells.ptr();
+			ERR_FAIL_COND_V(amount % 3, false); // not even
+			cell_map.clear();
+			for (int i = 0; i &lt; amount / 3; i++) {
+				IndexKey ik;
+				ik.key = decode_uint64((const uint8_t *)&amp;r[i * 3]);
+				Cell cell;
+				cell.cell = decode_uint32((const uint8_t *)&amp;r[i * 3 + 2]);
+				cell_map[ik] = cell;
+			}
+		}
+
+		_recreate_octant_data();
+
+	} else if (name == &quot;baked_meshes&quot;) {
+		clear_baked_meshes();
+
+		Array meshes = p_value;
+
+		RID scenario;
+		if (is_inside_tree()) {
+			scenario = get_world_3d()-&gt;get_scenario();
+		}
+
+		for (int i = 0; i &lt; meshes.size(); i++) {
+			BakedMesh bm;
+			bm.mesh = meshes[i];
+			ERR_CONTINUE(bm.mesh.is_null());
+			bm.instance = RS::get_singleton()-&gt;instance_create();
+			RS::get_singleton()-&gt;instance_set_base(bm.instance, bm.mesh-&gt;get_rid());
+			RS::get_singleton()-&gt;instance_attach_object_instance_id(bm.instance, get_instance_id());
+			if (is_inside_tree()) {
+				RS::get_singleton()-&gt;instance_set_scenario(bm.instance, scenario);
+				RS::get_singleton()-&gt;instance_set_transform(bm.instance, get_global_transform());
+			}
+			baked_meshes.push_back(bm);
+		}
+
+		_recreate_octant_data();
+
+	} else {
+		return false;
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f1"><code>bool GridMap::_get(const StringName &amp; p_name,Variant &amp; r_ret) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L120-L154">Строки 120–154</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>GridMap::_get</code>, <code>cells.resize</code>, <code>cell_map.size</code>, <code>cells.ptrw</code>, <code>ret.resize</code>, <code>baked_meshes.size</code></p><details><summary>Текст исходника</summary><pre>bool GridMap::_get(const StringName &amp;p_name, Variant &amp;r_ret) const {
+	String name = p_name;
+
+	if (name == &quot;data&quot;) {
+		Dictionary d;
+
+		Vector&lt;int&gt; cells;
+		cells.resize(cell_map.size() * 3);
+		{
+			int *w = cells.ptrw();
+			int i = 0;
+			for (const KeyValue&lt;IndexKey, Cell&gt; &amp;E : cell_map) {
+				encode_uint64(E.key.key, (uint8_t *)&amp;w[i * 3]);
+				encode_uint32(E.value.cell, (uint8_t *)&amp;w[i * 3 + 2]);
+				i++;
+			}
+		}
+
+		d[&quot;cells&quot;] = cells;
+
+		r_ret = d;
+	} else if (name == &quot;baked_meshes&quot;) {
+		Array ret;
+		ret.resize(baked_meshes.size());
+		for (int i = 0; i &lt; baked_meshes.size(); i++) {
+			ret[i] = baked_meshes[i].mesh;
+		}
+		r_ret = ret;
+
+	} else {
+		return false;
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f2"><code>void GridMap::_get_property_list(List&lt;PropertyInfo&gt; * p_list) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L156-L162">Строки 156–162</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::_get_property_list</code>, <code>baked_meshes.size</code>, <code>p_list-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_get_property_list(List&lt;PropertyInfo&gt; *p_list) const {
+	if (baked_meshes.size()) {
+		p_list-&gt;push_back(PropertyInfo(Variant::ARRAY, &quot;baked_meshes&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_STORAGE));
+	}
+
+	p_list-&gt;push_back(PropertyInfo(Variant::DICTIONARY, &quot;data&quot;, PROPERTY_HINT_NONE, &quot;&quot;, PROPERTY_USAGE_STORAGE));
+}</pre></details></section><section><h2 id="f3"><code>void GridMap::set_collision_layer(uint32_t p_layer)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-78bc4c93ff9a42">GridMap.set_collision_layer</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L165-L168">Строки 165–168</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::set_collision_layer</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_collision_layer(uint32_t p_layer) {
+	collision_layer = p_layer;
+	_update_physics_bodies_collision_properties();
+}</pre></details></section><section><h2 id="f4"><code>uint32_t GridMap::get_collision_layer() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-62cc84f405b740">GridMap.get_collision_layer</a></p><p>Возвращает <code>collision_layer</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L170-L172">Строки 170–172</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>collision_layer</code></p><p>Вызовы в исходнике · <code>GridMap::get_collision_layer</code></p><details><summary>Текст исходника</summary><pre>uint32_t GridMap::get_collision_layer() const {
+	return collision_layer;
+}</pre></details></section><section><h2 id="f5"><code>void GridMap::set_collision_mask(uint32_t p_mask)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-50deeaf2deeb85">GridMap.set_collision_mask</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L174-L177">Строки 174–177</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::set_collision_mask</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_collision_mask(uint32_t p_mask) {
+	collision_mask = p_mask;
+	_update_physics_bodies_collision_properties();
+}</pre></details></section><section><h2 id="f6"><code>uint32_t GridMap::get_collision_mask() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-878622bdfe09f1">GridMap.get_collision_mask</a></p><p>Возвращает <code>collision_mask</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L179-L181">Строки 179–181</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>collision_mask</code></p><p>Вызовы в исходнике · <code>GridMap::get_collision_mask</code></p><details><summary>Текст исходника</summary><pre>uint32_t GridMap::get_collision_mask() const {
+	return collision_mask;
+}</pre></details></section><section><h2 id="f7"><code>void GridMap::set_collision_layer_value(int p_layer_number,bool p_value)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-7649d7348af315">GridMap.set_collision_layer_value</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L183-L193">Строки 183–193</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_layer_number &lt; 1, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code>, <code>ERR_FAIL_COND_MSG(p_layer_number &gt; 32, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code></p><p>Вызовы в исходнике · <code>GridMap::set_collision_layer_value</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_collision_layer_value(int p_layer_number, bool p_value) {
+	ERR_FAIL_COND_MSG(p_layer_number &lt; 1, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	ERR_FAIL_COND_MSG(p_layer_number &gt; 32, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	uint32_t collision_layer_new = get_collision_layer();
+	if (p_value) {
+		collision_layer_new |= 1 &lt;&lt; (p_layer_number - 1);
+	} else {
+		collision_layer_new &amp;= ~(1 &lt;&lt; (p_layer_number - 1));
+	}
+	set_collision_layer(collision_layer_new);
+}</pre></details></section><section><h2 id="f8"><code>bool GridMap::get_collision_layer_value(int p_layer_number) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-ad2771b99ac719">GridMap.get_collision_layer_value</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L195-L199">Строки 195–199</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(p_layer_number &lt; 1, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(p_layer_number &gt; 32, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code></p><p>Выражения возврата · <code>get_collision_layer() &amp; (1 &lt;&lt; (p_layer_number - 1))</code></p><p>Вызовы в исходнике · <code>GridMap::get_collision_layer_value</code></p><details><summary>Текст исходника</summary><pre>bool GridMap::get_collision_layer_value(int p_layer_number) const {
+	ERR_FAIL_COND_V_MSG(p_layer_number &lt; 1, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	ERR_FAIL_COND_V_MSG(p_layer_number &gt; 32, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	return get_collision_layer() &amp; (1 &lt;&lt; (p_layer_number - 1));
+}</pre></details></section><section><h2 id="f9"><code>void GridMap::set_collision_mask_value(int p_layer_number,bool p_value)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-d679c230eb003a">GridMap.set_collision_mask_value</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L201-L211">Строки 201–211</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_layer_number &lt; 1, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code>, <code>ERR_FAIL_COND_MSG(p_layer_number &gt; 32, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code></p><p>Вызовы в исходнике · <code>GridMap::set_collision_mask_value</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_collision_mask_value(int p_layer_number, bool p_value) {
+	ERR_FAIL_COND_MSG(p_layer_number &lt; 1, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	ERR_FAIL_COND_MSG(p_layer_number &gt; 32, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	uint32_t mask = get_collision_mask();
+	if (p_value) {
+		mask |= 1 &lt;&lt; (p_layer_number - 1);
+	} else {
+		mask &amp;= ~(1 &lt;&lt; (p_layer_number - 1));
+	}
+	set_collision_mask(mask);
+}</pre></details></section><section><h2 id="f10"><code>void GridMap::set_collision_priority(real_t p_priority)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-0de284fe209dff">GridMap.set_collision_priority</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L213-L216">Строки 213–216</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::set_collision_priority</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_collision_priority(real_t p_priority) {
+	collision_priority = p_priority;
+	_update_physics_bodies_collision_properties();
+}</pre></details></section><section><h2 id="f11"><code>real_t GridMap::get_collision_priority() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-a001a2604c51e4">GridMap.get_collision_priority</a></p><p>Возвращает <code>collision_priority</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L218-L220">Строки 218–220</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>collision_priority</code></p><p>Вызовы в исходнике · <code>GridMap::get_collision_priority</code></p><details><summary>Текст исходника</summary><pre>real_t GridMap::get_collision_priority() const {
+	return collision_priority;
+}</pre></details></section><section><h2 id="f12"><code>void GridMap::set_collision_visibility_mode(DebugVisibilityMode p_visibility_mode)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-d0997802ede488">GridMap.set_collision_visibility_mode</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L222-L228">Строки 222–228</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::set_collision_visibility_mode</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_collision_visibility_mode(DebugVisibilityMode p_visibility_mode) {
+	if (collision_visibility_mode == p_visibility_mode) {
+		return;
+	}
+	collision_visibility_mode = p_visibility_mode;
+	_recreate_octant_data();
+}</pre></details></section><section><h2 id="f13"><code>GridMap::DebugVisibilityMode GridMap::get_collision_visibility_mode() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-72217f14e19a7e">GridMap.get_collision_visibility_mode</a></p><p>Возвращает <code>collision_visibility_mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L230-L232">Строки 230–232</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>collision_visibility_mode</code></p><p>Вызовы в исходнике · <code>GridMap::get_collision_visibility_mode</code></p><details><summary>Текст исходника</summary><pre>GridMap::DebugVisibilityMode GridMap::get_collision_visibility_mode() const {
+	return collision_visibility_mode;
+}</pre></details></section><section><h2 id="f14"><code>void GridMap::set_physics_material(Ref&lt;PhysicsMaterial&gt; p_material)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-8b1f5f8e24a685">GridMap.set_physics_material</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L234-L237">Строки 234–237</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::set_physics_material</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_physics_material(Ref&lt;PhysicsMaterial&gt; p_material) {
+	physics_material = p_material;
+	_update_physics_bodies_characteristics();
+}</pre></details></section><section><h2 id="f15"><code>Ref&lt;PhysicsMaterial&gt; GridMap::get_physics_material() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-7db3b5c033566e">GridMap.get_physics_material</a></p><p>Возвращает <code>physics_material</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L239-L241">Строки 239–241</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>physics_material</code></p><p>Вызовы в исходнике · <code>GridMap::get_physics_material</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;PhysicsMaterial&gt; GridMap::get_physics_material() const {
+	return physics_material;
+}</pre></details></section><section><h2 id="f16"><code>bool GridMap::get_collision_mask_value(int p_layer_number) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-fdf8af2c3b5c0d">GridMap.get_collision_mask_value</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L243-L247">Строки 243–247</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(p_layer_number &lt; 1, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(p_layer_number &gt; 32, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);</code></p><p>Выражения возврата · <code>get_collision_mask() &amp; (1 &lt;&lt; (p_layer_number - 1))</code></p><p>Вызовы в исходнике · <code>GridMap::get_collision_mask_value</code></p><details><summary>Текст исходника</summary><pre>bool GridMap::get_collision_mask_value(int p_layer_number) const {
+	ERR_FAIL_COND_V_MSG(p_layer_number &lt; 1, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	ERR_FAIL_COND_V_MSG(p_layer_number &gt; 32, false, &quot;Collision layer number must be between 1 and 32 inclusive.&quot;);
+	return get_collision_mask() &amp; (1 &lt;&lt; (p_layer_number - 1));
+}</pre></details></section><section><h2 id="f17"><code>Array GridMap::get_collision_shapes() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L249-L265">Строки 249–265</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>shapes</code></p><p>Вызовы в исходнике · <code>GridMap::get_collision_shapes</code>, <code>PhysicsServer3D::get_singleton</code>, <code>shapes.push_back</code></p><details><summary>Текст исходника</summary><pre>Array GridMap::get_collision_shapes() const {
+	Array shapes;
+	for (const KeyValue&lt;OctantKey, Octant *&gt; &amp;E : octant_map) {
+		Octant *g = E.value;
+		RID body = g-&gt;static_body;
+		Transform3D body_xform = PhysicsServer3D::get_singleton()-&gt;body_get_state(body, PhysicsServer3D::BODY_STATE_TRANSFORM);
+		int nshapes = PhysicsServer3D::get_singleton()-&gt;body_get_shape_count(body);
+		for (int i = 0; i &lt; nshapes; i++) {
+			RID shape = PhysicsServer3D::get_singleton()-&gt;body_get_shape(body, i);
+			Transform3D xform = PhysicsServer3D::get_singleton()-&gt;body_get_shape_transform(body, i);
+			shapes.push_back(body_xform * xform);
+			shapes.push_back(shape);
+		}
+	}
+
+	return shapes;
+}</pre></details></section><section><h2 id="f18"><code>RID GridMap::get_physics_body_from_octant_coord(const Vector3i &amp; p_octant_coords) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L267-L283">Строки 267–283</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>RID()</code>, <code>body_rid</code></p><p>Вызовы в исходнике · <code>GridMap::get_physics_body_from_octant_coord</code>, <code>octant_map.find</code></p><details><summary>Текст исходника</summary><pre>RID GridMap::get_physics_body_from_octant_coord(const Vector3i &amp;p_octant_coords) const {
+	OctantKey octantkey;
+	octantkey.x = p_octant_coords.x;
+	octantkey.y = p_octant_coords.y;
+	octantkey.z = p_octant_coords.z;
+
+	const HashMap&lt;OctantKey, Octant *, OctantKey&gt;::ConstIterator octant_kv = octant_map.find(octantkey);
+
+	if (!octant_kv) {
+		return RID();
+	}
+
+	Octant *g = octant_kv-&gt;value;
+	RID body_rid = g-&gt;static_body;
+
+	return body_rid;
+}</pre></details></section><section><h2 id="f19"><code>void GridMap::set_bake_navigation(bool p_bake_navigation)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-1ff3b9962389f3">GridMap.set_bake_navigation</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L286-L289">Строки 286–289</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::set_bake_navigation</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_bake_navigation(bool p_bake_navigation) {
+	bake_navigation = p_bake_navigation;
+	_recreate_octant_data();
+}</pre></details></section><section><h2 id="f20"><code>bool GridMap::is_baking_navigation()</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-75f059aae2d0a3">GridMap.is_baking_navigation</a></p><p>Возвращает <code>bake_navigation</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L291-L293">Строки 291–293</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>bake_navigation</code></p><p>Вызовы в исходнике · <code>GridMap::is_baking_navigation</code></p><details><summary>Текст исходника</summary><pre>bool GridMap::is_baking_navigation() {
+	return bake_navigation;
+}</pre></details></section><section><h2 id="f21"><code>void GridMap::set_navigation_map(RID p_navigation_map)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-70fdbfc03473fb">GridMap.set_navigation_map</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L296-L306">Строки 296–306</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::set_navigation_map</code>, <code>region.is_valid</code>, <code>NavigationServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_navigation_map(RID p_navigation_map) {
+	map_override = p_navigation_map;
+	for (const KeyValue&lt;OctantKey, Octant *&gt; &amp;E : octant_map) {
+		Octant &amp;g = *octant_map[E.key];
+		for (KeyValue&lt;IndexKey, Octant::NavigationCell&gt; &amp;F : g.navigation_cell_ids) {
+			if (F.value.region.is_valid()) {
+				NavigationServer3D::get_singleton()-&gt;region_set_map(F.value.region, map_override);
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f22"><code>RID GridMap::get_navigation_map() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-a53dad11e5eb12">GridMap.get_navigation_map</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L308-L315">Строки 308–315</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>map_override</code>, <code>get_world_3d()-&gt;get_navigation_map()</code>, <code>RID()</code></p><p>Вызовы в исходнике · <code>GridMap::get_navigation_map</code>, <code>map_override.is_valid</code></p><details><summary>Текст исходника</summary><pre>RID GridMap::get_navigation_map() const {
+	if (map_override.is_valid()) {
+		return map_override;
+	} else if (is_inside_tree()) {
+		return get_world_3d()-&gt;get_navigation_map();
+	}
+	return RID();
+}</pre></details></section><section><h2 id="f23"><code>void GridMap::set_mesh_library(const Ref&lt;MeshLibrary&gt; &amp; p_mesh_library)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-12d698c3da96c3">GridMap.set_mesh_library</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L318-L329">Строки 318–329</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::set_mesh_library</code>, <code>mesh_library.is_valid</code>, <code>mesh_library-&gt;disconnect_changed</code>, <code>mesh_library-&gt;connect_changed</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_mesh_library(const Ref&lt;MeshLibrary&gt; &amp;p_mesh_library) {
+	if (mesh_library.is_valid()) {
+		mesh_library-&gt;disconnect_changed(callable_mp(this, &amp;GridMap::_recreate_octant_data));
+	}
+	mesh_library = p_mesh_library;
+	if (mesh_library.is_valid()) {
+		mesh_library-&gt;connect_changed(callable_mp(this, &amp;GridMap::_recreate_octant_data));
+	}
+
+	_recreate_octant_data();
+	emit_signal(CoreStringName(changed));
+}</pre></details></section><section><h2 id="f24"><code>Ref&lt;MeshLibrary&gt; GridMap::get_mesh_library() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-ba00d74edbba90">GridMap.get_mesh_library</a></p><p>Возвращает <code>mesh_library</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L331-L333">Строки 331–333</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>mesh_library</code></p><p>Вызовы в исходнике · <code>GridMap::get_mesh_library</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;MeshLibrary&gt; GridMap::get_mesh_library() const {
+	return mesh_library;
+}</pre></details></section><section><h2 id="f25"><code>void GridMap::set_cell_size(const Vector3 &amp; p_size)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-7b7801cd60bedb">GridMap.set_cell_size</a></p><p>Сигналы в теле · <code>cell_size_changed</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L335-L340">Строки 335–340</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_size.x &lt; 0.001 || p_size.y &lt; 0.001 || p_size.z &lt; 0.001);</code></p><p>Вызовы в исходнике · <code>GridMap::set_cell_size</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_cell_size(const Vector3 &amp;p_size) {
+	ERR_FAIL_COND(p_size.x &lt; 0.001 || p_size.y &lt; 0.001 || p_size.z &lt; 0.001);
+	cell_size = p_size;
+	_recreate_octant_data();
+	emit_signal(SNAME(&quot;cell_size_changed&quot;), cell_size);
+}</pre></details></section><section><h2 id="f26"><code>Vector3 GridMap::get_cell_size() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-4bd3c1f8dddb1f">GridMap.get_cell_size</a></p><p>Возвращает <code>cell_size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L342-L344">Строки 342–344</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>cell_size</code></p><p>Вызовы в исходнике · <code>GridMap::get_cell_size</code></p><details><summary>Текст исходника</summary><pre>Vector3 GridMap::get_cell_size() const {
+	return cell_size;
+}</pre></details></section><section><h2 id="f27"><code>void GridMap::set_octant_size(int p_size)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-1586b8e897c148">GridMap.set_octant_size</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L346-L350">Строки 346–350</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(p_size == 0);</code></p><p>Вызовы в исходнике · <code>GridMap::set_octant_size</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_octant_size(int p_size) {
+	ERR_FAIL_COND(p_size == 0);
+	octant_size = p_size;
+	_recreate_octant_data();
+}</pre></details></section><section><h2 id="f28"><code>int GridMap::get_octant_size() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-3f82477bc60ab8">GridMap.get_octant_size</a></p><p>Возвращает <code>octant_size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L352-L354">Строки 352–354</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>octant_size</code></p><p>Вызовы в исходнике · <code>GridMap::get_octant_size</code></p><details><summary>Текст исходника</summary><pre>int GridMap::get_octant_size() const {
+	return octant_size;
+}</pre></details></section><section><h2 id="f29"><code>void GridMap::set_center_x(bool p_enable)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-8782ea1fac10a0">GridMap.set_center_x</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L356-L359">Строки 356–359</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::set_center_x</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_center_x(bool p_enable) {
+	center_x = p_enable;
+	_recreate_octant_data();
+}</pre></details></section><section><h2 id="f30"><code>bool GridMap::get_center_x() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-443266599d0025">GridMap.get_center_x</a></p><p>Возвращает <code>center_x</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L361-L363">Строки 361–363</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>center_x</code></p><p>Вызовы в исходнике · <code>GridMap::get_center_x</code></p><details><summary>Текст исходника</summary><pre>bool GridMap::get_center_x() const {
+	return center_x;
+}</pre></details></section><section><h2 id="f31"><code>void GridMap::set_center_y(bool p_enable)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-559623d1e02c03">GridMap.set_center_y</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L365-L368">Строки 365–368</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::set_center_y</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_center_y(bool p_enable) {
+	center_y = p_enable;
+	_recreate_octant_data();
+}</pre></details></section><section><h2 id="f32"><code>bool GridMap::get_center_y() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-174a05ae35b98b">GridMap.get_center_y</a></p><p>Возвращает <code>center_y</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L370-L372">Строки 370–372</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>center_y</code></p><p>Вызовы в исходнике · <code>GridMap::get_center_y</code></p><details><summary>Текст исходника</summary><pre>bool GridMap::get_center_y() const {
+	return center_y;
+}</pre></details></section><section><h2 id="f33"><code>void GridMap::set_center_z(bool p_enable)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-3c94f6b42f060f">GridMap.set_center_z</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L374-L377">Строки 374–377</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::set_center_z</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_center_z(bool p_enable) {
+	center_z = p_enable;
+	_recreate_octant_data();
+}</pre></details></section><section><h2 id="f34"><code>bool GridMap::get_center_z() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-8545c2a457a2f8">GridMap.get_center_z</a></p><p>Возвращает <code>center_z</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L379-L381">Строки 379–381</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>center_z</code></p><p>Вызовы в исходнике · <code>GridMap::get_center_z</code></p><details><summary>Текст исходника</summary><pre>bool GridMap::get_center_z() const {
+	return center_z;
+}</pre></details></section><section><h2 id="f35"><code>void GridMap::set_cell_item(const Vector3i &amp; p_position,int p_item,int p_rot)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-0d42138ee9b6d9">GridMap.set_cell_item</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L383-L471">Строки 383–471</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX(Math::abs(p_position.x), 1 &lt;&lt; 20);</code>, <code>ERR_FAIL_INDEX(Math::abs(p_position.y), 1 &lt;&lt; 20);</code>, <code>ERR_FAIL_INDEX(Math::abs(p_position.z), 1 &lt;&lt; 20);</code>, <code>ERR_FAIL_COND(!octant_map.has(octantkey));</code></p><p>Вызовы в исходнике · <code>GridMap::set_cell_item</code>, <code>baked_meshes.size</code>, <code>Math::abs</code>, <code>cell_map.has</code>, <code>octant_map.has</code>, <code>cells.erase</code>, <code>cell_map.erase</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_cell_item(const Vector3i &amp;p_position, int p_item, int p_rot) {
+	if (baked_meshes.size() &amp;&amp; !recreating_octants) {
+		//if you set a cell item, baked meshes go good bye
+		clear_baked_meshes();
+		_recreate_octant_data();
+	}
+
+	ERR_FAIL_INDEX(Math::abs(p_position.x), 1 &lt;&lt; 20);
+	ERR_FAIL_INDEX(Math::abs(p_position.y), 1 &lt;&lt; 20);
+	ERR_FAIL_INDEX(Math::abs(p_position.z), 1 &lt;&lt; 20);
+
+	IndexKey key;
+	key.x = p_position.x;
+	key.y = p_position.y;
+	key.z = p_position.z;
+
+	const OctantKey ok = get_octant_key_from_cell_coords(p_position);
+
+	if (p_item &lt; 0) {
+		//erase
+		if (cell_map.has(key)) {
+			OctantKey octantkey = ok;
+
+			ERR_FAIL_COND(!octant_map.has(octantkey));
+			Octant &amp;g = *octant_map[octantkey];
+			g.cells.erase(key);
+			g.dirty = true;
+			cell_map.erase(key);
+			_queue_octants_dirty();
+		}
+		return;
+	}
+
+	OctantKey octantkey = ok;
+
+	if (!octant_map.has(octantkey)) {
+		//create octant because it does not exist
+		Octant *g = memnew(Octant);
+		g-&gt;dirty = true;
+#ifndef PHYSICS_3D_DISABLED
+		g-&gt;static_body = PhysicsServer3D::get_singleton()-&gt;body_create();
+		PhysicsServer3D::get_singleton()-&gt;body_set_mode(g-&gt;static_body, PhysicsServer3D::BODY_MODE_STATIC);
+		PhysicsServer3D::get_singleton()-&gt;body_attach_object_instance_id(g-&gt;static_body, get_instance_id());
+		PhysicsServer3D::get_singleton()-&gt;body_set_collision_layer(g-&gt;static_body, collision_layer);
+		PhysicsServer3D::get_singleton()-&gt;body_set_collision_mask(g-&gt;static_body, collision_mask);
+		PhysicsServer3D::get_singleton()-&gt;body_set_collision_priority(g-&gt;static_body, collision_priority);
+		if (physics_material.is_valid()) {
+			PhysicsServer3D::get_singleton()-&gt;body_set_param(g-&gt;static_body, PhysicsServer3D::BODY_PARAM_FRICTION, physics_material-&gt;computed_friction());
+			PhysicsServer3D::get_singleton()-&gt;body_set_param(g-&gt;static_body, PhysicsServer3D::BODY_PARAM_BOUNCE, physics_material-&gt;computed_bounce());
+		}
+#endif // PHYSICS_3D_DISABLED
+		bool debug_collisions = false;
+		switch (collision_visibility_mode) {
+			case DEBUG_VISIBILITY_MODE_DEFAULT: {
+				SceneTree *st = SceneTree::get_singleton();
+				debug_collisions = st &amp;&amp; !Engine::get_singleton()-&gt;is_editor_hint() &amp;&amp; st-&gt;is_debugging_collisions_hint();
+			} break;
+			case DEBUG_VISIBILITY_MODE_FORCE_HIDE: {
+				debug_collisions = false;
+			} break;
+			case DEBUG_VISIBILITY_MODE_FORCE_SHOW: {
+				debug_collisions = true;
+			} break;
+		}
+		if (debug_collisions) {
+			g-&gt;collision_debug = RS::get_singleton()-&gt;mesh_create();
+			g-&gt;collision_debug_instance = RS::get_singleton()-&gt;instance_create();
+			RS::get_singleton()-&gt;instance_set_base(g-&gt;collision_debug_instance, g-&gt;collision_debug);
+		}
+
+		octant_map[octantkey] = g;
+
+		if (is_inside_world()) {
+			_octant_enter_world(octantkey);
+			_octant_transform(octantkey);
+		}
+	}
+
+	Octant &amp;g = *octant_map[octantkey];
+	g.cells.insert(key);
+	g.dirty = true;
+	_queue_octants_dirty();
+
+	Cell c;
+	c.item = p_item;
+	c.rot = p_rot;
+
+	cell_map[key] = c;
+}</pre></details></section><section><h2 id="f36"><code>int GridMap::get_cell_item(const Vector3i &amp; p_position) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-529b8e8a203770">GridMap.get_cell_item</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L473-L487">Строки 473–487</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(Math::abs(p_position.x), 1 &lt;&lt; 20, INVALID_CELL_ITEM);</code>, <code>ERR_FAIL_INDEX_V(Math::abs(p_position.y), 1 &lt;&lt; 20, INVALID_CELL_ITEM);</code>, <code>ERR_FAIL_INDEX_V(Math::abs(p_position.z), 1 &lt;&lt; 20, INVALID_CELL_ITEM);</code></p><p>Выражения возврата · <code>INVALID_CELL_ITEM</code>, <code>cell_map[key].item</code></p><p>Вызовы в исходнике · <code>GridMap::get_cell_item</code>, <code>Math::abs</code>, <code>cell_map.has</code></p><details><summary>Текст исходника</summary><pre>int GridMap::get_cell_item(const Vector3i &amp;p_position) const {
+	ERR_FAIL_INDEX_V(Math::abs(p_position.x), 1 &lt;&lt; 20, INVALID_CELL_ITEM);
+	ERR_FAIL_INDEX_V(Math::abs(p_position.y), 1 &lt;&lt; 20, INVALID_CELL_ITEM);
+	ERR_FAIL_INDEX_V(Math::abs(p_position.z), 1 &lt;&lt; 20, INVALID_CELL_ITEM);
+
+	IndexKey key;
+	key.x = p_position.x;
+	key.y = p_position.y;
+	key.z = p_position.z;
+
+	if (!cell_map.has(key)) {
+		return INVALID_CELL_ITEM;
+	}
+	return cell_map[key].item;
+}</pre></details></section><section><h2 id="f37"><code>int GridMap::get_cell_item_orientation(const Vector3i &amp; p_position) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-b04f178feed92e">GridMap.get_cell_item_orientation</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L489-L503">Строки 489–503</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(Math::abs(p_position.x), 1 &lt;&lt; 20, -1);</code>, <code>ERR_FAIL_INDEX_V(Math::abs(p_position.y), 1 &lt;&lt; 20, -1);</code>, <code>ERR_FAIL_INDEX_V(Math::abs(p_position.z), 1 &lt;&lt; 20, -1);</code></p><p>Выражения возврата · <code>-1</code>, <code>cell_map[key].rot</code></p><p>Вызовы в исходнике · <code>GridMap::get_cell_item_orientation</code>, <code>Math::abs</code>, <code>cell_map.has</code></p><details><summary>Текст исходника</summary><pre>int GridMap::get_cell_item_orientation(const Vector3i &amp;p_position) const {
+	ERR_FAIL_INDEX_V(Math::abs(p_position.x), 1 &lt;&lt; 20, -1);
+	ERR_FAIL_INDEX_V(Math::abs(p_position.y), 1 &lt;&lt; 20, -1);
+	ERR_FAIL_INDEX_V(Math::abs(p_position.z), 1 &lt;&lt; 20, -1);
+
+	IndexKey key;
+	key.x = p_position.x;
+	key.y = p_position.y;
+	key.z = p_position.z;
+
+	if (!cell_map.has(key)) {
+		return -1;
+	}
+	return cell_map[key].rot;
+}</pre></details></section><section><h2 id="f38"><code>Basis GridMap::get_cell_item_basis(const Vector3i &amp; p_position) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-af5de4d1f75ea5">GridMap.get_cell_item_basis</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L532-L540">Строки 532–540</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>Basis()</code>, <code>get_basis_with_orthogonal_index(orientation)</code></p><p>Вызовы в исходнике · <code>GridMap::get_cell_item_basis</code></p><details><summary>Текст исходника</summary><pre>Basis GridMap::get_cell_item_basis(const Vector3i &amp;p_position) const {
+	int orientation = get_cell_item_orientation(p_position);
+
+	if (orientation == -1) {
+		return Basis();
+	}
+
+	return get_basis_with_orthogonal_index(orientation);
+}</pre></details></section><section><h2 id="f39"><code>Basis GridMap::get_basis_with_orthogonal_index(int p_index) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-2e720d084bc57b">GridMap.get_basis_with_orthogonal_index</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L542-L546">Строки 542–546</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_index, 24, Basis());</code></p><p>Выражения возврата · <code>_ortho_bases[p_index]</code></p><p>Вызовы в исходнике · <code>GridMap::get_basis_with_orthogonal_index</code></p><details><summary>Текст исходника</summary><pre>Basis GridMap::get_basis_with_orthogonal_index(int p_index) const {
+	ERR_FAIL_INDEX_V(p_index, 24, Basis());
+
+	return _ortho_bases[p_index];
+}</pre></details></section><section><h2 id="f40"><code>int GridMap::get_orthogonal_index_from_basis(const Basis &amp; p_basis) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-338df6c0d877e1">GridMap.get_orthogonal_index_from_basis</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L548-L572">Строки 548–572</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>i</code>, <code>0</code></p><p>Вызовы в исходнике · <code>GridMap::get_orthogonal_index_from_basis</code></p><details><summary>Текст исходника</summary><pre>int GridMap::get_orthogonal_index_from_basis(const Basis &amp;p_basis) const {
+	Basis orth = p_basis;
+	for (int i = 0; i &lt; 3; i++) {
+		for (int j = 0; j &lt; 3; j++) {
+			real_t v = orth[i][j];
+			if (v &gt; 0.5) {
+				v = 1.0;
+			} else if (v &lt; -0.5) {
+				v = -1.0;
+			} else {
+				v = 0;
+			}
+
+			orth[i][j] = v;
+		}
+	}
+
+	for (int i = 0; i &lt; 24; i++) {
+		if (_ortho_bases[i] == orth) {
+			return i;
+		}
+	}
+
+	return 0;
+}</pre></details></section><section><h2 id="f41"><code>GridMap::OctantKey GridMap::get_octant_key_from_index_key(const IndexKey &amp; p_index_key) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L574-L585">Строки 574–585</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>ok</code></p><p>Вызовы в исходнике · <code>GridMap::get_octant_key_from_index_key</code></p><details><summary>Текст исходника</summary><pre>GridMap::OctantKey GridMap::get_octant_key_from_index_key(const IndexKey &amp;p_index_key) const {
+	const int x = p_index_key.x &gt; 0 ? p_index_key.x / octant_size : (p_index_key.x - (octant_size - 1)) / octant_size;
+	const int y = p_index_key.y &gt; 0 ? p_index_key.y / octant_size : (p_index_key.y - (octant_size - 1)) / octant_size;
+	const int z = p_index_key.z &gt; 0 ? p_index_key.z / octant_size : (p_index_key.z - (octant_size - 1)) / octant_size;
+
+	OctantKey ok;
+	ok.key = 0;
+	ok.x = x;
+	ok.y = y;
+	ok.z = z;
+	return ok;
+}</pre></details></section><section><h2 id="f42"><code>GridMap::OctantKey GridMap::get_octant_key_from_cell_coords(const Vector3i &amp; p_cell_coords) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L587-L598">Строки 587–598</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>ok</code></p><p>Вызовы в исходнике · <code>GridMap::get_octant_key_from_cell_coords</code></p><details><summary>Текст исходника</summary><pre>GridMap::OctantKey GridMap::get_octant_key_from_cell_coords(const Vector3i &amp;p_cell_coords) const {
+	const int x = p_cell_coords.x &gt; 0 ? p_cell_coords.x / octant_size : (p_cell_coords.x - (octant_size - 1)) / octant_size;
+	const int y = p_cell_coords.y &gt; 0 ? p_cell_coords.y / octant_size : (p_cell_coords.y - (octant_size - 1)) / octant_size;
+	const int z = p_cell_coords.z &gt; 0 ? p_cell_coords.z / octant_size : (p_cell_coords.z - (octant_size - 1)) / octant_size;
+
+	OctantKey ok;
+	ok.key = 0;
+	ok.x = x;
+	ok.y = y;
+	ok.z = z;
+	return ok;
+}</pre></details></section><section><h2 id="f43"><code>Vector3i GridMap::local_to_map(const Vector3 &amp; p_world_position) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-a76f8d91139638">GridMap.local_to_map</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L600-L603">Строки 600–603</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>Vector3i(map_position)</code></p><p>Вызовы в исходнике · <code>GridMap::local_to_map</code></p><details><summary>Текст исходника</summary><pre>Vector3i GridMap::local_to_map(const Vector3 &amp;p_world_position) const {
+	Vector3 map_position = (p_world_position / cell_size).floor();
+	return Vector3i(map_position);
+}</pre></details></section><section><h2 id="f44"><code>Vector3 GridMap::map_to_local(const Vector3i &amp; p_map_position) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-1d6767789ed1bf">GridMap.map_to_local</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L605-L612">Строки 605–612</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>local_position</code></p><p>Вызовы в исходнике · <code>GridMap::map_to_local</code></p><details><summary>Текст исходника</summary><pre>Vector3 GridMap::map_to_local(const Vector3i &amp;p_map_position) const {
+	Vector3 offset = _get_offset();
+	Vector3 local_position(
+			p_map_position.x * cell_size.x + offset.x,
+			p_map_position.y * cell_size.y + offset.y,
+			p_map_position.z * cell_size.z + offset.z);
+	return local_position;
+}</pre></details></section><section><h2 id="f45"><code>void GridMap::_octant_transform(const OctantKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L614-L642">Строки 614–642</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!octant_map.has(p_key));</code></p><p>Вызовы в исходнике · <code>GridMap::_octant_transform</code>, <code>octant_map.has</code>, <code>PhysicsServer3D::get_singleton</code>, <code>collision_debug_instance.is_valid</code>, <code>RS::get_singleton</code>, <code>region.is_valid</code>, <code>NavigationServer3D::get_singleton</code>, <code>navigation_mesh_debug_instance.is_valid</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_octant_transform(const OctantKey &amp;p_key) {
+	ERR_FAIL_COND(!octant_map.has(p_key));
+	Octant &amp;g = *octant_map[p_key];
+#ifndef PHYSICS_3D_DISABLED
+	PhysicsServer3D::get_singleton()-&gt;body_set_state(g.static_body, PhysicsServer3D::BODY_STATE_TRANSFORM, get_global_transform());
+
+	if (g.collision_debug_instance.is_valid()) {
+		RS::get_singleton()-&gt;instance_set_transform(g.collision_debug_instance, get_global_transform());
+	}
+#endif // PHYSICS_3D_DISABLED
+
+#ifndef NAVIGATION_3D_DISABLED
+	// update transform for NavigationServer regions and navigation debugmesh instances
+	for (const KeyValue&lt;IndexKey, Octant::NavigationCell&gt; &amp;E : g.navigation_cell_ids) {
+		if (bake_navigation) {
+			if (E.value.region.is_valid()) {
+				NavigationServer3D::get_singleton()-&gt;region_set_transform(E.value.region, get_global_transform() * E.value.xform);
+			}
+			if (E.value.navigation_mesh_debug_instance.is_valid()) {
+				RS::get_singleton()-&gt;instance_set_transform(E.value.navigation_mesh_debug_instance, get_global_transform() * E.value.xform);
+			}
+		}
+	}
+#endif // NAVIGATION_3D_DISABLED
+
+	for (int i = 0; i &lt; g.multimesh_instances.size(); i++) {
+		RS::get_singleton()-&gt;instance_set_transform(g.multimesh_instances[i].instance, get_global_transform());
+	}
+}</pre></details></section><section><h2 id="f46"><code>bool GridMap::_octant_update(const OctantKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L644-L878">Строки 644–878</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V(!octant_map.has(p_key), false);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>GridMap::_octant_update</code>, <code>octant_map.has</code>, <code>PhysicsServer3D::get_singleton</code>, <code>collision_debug.is_valid</code>, <code>RS::get_singleton</code>, <code>region.is_valid</code>, <code>NavigationServer3D::get_singleton</code>, <code>navigation_mesh_debug_instance.is_valid</code></p><details><summary>Текст исходника</summary><pre>bool GridMap::_octant_update(const OctantKey &amp;p_key) {
+	ERR_FAIL_COND_V(!octant_map.has(p_key), false);
+	Octant &amp;g = *octant_map[p_key];
+	if (!g.dirty) {
+		return false;
+	}
+
+#ifndef PHYSICS_3D_DISABLED
+	//erase body shapes
+	PhysicsServer3D::get_singleton()-&gt;body_clear_shapes(g.static_body);
+
+	//erase body shapes debug
+	if (g.collision_debug.is_valid()) {
+		RS::get_singleton()-&gt;mesh_clear(g.collision_debug);
+	}
+#endif // PHYSICS_3D_DISABLED
+
+#ifndef NAVIGATION_3D_DISABLED
+	//erase navigation
+	for (KeyValue&lt;IndexKey, Octant::NavigationCell&gt; &amp;E : g.navigation_cell_ids) {
+		if (E.value.region.is_valid()) {
+			NavigationServer3D::get_singleton()-&gt;free_rid(E.value.region);
+			E.value.region = RID();
+		}
+		if (E.value.navigation_mesh_debug_instance.is_valid()) {
+			RS::get_singleton()-&gt;free_rid(E.value.navigation_mesh_debug_instance);
+			E.value.navigation_mesh_debug_instance = RID();
+		}
+	}
+	g.navigation_cell_ids.clear();
+#endif // NAVIGATION_3D_DISABLED
+
+	//erase multimeshes
+
+	for (int i = 0; i &lt; g.multimesh_instances.size(); i++) {
+		RS::get_singleton()-&gt;free_rid(g.multimesh_instances[i].instance);
+		RS::get_singleton()-&gt;free_rid(g.multimesh_instances[i].multimesh);
+	}
+	g.multimesh_instances.clear();
+
+	if (g.cells.is_empty()) {
+		//octant no longer needed
+		_octant_clean_up(p_key);
+		return true;
+	}
+
+	Vector&lt;Vector3&gt; col_debug;
+
+	/*
+	 * foreach item in this octant,
+	 * set item&#x27;s multimesh&#x27;s instance count to number of cells which have this item
+	 * and set said multimesh bounding box to one containing all cells which have this item
+	 */
+
+	struct MultiMeshItemPlacement {
+		Transform3D transform;
+		IndexKey index_key;
+	};
+	AHashMap&lt;int, LocalVector&lt;MultiMeshItemPlacement&gt;&gt; item_id_to_multimesh_item_placements;
+
+	RID scenario;
+#ifndef NAVIGATION_3D_DISABLED
+	RID navigation_map;
+#endif
+
+	if (is_inside_tree()) {
+		scenario = get_world_3d()-&gt;get_scenario();
+#ifndef NAVIGATION_3D_DISABLED
+		navigation_map = get_world_3d()-&gt;get_navigation_map();
+#endif
+	}
+
+	for (const IndexKey &amp;E : g.cells) {
+		ERR_CONTINUE(!cell_map.has(E));
+		const Cell &amp;c = cell_map[E];
+
+		if (mesh_library.is_null() || !mesh_library-&gt;has_item(c.item)) {
+			continue;
+		}
+
+		Vector3 cellpos = Vector3(E.x, E.y, E.z);
+		Vector3 ofs = _get_offset();
+
+		Transform3D xform;
+
+		xform.basis = _ortho_bases[c.rot];
+		xform.set_origin(cellpos * cell_size + ofs);
+		xform.basis.scale(Vector3(cell_scale, cell_scale, cell_scale));
+		if (baked_meshes.is_empty()) {
+			if (mesh_library-&gt;get_item_mesh(c.item).is_valid()) {
+				if (!item_id_to_multimesh_item_placements.has(c.item)) {
+					item_id_to_multimesh_item_placements[c.item] = LocalVector&lt;MultiMeshItemPlacement&gt;();
+				}
+
+				MultiMeshItemPlacement p;
+				p.transform = xform * mesh_library-&gt;get_item_mesh_transform(c.item);
+				p.index_key = E;
+				item_id_to_multimesh_item_placements[c.item].push_back(p);
+			}
+		}
+
+#ifndef PHYSICS_3D_DISABLED
+		Vector&lt;MeshLibrary::ShapeData&gt; shapes = mesh_library-&gt;get_item_shapes(c.item);
+		// add the item&#x27;s shape at given xform to octant&#x27;s static_body
+		for (int i = 0; i &lt; shapes.size(); i++) {
+			// add the item&#x27;s shape
+			if (shapes[i].shape.is_null()) {
+				continue;
+			}
+			PhysicsServer3D::get_singleton()-&gt;body_add_shape(g.static_body, shapes[i].shape-&gt;get_rid(), xform * shapes[i].local_transform);
+			if (g.collision_debug.is_valid()) {
+				shapes.write[i].shape-&gt;add_vertices_to_array(col_debug, xform * shapes[i].local_transform);
+			}
+		}
+#endif // PHYSICS_3D_DISABLED
+
+#ifndef NAVIGATION_3D_DISABLED
+		// add the item&#x27;s navigation_mesh at given xform to GridMap&#x27;s Navigation ancestor
+		Ref&lt;NavigationMesh&gt; navigation_mesh = mesh_library-&gt;get_item_navigation_mesh(c.item);
+		if (navigation_mesh.is_valid()) {
+			Octant::NavigationCell nm;
+			nm.xform = xform * mesh_library-&gt;get_item_navigation_mesh_transform(c.item);
+			nm.navigation_layers = mesh_library-&gt;get_item_navigation_layers(c.item);
+
+			if (bake_navigation) {
+				RID region = NavigationServer3D::get_singleton()-&gt;region_create();
+				NavigationServer3D::get_singleton()-&gt;region_set_owner_id(region, get_instance_id());
+				NavigationServer3D::get_singleton()-&gt;region_set_navigation_layers(region, nm.navigation_layers);
+				NavigationServer3D::get_singleton()-&gt;region_set_navigation_mesh(region, navigation_mesh);
+				NavigationServer3D::get_singleton()-&gt;region_set_transform(region, get_global_transform() * nm.xform);
+				if (is_inside_tree()) {
+					if (map_override.is_valid()) {
+						NavigationServer3D::get_singleton()-&gt;region_set_map(region, map_override);
+					} else {
+						NavigationServer3D::get_singleton()-&gt;region_set_map(region, navigation_map);
+					}
+				}
+				nm.region = region;
+
+#ifdef DEBUG_ENABLED
+				// add navigation debugmesh visual instances if debug is enabled
+				SceneTree *st = SceneTree::get_singleton();
+				if (st &amp;&amp; st-&gt;is_debugging_navigation_hint()) {
+					if (!nm.navigation_mesh_debug_instance.is_valid()) {
+						RID navigation_mesh_debug_rid = navigation_mesh-&gt;get_debug_mesh()-&gt;get_rid();
+						nm.navigation_mesh_debug_instance = RS::get_singleton()-&gt;instance_create();
+						RS::get_singleton()-&gt;instance_set_base(nm.navigation_mesh_debug_instance, navigation_mesh_debug_rid);
+					}
+					if (is_inside_tree()) {
+						RS::get_singleton()-&gt;instance_set_scenario(nm.navigation_mesh_debug_instance, scenario);
+						RS::get_singleton()-&gt;instance_set_transform(nm.navigation_mesh_debug_instance, get_global_transform() * nm.xform);
+					}
+				}
+#endif // DEBUG_ENABLED
+			}
+			g.navigation_cell_ids[E] = nm;
+		}
+#endif // NAVIGATION_3D_DISABLED
+	}
+
+#if defined(DEBUG_ENABLED) &amp;&amp; !defined(NAVIGATION_3D_DISABLED)
+	if (bake_navigation) {
+		_update_octant_navigation_debug_edge_connections_mesh(p_key);
+	}
+#endif // defined(DEBUG_ENABLED) &amp;&amp; !defined(NAVIGATION_3D_DISABLED)
+
+	//update multimeshes, only if not baked
+	if (baked_meshes.is_empty()) {
+		for (const KeyValue&lt;int, LocalVector&lt;MultiMeshItemPlacement&gt;&gt; &amp;E : item_id_to_multimesh_item_placements) {
+			Octant::MultimeshInstance mmi;
+
+			RID mm = RS::get_singleton()-&gt;multimesh_create();
+			RS::get_singleton()-&gt;multimesh_allocate_data(mm, E.value.size(), RSE::MULTIMESH_TRANSFORM_3D);
+			RS::get_singleton()-&gt;multimesh_set_mesh(mm, mesh_library-&gt;get_item_mesh(E.key)-&gt;get_rid());
+
+			int idx = 0;
+			const LocalVector&lt;MultiMeshItemPlacement&gt; &amp;mm_item_placements = E.value;
+			for (const MultiMeshItemPlacement &amp;mm_item_placement : mm_item_placements) {
+				RS::get_singleton()-&gt;multimesh_instance_set_transform(mm, idx, mm_item_placement.transform);
+#ifdef TOOLS_ENABLED
+
+				Octant::MultimeshInstance::Item it;
+				it.index = idx;
+				it.transform = mm_item_placement.transform;
+				it.key = mm_item_placement.index_key;
+				mmi.items.push_back(it);
+#endif
+
+				idx++;
+			}
+
+			RID instance = RS::get_singleton()-&gt;instance_create();
+			RS::get_singleton()-&gt;instance_set_base(instance, mm);
+
+			if (is_inside_tree()) {
+				RS::get_singleton()-&gt;instance_set_scenario(instance, scenario);
+				RS::get_singleton()-&gt;instance_set_transform(instance, get_global_transform());
+			}
+
+			RSE::ShadowCastingSetting cast_shadows = (RSE::ShadowCastingSetting)mesh_library-&gt;get_item_mesh_cast_shadow(E.key);
+			RS::get_singleton()-&gt;instance_geometry_set_cast_shadows_setting(instance, cast_shadows);
+
+			mmi.multimesh = mm;
+			mmi.instance = instance;
+
+			g.multimesh_instances.push_back(mmi);
+		}
+	}
+
+#ifndef PHYSICS_3D_DISABLED
+	if (col_debug.size()) {
+		SceneTree *st = SceneTree::get_singleton();
+
+		Vector&lt;Color&gt; colors;
+		colors.resize(col_debug.size());
+		if (st) {
+			colors.fill(st-&gt;get_debug_collisions_color());
+		}
+
+		Array arr;
+		arr.resize(RSE::ARRAY_MAX);
+		arr[RSE::ARRAY_VERTEX] = col_debug;
+		arr[RSE::ARRAY_COLOR] = colors;
+
+		RS::get_singleton()-&gt;mesh_add_surface_from_arrays(g.collision_debug, RSE::PRIMITIVE_LINES, arr);
+		if (st) {
+			RS::get_singleton()-&gt;mesh_surface_set_material(g.collision_debug, 0, st-&gt;get_debug_collision_material()-&gt;get_rid());
+		}
+	}
+#endif // PHYSICS_3D_DISABLED
+
+	g.dirty = false;
+
+	return false;
+}</pre></details></section><section><h2 id="f47"><code>void GridMap::_update_physics_bodies_collision_properties()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L881-L887">Строки 881–887</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::_update_physics_bodies_collision_properties</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_update_physics_bodies_collision_properties() {
+	for (const KeyValue&lt;OctantKey, Octant *&gt; &amp;E : octant_map) {
+		PhysicsServer3D::get_singleton()-&gt;body_set_collision_layer(E.value-&gt;static_body, collision_layer);
+		PhysicsServer3D::get_singleton()-&gt;body_set_collision_mask(E.value-&gt;static_body, collision_mask);
+		PhysicsServer3D::get_singleton()-&gt;body_set_collision_priority(E.value-&gt;static_body, collision_priority);
+	}
+}</pre></details></section><section><h2 id="f48"><code>void GridMap::_update_physics_bodies_characteristics()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L889-L900">Строки 889–900</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::_update_physics_bodies_characteristics</code>, <code>physics_material.is_valid</code>, <code>physics_material-&gt;computed_friction</code>, <code>physics_material-&gt;computed_bounce</code>, <code>PhysicsServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_update_physics_bodies_characteristics() {
+	real_t friction = 1.0;
+	real_t bounce = 0.0;
+	if (physics_material.is_valid()) {
+		friction = physics_material-&gt;computed_friction();
+		bounce = physics_material-&gt;computed_bounce();
+	}
+	for (const KeyValue&lt;OctantKey, Octant *&gt; &amp;E : octant_map) {
+		PhysicsServer3D::get_singleton()-&gt;body_set_param(E.value-&gt;static_body, PhysicsServer3D::BODY_PARAM_FRICTION, friction);
+		PhysicsServer3D::get_singleton()-&gt;body_set_param(E.value-&gt;static_body, PhysicsServer3D::BODY_PARAM_BOUNCE, bounce);
+	}
+}</pre></details></section><section><h2 id="f49"><code>void GridMap::_octant_enter_world(const OctantKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L903-L962">Строки 903–962</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!octant_map.has(p_key));</code></p><p>Вызовы в исходнике · <code>GridMap::_octant_enter_world</code>, <code>octant_map.has</code>, <code>PhysicsServer3D::get_singleton</code>, <code>collision_debug_instance.is_valid</code>, <code>RS::get_singleton</code>, <code>multimesh_instances.size</code>, <code>mesh_library.is_valid</code>, <code>cell_map.has</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_octant_enter_world(const OctantKey &amp;p_key) {
+	ERR_FAIL_COND(!octant_map.has(p_key));
+	Octant &amp;g = *octant_map[p_key];
+
+	const RID scenario = get_world_3d()-&gt;get_scenario();
+
+#ifndef PHYSICS_3D_DISABLED
+	PhysicsServer3D::get_singleton()-&gt;body_set_state(g.static_body, PhysicsServer3D::BODY_STATE_TRANSFORM, get_global_transform());
+	PhysicsServer3D::get_singleton()-&gt;body_set_space(g.static_body, get_world_3d()-&gt;get_space());
+
+	if (g.collision_debug_instance.is_valid()) {
+		RS::get_singleton()-&gt;instance_set_scenario(g.collision_debug_instance, scenario);
+		RS::get_singleton()-&gt;instance_set_transform(g.collision_debug_instance, get_global_transform());
+	}
+#endif // PHYSICS_3D_DISABLED
+
+	for (int i = 0; i &lt; g.multimesh_instances.size(); i++) {
+		RS::get_singleton()-&gt;instance_set_scenario(g.multimesh_instances[i].instance, scenario);
+		RS::get_singleton()-&gt;instance_set_transform(g.multimesh_instances[i].instance, get_global_transform());
+	}
+
+#ifndef NAVIGATION_3D_DISABLED
+	const RID navigation_map = get_world_3d()-&gt;get_navigation_map();
+
+	if (bake_navigation &amp;&amp; mesh_library.is_valid()) {
+		for (KeyValue&lt;IndexKey, Octant::NavigationCell&gt; &amp;F : g.navigation_cell_ids) {
+			if (cell_map.has(F.key) &amp;&amp; F.value.region.is_valid() == false) {
+				Ref&lt;NavigationMesh&gt; navigation_mesh = mesh_library-&gt;get_item_navigation_mesh(cell_map[F.key].item);
+				if (navigation_mesh.is_valid()) {
+					RID region = NavigationServer3D::get_singleton()-&gt;region_create();
+					NavigationServer3D::get_singleton()-&gt;region_set_owner_id(region, get_instance_id());
+					NavigationServer3D::get_singleton()-&gt;region_set_navigation_layers(region, F.value.navigation_layers);
+					NavigationServer3D::get_singleton()-&gt;region_set_navigation_mesh(region, navigation_mesh);
+					NavigationServer3D::get_singleton()-&gt;region_set_transform(region, get_global_transform() * F.value.xform);
+					if (map_override.is_valid()) {
+						NavigationServer3D::get_singleton()-&gt;region_set_map(region, map_override);
+					} else {
+						NavigationServer3D::get_singleton()-&gt;region_set_map(region, navigation_map);
+					}
+
+					F.value.region = region;
+				}
+			}
+		}
+
+#ifdef DEBUG_ENABLED
+		if (bake_navigation) {
+			if (!g.navigation_debug_edge_connections_instance.is_valid()) {
+				g.navigation_debug_edge_connections_instance = RenderingServer::get_singleton()-&gt;instance_create();
+			}
+			if (g.navigation_debug_edge_connections_mesh.is_null()) {
+				g.navigation_debug_edge_connections_mesh.instantiate();
+			}
+
+			_update_octant_navigation_debug_edge_connections_mesh(p_key);
+		}
+#endif // DEBUG_ENABLED
+	}
+#endif // NAVIGATION_3D_DISABLED
+}</pre></details></section><section><h2 id="f50"><code>void GridMap::_octant_exit_world(const OctantKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L964-L1013">Строки 964–1013</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(RenderingServer::get_singleton());</code>, <code>ERR_FAIL_NULL(PhysicsServer3D::get_singleton());</code>, <code>ERR_FAIL_NULL(NavigationServer3D::get_singleton());</code>, <code>ERR_FAIL_COND(!octant_map.has(p_key));</code></p><p>Вызовы в исходнике · <code>GridMap::_octant_exit_world</code>, <code>RenderingServer::get_singleton</code>, <code>PhysicsServer3D::get_singleton</code>, <code>NavigationServer3D::get_singleton</code>, <code>octant_map.has</code>, <code>collision_debug_instance.is_valid</code>, <code>RS::get_singleton</code>, <code>multimesh_instances.size</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_octant_exit_world(const OctantKey &amp;p_key) {
+	ERR_FAIL_NULL(RenderingServer::get_singleton());
+#ifndef PHYSICS_3D_DISABLED
+	ERR_FAIL_NULL(PhysicsServer3D::get_singleton());
+#endif // PHYSICS_3D_DISABLED
+#ifndef NAVIGATION_3D_DISABLED
+	ERR_FAIL_NULL(NavigationServer3D::get_singleton());
+#endif // NAVIGATION_3D_DISABLED
+
+	ERR_FAIL_COND(!octant_map.has(p_key));
+	Octant &amp;g = *octant_map[p_key];
+
+#ifndef PHYSICS_3D_DISABLED
+	PhysicsServer3D::get_singleton()-&gt;body_set_state(g.static_body, PhysicsServer3D::BODY_STATE_TRANSFORM, get_global_transform());
+	PhysicsServer3D::get_singleton()-&gt;body_set_space(g.static_body, RID());
+
+	if (g.collision_debug_instance.is_valid()) {
+		RS::get_singleton()-&gt;instance_set_scenario(g.collision_debug_instance, RID());
+	}
+#endif // PHYSICS_3D_DISABLED
+
+	for (int i = 0; i &lt; g.multimesh_instances.size(); i++) {
+		RS::get_singleton()-&gt;instance_set_scenario(g.multimesh_instances[i].instance, RID());
+	}
+
+#ifndef NAVIGATION_3D_DISABLED
+	for (KeyValue&lt;IndexKey, Octant::NavigationCell&gt; &amp;F : g.navigation_cell_ids) {
+		if (F.value.region.is_valid()) {
+			NavigationServer3D::get_singleton()-&gt;free_rid(F.value.region);
+			F.value.region = RID();
+		}
+		if (F.value.navigation_mesh_debug_instance.is_valid()) {
+			RS::get_singleton()-&gt;free_rid(F.value.navigation_mesh_debug_instance);
+			F.value.navigation_mesh_debug_instance = RID();
+		}
+	}
+#endif // NAVIGATION_3D_DISABLED
+
+#ifdef DEBUG_ENABLED
+	if (bake_navigation) {
+		if (g.navigation_debug_edge_connections_instance.is_valid()) {
+			RenderingServer::get_singleton()-&gt;free_rid(g.navigation_debug_edge_connections_instance);
+			g.navigation_debug_edge_connections_instance = RID();
+		}
+		if (g.navigation_debug_edge_connections_mesh.is_valid()) {
+			g.navigation_debug_edge_connections_mesh.unref();
+		}
+	}
+#endif // DEBUG_ENABLED
+}</pre></details></section><section><h2 id="f51"><code>void GridMap::_octant_clean_up(const OctantKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1015-L1070">Строки 1015–1070</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(RenderingServer::get_singleton());</code>, <code>ERR_FAIL_NULL(PhysicsServer3D::get_singleton());</code>, <code>ERR_FAIL_NULL(NavigationServer3D::get_singleton());</code>, <code>ERR_FAIL_COND(!octant_map.has(p_key));</code></p><p>Вызовы в исходнике · <code>GridMap::_octant_clean_up</code>, <code>RenderingServer::get_singleton</code>, <code>PhysicsServer3D::get_singleton</code>, <code>NavigationServer3D::get_singleton</code>, <code>octant_map.has</code>, <code>collision_debug.is_valid</code>, <code>RS::get_singleton</code>, <code>collision_debug_instance.is_valid</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_octant_clean_up(const OctantKey &amp;p_key) {
+	ERR_FAIL_NULL(RenderingServer::get_singleton());
+#ifndef PHYSICS_3D_DISABLED
+	ERR_FAIL_NULL(PhysicsServer3D::get_singleton());
+#endif // PHYSICS_3D_DISABLED
+#ifndef NAVIGATION_3D_DISABLED
+	ERR_FAIL_NULL(NavigationServer3D::get_singleton());
+#endif // NAVIGATION_3D_DISABLED
+
+	ERR_FAIL_COND(!octant_map.has(p_key));
+	Octant &amp;g = *octant_map[p_key];
+
+#ifndef PHYSICS_3D_DISABLED
+	if (g.collision_debug.is_valid()) {
+		RS::get_singleton()-&gt;free_rid(g.collision_debug);
+	}
+	if (g.collision_debug_instance.is_valid()) {
+		RS::get_singleton()-&gt;free_rid(g.collision_debug_instance);
+	}
+
+	PhysicsServer3D::get_singleton()-&gt;free_rid(g.static_body);
+#endif // PHYSICS_3D_DISABLED
+
+#ifndef NAVIGATION_3D_DISABLED
+	// Erase navigation
+	for (const KeyValue&lt;IndexKey, Octant::NavigationCell&gt; &amp;E : g.navigation_cell_ids) {
+		if (E.value.region.is_valid()) {
+			NavigationServer3D::get_singleton()-&gt;free_rid(E.value.region);
+		}
+		if (E.value.navigation_mesh_debug_instance.is_valid()) {
+			RS::get_singleton()-&gt;free_rid(E.value.navigation_mesh_debug_instance);
+		}
+	}
+	g.navigation_cell_ids.clear();
+#endif // NAVIGATION_3D_DISABLED
+
+#ifdef DEBUG_ENABLED
+	if (bake_navigation) {
+		if (g.navigation_debug_edge_connections_instance.is_valid()) {
+			RenderingServer::get_singleton()-&gt;free_rid(g.navigation_debug_edge_connections_instance);
+			g.navigation_debug_edge_connections_instance = RID();
+		}
+		if (g.navigation_debug_edge_connections_mesh.is_valid()) {
+			g.navigation_debug_edge_connections_mesh.unref();
+		}
+	}
+#endif // DEBUG_ENABLED
+
+	//erase multimeshes
+
+	for (int i = 0; i &lt; g.multimesh_instances.size(); i++) {
+		RS::get_singleton()-&gt;free_rid(g.multimesh_instances[i].instance);
+		RS::get_singleton()-&gt;free_rid(g.multimesh_instances[i].multimesh);
+	}
+	g.multimesh_instances.clear();
+}</pre></details></section><section><h2 id="f52"><code>void GridMap::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1072-L1130">Строки 1072–1130</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::_notification</code>, <code>baked_meshes.size</code>, <code>RS::get_singleton</code>, <code>NavigationServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ENTER_WORLD: {
+			last_transform = get_global_transform();
+
+			for (const KeyValue&lt;OctantKey, Octant *&gt; &amp;E : octant_map) {
+				_octant_enter_world(E.key);
+			}
+
+			for (int i = 0; i &lt; baked_meshes.size(); i++) {
+				RS::get_singleton()-&gt;instance_set_scenario(baked_meshes[i].instance, get_world_3d()-&gt;get_scenario());
+				RS::get_singleton()-&gt;instance_set_transform(baked_meshes[i].instance, get_global_transform());
+			}
+		} break;
+
+		case NOTIFICATION_ENTER_TREE: {
+#if defined(DEBUG_ENABLED) &amp;&amp; !defined(NAVIGATION_3D_DISABLED)
+			if (bake_navigation &amp;&amp; NavigationServer3D::get_singleton()-&gt;get_debug_navigation_enabled()) {
+				_update_navigation_debug_edge_connections();
+			}
+#endif // defined(DEBUG_ENABLED) &amp;&amp; !defined(NAVIGATION_3D_DISABLED)
+			_update_visibility();
+		} break;
+
+		case NOTIFICATION_TRANSFORM_CHANGED: {
+			Transform3D new_xform = get_global_transform();
+			if (new_xform == last_transform) {
+				break;
+			}
+			//update run
+			for (const KeyValue&lt;OctantKey, Octant *&gt; &amp;E : octant_map) {
+				_octant_transform(E.key);
+			}
+
+			last_transform = new_xform;
+
+			for (int i = 0; i &lt; baked_meshes.size(); i++) {
+				RS::get_singleton()-&gt;instance_set_transform(baked_meshes[i].instance, get_global_transform());
+			}
+		} break;
+
+		case NOTIFICATION_EXIT_WORLD: {
+			for (const KeyValue&lt;OctantKey, Octant *&gt; &amp;E : octant_map) {
+				_octant_exit_world(E.key);
+			}
+
+			//_queue_octants_dirty(MAP_DIRTY_INSTANCES|MAP_DIRTY_TRANSFORMS);
+			//_update_octants_callback();
+			//_update_area_instances();
+			for (int i = 0; i &lt; baked_meshes.size(); i++) {
+				RS::get_singleton()-&gt;instance_set_scenario(baked_meshes[i].instance, RID());
+			}
+		} break;
+
+		case NOTIFICATION_VISIBILITY_CHANGED: {
+			_update_visibility();
+		} break;
+	}
+}</pre></details></section><section><h2 id="f53"><code>void GridMap::_update_visibility()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1132-L1148">Строки 1132–1148</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::_update_visibility</code>, <code>multimesh_instances.size</code>, <code>RS::get_singleton</code>, <code>baked_meshes.size</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_update_visibility() {
+	if (!is_inside_tree()) {
+		return;
+	}
+
+	for (KeyValue&lt;OctantKey, Octant *&gt; &amp;e : octant_map) {
+		Octant *octant = e.value;
+		for (int i = 0; i &lt; octant-&gt;multimesh_instances.size(); i++) {
+			const Octant::MultimeshInstance &amp;mi = octant-&gt;multimesh_instances[i];
+			RS::get_singleton()-&gt;instance_set_visible(mi.instance, is_visible_in_tree());
+		}
+	}
+
+	for (int i = 0; i &lt; baked_meshes.size(); i++) {
+		RS::get_singleton()-&gt;instance_set_visible(baked_meshes[i].instance, is_visible_in_tree());
+	}
+}</pre></details></section><section><h2 id="f54"><code>void GridMap::_queue_octants_dirty()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1150-L1157">Строки 1150–1157</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::_queue_octants_dirty</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_queue_octants_dirty() {
+	if (awaiting_update) {
+		return;
+	}
+
+	callable_mp(this, &amp;GridMap::_update_octants_callback).call_deferred();
+	awaiting_update = true;
+}</pre></details></section><section><h2 id="f55"><code>void GridMap::_recreate_octant_data()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1159-L1167">Строки 1159–1167</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::_recreate_octant_data</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_recreate_octant_data() {
+	recreating_octants = true;
+	HashMap&lt;IndexKey, Cell, IndexKey&gt; cell_copy(cell_map);
+	_clear_internal();
+	for (const KeyValue&lt;IndexKey, Cell&gt; &amp;E : cell_copy) {
+		set_cell_item(Vector3i(E.key), E.value.item, E.value.rot);
+	}
+	recreating_octants = false;
+}</pre></details></section><section><h2 id="f56"><code>void GridMap::_clear_internal()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1169-L1181">Строки 1169–1181</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::_clear_internal</code>, <code>octant_map.clear</code>, <code>cell_map.clear</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_clear_internal() {
+	for (const KeyValue&lt;OctantKey, Octant *&gt; &amp;E : octant_map) {
+		if (is_inside_world()) {
+			_octant_exit_world(E.key);
+		}
+
+		_octant_clean_up(E.key);
+		memdelete(E.value);
+	}
+
+	octant_map.clear();
+	cell_map.clear();
+}</pre></details></section><section><h2 id="f57"><code>void GridMap::clear()</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-4a6242806daaea">GridMap.clear</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1183-L1186">Строки 1183–1186</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::clear</code></p><details><summary>Текст исходника</summary><pre>void GridMap::clear() {
+	_clear_internal();
+	clear_baked_meshes();
+}</pre></details></section><section><h2 id="f58"><code>void GridMap::resource_changed(const Ref&lt;Resource&gt; &amp; p_res)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-cf11d386857320">GridMap.resource_changed</a></p><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1189-L1190">Строки 1189–1190</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::resource_changed</code></p><details><summary>Текст исходника</summary><pre>void GridMap::resource_changed(const Ref&lt;Resource&gt; &amp;p_res) {
+}</pre></details></section><section><h2 id="f59"><code>void GridMap::_update_octants_callback()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1193-L1215">Строки 1193–1215</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::_update_octants_callback</code>, <code>to_delete.reserve</code>, <code>octant_map.size</code>, <code>to_delete.push_back</code>, <code>to_delete.is_empty</code>, <code>octant_map.erase</code>, <code>to_delete.remove_at_unordered</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_update_octants_callback() {
+	if (!awaiting_update) {
+		return;
+	}
+
+	LocalVector&lt;OctantKey&gt; to_delete;
+	to_delete.reserve(octant_map.size());
+	for (const KeyValue&lt;OctantKey, Octant *&gt; &amp;E : octant_map) {
+		if (_octant_update(E.key)) {
+			to_delete.push_back(E.key);
+		}
+	}
+
+	while (!to_delete.is_empty()) {
+		const OctantKey &amp;octantkey = to_delete[0];
+		memdelete(octant_map[octantkey]);
+		octant_map.erase(octantkey);
+		to_delete.remove_at_unordered(0);
+	}
+
+	_update_visibility();
+	awaiting_update = false;
+}</pre></details></section><section><h2 id="f60"><code>void GridMap::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1217-L1334">Строки 1217–1334</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::_bind_methods</code>, <code>ClassDB::bind_method</code>, <code>MeshLibrary::get_class_static</code>, <code>PhysicsMaterial::get_class_static</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_bind_methods() {
+#ifndef PHYSICS_3D_DISABLED
+	ClassDB::bind_method(D_METHOD(&quot;set_collision_layer&quot;, &quot;layer&quot;), &amp;GridMap::set_collision_layer);
+	ClassDB::bind_method(D_METHOD(&quot;get_collision_layer&quot;), &amp;GridMap::get_collision_layer);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_collision_mask&quot;, &quot;mask&quot;), &amp;GridMap::set_collision_mask);
+	ClassDB::bind_method(D_METHOD(&quot;get_collision_mask&quot;), &amp;GridMap::get_collision_mask);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_collision_mask_value&quot;, &quot;layer_number&quot;, &quot;value&quot;), &amp;GridMap::set_collision_mask_value);
+	ClassDB::bind_method(D_METHOD(&quot;get_collision_mask_value&quot;, &quot;layer_number&quot;), &amp;GridMap::get_collision_mask_value);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_collision_layer_value&quot;, &quot;layer_number&quot;, &quot;value&quot;), &amp;GridMap::set_collision_layer_value);
+	ClassDB::bind_method(D_METHOD(&quot;get_collision_layer_value&quot;, &quot;layer_number&quot;), &amp;GridMap::get_collision_layer_value);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_collision_priority&quot;, &quot;priority&quot;), &amp;GridMap::set_collision_priority);
+	ClassDB::bind_method(D_METHOD(&quot;get_collision_priority&quot;), &amp;GridMap::get_collision_priority);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_collision_visibility_mode&quot;, &quot;visibility_mode&quot;), &amp;GridMap::set_collision_visibility_mode);
+	ClassDB::bind_method(D_METHOD(&quot;get_collision_visibility_mode&quot;), &amp;GridMap::get_collision_visibility_mode);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_physics_material&quot;, &quot;material&quot;), &amp;GridMap::set_physics_material);
+	ClassDB::bind_method(D_METHOD(&quot;get_physics_material&quot;), &amp;GridMap::get_physics_material);
+#endif // PHYSICS_3D_DISABLED
+
+	ClassDB::bind_method(D_METHOD(&quot;set_bake_navigation&quot;, &quot;bake_navigation&quot;), &amp;GridMap::set_bake_navigation);
+	ClassDB::bind_method(D_METHOD(&quot;is_baking_navigation&quot;), &amp;GridMap::is_baking_navigation);
+
+#ifndef NAVIGATION_3D_DISABLED
+	ClassDB::bind_method(D_METHOD(&quot;set_navigation_map&quot;, &quot;navigation_map&quot;), &amp;GridMap::set_navigation_map);
+	ClassDB::bind_method(D_METHOD(&quot;get_navigation_map&quot;), &amp;GridMap::get_navigation_map);
+#endif // NAVIGATION_3D_DISABLED
+
+	ClassDB::bind_method(D_METHOD(&quot;set_mesh_library&quot;, &quot;mesh_library&quot;), &amp;GridMap::set_mesh_library);
+	ClassDB::bind_method(D_METHOD(&quot;get_mesh_library&quot;), &amp;GridMap::get_mesh_library);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_cell_size&quot;, &quot;size&quot;), &amp;GridMap::set_cell_size);
+	ClassDB::bind_method(D_METHOD(&quot;get_cell_size&quot;), &amp;GridMap::get_cell_size);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_cell_scale&quot;, &quot;scale&quot;), &amp;GridMap::set_cell_scale);
+	ClassDB::bind_method(D_METHOD(&quot;get_cell_scale&quot;), &amp;GridMap::get_cell_scale);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_octant_size&quot;, &quot;size&quot;), &amp;GridMap::set_octant_size);
+	ClassDB::bind_method(D_METHOD(&quot;get_octant_size&quot;), &amp;GridMap::get_octant_size);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_cell_item&quot;, &quot;position&quot;, &quot;item&quot;, &quot;orientation&quot;), &amp;GridMap::set_cell_item, DEFVAL(0));
+	ClassDB::bind_method(D_METHOD(&quot;get_cell_item&quot;, &quot;position&quot;), &amp;GridMap::get_cell_item);
+	ClassDB::bind_method(D_METHOD(&quot;get_cell_item_orientation&quot;, &quot;position&quot;), &amp;GridMap::get_cell_item_orientation);
+	ClassDB::bind_method(D_METHOD(&quot;get_cell_item_basis&quot;, &quot;position&quot;), &amp;GridMap::get_cell_item_basis);
+	ClassDB::bind_method(D_METHOD(&quot;get_basis_with_orthogonal_index&quot;, &quot;index&quot;), &amp;GridMap::get_basis_with_orthogonal_index);
+	ClassDB::bind_method(D_METHOD(&quot;get_orthogonal_index_from_basis&quot;, &quot;basis&quot;), &amp;GridMap::get_orthogonal_index_from_basis);
+
+	ClassDB::bind_method(D_METHOD(&quot;local_to_map&quot;, &quot;local_position&quot;), &amp;GridMap::local_to_map);
+	ClassDB::bind_method(D_METHOD(&quot;map_to_local&quot;, &quot;map_position&quot;), &amp;GridMap::map_to_local);
+
+#ifndef DISABLE_DEPRECATED
+	ClassDB::bind_method(D_METHOD(&quot;resource_changed&quot;, &quot;resource&quot;), &amp;GridMap::resource_changed);
+#endif
+
+	ClassDB::bind_method(D_METHOD(&quot;set_center_x&quot;, &quot;enable&quot;), &amp;GridMap::set_center_x);
+	ClassDB::bind_method(D_METHOD(&quot;get_center_x&quot;), &amp;GridMap::get_center_x);
+	ClassDB::bind_method(D_METHOD(&quot;set_center_y&quot;, &quot;enable&quot;), &amp;GridMap::set_center_y);
+	ClassDB::bind_method(D_METHOD(&quot;get_center_y&quot;), &amp;GridMap::get_center_y);
+	ClassDB::bind_method(D_METHOD(&quot;set_center_z&quot;, &quot;enable&quot;), &amp;GridMap::set_center_z);
+	ClassDB::bind_method(D_METHOD(&quot;get_center_z&quot;), &amp;GridMap::get_center_z);
+
+	ClassDB::bind_method(D_METHOD(&quot;clear&quot;), &amp;GridMap::clear);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_used_cells&quot;), &amp;GridMap::get_used_cells);
+	ClassDB::bind_method(D_METHOD(&quot;get_used_cells_by_item&quot;, &quot;item&quot;), &amp;GridMap::get_used_cells_by_item);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_used_octants&quot;), &amp;GridMap::get_used_octants);
+	ClassDB::bind_method(D_METHOD(&quot;get_used_octants_by_item&quot;, &quot;item&quot;), &amp;GridMap::get_used_octants_by_item);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_used_cells_in_octant&quot;, &quot;octant_coords&quot;), &amp;GridMap::get_used_cells_in_octant);
+	ClassDB::bind_method(D_METHOD(&quot;get_used_cells_in_octant_by_item&quot;, &quot;octant_coords&quot;, &quot;item&quot;), &amp;GridMap::get_used_cells_in_octant_by_item);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_octants_in_bounds&quot;, &quot;bounds&quot;), &amp;GridMap::get_octants_in_bounds);
+	ClassDB::bind_method(D_METHOD(&quot;get_used_octants_in_bounds&quot;, &quot;bounds&quot;), &amp;GridMap::get_used_octants_in_bounds);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_octant_coords_from_cell_coords&quot;, &quot;cell_coords&quot;), &amp;GridMap::get_octant_coords_from_cell_coords);
+
+	ClassDB::bind_method(D_METHOD(&quot;get_meshes&quot;), &amp;GridMap::get_meshes);
+	ClassDB::bind_method(D_METHOD(&quot;get_bake_meshes&quot;), &amp;GridMap::get_bake_meshes);
+	ClassDB::bind_method(D_METHOD(&quot;get_bake_mesh_instance&quot;, &quot;idx&quot;), &amp;GridMap::get_bake_mesh_instance);
+
+	ClassDB::bind_method(D_METHOD(&quot;clear_baked_meshes&quot;), &amp;GridMap::clear_baked_meshes);
+	ClassDB::bind_method(D_METHOD(&quot;make_baked_meshes&quot;, &quot;gen_lightmap_uv&quot;, &quot;lightmap_uv_texel_size&quot;), &amp;GridMap::make_baked_meshes, DEFVAL(false), DEFVAL(0.1));
+
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, &quot;mesh_library&quot;, PROPERTY_HINT_RESOURCE_TYPE, MeshLibrary::get_class_static()), &quot;set_mesh_library&quot;, &quot;get_mesh_library&quot;);
+#ifndef PHYSICS_3D_DISABLED
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, &quot;physics_material&quot;, PROPERTY_HINT_RESOURCE_TYPE, PhysicsMaterial::get_class_static()), &quot;set_physics_material&quot;, &quot;get_physics_material&quot;);
+#endif // PHYSICS_3D_DISABLED
+	ADD_GROUP(&quot;Cell&quot;, &quot;cell_&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, &quot;cell_size&quot;, PROPERTY_HINT_NONE, &quot;suffix:m&quot;), &quot;set_cell_size&quot;, &quot;get_cell_size&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;cell_octant_size&quot;, PROPERTY_HINT_RANGE, &quot;1,1024,1&quot;), &quot;set_octant_size&quot;, &quot;get_octant_size&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;cell_center_x&quot;), &quot;set_center_x&quot;, &quot;get_center_x&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;cell_center_y&quot;), &quot;set_center_y&quot;, &quot;get_center_y&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;cell_center_z&quot;), &quot;set_center_z&quot;, &quot;get_center_z&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;cell_scale&quot;), &quot;set_cell_scale&quot;, &quot;get_cell_scale&quot;);
+#ifndef PHYSICS_3D_DISABLED
+	ADD_GROUP(&quot;Collision&quot;, &quot;collision_&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;collision_layer&quot;, PROPERTY_HINT_LAYERS_3D_PHYSICS), &quot;set_collision_layer&quot;, &quot;get_collision_layer&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;collision_mask&quot;, PROPERTY_HINT_LAYERS_3D_PHYSICS), &quot;set_collision_mask&quot;, &quot;get_collision_mask&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;collision_priority&quot;), &quot;set_collision_priority&quot;, &quot;get_collision_priority&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, &quot;collision_visibility_mode&quot;, PROPERTY_HINT_ENUM, &quot;Default,Force Show,Force Hide&quot;), &quot;set_collision_visibility_mode&quot;, &quot;get_collision_visibility_mode&quot;);
+#endif // PHYSICS_3D_DISABLED
+	ADD_GROUP(&quot;Navigation&quot;, &quot;&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, &quot;bake_navigation&quot;), &quot;set_bake_navigation&quot;, &quot;is_baking_navigation&quot;);
+
+	BIND_CONSTANT(INVALID_CELL_ITEM);
+
+	ADD_SIGNAL(MethodInfo(&quot;cell_size_changed&quot;, PropertyInfo(Variant::VECTOR3, &quot;cell_size&quot;)));
+	ADD_SIGNAL(MethodInfo(CoreStringName(changed)));
+
+	BIND_ENUM_CONSTANT(DEBUG_VISIBILITY_MODE_DEFAULT);
+	BIND_ENUM_CONSTANT(DEBUG_VISIBILITY_MODE_FORCE_SHOW);
+	BIND_ENUM_CONSTANT(DEBUG_VISIBILITY_MODE_FORCE_HIDE);
+}</pre></details></section><section><h2 id="f61"><code>void GridMap::set_cell_scale(float p_scale)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-20f46ebf15785b">GridMap.set_cell_scale</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1336-L1339">Строки 1336–1339</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::set_cell_scale</code></p><details><summary>Текст исходника</summary><pre>void GridMap::set_cell_scale(float p_scale) {
+	cell_scale = p_scale;
+	_recreate_octant_data();
+}</pre></details></section><section><h2 id="f62"><code>float GridMap::get_cell_scale() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-5da7ae26d46d33">GridMap.get_cell_scale</a></p><p>Возвращает <code>cell_scale</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1341-L1343">Строки 1341–1343</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>cell_scale</code></p><p>Вызовы в исходнике · <code>GridMap::get_cell_scale</code></p><details><summary>Текст исходника</summary><pre>float GridMap::get_cell_scale() const {
+	return cell_scale;
+}</pre></details></section><section><h2 id="f63"><code>TypedArray&lt;Vector3i&gt; GridMap::get_used_cells() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-d1bc2758c74bd2">GridMap.get_used_cells</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1345-L1355">Строки 1345–1355</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>a</code></p><p>Вызовы в исходнике · <code>GridMap::get_used_cells</code>, <code>a.resize</code>, <code>cell_map.size</code></p><details><summary>Текст исходника</summary><pre>TypedArray&lt;Vector3i&gt; GridMap::get_used_cells() const {
+	TypedArray&lt;Vector3i&gt; a;
+	a.resize(cell_map.size());
+	int i = 0;
+	for (const KeyValue&lt;IndexKey, Cell&gt; &amp;E : cell_map) {
+		Vector3i p(E.key.x, E.key.y, E.key.z);
+		a[i++] = p;
+	}
+
+	return a;
+}</pre></details></section><section><h2 id="f64"><code>TypedArray&lt;Vector3i&gt; GridMap::get_used_cells_by_item(int p_item) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-099454bb5ccb94">GridMap.get_used_cells_by_item</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1357-L1367">Строки 1357–1367</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>a</code></p><p>Вызовы в исходнике · <code>GridMap::get_used_cells_by_item</code>, <code>a.push_back</code></p><details><summary>Текст исходника</summary><pre>TypedArray&lt;Vector3i&gt; GridMap::get_used_cells_by_item(int p_item) const {
+	TypedArray&lt;Vector3i&gt; a;
+	for (const KeyValue&lt;IndexKey, Cell&gt; &amp;E : cell_map) {
+		if ((int)E.value.item == p_item) {
+			Vector3i p(E.key.x, E.key.y, E.key.z);
+			a.push_back(p);
+		}
+	}
+
+	return a;
+}</pre></details></section><section><h2 id="f65"><code>TypedArray&lt;Vector3i&gt; GridMap::get_used_octants() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-d5250f88ee02fc">GridMap.get_used_octants</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1369-L1380">Строки 1369–1380</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>octant_coords</code></p><p>Вызовы в исходнике · <code>GridMap::get_used_octants</code>, <code>octant_coords.resize</code>, <code>octant_map.size</code></p><details><summary>Текст исходника</summary><pre>TypedArray&lt;Vector3i&gt; GridMap::get_used_octants() const {
+	TypedArray&lt;Vector3i&gt; octant_coords;
+	octant_coords.resize(octant_map.size());
+	int i = 0;
+	for (const KeyValue&lt;OctantKey, Octant *&gt; &amp;octant_kv : octant_map) {
+		const OctantKey &amp;octant_key = octant_kv.key;
+		Vector3i octant_coord(octant_key.x, octant_key.y, octant_key.z);
+		octant_coords[i++] = octant_coord;
+	}
+
+	return octant_coords;
+}</pre></details></section><section><h2 id="f66"><code>TypedArray&lt;Vector3i&gt; GridMap::get_used_octants_by_item(int p_item) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-febd7ce461ea48">GridMap.get_used_octants_by_item</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1382-L1398">Строки 1382–1398</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>octant_coords</code></p><p>Вызовы в исходнике · <code>GridMap::get_used_octants_by_item</code>, <code>octant_coords.push_back</code></p><details><summary>Текст исходника</summary><pre>TypedArray&lt;Vector3i&gt; GridMap::get_used_octants_by_item(int p_item) const {
+	TypedArray&lt;Vector3i&gt; octant_coords;
+	for (const KeyValue&lt;OctantKey, Octant *&gt; &amp;octant_kv : octant_map) {
+		const OctantKey &amp;octant_key = octant_kv.key;
+		const Octant &amp;octant = *octant_kv.value;
+		for (const IndexKey &amp;cell_key : octant.cells) {
+			const Cell &amp;cell = cell_map[cell_key];
+			if ((int)cell.item == p_item) {
+				Vector3i octant_coord(octant_key.x, octant_key.y, octant_key.z);
+				octant_coords.push_back(octant_coord);
+				break;
+			}
+		}
+	}
+
+	return octant_coords;
+}</pre></details></section><section><h2 id="f67"><code>TypedArray&lt;Vector3i&gt; GridMap::get_used_cells_in_octant(const Vector3i &amp; p_octant_coords) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-aceab589e90e77">GridMap.get_used_cells_in_octant</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1400-L1416">Строки 1400–1416</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>cell_coords</code></p><p>Вызовы в исходнике · <code>GridMap::get_used_cells_in_octant</code>, <code>octant_map.has</code>, <code>cell_coords.push_back</code></p><details><summary>Текст исходника</summary><pre>TypedArray&lt;Vector3i&gt; GridMap::get_used_cells_in_octant(const Vector3i &amp;p_octant_coords) const {
+	TypedArray&lt;Vector3i&gt; cell_coords;
+
+	const OctantKey octantkey = get_octant_key_from_cell_coords(p_octant_coords);
+	if (!octant_map.has(octantkey)) {
+		return cell_coords;
+	}
+
+	const Octant &amp;octant = *octant_map[octantkey];
+
+	for (const IndexKey &amp;cell_key : octant.cells) {
+		Vector3i cell_coord(cell_key.x, cell_key.y, cell_key.z);
+		cell_coords.push_back(cell_coord);
+	}
+
+	return cell_coords;
+}</pre></details></section><section><h2 id="f68"><code>TypedArray&lt;Vector3i&gt; GridMap::get_used_cells_in_octant_by_item(const Vector3i &amp; p_octant_coords,int p_item) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-d6e769de631ae6">GridMap.get_used_cells_in_octant_by_item</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1418-L1437">Строки 1418–1437</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>cell_coords</code></p><p>Вызовы в исходнике · <code>GridMap::get_used_cells_in_octant_by_item</code>, <code>octant_map.has</code>, <code>cell_coords.push_back</code></p><details><summary>Текст исходника</summary><pre>TypedArray&lt;Vector3i&gt; GridMap::get_used_cells_in_octant_by_item(const Vector3i &amp;p_octant_coords, int p_item) const {
+	TypedArray&lt;Vector3i&gt; cell_coords;
+
+	const OctantKey octantkey = get_octant_key_from_cell_coords(p_octant_coords);
+	if (!octant_map.has(octantkey)) {
+		return cell_coords;
+	}
+
+	const Octant &amp;octant = *octant_map[octantkey];
+
+	for (const IndexKey &amp;cell_key : octant.cells) {
+		const Cell &amp;cell = cell_map[cell_key];
+		if ((int)cell.item == p_item) {
+			Vector3i cell_coord(cell_key.x, cell_key.y, cell_key.z);
+			cell_coords.push_back(cell_coord);
+		}
+	}
+
+	return cell_coords;
+}</pre></details></section><section><h2 id="f69"><code>Vector3i GridMap::get_octant_coords_from_cell_coords(const Vector3i &amp; p_cell_coords) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-6d4123a7c5b727">GridMap.get_octant_coords_from_cell_coords</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1439-L1444">Строки 1439–1444</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::get_octant_coords_from_cell_coords</code></p><details><summary>Текст исходника</summary><pre>Vector3i GridMap::get_octant_coords_from_cell_coords(const Vector3i &amp;p_cell_coords) const {
+	return Vector3i(
+			p_cell_coords.x &gt; 0 ? p_cell_coords.x / octant_size : (p_cell_coords.x - (octant_size - 1)) / octant_size,
+			p_cell_coords.y &gt; 0 ? p_cell_coords.y / octant_size : (p_cell_coords.y - (octant_size - 1)) / octant_size,
+			p_cell_coords.z &gt; 0 ? p_cell_coords.z / octant_size : (p_cell_coords.z - (octant_size - 1)) / octant_size);
+}</pre></details></section><section><h2 id="f70"><code>LocalVector&lt;GridMap::IndexKey&gt; GridMap::get_index_keys_in_bounds(const AABB &amp; p_bounds,bool p_used_only) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1446-L1478">Строки 1446–1478</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>index_keys</code></p><p>Вызовы в исходнике · <code>GridMap::get_index_keys_in_bounds</code>, <code>p_bounds.has_volume</code>, <code>p_bounds.get_end</code>, <code>cell_map.find</code>, <code>index_keys.push_back</code></p><details><summary>Текст исходника</summary><pre>LocalVector&lt;GridMap::IndexKey&gt; GridMap::get_index_keys_in_bounds(const AABB &amp;p_bounds, bool p_used_only) const {
+	LocalVector&lt;IndexKey&gt; index_keys;
+	if (!p_bounds.has_volume()) {
+		return index_keys;
+	}
+
+	Vector3i cell_coords_start = (p_bounds.position / cell_size).floor();
+	// -CMP_EPSILON because we don&#x27;t want the octants that are just starting at the edge of the bounds.
+	Vector3i cell_coords_end = ((p_bounds.get_end() - Vector3(CMP_EPSILON, CMP_EPSILON, CMP_EPSILON)) / cell_size).floor();
+
+	for (int z = cell_coords_start.z; z &lt; cell_coords_end.z + 1; z++) {
+		for (int y = cell_coords_start.y; y &lt; cell_coords_end.y + 1; y++) {
+			for (int x = cell_coords_start.x; x &lt; cell_coords_end.x + 1; x++) {
+				IndexKey index_key;
+				index_key.x = x;
+				index_key.y = y;
+				index_key.z = z;
+
+				if (p_used_only) {
+					const HashMap&lt;IndexKey, Cell, IndexKey&gt;::ConstIterator index_key_kv = cell_map.find(index_key);
+
+					if (index_key_kv) {
+						index_keys.push_back(index_key);
+					}
+				} else {
+					index_keys.push_back(index_key);
+				}
+			}
+		}
+	}
+
+	return index_keys;
+}</pre></details></section><section><h2 id="f71"><code>LocalVector&lt;GridMap::OctantKey&gt; GridMap::get_octant_keys_in_bounds(const AABB &amp; p_bounds,bool p_used_only) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1480-L1516">Строки 1480–1516</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>octant_keys</code></p><p>Вызовы в исходнике · <code>GridMap::get_octant_keys_in_bounds</code>, <code>p_bounds.has_volume</code>, <code>p_bounds.get_end</code>, <code>octant_map.find</code>, <code>octant_keys.push_back</code></p><details><summary>Текст исходника</summary><pre>LocalVector&lt;GridMap::OctantKey&gt; GridMap::get_octant_keys_in_bounds(const AABB &amp;p_bounds, bool p_used_only) const {
+	LocalVector&lt;OctantKey&gt; octant_keys;
+	if (!p_bounds.has_volume()) {
+		return octant_keys;
+	}
+
+	Vector3i cell_coords_start = (p_bounds.position / cell_size).floor();
+	// -CMP_EPSILON because we don&#x27;t want the octants that are just starting at the edge of the bounds.
+	Vector3i cell_coords_end = ((p_bounds.get_end() - Vector3(CMP_EPSILON, CMP_EPSILON, CMP_EPSILON)) / cell_size).floor();
+
+	OctantKey octant_coords_start = get_octant_key_from_cell_coords(cell_coords_start);
+	OctantKey octant_coords_end = get_octant_key_from_cell_coords(cell_coords_end);
+
+	for (int z = octant_coords_start.z; z &lt; octant_coords_end.z + 1; z++) {
+		for (int y = octant_coords_start.y; y &lt; octant_coords_end.y + 1; y++) {
+			for (int x = octant_coords_start.x; x &lt; octant_coords_end.x + 1; x++) {
+				OctantKey octant_key;
+				octant_key.x = x;
+				octant_key.y = y;
+				octant_key.z = z;
+
+				if (p_used_only) {
+					const HashMap&lt;OctantKey, Octant *, OctantKey&gt;::ConstIterator octant_kv = octant_map.find(octant_key);
+
+					if (octant_kv) {
+						Vector3i octant_coord(x, y, z);
+						octant_keys.push_back(octant_key);
+					}
+				} else {
+					octant_keys.push_back(octant_key);
+				}
+			}
+		}
+	}
+
+	return octant_keys;
+}</pre></details></section><section><h2 id="f72"><code>TypedArray&lt;Vector3i&gt; GridMap::get_octants_in_bounds(const AABB &amp; p_bounds) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-df263f24249761">GridMap.get_octants_in_bounds</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1518-L1535">Строки 1518–1535</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>octant_coords</code></p><p>Вызовы в исходнике · <code>GridMap::get_octants_in_bounds</code>, <code>p_bounds.has_volume</code>, <code>octant_coords.resize</code>, <code>octant_keys.size</code></p><details><summary>Текст исходника</summary><pre>TypedArray&lt;Vector3i&gt; GridMap::get_octants_in_bounds(const AABB &amp;p_bounds) const {
+	TypedArray&lt;Vector3i&gt; octant_coords;
+	if (!p_bounds.has_volume()) {
+		return octant_coords;
+	}
+
+	bool used_only = false;
+
+	const LocalVector&lt;OctantKey&gt; &amp;octant_keys = get_octant_keys_in_bounds(p_bounds, used_only);
+
+	octant_coords.resize(octant_keys.size());
+
+	for (uint32_t i = 0; i &lt; octant_keys.size(); i++) {
+		octant_coords[i] = Vector3i(octant_keys[i].x, octant_keys[i].y, octant_keys[i].z);
+	}
+
+	return octant_coords;
+}</pre></details></section><section><h2 id="f73"><code>TypedArray&lt;Vector3i&gt; GridMap::get_used_octants_in_bounds(const AABB &amp; p_bounds) const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-9aaca2de981c24">GridMap.get_used_octants_in_bounds</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1537-L1554">Строки 1537–1554</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>octant_coords</code></p><p>Вызовы в исходнике · <code>GridMap::get_used_octants_in_bounds</code>, <code>p_bounds.has_volume</code>, <code>octant_coords.resize</code>, <code>octant_keys.size</code></p><details><summary>Текст исходника</summary><pre>TypedArray&lt;Vector3i&gt; GridMap::get_used_octants_in_bounds(const AABB &amp;p_bounds) const {
+	TypedArray&lt;Vector3i&gt; octant_coords;
+	if (!p_bounds.has_volume()) {
+		return octant_coords;
+	}
+
+	bool used_only = true;
+
+	const LocalVector&lt;OctantKey&gt; &amp;octant_keys = get_octant_keys_in_bounds(p_bounds, used_only);
+
+	octant_coords.resize(octant_keys.size());
+
+	for (uint32_t i = 0; i &lt; octant_keys.size(); i++) {
+		octant_coords[i] = Vector3i(octant_keys[i].x, octant_keys[i].y, octant_keys[i].z);
+	}
+
+	return octant_coords;
+}</pre></details></section><section><h2 id="f74"><code>Array GridMap::get_meshes() const</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-fe99905a67b82f">GridMap.get_meshes</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1556-L1590">Строки 1556–1590</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>Array()</code>, <code>meshes</code></p><p>Вызовы в исходнике · <code>GridMap::get_meshes</code>, <code>mesh_library.is_null</code>, <code>mesh_library-&gt;has_item</code>, <code>mesh_library-&gt;get_item_mesh</code>, <code>mesh.is_null</code>, <code>xform.set_origin</code>, <code>basis.scale</code>, <code>meshes.push_back</code></p><details><summary>Текст исходника</summary><pre>Array GridMap::get_meshes() const {
+	if (mesh_library.is_null()) {
+		return Array();
+	}
+
+	Vector3 ofs = _get_offset();
+	Array meshes;
+
+	for (const KeyValue&lt;IndexKey, Cell&gt; &amp;E : cell_map) {
+		int id = E.value.item;
+		if (!mesh_library-&gt;has_item(id)) {
+			continue;
+		}
+		Ref&lt;Mesh&gt; mesh = mesh_library-&gt;get_item_mesh(id);
+		if (mesh.is_null()) {
+			continue;
+		}
+
+		IndexKey ik = E.key;
+
+		Vector3 cellpos = Vector3(ik.x, ik.y, ik.z);
+
+		Transform3D xform;
+
+		xform.basis = _ortho_bases[E.value.rot];
+
+		xform.set_origin(cellpos * cell_size + ofs);
+		xform.basis.scale(Vector3(cell_scale, cell_scale, cell_scale));
+
+		meshes.push_back(xform * mesh_library-&gt;get_item_mesh_transform(id));
+		meshes.push_back(mesh);
+	}
+
+	return meshes;
+}</pre></details></section><section><h2 id="f75"><code>Vector3 GridMap::_get_offset() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1592-L1597">Строки 1592–1597</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::_get_offset</code></p><details><summary>Текст исходника</summary><pre>Vector3 GridMap::_get_offset() const {
+	return Vector3(
+			cell_size.x * 0.5 * int(center_x),
+			cell_size.y * 0.5 * int(center_y),
+			cell_size.z * 0.5 * int(center_z));
+}</pre></details></section><section><h2 id="f76"><code>void GridMap::clear_baked_meshes()</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-dd21bedef2e516">GridMap.clear_baked_meshes</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1599-L1607">Строки 1599–1607</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(RenderingServer::get_singleton());</code></p><p>Вызовы в исходнике · <code>GridMap::clear_baked_meshes</code>, <code>RenderingServer::get_singleton</code>, <code>baked_meshes.size</code>, <code>RS::get_singleton</code>, <code>baked_meshes.clear</code></p><details><summary>Текст исходника</summary><pre>void GridMap::clear_baked_meshes() {
+	ERR_FAIL_NULL(RenderingServer::get_singleton());
+	for (int i = 0; i &lt; baked_meshes.size(); i++) {
+		RS::get_singleton()-&gt;free_rid(baked_meshes[i].instance);
+	}
+	baked_meshes.clear();
+
+	_recreate_octant_data();
+}</pre></details></section><section><h2 id="f77"><code>void GridMap::make_baked_meshes(bool p_gen_lightmap_uv,float p_lightmap_uv_texel_size)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-2e42714756f7fe">GridMap.make_baked_meshes</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1609-L1689">Строки 1609–1689</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::make_baked_meshes</code>, <code>mesh_library.is_null</code>, <code>mesh_library-&gt;has_item</code>, <code>mesh_library-&gt;get_item_mesh</code>, <code>mesh.is_null</code>, <code>xform.set_origin</code>, <code>basis.scale</code>, <code>surface_map.has</code></p><details><summary>Текст исходника</summary><pre>void GridMap::make_baked_meshes(bool p_gen_lightmap_uv, float p_lightmap_uv_texel_size) {
+	if (mesh_library.is_null()) {
+		return;
+	}
+
+	//generate
+	HashMap&lt;OctantKey, HashMap&lt;Ref&lt;Material&gt;, Ref&lt;SurfaceTool&gt;&gt;, OctantKey&gt; surface_map;
+
+	for (KeyValue&lt;IndexKey, Cell&gt; &amp;E : cell_map) {
+		IndexKey key = E.key;
+
+		int item = E.value.item;
+		if (!mesh_library-&gt;has_item(item)) {
+			continue;
+		}
+
+		Ref&lt;Mesh&gt; mesh = mesh_library-&gt;get_item_mesh(item);
+		if (mesh.is_null()) {
+			continue;
+		}
+
+		Vector3 cellpos = Vector3(key.x, key.y, key.z);
+		Vector3 ofs = _get_offset();
+
+		Transform3D xform;
+
+		xform.basis = _ortho_bases[E.value.rot];
+		xform.set_origin(cellpos * cell_size + ofs);
+		xform.basis.scale(Vector3(cell_scale, cell_scale, cell_scale));
+
+		const OctantKey ok = get_octant_key_from_index_key(key);
+
+		if (!surface_map.has(ok)) {
+			surface_map[ok] = HashMap&lt;Ref&lt;Material&gt;, Ref&lt;SurfaceTool&gt;&gt;();
+		}
+
+		HashMap&lt;Ref&lt;Material&gt;, Ref&lt;SurfaceTool&gt;&gt; &amp;mat_map = surface_map[ok];
+
+		for (int i = 0; i &lt; mesh-&gt;get_surface_count(); i++) {
+			if (mesh-&gt;surface_get_primitive_type(i) != Mesh::PRIMITIVE_TRIANGLES) {
+				continue;
+			}
+
+			Ref&lt;Material&gt; surf_mat = mesh-&gt;surface_get_material(i);
+			if (!mat_map.has(surf_mat)) {
+				Ref&lt;SurfaceTool&gt; st;
+				st.instantiate();
+				st-&gt;begin(Mesh::PRIMITIVE_TRIANGLES);
+				st-&gt;set_material(surf_mat);
+				mat_map[surf_mat] = st;
+			}
+
+			mat_map[surf_mat]-&gt;append_from(mesh, i, xform);
+		}
+	}
+
+	for (KeyValue&lt;OctantKey, HashMap&lt;Ref&lt;Material&gt;, Ref&lt;SurfaceTool&gt;&gt;&gt; &amp;E : surface_map) {
+		Ref&lt;ArrayMesh&gt; mesh;
+		mesh.instantiate();
+		for (KeyValue&lt;Ref&lt;Material&gt;, Ref&lt;SurfaceTool&gt;&gt; &amp;F : E.value) {
+			F.value-&gt;commit(mesh);
+		}
+
+		BakedMesh bm;
+		bm.mesh = mesh;
+		bm.instance = RS::get_singleton()-&gt;instance_create();
+		RS::get_singleton()-&gt;instance_set_base(bm.instance, bm.mesh-&gt;get_rid());
+		RS::get_singleton()-&gt;instance_attach_object_instance_id(bm.instance, get_instance_id());
+		if (is_inside_tree()) {
+			RS::get_singleton()-&gt;instance_set_scenario(bm.instance, get_world_3d()-&gt;get_scenario());
+			RS::get_singleton()-&gt;instance_set_transform(bm.instance, get_global_transform());
+		}
+
+		if (p_gen_lightmap_uv) {
+			mesh-&gt;lightmap_unwrap(get_global_transform(), p_lightmap_uv_texel_size);
+		}
+		baked_meshes.push_back(bm);
+	}
+
+	_recreate_octant_data();
+}</pre></details></section><section><h2 id="f78"><code>Array GridMap::get_bake_meshes()</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-63e520a0a05591">GridMap.get_bake_meshes</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1691-L1703">Строки 1691–1703</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Выражения возврата · <code>arr</code></p><p>Вызовы в исходнике · <code>GridMap::get_bake_meshes</code>, <code>baked_meshes.size</code>, <code>arr.push_back</code></p><details><summary>Текст исходника</summary><pre>Array GridMap::get_bake_meshes() {
+	if (!baked_meshes.size()) {
+		make_baked_meshes(true);
+	}
+
+	Array arr;
+	for (int i = 0; i &lt; baked_meshes.size(); i++) {
+		arr.push_back(baked_meshes[i].mesh);
+		arr.push_back(Transform3D());
+	}
+
+	return arr;
+}</pre></details></section><section><h2 id="f79"><code>RID GridMap::get_bake_mesh_instance(int p_idx)</code></h2><p>Публичный контракт · <a href="../../api/type-GridMap.html#entry-aedc59e2f15c14">GridMap.get_bake_mesh_instance</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1705-L1708">Строки 1705–1708</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, baked_meshes.size(), RID());</code></p><p>Выражения возврата · <code>baked_meshes[p_idx].instance</code></p><p>Вызовы в исходнике · <code>GridMap::get_bake_mesh_instance</code>, <code>baked_meshes.size</code></p><details><summary>Текст исходника</summary><pre>RID GridMap::get_bake_mesh_instance(int p_idx) {
+	ERR_FAIL_INDEX_V(p_idx, baked_meshes.size(), RID());
+	return baked_meshes[p_idx].instance;
+}</pre></details></section><section><h2 id="f80"><code>GridMap::GridMap()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1710-L1716">Строки 1710–1716</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::GridMap</code>, <code>NavigationServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>GridMap::GridMap() {
+	set_notify_transform(true);
+#if defined(DEBUG_ENABLED) &amp;&amp; !defined(NAVIGATION_3D_DISABLED)
+	NavigationServer3D::get_singleton()-&gt;connect(&quot;map_changed&quot;, callable_mp(this, &amp;GridMap::_navigation_map_changed));
+	NavigationServer3D::get_singleton()-&gt;connect(&quot;navigation_debug_changed&quot;, callable_mp(this, &amp;GridMap::_update_navigation_debug_edge_connections));
+#endif // defined(DEBUG_ENABLED) &amp;&amp; !defined(NAVIGATION_3D_DISABLED)
+}</pre></details></section><section><h2 id="f81"><code>void GridMap::navmesh_parse_init()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1719-L1726">Строки 1719–1726</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(NavigationServer3D::get_singleton());</code></p><p>Вызовы в исходнике · <code>GridMap::navmesh_parse_init</code>, <code>NavigationServer3D::get_singleton</code>, <code>_navmesh_source_geometry_parser.is_valid</code></p><details><summary>Текст исходника</summary><pre>void GridMap::navmesh_parse_init() {
+	ERR_FAIL_NULL(NavigationServer3D::get_singleton());
+	if (!_navmesh_source_geometry_parser.is_valid()) {
+		_navmesh_source_geometry_parsing_callback = callable_mp_static(&amp;GridMap::navmesh_parse_source_geometry);
+		_navmesh_source_geometry_parser = NavigationServer3D::get_singleton()-&gt;source_geometry_parser_create();
+		NavigationServer3D::get_singleton()-&gt;source_geometry_parser_set_callback(_navmesh_source_geometry_parser, _navmesh_source_geometry_parsing_callback);
+	}
+}</pre></details></section><section><h2 id="f82"><code>void GridMap::navmesh_parse_source_geometry(const Ref&lt;NavigationMesh&gt; &amp; p_navigation_mesh,Ref&lt;NavigationMeshSourceGeometryData3D&gt; p_source_geometry_data,Node * p_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1728-L1884">Строки 1728–1884</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::navmesh_parse_source_geometry</code>, <code>p_navigation_mesh-&gt;get_parsed_geometry_type</code>, <code>p_navigation_mesh-&gt;get_collision_mask</code>, <code>gridmap-&gt;get_meshes</code>, <code>gridmap-&gt;get_global_transform</code>, <code>meshes.size</code>, <code>mesh.is_valid</code>, <code>p_source_geometry_data-&gt;add_mesh</code></p><details><summary>Текст исходника</summary><pre>void GridMap::navmesh_parse_source_geometry(const Ref&lt;NavigationMesh&gt; &amp;p_navigation_mesh, Ref&lt;NavigationMeshSourceGeometryData3D&gt; p_source_geometry_data, Node *p_node) {
+	GridMap *gridmap = Object::cast_to&lt;GridMap&gt;(p_node);
+
+	if (gridmap == nullptr) {
+		return;
+	}
+
+	NavigationMesh::ParsedGeometryType parsed_geometry_type = p_navigation_mesh-&gt;get_parsed_geometry_type();
+#ifndef PHYSICS_3D_DISABLED
+	uint32_t parsed_collision_mask = p_navigation_mesh-&gt;get_collision_mask();
+#endif // PHYSICS_3D_DISABLED
+
+	if (parsed_geometry_type == NavigationMesh::PARSED_GEOMETRY_MESH_INSTANCES || parsed_geometry_type == NavigationMesh::PARSED_GEOMETRY_BOTH) {
+		Array meshes = gridmap-&gt;get_meshes();
+		Transform3D xform = gridmap-&gt;get_global_transform();
+		for (int i = 0; i &lt; meshes.size(); i += 2) {
+			Ref&lt;Mesh&gt; mesh = meshes[i + 1];
+			if (mesh.is_valid()) {
+				p_source_geometry_data-&gt;add_mesh(mesh, xform * (Transform3D)meshes[i]);
+			}
+		}
+	}
+#ifndef PHYSICS_3D_DISABLED
+	else if ((parsed_geometry_type == NavigationMesh::PARSED_GEOMETRY_STATIC_COLLIDERS || parsed_geometry_type == NavigationMesh::PARSED_GEOMETRY_BOTH) &amp;&amp; (gridmap-&gt;get_collision_layer() &amp; parsed_collision_mask)) {
+		Array shapes;
+
+		// If we have a baking AABB set we can skip wasting time on parsing the entire GridMap.
+		AABB baking_aabb = p_navigation_mesh-&gt;get_filter_baking_aabb();
+		if (baking_aabb.has_volume()) {
+			Vector3 baking_aabb_offset = p_navigation_mesh-&gt;get_filter_baking_aabb_offset();
+			baking_aabb.position = baking_aabb.position + baking_aabb_offset;
+
+			const TypedArray&lt;Vector3i&gt; octant_coords = gridmap-&gt;get_used_octants_in_bounds(baking_aabb);
+			for (const Vector3i octant_coord : octant_coords) {
+				RID body = gridmap-&gt;get_physics_body_from_octant_coord(octant_coord);
+				if (body.is_null()) {
+					continue;
+				}
+				const Transform3D body_xform = PhysicsServer3D::get_singleton()-&gt;body_get_state(body, PhysicsServer3D::BODY_STATE_TRANSFORM);
+				int nshapes = PhysicsServer3D::get_singleton()-&gt;body_get_shape_count(body);
+				for (int i = 0; i &lt; nshapes; i++) {
+					RID shape = PhysicsServer3D::get_singleton()-&gt;body_get_shape(body, i);
+					Transform3D shape_xform = PhysicsServer3D::get_singleton()-&gt;body_get_shape_transform(body, i);
+					Transform3D xform = body_xform * shape_xform;
+					shapes.push_back(xform);
+					shapes.push_back(shape);
+				}
+			}
+		} else {
+			shapes = gridmap-&gt;get_collision_shapes();
+		}
+
+		for (int i = 0; i &lt; shapes.size(); i += 2) {
+			RID shape = shapes[i + 1];
+			PhysicsServer3D::ShapeType type = PhysicsServer3D::get_singleton()-&gt;shape_get_type(shape);
+			Variant data = PhysicsServer3D::get_singleton()-&gt;shape_get_data(shape);
+
+			switch (type) {
+				case PhysicsServer3D::SHAPE_SPHERE: {
+					real_t radius = data;
+					Array arr;
+					arr.resize(RSE::ARRAY_MAX);
+					SphereMesh::create_mesh_array(arr, radius, radius * 2.0);
+					p_source_geometry_data-&gt;add_mesh_array(arr, shapes[i]);
+				} break;
+				case PhysicsServer3D::SHAPE_BOX: {
+					Vector3 extents = data;
+					Array arr;
+					arr.resize(RSE::ARRAY_MAX);
+					BoxMesh::create_mesh_array(arr, extents * 2.0);
+					p_source_geometry_data-&gt;add_mesh_array(arr, shapes[i]);
+				} break;
+				case PhysicsServer3D::SHAPE_CAPSULE: {
+					Dictionary dict = data;
+					real_t radius = dict[&quot;radius&quot;];
+					real_t height = dict[&quot;height&quot;];
+					Array arr;
+					arr.resize(RSE::ARRAY_MAX);
+					CapsuleMesh::create_mesh_array(arr, radius, height);
+					p_source_geometry_data-&gt;add_mesh_array(arr, shapes[i]);
+				} break;
+				case PhysicsServer3D::SHAPE_CYLINDER: {
+					Dictionary dict = data;
+					real_t radius = dict[&quot;radius&quot;];
+					real_t height = dict[&quot;height&quot;];
+					Array arr;
+					arr.resize(RSE::ARRAY_MAX);
+					CylinderMesh::create_mesh_array(arr, radius, radius, height);
+					p_source_geometry_data-&gt;add_mesh_array(arr, shapes[i]);
+				} break;
+				case PhysicsServer3D::SHAPE_CONVEX_POLYGON: {
+					PackedVector3Array vertices = data;
+					Geometry3D::MeshData md;
+
+					Error err = ConvexHullComputer::convex_hull(vertices, md);
+
+					if (err == OK) {
+						PackedVector3Array faces;
+
+						for (const Geometry3D::MeshData::Face &amp;face : md.faces) {
+							for (uint32_t k = 2; k &lt; face.indices.size(); ++k) {
+								faces.push_back(md.vertices[face.indices[0]]);
+								faces.push_back(md.vertices[face.indices[k - 1]]);
+								faces.push_back(md.vertices[face.indices[k]]);
+							}
+						}
+
+						p_source_geometry_data-&gt;add_faces(faces, shapes[i]);
+					}
+				} break;
+				case PhysicsServer3D::SHAPE_CONCAVE_POLYGON: {
+					Dictionary dict = data;
+					PackedVector3Array faces = Variant(dict[&quot;faces&quot;]);
+					p_source_geometry_data-&gt;add_faces(faces, shapes[i]);
+				} break;
+				case PhysicsServer3D::SHAPE_HEIGHTMAP: {
+					Dictionary dict = data;
+					///&lt; dict( int:&quot;width&quot;, int:&quot;depth&quot;,float:&quot;cell_size&quot;, float_array:&quot;heights&quot;
+					int heightmap_depth = dict[&quot;depth&quot;];
+					int heightmap_width = dict[&quot;width&quot;];
+
+					if (heightmap_depth &gt;= 2 &amp;&amp; heightmap_width &gt;= 2) {
+						const Vector&lt;real_t&gt; &amp;map_data = dict[&quot;heights&quot;];
+
+						Vector2 heightmap_gridsize(heightmap_width - 1, heightmap_depth - 1);
+						Vector3 start = Vector3(heightmap_gridsize.x, 0, heightmap_gridsize.y) * -0.5;
+
+						Vector&lt;Vector3&gt; vertex_array;
+						vertex_array.resize((heightmap_depth - 1) * (heightmap_width - 1) * 6);
+						Vector3 *vertex_array_ptrw = vertex_array.ptrw();
+						const real_t *map_data_ptr = map_data.ptr();
+						int vertex_index = 0;
+
+						for (int d = 0; d &lt; heightmap_depth - 1; d++) {
+							for (int w = 0; w &lt; heightmap_width - 1; w++) {
+								vertex_array_ptrw[vertex_index] = start + Vector3(w, map_data_ptr[(heightmap_width * d) + w], d);
+								vertex_array_ptrw[vertex_index + 1] = start + Vector3(w + 1, map_data_ptr[(heightmap_width * d) + w + 1], d);
+								vertex_array_ptrw[vertex_index + 2] = start + Vector3(w, map_data_ptr[(heightmap_width * d) + heightmap_width + w], d + 1);
+								vertex_array_ptrw[vertex_index + 3] = start + Vector3(w + 1, map_data_ptr[(heightmap_width * d) + w + 1], d);
+								vertex_array_ptrw[vertex_index + 4] = start + Vector3(w + 1, map_data_ptr[(heightmap_width * d) + heightmap_width + w + 1], d + 1);
+								vertex_array_ptrw[vertex_index + 5] = start + Vector3(w, map_data_ptr[(heightmap_width * d) + heightmap_width + w], d + 1);
+								vertex_index += 6;
+							}
+						}
+						if (vertex_array.size() &gt; 0) {
+							p_source_geometry_data-&gt;add_faces(vertex_array, shapes[i]);
+						}
+					}
+				} break;
+				default: {
+					WARN_PRINT(&quot;Unsupported collision shape type.&quot;);
+				} break;
+			}
+		}
+	}
+#endif // PHYSICS_3D_DISABLED
+}</pre></details></section><section><h2 id="f83"><code>void GridMap::_update_navigation_debug_edge_connections()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1888-L1894">Строки 1888–1894</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::_update_navigation_debug_edge_connections</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_update_navigation_debug_edge_connections() {
+	if (bake_navigation) {
+		for (const KeyValue&lt;OctantKey, Octant *&gt; &amp;E : octant_map) {
+			_update_octant_navigation_debug_edge_connections_mesh(E.key);
+		}
+	}
+}</pre></details></section><section><h2 id="f84"><code>void GridMap::_navigation_map_changed(RID p_map)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1896-L1900">Строки 1896–1900</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>GridMap::_navigation_map_changed</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_navigation_map_changed(RID p_map) {
+	if (bake_navigation &amp;&amp; is_inside_tree() &amp;&amp; p_map == get_world_3d()-&gt;get_navigation_map()) {
+		_update_navigation_debug_edge_connections();
+	}
+}</pre></details></section><section><h2 id="f85"><code>GridMap::~GridMap()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1903-L1909">Строки 1903–1909</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Вызовы в исходнике · <code>NavigationServer3D::get_singleton</code></p><details><summary>Текст исходника</summary><pre>GridMap::~GridMap() {
+	clear();
+#if defined(DEBUG_ENABLED) &amp;&amp; !defined(NAVIGATION_3D_DISABLED)
+	NavigationServer3D::get_singleton()-&gt;disconnect(&quot;map_changed&quot;, callable_mp(this, &amp;GridMap::_navigation_map_changed));
+	NavigationServer3D::get_singleton()-&gt;disconnect(&quot;navigation_debug_changed&quot;, callable_mp(this, &amp;GridMap::_update_navigation_debug_edge_connections));
+#endif // defined(DEBUG_ENABLED) &amp;&amp; !defined(NAVIGATION_3D_DISABLED)
+}</pre></details></section><section><h2 id="f86"><code>void GridMap::_update_octant_navigation_debug_edge_connections_mesh(const OctantKey &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/gridmap/grid_map.cpp#L1912-L2008">Строки 1912–2008</a> · Объявление или определение<p><a href="../../api/type-GridMap.html">Справка GridMap</a></p><p>Проверки в теле · <code>ERR_FAIL_COND(!octant_map.has(p_key));</code></p><p>Вызовы в исходнике · <code>GridMap::_update_octant_navigation_debug_edge_connections_mesh</code>, <code>octant_map.has</code>, <code>NavigationServer3D::get_singleton</code>, <code>navigation_debug_edge_connections_instance.is_valid</code>, <code>RS::get_singleton</code>, <code>RenderingServer::get_singleton</code>, <code>navigation_debug_edge_connections_mesh.is_null</code>, <code>navigation_debug_edge_connections_mesh.instantiate</code></p><details><summary>Текст исходника</summary><pre>void GridMap::_update_octant_navigation_debug_edge_connections_mesh(const OctantKey &amp;p_key) {
+	ERR_FAIL_COND(!octant_map.has(p_key));
+	Octant &amp;g = *octant_map[p_key];
+
+	if (!NavigationServer3D::get_singleton()-&gt;get_debug_navigation_enabled()) {
+		if (g.navigation_debug_edge_connections_instance.is_valid()) {
+			RS::get_singleton()-&gt;instance_set_visible(g.navigation_debug_edge_connections_instance, false);
+		}
+		return;
+	}
+
+	if (!is_inside_tree()) {
+		return;
+	}
+
+	if (!bake_navigation) {
+		if (g.navigation_debug_edge_connections_instance.is_valid()) {
+			RS::get_singleton()-&gt;instance_set_visible(g.navigation_debug_edge_connections_instance, false);
+		}
+		return;
+	}
+
+	if (!g.navigation_debug_edge_connections_instance.is_valid()) {
+		g.navigation_debug_edge_connections_instance = RenderingServer::get_singleton()-&gt;instance_create();
+	}
+
+	if (g.navigation_debug_edge_connections_mesh.is_null()) {
+		g.navigation_debug_edge_connections_mesh.instantiate();
+	}
+
+	g.navigation_debug_edge_connections_mesh-&gt;clear_surfaces();
+
+	float edge_connection_margin = NavigationServer3D::get_singleton()-&gt;map_get_edge_connection_margin(get_world_3d()-&gt;get_navigation_map());
+	float half_edge_connection_margin = edge_connection_margin * 0.5;
+
+	Vector&lt;Vector3&gt; vertex_array;
+
+	for (KeyValue&lt;IndexKey, Octant::NavigationCell&gt; &amp;F : g.navigation_cell_ids) {
+		if (cell_map.has(F.key) &amp;&amp; F.value.region.is_valid()) {
+			int connections_count = NavigationServer3D::get_singleton()-&gt;region_get_connections_count(F.value.region);
+			if (connections_count == 0) {
+				continue;
+			}
+
+			for (int i = 0; i &lt; connections_count; i++) {
+				Vector3 connection_pathway_start = NavigationServer3D::get_singleton()-&gt;region_get_connection_pathway_start(F.value.region, i);
+				Vector3 connection_pathway_end = NavigationServer3D::get_singleton()-&gt;region_get_connection_pathway_end(F.value.region, i);
+
+				Vector3 direction_start_end = connection_pathway_start.direction_to(connection_pathway_end);
+				Vector3 direction_end_start = connection_pathway_end.direction_to(connection_pathway_start);
+
+				Vector3 start_right_dir = direction_start_end.cross(Vector3(0, 1, 0));
+				Vector3 start_left_dir = -start_right_dir;
+
+				Vector3 end_right_dir = direction_end_start.cross(Vector3(0, 1, 0));
+				Vector3 end_left_dir = -end_right_dir;
+
+				Vector3 left_start_pos = connection_pathway_start + (start_left_dir * half_edge_connection_margin);
+				Vector3 right_start_pos = connection_pathway_start + (start_right_dir * half_edge_connection_margin);
+				Vector3 left_end_pos = connection_pathway_end + (end_right_dir * half_edge_connection_margin);
+				Vector3 right_end_pos = connection_pathway_end + (end_left_dir * half_edge_connection_margin);
+
+				vertex_array.push_back(right_end_pos);
+				vertex_array.push_back(left_start_pos);
+				vertex_array.push_back(right_start_pos);
+
+				vertex_array.push_back(left_end_pos);
+				vertex_array.push_back(right_end_pos);
+				vertex_array.push_back(right_start_pos);
+			}
+		}
+	}
+
+	if (vertex_array.is_empty()) {
+		return;
+	}
+
+	Ref&lt;StandardMaterial3D&gt; edge_connections_material = NavigationServer3D::get_singleton()-&gt;get_debug_navigation_edge_connections_material();
+
+	Array mesh_array;
+	mesh_array.resize(Mesh::ARRAY_MAX);
+	mesh_array[Mesh::ARRAY_VERTEX] = vertex_array;
+
+	g.navigation_debug_edge_connections_mesh-&gt;add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, mesh_array);
+	g.navigation_debug_edge_connections_mesh-&gt;surface_set_material(0, edge_connections_material);
+
+	RS::get_singleton()-&gt;instance_set_base(g.navigation_debug_edge_connections_instance, g.navigation_debug_edge_connections_mesh-&gt;get_rid());
+	RS::get_singleton()-&gt;instance_set_visible(g.navigation_debug_edge_connections_instance, is_visible_in_tree());
+	if (is_inside_tree()) {
+		RS::get_singleton()-&gt;instance_set_scenario(g.navigation_debug_edge_connections_instance, get_world_3d()-&gt;get_scenario());
+	}
+
+	bool enable_edge_connections = NavigationServer3D::get_singleton()-&gt;get_debug_navigation_enable_edge_connections();
+	if (!enable_edge_connections) {
+		RS::get_singleton()-&gt;instance_set_visible(g.navigation_debug_edge_connections_instance, false);
+	}
+}</pre></details></section></main></html>

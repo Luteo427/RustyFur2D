@@ -1,0 +1,334 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/jolt_physics/objects/jolt_shaped_object_3d.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/jolt_physics/objects/jolt_shaped_object_3d.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool JoltShapedObject3D::_is_big() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L42-L45">Строки 42–45</a> · Объявление или определение<p>Выражения возврата · <code>get_aabb().get_longest_axis_size() &gt;= 1000.0f</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::_is_big</code></p><details><summary>Текст исходника</summary><pre>bool JoltShapedObject3D::_is_big() const {
+	// This number is completely arbitrary, and mostly just needs to capture `WorldBoundaryShape3D`, which needs to be kept out of the normal broadphase layers.
+	return get_aabb().get_longest_axis_size() &gt;= 1000.0f;
+}</pre></details></section><section><h2 id="f1"><code>JPH::ShapeRefC JoltShapedObject3D::_try_build_shape(bool p_optimize_compound)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L47-L80">Строки 47–80</a> · Объявление или определение<p>Выражения возврата · <code>nullptr</code>, <code>result</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::_try_build_shape</code>, <code>shape.is_enabled</code>, <code>shape.try_build</code>, <code>JoltShape3D::with_center_of_mass</code>, <code>JoltShape3D::with_scale</code>, <code>JoltShape3D::with_double_sided</code></p><details><summary>Текст исходника</summary><pre>JPH::ShapeRefC JoltShapedObject3D::_try_build_shape(bool p_optimize_compound) {
+	int built_shapes = 0;
+
+	for (JoltShapeInstance3D &amp;shape : shapes) {
+		if (shape.is_enabled() &amp;&amp; shape.try_build()) {
+			built_shapes += 1;
+		}
+	}
+
+	if (unlikely(built_shapes == 0)) {
+		return nullptr;
+	}
+
+	JPH::ShapeRefC result = built_shapes == 1 ? _try_build_single_shape() : _try_build_compound_shape(p_optimize_compound);
+	if (unlikely(result == nullptr)) {
+		return nullptr;
+	}
+
+	if (has_custom_center_of_mass()) {
+		result = JoltShape3D::with_center_of_mass(result, get_center_of_mass_custom());
+	}
+
+	if (scale != Vector3(1, 1, 1)) {
+		Vector3 actual_scale = scale;
+		JOLT_ENSURE_SCALE_VALID(result, actual_scale, vformat(&quot;Failed to correctly scale body &#x27;%s&#x27;.&quot;, to_string()));
+		result = JoltShape3D::with_scale(result, actual_scale);
+	}
+
+	if (is_area()) {
+		result = JoltShape3D::with_double_sided(result, true);
+	}
+
+	return result;
+}</pre></details></section><section><h2 id="f2"><code>JPH::ShapeRefC JoltShapedObject3D::_try_build_single_shape()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L82-L108">Строки 82–108</a> · Объявление или определение<p>Выражения возврата · <code>jolt_sub_shape</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::_try_build_single_shape</code>, <code>shapes.size</code>, <code>sub_shape.is_enabled</code>, <code>sub_shape.is_built</code>, <code>sub_shape.get_jolt_ref</code>, <code>sub_shape.get_scale</code>, <code>sub_shape.get_transform_unscaled</code>, <code>JoltShape3D::with_scale</code></p><details><summary>Текст исходника</summary><pre>JPH::ShapeRefC JoltShapedObject3D::_try_build_single_shape() {
+	for (int shape_index = 0; shape_index &lt; (int)shapes.size(); ++shape_index) {
+		const JoltShapeInstance3D &amp;sub_shape = shapes[shape_index];
+
+		if (!sub_shape.is_enabled() || !sub_shape.is_built()) {
+			continue;
+		}
+
+		JPH::ShapeRefC jolt_sub_shape = sub_shape.get_jolt_ref();
+
+		Vector3 sub_shape_scale = sub_shape.get_scale();
+		const Transform3D sub_shape_transform = sub_shape.get_transform_unscaled();
+
+		if (sub_shape_scale != Vector3(1, 1, 1)) {
+			JOLT_ENSURE_SCALE_VALID(jolt_sub_shape, sub_shape_scale, vformat(&quot;Failed to correctly scale shape at index %d in body &#x27;%s&#x27;.&quot;, shape_index, to_string()));
+			jolt_sub_shape = JoltShape3D::with_scale(jolt_sub_shape, sub_shape_scale);
+		}
+
+		if (sub_shape_transform != Transform3D()) {
+			jolt_sub_shape = JoltShape3D::with_basis_origin(jolt_sub_shape, sub_shape_transform.basis, sub_shape_transform.origin);
+		}
+
+		return jolt_sub_shape;
+	}
+
+	return nullptr;
+}</pre></details></section><section><h2 id="f3"><code>JPH::ShapeRefC JoltShapedObject3D::_try_build_compound_shape(bool p_optimize)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L110-L141">Строки 110–141</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(shape_result.HasError(), nullptr, vformat(&quot;Failed to create compound shape for body &#x27;%s&#x27;. It returned the following error: &#x27;%s&#x27;.&quot;, to_string(), to_godot(shape_result.GetError())));</code></p><p>Выражения возврата · <code>shape_result.Get()</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::_try_build_compound_shape</code>, <code>mSubShapes.reserve</code>, <code>shapes.size</code>, <code>sub_shape.is_enabled</code>, <code>sub_shape.is_built</code>, <code>sub_shape.get_jolt_ref</code>, <code>sub_shape.get_scale</code>, <code>sub_shape.get_transform_unscaled</code></p><details><summary>Текст исходника</summary><pre>JPH::ShapeRefC JoltShapedObject3D::_try_build_compound_shape(bool p_optimize) {
+	JPH::StaticCompoundShapeSettings static_compound_shape_settings;
+	JPH::MutableCompoundShapeSettings mutable_compound_shape_settings;
+	JPH::CompoundShapeSettings *compound_shape_settings = p_optimize ? static_cast&lt;JPH::CompoundShapeSettings *&gt;(&amp;static_compound_shape_settings) : static_cast&lt;JPH::CompoundShapeSettings *&gt;(&amp;mutable_compound_shape_settings);
+
+	compound_shape_settings-&gt;mSubShapes.reserve((size_t)shapes.size());
+
+	for (int shape_index = 0; shape_index &lt; (int)shapes.size(); ++shape_index) {
+		const JoltShapeInstance3D &amp;sub_shape = shapes[shape_index];
+
+		if (!sub_shape.is_enabled() || !sub_shape.is_built()) {
+			continue;
+		}
+
+		JPH::ShapeRefC jolt_sub_shape = sub_shape.get_jolt_ref();
+
+		Vector3 sub_shape_scale = sub_shape.get_scale();
+		const Transform3D sub_shape_transform = sub_shape.get_transform_unscaled();
+
+		if (sub_shape_scale != Vector3(1, 1, 1)) {
+			JOLT_ENSURE_SCALE_VALID(jolt_sub_shape, sub_shape_scale, vformat(&quot;Failed to correctly scale shape at index %d for body &#x27;%s&#x27;.&quot;, shape_index, to_string()));
+			jolt_sub_shape = JoltShape3D::with_scale(jolt_sub_shape, sub_shape_scale);
+		}
+
+		compound_shape_settings-&gt;AddShape(to_jolt(sub_shape_transform.origin), to_jolt(sub_shape_transform.basis), jolt_sub_shape);
+	}
+
+	const JPH::ShapeSettings::ShapeResult shape_result = p_optimize ? static_compound_shape_settings.Create(space-&gt;get_temp_allocator()) : mutable_compound_shape_settings.Create();
+	ERR_FAIL_COND_V_MSG(shape_result.HasError(), nullptr, vformat(&quot;Failed to create compound shape for body &#x27;%s&#x27;. It returned the following error: &#x27;%s&#x27;.&quot;, to_string(), to_godot(shape_result.GetError())));
+
+	return shape_result.Get();
+}</pre></details></section><section><h2 id="f4"><code>void JoltShapedObject3D::_enqueue_shapes_changed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L143-L147">Строки 143–147</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltShapedObject3D::_enqueue_shapes_changed</code>, <code>space-&gt;enqueue_shapes_changed</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::_enqueue_shapes_changed() {
+	if (space != nullptr) {
+		space-&gt;enqueue_shapes_changed(&amp;shapes_changed_element);
+	}
+}</pre></details></section><section><h2 id="f5"><code>void JoltShapedObject3D::_dequeue_shapes_changed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L149-L153">Строки 149–153</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltShapedObject3D::_dequeue_shapes_changed</code>, <code>space-&gt;dequeue_shapes_changed</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::_dequeue_shapes_changed() {
+	if (space != nullptr) {
+		space-&gt;dequeue_shapes_changed(&amp;shapes_changed_element);
+	}
+}</pre></details></section><section><h2 id="f6"><code>void JoltShapedObject3D::_enqueue_needs_optimization()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L155-L159">Строки 155–159</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltShapedObject3D::_enqueue_needs_optimization</code>, <code>space-&gt;enqueue_needs_optimization</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::_enqueue_needs_optimization() {
+	if (space != nullptr) {
+		space-&gt;enqueue_needs_optimization(&amp;needs_optimization_element);
+	}
+}</pre></details></section><section><h2 id="f7"><code>void JoltShapedObject3D::_dequeue_needs_optimization()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L161-L165">Строки 161–165</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltShapedObject3D::_dequeue_needs_optimization</code>, <code>space-&gt;dequeue_needs_optimization</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::_dequeue_needs_optimization() {
+	if (space != nullptr) {
+		space-&gt;dequeue_needs_optimization(&amp;needs_optimization_element);
+	}
+}</pre></details></section><section><h2 id="f8"><code>void JoltShapedObject3D::_shapes_changed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L167-L169">Строки 167–169</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltShapedObject3D::_shapes_changed</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::_shapes_changed() {
+	commit_shapes(false);
+}</pre></details></section><section><h2 id="f9"><code>void JoltShapedObject3D::_shapes_committed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L171-L173">Строки 171–173</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltShapedObject3D::_shapes_committed</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::_shapes_committed() {
+	_update_object_layer();
+}</pre></details></section><section><h2 id="f10"><code>void JoltShapedObject3D::_space_changing()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L175-L186">Строки 175–186</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltShapedObject3D::_space_changing</code>, <code>JoltObject3D::_space_changing</code>, <code>JPH::BodyCreationSettings</code>, <code>jolt_body-&gt;GetBodyCreationSettings</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::_space_changing() {
+	JoltObject3D::_space_changing();
+
+	_dequeue_shapes_changed();
+	_dequeue_needs_optimization();
+
+	previous_jolt_shape = nullptr;
+
+	if (in_space()) {
+		jolt_settings = new JPH::BodyCreationSettings(jolt_body-&gt;GetBodyCreationSettings());
+	}
+}</pre></details></section><section><h2 id="f11"><code>JoltShapedObject3D::JoltShapedObject3D(ObjectType p_object_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L188-L197">Строки 188–197</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltShapedObject3D::JoltShapedObject3D</code></p><details><summary>Текст исходника</summary><pre>JoltShapedObject3D::JoltShapedObject3D(ObjectType p_object_type) :
+		JoltObject3D(p_object_type),
+		shapes_changed_element(this),
+		needs_optimization_element(this) {
+	jolt_settings-&gt;mAllowSleeping = true;
+	jolt_settings-&gt;mFriction = 1.0f;
+	jolt_settings-&gt;mRestitution = 0.0f;
+	jolt_settings-&gt;mLinearDamping = 0.0f;
+	jolt_settings-&gt;mAngularDamping = 0.0f;
+}</pre></details></section><section><h2 id="f12"><code>JoltShapedObject3D::~JoltShapedObject3D()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L199-L204">Строки 199–204</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>JoltShapedObject3D::~JoltShapedObject3D() {
+	if (jolt_settings != nullptr) {
+		delete jolt_settings;
+		jolt_settings = nullptr;
+	}
+}</pre></details></section><section><h2 id="f13"><code>Transform3D JoltShapedObject3D::get_transform_unscaled() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L206-L212">Строки 206–212</a> · Объявление или определение<p>Выражения возврата · <code>Transform3D(to_godot(jolt_settings-&gt;mRotation), to_godot(jolt_settings-&gt;mPosition))</code>, <code>Transform3D(to_godot(jolt_body-&gt;GetRotation()), to_godot(jolt_body-&gt;GetPosition()))</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_transform_unscaled</code>, <code>jolt_body-&gt;GetRotation</code>, <code>jolt_body-&gt;GetPosition</code></p><details><summary>Текст исходника</summary><pre>Transform3D JoltShapedObject3D::get_transform_unscaled() const {
+	if (!in_space()) {
+		return Transform3D(to_godot(jolt_settings-&gt;mRotation), to_godot(jolt_settings-&gt;mPosition));
+	} else {
+		return Transform3D(to_godot(jolt_body-&gt;GetRotation()), to_godot(jolt_body-&gt;GetPosition()));
+	}
+}</pre></details></section><section><h2 id="f14"><code>Transform3D JoltShapedObject3D::get_transform_scaled() const</code></h2><p>Возвращает <code>get_transform_unscaled().scaled_local(scale)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L214-L216">Строки 214–216</a> · Объявление или определение<p>Выражения возврата · <code>get_transform_unscaled().scaled_local(scale)</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_transform_scaled</code></p><details><summary>Текст исходника</summary><pre>Transform3D JoltShapedObject3D::get_transform_scaled() const {
+	return get_transform_unscaled().scaled_local(scale);
+}</pre></details></section><section><h2 id="f15"><code>Basis JoltShapedObject3D::get_basis() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L218-L224">Строки 218–224</a> · Объявление или определение<p>Выражения возврата · <code>to_godot(jolt_settings-&gt;mRotation)</code>, <code>to_godot(jolt_body-&gt;GetRotation())</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_basis</code>, <code>jolt_body-&gt;GetRotation</code></p><details><summary>Текст исходника</summary><pre>Basis JoltShapedObject3D::get_basis() const {
+	if (!in_space()) {
+		return to_godot(jolt_settings-&gt;mRotation);
+	} else {
+		return to_godot(jolt_body-&gt;GetRotation());
+	}
+}</pre></details></section><section><h2 id="f16"><code>Vector3 JoltShapedObject3D::get_position() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L226-L232">Строки 226–232</a> · Объявление или определение<p>Выражения возврата · <code>to_godot(jolt_settings-&gt;mPosition)</code>, <code>to_godot(jolt_body-&gt;GetPosition())</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_position</code>, <code>jolt_body-&gt;GetPosition</code></p><details><summary>Текст исходника</summary><pre>Vector3 JoltShapedObject3D::get_position() const {
+	if (!in_space()) {
+		return to_godot(jolt_settings-&gt;mPosition);
+	} else {
+		return to_godot(jolt_body-&gt;GetPosition());
+	}
+}</pre></details></section><section><h2 id="f17"><code>Vector3 JoltShapedObject3D::get_center_of_mass() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L234-L237">Строки 234–237</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(!in_space(), Vector3(), vformat(&quot;Failed to retrieve center-of-mass of &#x27;%s&#x27;. Doing so without a physics space is not supported when using Jolt Physics. If this relates to a node, try adding the node to a scene tree first.&quot;, to_string()));</code></p><p>Выражения возврата · <code>to_godot(jolt_body-&gt;GetCenterOfMassPosition())</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_center_of_mass</code>, <code>jolt_body-&gt;GetCenterOfMassPosition</code></p><details><summary>Текст исходника</summary><pre>Vector3 JoltShapedObject3D::get_center_of_mass() const {
+	ERR_FAIL_COND_V_MSG(!in_space(), Vector3(), vformat(&quot;Failed to retrieve center-of-mass of &#x27;%s&#x27;. Doing so without a physics space is not supported when using Jolt Physics. If this relates to a node, try adding the node to a scene tree first.&quot;, to_string()));
+	return to_godot(jolt_body-&gt;GetCenterOfMassPosition());
+}</pre></details></section><section><h2 id="f18"><code>Vector3 JoltShapedObject3D::get_center_of_mass_relative() const</code></h2><p>Возвращает <code>get_center_of_mass() - get_position()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L239-L241">Строки 239–241</a> · Объявление или определение<p>Выражения возврата · <code>get_center_of_mass() - get_position()</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_center_of_mass_relative</code></p><details><summary>Текст исходника</summary><pre>Vector3 JoltShapedObject3D::get_center_of_mass_relative() const {
+	return get_center_of_mass() - get_position();
+}</pre></details></section><section><h2 id="f19"><code>Vector3 JoltShapedObject3D::get_center_of_mass_local() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L243-L247">Строки 243–247</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V_MSG(space, Vector3(), vformat(&quot;Failed to retrieve local center-of-mass of &#x27;%s&#x27;. Doing so without a physics space is not supported when using Jolt Physics. If this relates to a node, try adding the node to a scene tree first.&quot;, to_string()));</code></p><p>Выражения возврата · <code>get_transform_scaled().xform_inv(get_center_of_mass())</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_center_of_mass_local</code></p><details><summary>Текст исходника</summary><pre>Vector3 JoltShapedObject3D::get_center_of_mass_local() const {
+	ERR_FAIL_NULL_V_MSG(space, Vector3(), vformat(&quot;Failed to retrieve local center-of-mass of &#x27;%s&#x27;. Doing so without a physics space is not supported when using Jolt Physics. If this relates to a node, try adding the node to a scene tree first.&quot;, to_string()));
+
+	return get_transform_scaled().xform_inv(get_center_of_mass());
+}</pre></details></section><section><h2 id="f20"><code>Vector3 JoltShapedObject3D::get_linear_velocity() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L249-L255">Строки 249–255</a> · Объявление или определение<p>Выражения возврата · <code>to_godot(jolt_settings-&gt;mLinearVelocity)</code>, <code>to_godot(jolt_body-&gt;GetLinearVelocity())</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_linear_velocity</code>, <code>jolt_body-&gt;GetLinearVelocity</code></p><details><summary>Текст исходника</summary><pre>Vector3 JoltShapedObject3D::get_linear_velocity() const {
+	if (!in_space()) {
+		return to_godot(jolt_settings-&gt;mLinearVelocity);
+	} else {
+		return to_godot(jolt_body-&gt;GetLinearVelocity());
+	}
+}</pre></details></section><section><h2 id="f21"><code>Vector3 JoltShapedObject3D::get_angular_velocity() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L257-L263">Строки 257–263</a> · Объявление или определение<p>Выражения возврата · <code>to_godot(jolt_settings-&gt;mAngularVelocity)</code>, <code>to_godot(jolt_body-&gt;GetAngularVelocity())</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_angular_velocity</code>, <code>jolt_body-&gt;GetAngularVelocity</code></p><details><summary>Текст исходника</summary><pre>Vector3 JoltShapedObject3D::get_angular_velocity() const {
+	if (!in_space()) {
+		return to_godot(jolt_settings-&gt;mAngularVelocity);
+	} else {
+		return to_godot(jolt_body-&gt;GetAngularVelocity());
+	}
+}</pre></details></section><section><h2 id="f22"><code>AABB JoltShapedObject3D::get_aabb() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L265-L281">Строки 265–281</a> · Объявление или определение<p>Выражения возврата · <code>get_transform_scaled().xform(result)</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_aabb</code>, <code>shape.is_disabled</code>, <code>shape.get_aabb</code>, <code>result.merge_with</code></p><details><summary>Текст исходника</summary><pre>AABB JoltShapedObject3D::get_aabb() const {
+	AABB result;
+
+	for (const JoltShapeInstance3D &amp;shape : shapes) {
+		if (shape.is_disabled()) {
+			continue;
+		}
+
+		if (result == AABB()) {
+			result = shape.get_aabb();
+		} else {
+			result.merge_with(shape.get_aabb());
+		}
+	}
+
+	return get_transform_scaled().xform(result);
+}</pre></details></section><section><h2 id="f23"><code>JPH::ShapeRefC JoltShapedObject3D::build_shapes(bool p_optimize_compound)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L283-L295">Строки 283–295</a> · Объявление или определение<p>Выражения возврата · <code>new_shape</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::build_shapes</code>, <code>JPH::EmptyShape</code></p><details><summary>Текст исходника</summary><pre>JPH::ShapeRefC JoltShapedObject3D::build_shapes(bool p_optimize_compound) {
+	JPH::ShapeRefC new_shape = _try_build_shape(p_optimize_compound);
+
+	if (new_shape == nullptr) {
+		if (has_custom_center_of_mass()) {
+			new_shape = new JPH::EmptyShape(to_jolt(get_center_of_mass_custom()));
+		} else {
+			new_shape = new JPH::EmptyShape();
+		}
+	}
+
+	return new_shape;
+}</pre></details></section><section><h2 id="f24"><code>void JoltShapedObject3D::commit_shapes(bool p_optimize_compound)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L297-L325">Строки 297–325</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltShapedObject3D::commit_shapes</code>, <code>space-&gt;get_body_iface</code>, <code>jolt_body-&gt;GetID</code>, <code>jolt_shape-&gt;GetType</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::commit_shapes(bool p_optimize_compound) {
+	if (!in_space()) {
+		_shapes_committed();
+		return;
+	}
+
+	JPH::ShapeRefC new_shape = build_shapes(p_optimize_compound);
+	if (new_shape == jolt_shape) {
+		return;
+	}
+
+	if (previous_jolt_shape == nullptr) {
+		previous_jolt_shape = jolt_shape;
+	}
+
+	jolt_shape = new_shape;
+
+	space-&gt;get_body_iface().SetShape(jolt_body-&gt;GetID(), jolt_shape, false, JPH::EActivation::DontActivate);
+
+	_enqueue_shapes_changed();
+
+	if (!p_optimize_compound &amp;&amp; jolt_shape-&gt;GetType() == JPH::EShapeType::Compound) {
+		_enqueue_needs_optimization();
+	} else {
+		_dequeue_needs_optimization();
+	}
+
+	_shapes_committed();
+}</pre></details></section><section><h2 id="f25"><code>void JoltShapedObject3D::add_shape(JoltShape3D * p_shape,Transform3D p_transform,bool p_disabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L327-L336">Строки 327–336</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltShapedObject3D::add_shape</code>, <code>shapes.size</code>, <code>JoltMath::decompose</code>, <code>shapes.push_back</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::add_shape(JoltShape3D *p_shape, Transform3D p_transform, bool p_disabled) {
+	JOLT_ENSURE_SCALE_NOT_ZERO(p_transform, vformat(&quot;An invalid transform was passed when adding shape at index %d to physics body &#x27;%s&#x27;.&quot;, shapes.size(), to_string()));
+
+	Vector3 shape_scale;
+	JoltMath::decompose(p_transform, shape_scale);
+
+	shapes.push_back(JoltShapeInstance3D(this, p_shape, p_transform, shape_scale, p_disabled));
+
+	_shapes_changed();
+}</pre></details></section><section><h2 id="f26"><code>void JoltShapedObject3D::remove_shape(const JoltShape3D * p_shape)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L338-L346">Строки 338–346</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltShapedObject3D::remove_shape</code>, <code>shapes.size</code>, <code>shapes.remove_at</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::remove_shape(const JoltShape3D *p_shape) {
+	for (int i = shapes.size() - 1; i &gt;= 0; i--) {
+		if (shapes[i].get_shape() == p_shape) {
+			shapes.remove_at(i);
+		}
+	}
+
+	_shapes_changed();
+}</pre></details></section><section><h2 id="f27"><code>void JoltShapedObject3D::remove_shape(int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L348-L353">Строки 348–353</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_index, (int)shapes.size());</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::remove_shape</code>, <code>shapes.size</code>, <code>shapes.remove_at</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::remove_shape(int p_index) {
+	ERR_FAIL_INDEX(p_index, (int)shapes.size());
+	shapes.remove_at(p_index);
+
+	_shapes_changed();
+}</pre></details></section><section><h2 id="f28"><code>JoltShape3D * JoltShapedObject3D::get_shape(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L355-L358">Строки 355–358</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_index, (int)shapes.size(), nullptr);</code></p><p>Выражения возврата · <code>shapes[p_index].get_shape()</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_shape</code>, <code>shapes.size</code></p><details><summary>Текст исходника</summary><pre>JoltShape3D *JoltShapedObject3D::get_shape(int p_index) const {
+	ERR_FAIL_INDEX_V(p_index, (int)shapes.size(), nullptr);
+	return shapes[p_index].get_shape();
+}</pre></details></section><section><h2 id="f29"><code>void JoltShapedObject3D::set_shape(int p_index,JoltShape3D * p_shape)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L360-L365">Строки 360–365</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_index, (int)shapes.size());</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::set_shape</code>, <code>shapes.size</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::set_shape(int p_index, JoltShape3D *p_shape) {
+	ERR_FAIL_INDEX(p_index, (int)shapes.size());
+	shapes[p_index] = JoltShapeInstance3D(this, p_shape);
+
+	_shapes_changed();
+}</pre></details></section><section><h2 id="f30"><code>void JoltShapedObject3D::clear_shapes()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L367-L371">Строки 367–371</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltShapedObject3D::clear_shapes</code>, <code>shapes.clear</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::clear_shapes() {
+	shapes.clear();
+
+	_shapes_changed();
+}</pre></details></section><section><h2 id="f31"><code>void JoltShapedObject3D::clear_previous_shape()</code></h2><p>Записывает <code>nullptr</code> в <code>previous_jolt_shape</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L373-L375">Строки 373–375</a> · Объявление или определение<p>Вызовы в исходнике · <code>JoltShapedObject3D::clear_previous_shape</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::clear_previous_shape() {
+	previous_jolt_shape = nullptr;
+}</pre></details></section><section><h2 id="f32"><code>int JoltShapedObject3D::find_shape_index(uint32_t p_shape_instance_id) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L377-L385">Строки 377–385</a> · Объявление или определение<p>Выражения возврата · <code>i</code>, <code>-1</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::find_shape_index</code>, <code>shapes.size</code></p><details><summary>Текст исходника</summary><pre>int JoltShapedObject3D::find_shape_index(uint32_t p_shape_instance_id) const {
+	for (int i = 0; i &lt; (int)shapes.size(); ++i) {
+		if (shapes[i].get_id() == p_shape_instance_id) {
+			return i;
+		}
+	}
+
+	return -1;
+}</pre></details></section><section><h2 id="f33"><code>int JoltShapedObject3D::find_shape_index(const JPH::SubShapeID &amp; p_sub_shape_id) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L387-L390">Строки 387–390</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(jolt_shape, -1);</code></p><p>Выражения возврата · <code>find_shape_index((uint32_t)jolt_shape-&gt;GetSubShapeUserData(p_sub_shape_id))</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::find_shape_index</code>, <code>jolt_shape-&gt;GetSubShapeUserData</code></p><details><summary>Текст исходника</summary><pre>int JoltShapedObject3D::find_shape_index(const JPH::SubShapeID &amp;p_sub_shape_id) const {
+	ERR_FAIL_NULL_V(jolt_shape, -1);
+	return find_shape_index((uint32_t)jolt_shape-&gt;GetSubShapeUserData(p_sub_shape_id));
+}</pre></details></section><section><h2 id="f34"><code>JoltShape3D * JoltShapedObject3D::find_shape(uint32_t p_shape_instance_id) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L392-L395">Строки 392–395</a> · Объявление или определение<p>Выражения возврата · <code>shape_index != -1 ? shapes[shape_index].get_shape() : nullptr</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::find_shape</code></p><details><summary>Текст исходника</summary><pre>JoltShape3D *JoltShapedObject3D::find_shape(uint32_t p_shape_instance_id) const {
+	const int shape_index = find_shape_index(p_shape_instance_id);
+	return shape_index != -1 ? shapes[shape_index].get_shape() : nullptr;
+}</pre></details></section><section><h2 id="f35"><code>JoltShape3D * JoltShapedObject3D::find_shape(const JPH::SubShapeID &amp; p_sub_shape_id) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L397-L400">Строки 397–400</a> · Объявление или определение<p>Выражения возврата · <code>shape_index != -1 ? shapes[shape_index].get_shape() : nullptr</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::find_shape</code></p><details><summary>Текст исходника</summary><pre>JoltShape3D *JoltShapedObject3D::find_shape(const JPH::SubShapeID &amp;p_sub_shape_id) const {
+	const int shape_index = find_shape_index(p_sub_shape_id);
+	return shape_index != -1 ? shapes[shape_index].get_shape() : nullptr;
+}</pre></details></section><section><h2 id="f36"><code>Transform3D JoltShapedObject3D::get_shape_transform_unscaled(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L402-L405">Строки 402–405</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_index, (int)shapes.size(), Transform3D());</code></p><p>Выражения возврата · <code>shapes[p_index].get_transform_unscaled()</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_shape_transform_unscaled</code>, <code>shapes.size</code></p><details><summary>Текст исходника</summary><pre>Transform3D JoltShapedObject3D::get_shape_transform_unscaled(int p_index) const {
+	ERR_FAIL_INDEX_V(p_index, (int)shapes.size(), Transform3D());
+	return shapes[p_index].get_transform_unscaled();
+}</pre></details></section><section><h2 id="f37"><code>Transform3D JoltShapedObject3D::get_shape_transform_scaled(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L407-L410">Строки 407–410</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_index, (int)shapes.size(), Transform3D());</code></p><p>Выражения возврата · <code>shapes[p_index].get_transform_scaled()</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_shape_transform_scaled</code>, <code>shapes.size</code></p><details><summary>Текст исходника</summary><pre>Transform3D JoltShapedObject3D::get_shape_transform_scaled(int p_index) const {
+	ERR_FAIL_INDEX_V(p_index, (int)shapes.size(), Transform3D());
+	return shapes[p_index].get_transform_scaled();
+}</pre></details></section><section><h2 id="f38"><code>void JoltShapedObject3D::set_shape_transform(int p_index,Transform3D p_transform)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L412-L429">Строки 412–429</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_index, (int)shapes.size());</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::set_shape_transform</code>, <code>shapes.size</code>, <code>JoltMath::decompose</code>, <code>shape.get_transform_unscaled</code>, <code>shape.get_scale</code>, <code>shape.set_transform</code>, <code>shape.set_scale</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::set_shape_transform(int p_index, Transform3D p_transform) {
+	ERR_FAIL_INDEX(p_index, (int)shapes.size());
+	JOLT_ENSURE_SCALE_NOT_ZERO(p_transform, &quot;Failed to correctly set transform for shape at index %d in body &#x27;%s&#x27;.&quot;);
+
+	Vector3 new_scale;
+	JoltMath::decompose(p_transform, new_scale);
+
+	JoltShapeInstance3D &amp;shape = shapes[p_index];
+
+	if (shape.get_transform_unscaled() == p_transform &amp;&amp; shape.get_scale() == new_scale) {
+		return;
+	}
+
+	shape.set_transform(p_transform);
+	shape.set_scale(new_scale);
+
+	_shapes_changed();
+}</pre></details></section><section><h2 id="f39"><code>Vector3 JoltShapedObject3D::get_shape_scale(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L431-L434">Строки 431–434</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_index, (int)shapes.size(), Vector3());</code></p><p>Выражения возврата · <code>shapes[p_index].get_scale()</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::get_shape_scale</code>, <code>shapes.size</code></p><details><summary>Текст исходника</summary><pre>Vector3 JoltShapedObject3D::get_shape_scale(int p_index) const {
+	ERR_FAIL_INDEX_V(p_index, (int)shapes.size(), Vector3());
+	return shapes[p_index].get_scale();
+}</pre></details></section><section><h2 id="f40"><code>bool JoltShapedObject3D::is_shape_disabled(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L436-L439">Строки 436–439</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_index, (int)shapes.size(), false);</code></p><p>Выражения возврата · <code>shapes[p_index].is_disabled()</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::is_shape_disabled</code>, <code>shapes.size</code></p><details><summary>Текст исходника</summary><pre>bool JoltShapedObject3D::is_shape_disabled(int p_index) const {
+	ERR_FAIL_INDEX_V(p_index, (int)shapes.size(), false);
+	return shapes[p_index].is_disabled();
+}</pre></details></section><section><h2 id="f41"><code>void JoltShapedObject3D::set_shape_disabled(int p_index,bool p_disabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/jolt_physics/objects/jolt_shaped_object_3d.cpp#L441-L457">Строки 441–457</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_index, (int)shapes.size());</code></p><p>Вызовы в исходнике · <code>JoltShapedObject3D::set_shape_disabled</code>, <code>shapes.size</code>, <code>shape.is_disabled</code>, <code>shape.disable</code>, <code>shape.enable</code></p><details><summary>Текст исходника</summary><pre>void JoltShapedObject3D::set_shape_disabled(int p_index, bool p_disabled) {
+	ERR_FAIL_INDEX(p_index, (int)shapes.size());
+
+	JoltShapeInstance3D &amp;shape = shapes[p_index];
+
+	if (shape.is_disabled() == p_disabled) {
+		return;
+	}
+
+	if (p_disabled) {
+		shape.disable();
+	} else {
+		shape.enable();
+	}
+
+	_shapes_changed();
+}</pre></details></section></main></html>

@@ -1,0 +1,742 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/gles3/shader_gles3.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/gles3/shader_gles3.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp">Файл в релизе</a><section><h2 id="f0"><code>String _mkid(const String &amp; p_id)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L44-L47">Строки 44–47</a> · Объявление или определение<p>Выражения возврата · <code>id.replace(&quot;__&quot;, &quot;_dus_&quot;)</code></p><p>Вызовы в исходнике · <code>p_id.replace</code>, <code>id.replace</code></p><details><summary>Текст исходника</summary><pre>static String _mkid(const String &amp;p_id) {
+	String id = &quot;m_&quot; + p_id.replace(&quot;__&quot;, &quot;_dus_&quot;);
+	return id.replace(&quot;__&quot;, &quot;_dus_&quot;); //doubleunderscore is reserved in glsl
+}</pre></details></section><section><h2 id="f1"><code>void ShaderGLES3::_add_stage(const char * p_code,StageType p_stage_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L49-L103">Строки 49–103</a> · Объявление или определение<p>Вызовы в исходнике · <code>ShaderGLES3::_add_stage</code>, <code>String::utf8</code>, <code>lines.size</code>, <code>l.begins_with</code>, <code>l.replace_first</code>, <code>text.utf8</code>, <code>chunks.push_back</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::_add_stage(const char *p_code, StageType p_stage_type) {
+	Vector&lt;String&gt; lines = String::utf8(p_code).split(&quot;\n&quot;);
+
+	String text;
+
+	for (int i = 0; i &lt; lines.size(); i++) {
+		const String &amp;l = lines[i];
+		bool push_chunk = false;
+
+		StageTemplate::Chunk chunk;
+
+		if (l.begins_with(&quot;#GLOBALS&quot;)) {
+			switch (p_stage_type) {
+				case STAGE_TYPE_VERTEX:
+					chunk.type = StageTemplate::Chunk::TYPE_VERTEX_GLOBALS;
+					break;
+				case STAGE_TYPE_FRAGMENT:
+					chunk.type = StageTemplate::Chunk::TYPE_FRAGMENT_GLOBALS;
+					break;
+				default: {
+				}
+			}
+
+			push_chunk = true;
+		} else if (l.begins_with(&quot;#MATERIAL_UNIFORMS&quot;)) {
+			chunk.type = StageTemplate::Chunk::TYPE_MATERIAL_UNIFORMS;
+			push_chunk = true;
+		} else if (l.begins_with(&quot;#CODE&quot;)) {
+			chunk.type = StageTemplate::Chunk::TYPE_CODE;
+			push_chunk = true;
+			chunk.code = l.replace_first(&quot;#CODE&quot;, String()).remove_char(&#x27;:&#x27;).strip_edges().to_upper();
+		} else {
+			text += l + &quot;\n&quot;;
+		}
+
+		if (push_chunk) {
+			if (text != String()) {
+				StageTemplate::Chunk text_chunk;
+				text_chunk.type = StageTemplate::Chunk::TYPE_TEXT;
+				text_chunk.text = text.utf8();
+				stage_templates[p_stage_type].chunks.push_back(text_chunk);
+				text = String();
+			}
+			stage_templates[p_stage_type].chunks.push_back(chunk);
+		}
+
+		if (text != String()) {
+			StageTemplate::Chunk text_chunk;
+			text_chunk.type = StageTemplate::Chunk::TYPE_TEXT;
+			text_chunk.text = text.utf8();
+			stage_templates[p_stage_type].chunks.push_back(text_chunk);
+			text = String();
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>void ShaderGLES3::_setup(const char * p_vertex_code,const char * p_fragment_code,const char * p_name,int p_uniform_count,const char ** p_uniform_names,int p_ubo_count,const UBOPair * p_ubos,int p_feedback_count,const Feedback * p_feedback,int p_texture_count,const TexUnitPair * p_tex_units,int p_specialization_count,const Specialization * p_specializations,int p_variant_count,const char ** p_variants)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L105-L149">Строки 105–149</a> · Объявление или определение<p>Вызовы в исходнике · <code>ShaderGLES3::_setup</code>, <code>tohash.append</code>, <code>String::utf8</code>, <code>vendor.is_empty</code>, <code>renderer.is_empty</code>, <code>version.is_empty</code>, <code>tohash.as_string</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::_setup(const char *p_vertex_code, const char *p_fragment_code, const char *p_name, int p_uniform_count, const char **p_uniform_names, int p_ubo_count, const UBOPair *p_ubos, int p_feedback_count, const Feedback *p_feedback, int p_texture_count, const TexUnitPair *p_tex_units, int p_specialization_count, const Specialization *p_specializations, int p_variant_count, const char **p_variants) {
+	name = p_name;
+
+	if (p_vertex_code) {
+		_add_stage(p_vertex_code, STAGE_TYPE_VERTEX);
+	}
+	if (p_fragment_code) {
+		_add_stage(p_fragment_code, STAGE_TYPE_FRAGMENT);
+	}
+
+	uniform_names = p_uniform_names;
+	uniform_count = p_uniform_count;
+	ubo_pairs = p_ubos;
+	ubo_count = p_ubo_count;
+	texunit_pairs = p_tex_units;
+	texunit_pair_count = p_texture_count;
+	specializations = p_specializations;
+	specialization_count = p_specialization_count;
+	specialization_default_mask = 0;
+	for (int i = 0; i &lt; specialization_count; i++) {
+		if (specializations[i].default_value) {
+			specialization_default_mask |= (uint64_t(1) &lt;&lt; uint64_t(i));
+		}
+	}
+	variant_defines = p_variants;
+	variant_count = p_variant_count;
+	feedbacks = p_feedback;
+	feedback_count = p_feedback_count;
+
+	StringBuilder tohash;
+	tohash.append(&quot;[Vertex]&quot;);
+	tohash.append(p_vertex_code ? String::utf8(p_vertex_code) : &quot;&quot;);
+	tohash.append(&quot;[Fragment]&quot;);
+	tohash.append(p_fragment_code ? String::utf8(p_fragment_code) : &quot;&quot;);
+
+	tohash.append(&quot;[gl_implementation]&quot;);
+	const String &amp;vendor = String::utf8((const char *)glGetString(GL_VENDOR));
+	tohash.append(vendor.is_empty() ? &quot;unknown&quot; : vendor);
+	const String &amp;renderer = String::utf8((const char *)glGetString(GL_RENDERER));
+	tohash.append(renderer.is_empty() ? &quot;unknown&quot; : renderer);
+	const String &amp;version = String::utf8((const char *)glGetString(GL_VERSION));
+	tohash.append(version.is_empty() ? &quot;unknown&quot; : version);
+
+	base_sha256 = tohash.as_string().sha256_text();
+}</pre></details></section><section><h2 id="f3"><code>RID ShaderGLES3::version_create()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L151-L157">Строки 151–157</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(variant_count == 0, RID());</code></p><p>Выражения возврата · <code>version_owner.make_rid(version)</code></p><p>Вызовы в исходнике · <code>ShaderGLES3::version_create</code>, <code>version_owner.make_rid</code></p><details><summary>Текст исходника</summary><pre>RID ShaderGLES3::version_create() {
+	//initialize() was never called
+	ERR_FAIL_COND_V(variant_count == 0, RID());
+
+	Version version;
+	return version_owner.make_rid(version);
+}</pre></details></section><section><h2 id="f4"><code>void ShaderGLES3::_build_variant_code(StringBuilder &amp; builder,uint32_t p_variant,const Version * p_version,StageType p_stage_type,uint64_t p_specialization)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L159-L251">Строки 159–251</a> · Объявление или определение<p>Вызовы в исходнике · <code>ShaderGLES3::_build_variant_code</code>, <code>RasterizerUtilGLES3::is_gles_over_gl</code>, <code>builder.append</code>, <code>Config::get_singleton</code>, <code>uniforms.size</code>, <code>general_defines.get_data</code>, <code>custom_defines.size</code>, <code>chunks.size</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::_build_variant_code(StringBuilder &amp;builder, uint32_t p_variant, const Version *p_version, StageType p_stage_type, uint64_t p_specialization) {
+	if (RasterizerUtilGLES3::is_gles_over_gl()) {
+		builder.append(&quot;#version 330\n&quot;);
+		builder.append(&quot;#define USE_GLES_OVER_GL\n&quot;);
+	} else {
+		builder.append(&quot;#version 300 es\n&quot;);
+	}
+
+	if (GLES3::Config::get_singleton()-&gt;polyfill_half2float) {
+		builder.append(&quot;#define USE_HALF2FLOAT\n&quot;);
+	}
+
+	for (int i = 0; i &lt; specialization_count; i++) {
+		if (p_specialization &amp; (uint64_t(1) &lt;&lt; uint64_t(i))) {
+			builder.append(&quot;#define &quot; + String(specializations[i].name) + &quot;\n&quot;);
+		}
+	}
+	if (p_version-&gt;uniforms.size()) {
+		builder.append(&quot;#define MATERIAL_UNIFORMS_USED\n&quot;);
+	}
+	for (const KeyValue&lt;StringName, CharString&gt; &amp;E : p_version-&gt;code_sections) {
+		builder.append(String(&quot;#define &quot;) + String(E.key) + &quot;_CODE_USED\n&quot;);
+	}
+
+	builder.append(&quot;\n&quot;); //make sure defines begin at newline
+	builder.append(general_defines.get_data());
+	builder.append(variant_defines[p_variant]);
+	builder.append(&quot;\n&quot;);
+	for (int j = 0; j &lt; p_version-&gt;custom_defines.size(); j++) {
+		builder.append(p_version-&gt;custom_defines[j].get_data());
+	}
+	builder.append(&quot;\n&quot;); //make sure defines begin at newline
+
+	// Optional support for external textures.
+	if (GLES3::Config::get_singleton()-&gt;external_texture_supported) {
+		builder.append(&quot;#extension GL_OES_EGL_image_external : enable\n&quot;);
+		builder.append(&quot;#extension GL_OES_EGL_image_external_essl3 : enable\n&quot;);
+	} else {
+		builder.append(&quot;#define samplerExternalOES sampler2D\n&quot;);
+	}
+
+	// Insert multiview extension loading, because it needs to appear before
+	// any non-preprocessor code (like the &quot;precision highp...&quot; lines below).
+	builder.append(&quot;#ifdef USE_MULTIVIEW\n&quot;);
+	builder.append(&quot;#if defined(GL_OVR_multiview2)\n&quot;);
+	builder.append(&quot;#extension GL_OVR_multiview2 : require\n&quot;);
+	builder.append(&quot;#elif defined(GL_OVR_multiview)\n&quot;);
+	builder.append(&quot;#extension GL_OVR_multiview : require\n&quot;);
+	builder.append(&quot;#endif\n&quot;);
+	if (p_stage_type == StageType::STAGE_TYPE_VERTEX) {
+		builder.append(&quot;layout(num_views=2) in;\n&quot;);
+	}
+	builder.append(&quot;#define ViewIndex gl_ViewID_OVR\n&quot;);
+	builder.append(&quot;#define MAX_VIEWS 2\n&quot;);
+	builder.append(&quot;#else\n&quot;);
+	builder.append(&quot;#define ViewIndex uint(0)\n&quot;);
+	builder.append(&quot;#define MAX_VIEWS 1\n&quot;);
+	builder.append(&quot;#endif\n&quot;);
+
+	// Default to highp precision unless specified otherwise.
+	builder.append(&quot;precision highp float;\n&quot;);
+	builder.append(&quot;precision highp int;\n&quot;);
+	if (!RasterizerUtilGLES3::is_gles_over_gl()) {
+		builder.append(&quot;precision highp sampler2D;\n&quot;);
+		builder.append(&quot;precision highp samplerCube;\n&quot;);
+		builder.append(&quot;precision highp sampler2DArray;\n&quot;);
+		builder.append(&quot;precision highp sampler3D;\n&quot;);
+	}
+
+	const StageTemplate &amp;stage_template = stage_templates[p_stage_type];
+	for (uint32_t i = 0; i &lt; stage_template.chunks.size(); i++) {
+		const StageTemplate::Chunk &amp;chunk = stage_template.chunks[i];
+		switch (chunk.type) {
+			case StageTemplate::Chunk::TYPE_MATERIAL_UNIFORMS: {
+				builder.append(String::utf8(p_version-&gt;uniforms.get_data())); //uniforms (same for vertex and fragment)
+			} break;
+			case StageTemplate::Chunk::TYPE_VERTEX_GLOBALS: {
+				builder.append(String::utf8(p_version-&gt;vertex_globals.get_data())); // vertex globals
+			} break;
+			case StageTemplate::Chunk::TYPE_FRAGMENT_GLOBALS: {
+				builder.append(String::utf8(p_version-&gt;fragment_globals.get_data())); // fragment globals
+			} break;
+			case StageTemplate::Chunk::TYPE_CODE: {
+				if (p_version-&gt;code_sections.has(chunk.code)) {
+					builder.append(String::utf8(p_version-&gt;code_sections[chunk.code].get_data()));
+				}
+			} break;
+			case StageTemplate::Chunk::TYPE_TEXT: {
+				builder.append(String::utf8(chunk.text.get_data()));
+			} break;
+		}
+	}
+}</pre></details></section><section><h2 id="f5"><code>void _display_error_with_code(const String &amp; p_error,const String &amp; p_code)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L253-L263">Строки 253–263</a> · Объявление или определение<p>Вызовы в исходнике · <code>p_code.split</code>, <code>lines.size</code></p><details><summary>Текст исходника</summary><pre>static void _display_error_with_code(const String &amp;p_error, const String &amp;p_code) {
+	int line = 1;
+	Vector&lt;String&gt; lines = p_code.split(&quot;\n&quot;);
+
+	for (int j = 0; j &lt; lines.size(); j++) {
+		print_line(itos(line) + &quot;: &quot; + lines[j]);
+		line++;
+	}
+
+	ERR_PRINT(p_error);
+}</pre></details></section><section><h2 id="f6"><code>void ShaderGLES3::_get_uniform_locations(Version::Specialization &amp; spec,Version * p_version)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L265-L305">Строки 265–305</a> · Объявление или определение<p>Вызовы в исходнике · <code>ShaderGLES3::_get_uniform_locations</code>, <code>uniform_location.resize</code>, <code>texture_uniforms.size</code>, <code>texture_uniform_bindings.append</code>, <code>texture_uniform_bindings.size</code>, <code>texture_uniform_bindings.ptr</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::_get_uniform_locations(Version::Specialization &amp;spec, Version *p_version) {
+	glUseProgram(spec.id);
+
+	spec.uniform_location.resize(uniform_count);
+	for (int i = 0; i &lt; uniform_count; i++) {
+		spec.uniform_location[i] = glGetUniformLocation(spec.id, uniform_names[i]);
+	}
+
+	for (int i = 0; i &lt; texunit_pair_count; i++) {
+		GLint loc = glGetUniformLocation(spec.id, texunit_pairs[i].name);
+		if (loc &gt;= 0) {
+			if (texunit_pairs[i].index &lt; 0) {
+				glUniform1i(loc, max_image_units + texunit_pairs[i].index);
+			} else {
+				glUniform1i(loc, texunit_pairs[i].index);
+			}
+		}
+	}
+
+	for (int i = 0; i &lt; ubo_count; i++) {
+		GLint loc = glGetUniformBlockIndex(spec.id, ubo_pairs[i].name);
+		if (loc &gt;= 0) {
+			glUniformBlockBinding(spec.id, loc, ubo_pairs[i].index);
+		}
+	}
+	// textures
+	int texture_index = 0;
+	for (uint32_t i = 0; i &lt; p_version-&gt;texture_uniforms.size(); i++) {
+		String native_uniform_name = _mkid(p_version-&gt;texture_uniforms[i].name);
+		GLint location = glGetUniformLocation(spec.id, (native_uniform_name).ascii().get_data());
+		Vector&lt;int32_t&gt; texture_uniform_bindings;
+		int texture_count = p_version-&gt;texture_uniforms[i].array_size;
+		for (int j = 0; j &lt; texture_count; j++) {
+			texture_uniform_bindings.append(texture_index + base_texture_index);
+			texture_index++;
+		}
+		glUniform1iv(location, texture_uniform_bindings.size(), texture_uniform_bindings.ptr());
+	}
+
+	glUseProgram(0);
+}</pre></details></section><section><h2 id="f7"><code>void ShaderGLES3::_compile_specialization(Version::Specialization &amp; spec,uint32_t p_variant,Version * p_version,uint64_t p_specialization)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L307-L470">Строки 307–470</a> · Объявление или определение<p>Вызовы в исходнике · <code>ShaderGLES3::_compile_specialization</code>, <code>builder.as_string</code>, <code>builder_string.utf8</code>, <code>cs.ptr</code>, <code>cs.length</code>, <code>Memory::alloc_static_zeroed</code>, <code>Memory::free_static</code>, <code>feedback.push_back</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::_compile_specialization(Version::Specialization &amp;spec, uint32_t p_variant, Version *p_version, uint64_t p_specialization) {
+	spec.id = glCreateProgram();
+	spec.ok = false;
+	GLint status;
+
+	//vertex stage
+	{
+		StringBuilder builder;
+		_build_variant_code(builder, p_variant, p_version, STAGE_TYPE_VERTEX, p_specialization);
+
+		spec.vert_id = glCreateShader(GL_VERTEX_SHADER);
+		String builder_string = builder.as_string();
+		CharString cs = builder_string.utf8();
+		const char *cstr = cs.ptr();
+		GLint cstr_len = cs.length();
+		glShaderSource(spec.vert_id, 1, &amp;cstr, &amp;cstr_len);
+		glCompileShader(spec.vert_id);
+
+		glGetShaderiv(spec.vert_id, GL_COMPILE_STATUS, &amp;status);
+		if (status == GL_FALSE) {
+			GLsizei iloglen;
+			glGetShaderiv(spec.vert_id, GL_INFO_LOG_LENGTH, &amp;iloglen);
+
+			if (iloglen &lt; 0) {
+				glDeleteShader(spec.vert_id);
+				glDeleteProgram(spec.id);
+				spec.id = 0;
+
+				ERR_PRINT(&quot;No OpenGL vertex shader compiler log.&quot;);
+			} else {
+				if (iloglen == 0) {
+					iloglen = 4096; // buggy driver (Adreno 220+)
+				}
+
+				char *ilogmem = (char *)Memory::alloc_static_zeroed(iloglen + 1);
+				glGetShaderInfoLog(spec.vert_id, iloglen, &amp;iloglen, ilogmem);
+
+				String err_string = name + &quot;: Vertex shader compilation failed:\n&quot;;
+
+				err_string += ilogmem;
+
+				_display_error_with_code(err_string, builder_string);
+
+				Memory::free_static(ilogmem);
+				glDeleteShader(spec.vert_id);
+				glDeleteProgram(spec.id);
+				spec.id = 0;
+			}
+
+			ERR_FAIL();
+		}
+	}
+
+	//fragment stage
+	{
+		StringBuilder builder;
+		_build_variant_code(builder, p_variant, p_version, STAGE_TYPE_FRAGMENT, p_specialization);
+
+		spec.frag_id = glCreateShader(GL_FRAGMENT_SHADER);
+		String builder_string = builder.as_string();
+		CharString cs = builder_string.utf8();
+		const char *cstr = cs.ptr();
+		GLint cstr_len = cs.length();
+		glShaderSource(spec.frag_id, 1, &amp;cstr, &amp;cstr_len);
+		glCompileShader(spec.frag_id);
+
+		glGetShaderiv(spec.frag_id, GL_COMPILE_STATUS, &amp;status);
+		if (status == GL_FALSE) {
+			GLsizei iloglen;
+			glGetShaderiv(spec.frag_id, GL_INFO_LOG_LENGTH, &amp;iloglen);
+
+			if (iloglen &lt; 0) {
+				glDeleteShader(spec.frag_id);
+				glDeleteProgram(spec.id);
+				spec.id = 0;
+
+				ERR_PRINT(&quot;No OpenGL fragment shader compiler log.&quot;);
+			} else {
+				if (iloglen == 0) {
+					iloglen = 4096; // buggy driver (Adreno 220+)
+				}
+
+				char *ilogmem = (char *)Memory::alloc_static_zeroed(iloglen + 1);
+				glGetShaderInfoLog(spec.frag_id, iloglen, &amp;iloglen, ilogmem);
+
+				String err_string = name + &quot;: Fragment shader compilation failed:\n&quot;;
+
+				err_string += ilogmem;
+
+				_display_error_with_code(err_string, builder_string);
+
+				Memory::free_static(ilogmem);
+				glDeleteShader(spec.frag_id);
+				glDeleteProgram(spec.id);
+				spec.id = 0;
+			}
+
+			ERR_FAIL();
+		}
+	}
+
+	glAttachShader(spec.id, spec.frag_id);
+	glAttachShader(spec.id, spec.vert_id);
+
+	// If feedback exists, set it up.
+
+	if (feedback_count) {
+		Vector&lt;const char *&gt; feedback;
+		for (int i = 0; i &lt; feedback_count; i++) {
+			if (feedbacks[i].specialization == 0 || (feedbacks[i].specialization &amp; p_specialization)) {
+				// Specialization for this feedback is enabled
+				feedback.push_back(feedbacks[i].name);
+			}
+		}
+
+		if (feedback.size()) {
+			glTransformFeedbackVaryings(spec.id, feedback.size(), feedback.ptr(), GL_INTERLEAVED_ATTRIBS);
+		}
+	}
+
+	glLinkProgram(spec.id);
+
+	glGetProgramiv(spec.id, GL_LINK_STATUS, &amp;status);
+	if (status == GL_FALSE) {
+		GLsizei iloglen;
+		glGetProgramiv(spec.id, GL_INFO_LOG_LENGTH, &amp;iloglen);
+
+		if (iloglen &lt; 0) {
+			glDeleteShader(spec.frag_id);
+			glDeleteShader(spec.vert_id);
+			glDeleteProgram(spec.id);
+			spec.id = 0;
+
+			ERR_PRINT(&quot;No OpenGL program link log. Something is wrong.&quot;);
+			ERR_FAIL();
+		}
+
+		if (iloglen == 0) {
+			iloglen = 4096; // buggy driver (Adreno 220+)
+		}
+
+		char *ilogmem = (char *)Memory::alloc_static(iloglen + 1);
+		ilogmem[iloglen] = &#x27;\0&#x27;;
+		glGetProgramInfoLog(spec.id, iloglen, &amp;iloglen, ilogmem);
+
+		String err_string = name + &quot;: Program linking failed:\n&quot;;
+
+		err_string += ilogmem;
+
+		_display_error_with_code(err_string, String());
+
+		Memory::free_static(ilogmem);
+		glDeleteShader(spec.frag_id);
+		glDeleteShader(spec.vert_id);
+		glDeleteProgram(spec.id);
+		spec.id = 0;
+
+		ERR_FAIL();
+	}
+
+	_get_uniform_locations(spec, p_version);
+
+	spec.ok = true;
+}</pre></details></section><section><h2 id="f8"><code>RenderingServerTypes::ShaderNativeSourceCode ShaderGLES3::version_get_native_source_code(RID p_version)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L472-L507">Строки 472–507</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(version, source_code);</code></p><p>Выражения возврата · <code>source_code</code></p><p>Вызовы в исходнике · <code>ShaderGLES3::version_get_native_source_code</code>, <code>version_owner.get_or_null</code>, <code>versions.resize</code>, <code>versions.size</code>, <code>builder.as_string</code>, <code>stages.push_back</code></p><details><summary>Текст исходника</summary><pre>RenderingServerTypes::ShaderNativeSourceCode ShaderGLES3::version_get_native_source_code(RID p_version) {
+	Version *version = version_owner.get_or_null(p_version);
+	RenderingServerTypes::ShaderNativeSourceCode source_code;
+	ERR_FAIL_NULL_V(version, source_code);
+
+	source_code.versions.resize(variant_count);
+
+	for (int i = 0; i &lt; source_code.versions.size(); i++) {
+		//vertex stage
+
+		{
+			StringBuilder builder;
+			_build_variant_code(builder, i, version, STAGE_TYPE_VERTEX, specialization_default_mask);
+
+			RenderingServerTypes::ShaderNativeSourceCode::Version::Stage stage;
+			stage.name = &quot;vertex&quot;;
+			stage.code = builder.as_string();
+
+			source_code.versions.write[i].stages.push_back(stage);
+		}
+
+		//fragment stage
+		{
+			StringBuilder builder;
+			_build_variant_code(builder, i, version, STAGE_TYPE_FRAGMENT, specialization_default_mask);
+
+			RenderingServerTypes::ShaderNativeSourceCode::Version::Stage stage;
+			stage.name = &quot;fragment&quot;;
+			stage.code = builder.as_string();
+
+			source_code.versions.write[i].stages.push_back(stage);
+		}
+	}
+
+	return source_code;
+}</pre></details></section><section><h2 id="f9"><code>String ShaderGLES3::_version_get_sha1(Version * p_version) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L509-L540">Строки 509–540</a> · Объявление или определение<p>Выражения возврата · <code>hash_build.as_string().sha1_text()</code></p><p>Вызовы в исходнике · <code>ShaderGLES3::_version_get_sha1</code>, <code>hash_build.append</code>, <code>uniforms.get_data</code>, <code>vertex_globals.get_data</code>, <code>fragment_globals.get_data</code>, <code>code_sections.push_back</code>, <code>code_sections.size</code>, <code>custom_defines.size</code></p><details><summary>Текст исходника</summary><pre>String ShaderGLES3::_version_get_sha1(Version *p_version) const {
+	StringBuilder hash_build;
+
+	hash_build.append(&quot;[uniforms]&quot;);
+	hash_build.append(p_version-&gt;uniforms.get_data());
+	hash_build.append(&quot;[vertex_globals]&quot;);
+	hash_build.append(p_version-&gt;vertex_globals.get_data());
+	hash_build.append(&quot;[fragment_globals]&quot;);
+	hash_build.append(p_version-&gt;fragment_globals.get_data());
+
+	Vector&lt;StringName&gt; code_sections;
+	for (const KeyValue&lt;StringName, CharString&gt; &amp;E : p_version-&gt;code_sections) {
+		code_sections.push_back(E.key);
+	}
+	code_sections.sort_custom&lt;StringName::AlphCompare&gt;();
+
+	for (int i = 0; i &lt; code_sections.size(); i++) {
+		hash_build.append(String(&quot;[code:&quot;) + String(code_sections[i]) + &quot;]&quot;);
+		hash_build.append(p_version-&gt;code_sections[code_sections[i]].get_data());
+	}
+	for (int i = 0; i &lt; p_version-&gt;custom_defines.size(); i++) {
+		hash_build.append(&quot;[custom_defines:&quot; + itos(i) + &quot;]&quot;);
+		hash_build.append(p_version-&gt;custom_defines[i].get_data());
+	}
+	if (RasterizerUtilGLES3::is_gles_over_gl()) {
+		hash_build.append(&quot;[gl]&quot;);
+	} else {
+		hash_build.append(&quot;[gles]&quot;);
+	}
+
+	return hash_build.as_string().sha1_text();
+}</pre></details></section><section><h2 id="f10"><code>bool ShaderGLES3::_load_from_cache(Version * p_version)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L547-L631">Строки 547–631</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(header != String(shader_file_header), false);</code>, <code>ERR_FAIL_COND_V_MSG(cache_variant_count != variant_count, false, &quot;shader cache variant count mismatch, expected &quot; + itos(variant_count) + &quot; got &quot; + itos(cache_variant_count));</code>, <code>ERR_FAIL_COND_V(br != variant_size, false);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>ShaderGLES3::_load_from_cache</code>, <code>RasterizerUtilGLES3::is_gles_over_gl</code>, <code>shader_cache_dir.path_join</code>, <code>FileAccess::open</code>, <code>f.is_null</code>, <code>f-&gt;get_buffer</code>, <code>f-&gt;get_32</code>, <code>f-&gt;get_64</code></p><details><summary>Текст исходника</summary><pre>bool ShaderGLES3::_load_from_cache(Version *p_version) {
+#ifdef WEB_ENABLED // not supported in webgl
+	return false;
+#else
+#if !defined(ANDROID_ENABLED) &amp;&amp; !defined(IOS_ENABLED)
+	if (RasterizerUtilGLES3::is_gles_over_gl() &amp;&amp; (glProgramBinary == nullptr)) { // ARB_get_program_binary extension not available.
+		return false;
+	}
+#endif
+	String sha1 = _version_get_sha1(p_version);
+	String path = shader_cache_dir.path_join(name).path_join(base_sha256).path_join(sha1) + &quot;.cache&quot;;
+
+	Ref&lt;FileAccess&gt; f = FileAccess::open(path, FileAccess::READ);
+	if (f.is_null()) {
+		return false;
+	}
+
+	char header[5] = {};
+	f-&gt;get_buffer((uint8_t *)header, 4);
+	ERR_FAIL_COND_V(header != String(shader_file_header), false);
+
+	uint32_t file_version = f-&gt;get_32();
+	if (file_version != cache_file_version) {
+		return false; // wrong version
+	}
+
+	int cache_variant_count = static_cast&lt;int&gt;(f-&gt;get_32());
+	ERR_FAIL_COND_V_MSG(cache_variant_count != variant_count, false, &quot;shader cache variant count mismatch, expected &quot; + itos(variant_count) + &quot; got &quot; + itos(cache_variant_count)); //should not happen but check
+
+	LocalVector&lt;AHashMap&lt;uint64_t, Version::Specialization&gt;&gt; variants;
+	for (int i = 0; i &lt; cache_variant_count; i++) {
+		uint32_t cache_specialization_count = f-&gt;get_32();
+		AHashMap&lt;uint64_t, Version::Specialization&gt; variant;
+		for (uint32_t j = 0; j &lt; cache_specialization_count; j++) {
+			uint64_t specialization_key = f-&gt;get_64();
+			uint32_t variant_size = f-&gt;get_32();
+			if (variant_size == 0) {
+				continue;
+			}
+			uint32_t variant_format = f-&gt;get_32();
+			Vector&lt;uint8_t&gt; variant_bytes;
+			variant_bytes.resize(variant_size);
+
+			uint32_t br = f-&gt;get_buffer(variant_bytes.ptrw(), variant_size);
+
+			ERR_FAIL_COND_V(br != variant_size, false);
+
+			Version::Specialization specialization;
+
+			specialization.id = glCreateProgram();
+			if (feedback_count) {
+				Vector&lt;const char *&gt; feedback;
+				for (int feedback_index = 0; feedback_index &lt; feedback_count; feedback_index++) {
+					if (feedbacks[feedback_index].specialization == 0 || (feedbacks[feedback_index].specialization &amp; specialization_key)) {
+						// Specialization for this feedback is enabled.
+						feedback.push_back(feedbacks[feedback_index].name);
+					}
+				}
+
+				if (!feedback.is_empty()) {
+					glTransformFeedbackVaryings(specialization.id, feedback.size(), feedback.ptr(), GL_INTERLEAVED_ATTRIBS);
+				}
+			}
+			glProgramBinary(specialization.id, variant_format, variant_bytes.ptr(), variant_bytes.size());
+
+			GLint link_status = 0;
+			glGetProgramiv(specialization.id, GL_LINK_STATUS, &amp;link_status);
+			if (link_status != GL_TRUE) {
+				WARN_PRINT_ONCE(&quot;Failed to load cached shader, recompiling.&quot;);
+				return false;
+			}
+
+			_get_uniform_locations(specialization, p_version);
+
+			specialization.ok = true;
+
+			variant.insert(specialization_key, specialization);
+		}
+		variants.push_back(std::move(variant));
+	}
+	p_version-&gt;variants = variants;
+
+	return true;
+#endif // WEB_ENABLED
+}</pre></details></section><section><h2 id="f11"><code>void ShaderGLES3::_save_to_cache(Version * p_version)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L633-L682">Строки 633–682</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!shader_cache_dir_valid);</code>, <code>ERR_FAIL_COND(f.is_null());</code></p><p>Вызовы в исходнике · <code>ShaderGLES3::_save_to_cache</code>, <code>RasterizerUtilGLES3::is_gles_over_gl</code>, <code>shader_cache_dir.path_join</code>, <code>FileAccess::open</code>, <code>f.is_null</code>, <code>f-&gt;store_buffer</code>, <code>f-&gt;store_32</code>, <code>f-&gt;store_64</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::_save_to_cache(Version *p_version) {
+#ifdef WEB_ENABLED // not supported in webgl
+	return;
+#else
+	ERR_FAIL_COND(!shader_cache_dir_valid);
+#if !defined(ANDROID_ENABLED) &amp;&amp; !defined(IOS_ENABLED)
+	if (RasterizerUtilGLES3::is_gles_over_gl() &amp;&amp; (glGetProgramBinary == nullptr)) { // ARB_get_program_binary extension not available.
+		return;
+	}
+#endif
+	String sha1 = _version_get_sha1(p_version);
+	String path = shader_cache_dir.path_join(name).path_join(base_sha256).path_join(sha1) + &quot;.cache&quot;;
+
+	Error error;
+	Ref&lt;FileAccess&gt; f = FileAccess::open(path, FileAccess::WRITE, &amp;error);
+	ERR_FAIL_COND(f.is_null());
+	f-&gt;store_buffer((const uint8_t *)shader_file_header, 4);
+	f-&gt;store_32(cache_file_version);
+	f-&gt;store_32(variant_count);
+
+	for (int i = 0; i &lt; variant_count; i++) {
+		int cache_specialization_count = p_version-&gt;variants[i].size();
+		f-&gt;store_32(cache_specialization_count);
+
+		for (KeyValue&lt;uint64_t, ShaderGLES3::Version::Specialization&gt; &amp;kv : p_version-&gt;variants[i]) {
+			const uint64_t specialization_key = kv.key;
+			f-&gt;store_64(specialization_key);
+
+			const Version::Specialization *specialization = &amp;kv.value;
+			GLint program_size = 0;
+			glGetProgramiv(specialization-&gt;id, GL_PROGRAM_BINARY_LENGTH, &amp;program_size);
+			if (program_size == 0) {
+				f-&gt;store_32(0);
+				continue;
+			}
+			PackedByteArray compiled_program;
+			compiled_program.resize(program_size);
+			GLenum binary_format = 0;
+			glGetProgramBinary(specialization-&gt;id, program_size, nullptr, &amp;binary_format, compiled_program.ptrw());
+			if (program_size != compiled_program.size()) {
+				f-&gt;store_32(0);
+				continue;
+			}
+			f-&gt;store_32(program_size);
+			f-&gt;store_32(binary_format);
+			f-&gt;store_buffer(compiled_program.ptr(), compiled_program.size());
+		}
+	}
+#endif // WEB_ENABLED
+}</pre></details></section><section><h2 id="f12"><code>void ShaderGLES3::_clear_version(Version * p_version)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L684-L701">Строки 684–701</a> · Объявление или определение<p>Вызовы в исходнике · <code>ShaderGLES3::_clear_version</code>, <code>variants.is_empty</code>, <code>variants.clear</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::_clear_version(Version *p_version) {
+	// Variants not compiled yet, just return
+	if (p_version-&gt;variants.is_empty()) {
+		return;
+	}
+
+	for (int i = 0; i &lt; variant_count; i++) {
+		for (KeyValue&lt;uint64_t, Version::Specialization&gt; &amp;kv : p_version-&gt;variants[i]) {
+			if (kv.value.id != 0) {
+				glDeleteShader(kv.value.vert_id);
+				glDeleteShader(kv.value.frag_id);
+				glDeleteProgram(kv.value.id);
+			}
+		}
+	}
+
+	p_version-&gt;variants.clear();
+}</pre></details></section><section><h2 id="f13"><code>void ShaderGLES3::_initialize_version(Version * p_version)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L703-L719">Строки 703–719</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_version-&gt;variants.size() &gt; 0);</code></p><p>Вызовы в исходнике · <code>ShaderGLES3::_initialize_version</code>, <code>variants.size</code>, <code>Config::get_singleton</code>, <code>variants.reserve</code>, <code>variants.push_back</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::_initialize_version(Version *p_version) {
+	ERR_FAIL_COND(p_version-&gt;variants.size() &gt; 0);
+	bool use_cache = shader_cache_dir_valid &amp;&amp; !(feedback_count &gt; 0 &amp;&amp; GLES3::Config::get_singleton()-&gt;disable_transform_feedback_shader_cache);
+	if (use_cache &amp;&amp; _load_from_cache(p_version)) {
+		return;
+	}
+	p_version-&gt;variants.reserve(variant_count);
+	for (int i = 0; i &lt; variant_count; i++) {
+		p_version-&gt;variants.push_back(AHashMap&lt;uint64_t, Version::Specialization&gt;());
+		Version::Specialization spec;
+		_compile_specialization(spec, i, p_version, specialization_default_mask);
+		p_version-&gt;variants[i].insert(specialization_default_mask, spec);
+	}
+	if (use_cache) {
+		_save_to_cache(p_version);
+	}
+}</pre></details></section><section><h2 id="f14"><code>void ShaderGLES3::version_set_code(RID p_version,const HashMap&lt;String,String&gt; &amp; p_code,const String &amp; p_uniforms,const String &amp; p_vertex_globals,const String &amp; p_fragment_globals,const Vector&lt;String&gt; &amp; p_custom_defines,const LocalVector&lt;ShaderGLES3::TextureUniformData&gt; &amp; p_texture_uniforms,bool p_initialize)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L721-L744">Строки 721–744</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(version);</code></p><p>Вызовы в исходнике · <code>ShaderGLES3::version_set_code</code>, <code>version_owner.get_or_null</code>, <code>p_vertex_globals.utf8</code>, <code>p_fragment_globals.utf8</code>, <code>p_uniforms.utf8</code>, <code>code_sections.clear</code>, <code>key.to_upper</code>, <code>value.utf8</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::version_set_code(RID p_version, const HashMap&lt;String, String&gt; &amp;p_code, const String &amp;p_uniforms, const String &amp;p_vertex_globals, const String &amp;p_fragment_globals, const Vector&lt;String&gt; &amp;p_custom_defines, const LocalVector&lt;ShaderGLES3::TextureUniformData&gt; &amp;p_texture_uniforms, bool p_initialize) {
+	Version *version = version_owner.get_or_null(p_version);
+	ERR_FAIL_NULL(version);
+
+	_clear_version(version); //clear if existing
+
+	version-&gt;vertex_globals = p_vertex_globals.utf8();
+	version-&gt;fragment_globals = p_fragment_globals.utf8();
+	version-&gt;uniforms = p_uniforms.utf8();
+	version-&gt;code_sections.clear();
+	version-&gt;texture_uniforms = p_texture_uniforms;
+	for (const KeyValue&lt;String, String&gt; &amp;E : p_code) {
+		version-&gt;code_sections[StringName(E.key.to_upper())] = E.value.utf8();
+	}
+
+	version-&gt;custom_defines.clear();
+	for (int i = 0; i &lt; p_custom_defines.size(); i++) {
+		version-&gt;custom_defines.push_back(p_custom_defines[i].utf8());
+	}
+
+	if (p_initialize) {
+		_initialize_version(version);
+	}
+}</pre></details></section><section><h2 id="f15"><code>bool ShaderGLES3::version_is_valid(RID p_version)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L746-L749">Строки 746–749</a> · Объявление или определение<p>Выражения возврата · <code>version != nullptr</code></p><p>Вызовы в исходнике · <code>ShaderGLES3::version_is_valid</code>, <code>version_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>bool ShaderGLES3::version_is_valid(RID p_version) {
+	Version *version = version_owner.get_or_null(p_version);
+	return version != nullptr;
+}</pre></details></section><section><h2 id="f16"><code>bool ShaderGLES3::version_free(RID p_version)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L751-L761">Строки 751–761</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>ShaderGLES3::version_free</code>, <code>version_owner.owns</code>, <code>version_owner.get_or_null</code>, <code>version_owner.free</code></p><details><summary>Текст исходника</summary><pre>bool ShaderGLES3::version_free(RID p_version) {
+	if (version_owner.owns(p_version)) {
+		Version *version = version_owner.get_or_null(p_version);
+		_clear_version(version);
+		version_owner.free(p_version);
+	} else {
+		return false;
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f17"><code>ShaderGLES3::ShaderGLES3()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L765-L766">Строки 765–766</a> · Объявление или определение<p>Вызовы в исходнике · <code>ShaderGLES3::ShaderGLES3</code></p><details><summary>Текст исходника</summary><pre>ShaderGLES3::ShaderGLES3() {
+}</pre></details></section><section><h2 id="f18"><code>void ShaderGLES3::initialize(const String &amp; p_general_defines,int p_base_texture_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L768-L812">Строки 768–812</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(d.is_null());</code>, <code>ERR_FAIL_COND(err != OK);</code>, <code>ERR_FAIL_NULL(config);</code></p><p>Вызовы в исходнике · <code>ShaderGLES3::initialize</code>, <code>p_general_defines.utf8</code>, <code>hash_build.append</code>, <code>general_defines.get_data</code>, <code>hash_build.as_string</code>, <code>DirAccess::open</code>, <code>d.is_null</code>, <code>d-&gt;change_dir</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::initialize(const String &amp;p_general_defines, int p_base_texture_index) {
+	general_defines = p_general_defines.utf8();
+	base_texture_index = p_base_texture_index;
+
+	_init();
+
+	if (shader_cache_dir != String()) {
+		StringBuilder hash_build;
+
+		hash_build.append(&quot;[base_hash]&quot;);
+		hash_build.append(base_sha256);
+		hash_build.append(&quot;[general_defines]&quot;);
+		hash_build.append(general_defines.get_data());
+		for (int i = 0; i &lt; variant_count; i++) {
+			hash_build.append(&quot;[variant_defines:&quot; + itos(i) + &quot;]&quot;);
+			hash_build.append(variant_defines[i]);
+		}
+
+		base_sha256 = hash_build.as_string().sha256_text();
+
+		Ref&lt;DirAccess&gt; d = DirAccess::open(shader_cache_dir);
+		ERR_FAIL_COND(d.is_null());
+		if (d-&gt;change_dir(name) != OK) {
+			Error err = d-&gt;make_dir(name);
+			ERR_FAIL_COND(err != OK);
+			d-&gt;change_dir(name);
+		}
+
+		//erase other versions?
+		if (shader_cache_cleanup_on_start) {
+		}
+		//
+		if (d-&gt;change_dir(base_sha256) != OK) {
+			Error err = d-&gt;make_dir(base_sha256);
+			ERR_FAIL_COND(err != OK);
+		}
+		shader_cache_dir_valid = true;
+
+		print_verbose(&quot;Shader &#x27;&quot; + name + &quot;&#x27; SHA256: &quot; + base_sha256);
+	}
+
+	GLES3::Config *config = GLES3::Config::get_singleton();
+	ERR_FAIL_NULL(config);
+	max_image_units = config-&gt;max_texture_image_units;
+}</pre></details></section><section><h2 id="f19"><code>void ShaderGLES3::set_shader_cache_dir(const String &amp; p_dir)</code></h2><p>Записывает <code>p_dir</code> в <code>shader_cache_dir</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L814-L816">Строки 814–816</a> · Объявление или определение<p>Вызовы в исходнике · <code>ShaderGLES3::set_shader_cache_dir</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::set_shader_cache_dir(const String &amp;p_dir) {
+	shader_cache_dir = p_dir;
+}</pre></details></section><section><h2 id="f20"><code>void ShaderGLES3::set_shader_cache_save_compressed(bool p_enable)</code></h2><p>Записывает <code>p_enable</code> в <code>shader_cache_save_compressed</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L818-L820">Строки 818–820</a> · Объявление или определение<p>Вызовы в исходнике · <code>ShaderGLES3::set_shader_cache_save_compressed</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::set_shader_cache_save_compressed(bool p_enable) {
+	shader_cache_save_compressed = p_enable;
+}</pre></details></section><section><h2 id="f21"><code>void ShaderGLES3::set_shader_cache_save_compressed_zstd(bool p_enable)</code></h2><p>Записывает <code>p_enable</code> в <code>shader_cache_save_compressed_zstd</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L822-L824">Строки 822–824</a> · Объявление или определение<p>Вызовы в исходнике · <code>ShaderGLES3::set_shader_cache_save_compressed_zstd</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::set_shader_cache_save_compressed_zstd(bool p_enable) {
+	shader_cache_save_compressed_zstd = p_enable;
+}</pre></details></section><section><h2 id="f22"><code>void ShaderGLES3::set_shader_cache_save_debug(bool p_enable)</code></h2><p>Записывает <code>p_enable</code> в <code>shader_cache_save_debug</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L826-L828">Строки 826–828</a> · Объявление или определение<p>Вызовы в исходнике · <code>ShaderGLES3::set_shader_cache_save_debug</code></p><details><summary>Текст исходника</summary><pre>void ShaderGLES3::set_shader_cache_save_debug(bool p_enable) {
+	shader_cache_save_debug = p_enable;
+}</pre></details></section><section><h2 id="f23"><code>ShaderGLES3::~ShaderGLES3()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/gles3/shader_gles3.cpp#L835-L843">Строки 835–843</a> · Объявление или определение<p>Вызовы в исходнике · <code>version_owner.get_owned_list</code>, <code>remaining.size</code></p><details><summary>Текст исходника</summary><pre>ShaderGLES3::~ShaderGLES3() {
+	LocalVector&lt;RID&gt; remaining = version_owner.get_owned_list();
+	if (remaining.size()) {
+		ERR_PRINT(itos(remaining.size()) + &quot; shaders of type &quot; + name + &quot; were never freed&quot;);
+		for (RID &amp;rid : remaining) {
+			version_free(rid);
+		}
+	}
+}</pre></details></section></main></html>

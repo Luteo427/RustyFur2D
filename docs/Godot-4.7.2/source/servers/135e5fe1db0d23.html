@@ -1,0 +1,111 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/audio/effects/audio_effect_hard_limiter.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/audio/effects/audio_effect_hard_limiter.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_hard_limiter.cpp">Файл в релизе</a><section><h2 id="f0"><code>void AudioEffectHardLimiterInstance::process(const AudioFrame * p_src_frames,AudioFrame * p_dst_frames,int p_frame_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_hard_limiter.cpp#L36-L101">Строки 36–101</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioEffectHardLimiterInstance::process</code>, <code>AudioServer::get_singleton</code>, <code>Math::db_to_linear</code>, <code>Math::abs</code>, <code>Math::lerp</code>, <code>gain_buckets.size</code>, <code>sample_buffer_left.size</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectHardLimiterInstance::process(const AudioFrame *p_src_frames, AudioFrame *p_dst_frames, int p_frame_count) {
+	float sample_rate = AudioServer::get_singleton()-&gt;get_mix_rate();
+
+	float ceiling = Math::db_to_linear(base-&gt;ceiling);
+	float release = base-&gt;release;
+	float attack = base-&gt;attack;
+	float pre_gain = Math::db_to_linear(base-&gt;pre_gain);
+
+	for (int i = 0; i &lt; p_frame_count; i++) {
+		float sample_left = p_src_frames[i].left;
+		float sample_right = p_src_frames[i].right;
+
+		sample_left *= pre_gain;
+		sample_right *= pre_gain;
+
+		float largest_sample = MAX(Math::abs(sample_left), Math::abs(sample_right));
+
+		release_factor = MAX(0.0, release_factor - 1.0 / sample_rate);
+		release_factor = MIN(release_factor, release);
+
+		if (release_factor &gt; 0.0) {
+			gain = Math::lerp(gain_target, 1.0f, 1.0f - release_factor / release);
+		}
+
+		if (largest_sample * gain &gt; ceiling) {
+			gain_target = ceiling / largest_sample;
+			release_factor = release;
+			attack_factor = attack;
+		}
+
+		// Lerp gain over attack time to avoid distortion.
+		attack_factor = MAX(0.0f, attack_factor - 1.0f / sample_rate);
+		if (attack_factor &gt; 0.0) {
+			gain = Math::lerp(gain_target, gain, 1.0f - attack_factor / attack);
+		}
+
+		int bucket_id = gain_bucket_cursor / gain_bucket_size;
+
+		// If first item within the current bucket, reset the bucket.
+		if (gain_bucket_cursor % gain_bucket_size == 0) {
+			gain_buckets[bucket_id] = 1.0f;
+		}
+
+		gain_buckets[bucket_id] = MIN(gain_buckets[bucket_id], gain);
+
+		gain_bucket_cursor = (gain_bucket_cursor + 1) % gain_samples_to_store;
+
+		for (int j = 0; j &lt; (int)gain_buckets.size(); j++) {
+			gain = MIN(gain, gain_buckets[j]);
+		}
+
+		// Introduce latency by grabbing the AudioFrame stored previously,
+		// then overwrite it with current audioframe, then update circular
+		// buffer cursor.
+		float dst_buffer_left = sample_buffer_left[sample_cursor];
+		float dst_buffer_right = sample_buffer_right[sample_cursor];
+
+		sample_buffer_left[sample_cursor] = sample_left;
+		sample_buffer_right[sample_cursor] = sample_right;
+
+		sample_cursor = (sample_cursor + 1) % sample_buffer_left.size();
+
+		p_dst_frames[i].left = dst_buffer_left * gain;
+		p_dst_frames[i].right = dst_buffer_right * gain;
+	}
+}</pre></details></section><section><h2 id="f1"><code>Ref&lt;AudioEffectInstance&gt; AudioEffectHardLimiter::instantiate()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_hard_limiter.cpp#L103-L123">Строки 103–123</a> · Объявление или определение<p><a href="../../api/type-AudioEffectHardLimiter.html">Справка AudioEffectHardLimiter</a></p><p>Выражения возврата · <code>ins</code></p><p>Вызовы в исходнике · <code>AudioEffectHardLimiter::instantiate</code>, <code>ins.instantiate</code>, <code>AudioServer::get_singleton</code>, <code>Math::ceil</code>, <code>sample_buffer_left.push_back</code>, <code>sample_buffer_right.push_back</code>, <code>gain_buckets.push_back</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;AudioEffectInstance&gt; AudioEffectHardLimiter::instantiate() {
+	Ref&lt;AudioEffectHardLimiterInstance&gt; ins;
+	ins.instantiate();
+	ins-&gt;base = Ref&lt;AudioEffectHardLimiter&gt;(this);
+
+	float mix_rate = AudioServer::get_singleton()-&gt;get_mix_rate();
+
+	for (int i = 0; i &lt; (int)Math::ceil(mix_rate * attack) + 1; i++) {
+		ins-&gt;sample_buffer_left.push_back(0.0f);
+		ins-&gt;sample_buffer_right.push_back(0.0f);
+	}
+
+	ins-&gt;gain_samples_to_store = (int)Math::ceil(mix_rate * (attack + sustain) + 1);
+	ins-&gt;gain_bucket_size = (int)(mix_rate * attack);
+
+	for (int i = 0; i &lt; ins-&gt;gain_samples_to_store; i += ins-&gt;gain_bucket_size) {
+		ins-&gt;gain_buckets.push_back(1.0f);
+	}
+
+	return ins;
+}</pre></details></section><section><h2 id="f2"><code>void AudioEffectHardLimiter::set_ceiling_db(float p_ceiling)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectHardLimiter.html#entry-304010d5973b47">AudioEffectHardLimiter.set_ceiling_db</a></p><p>Записывает <code>p_ceiling</code> в <code>ceiling</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_hard_limiter.cpp#L125-L127">Строки 125–127</a> · Объявление или определение<p><a href="../../api/type-AudioEffectHardLimiter.html">Справка AudioEffectHardLimiter</a></p><p>Вызовы в исходнике · <code>AudioEffectHardLimiter::set_ceiling_db</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectHardLimiter::set_ceiling_db(float p_ceiling) {
+	ceiling = p_ceiling;
+}</pre></details></section><section><h2 id="f3"><code>float AudioEffectHardLimiter::get_ceiling_db() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectHardLimiter.html#entry-6e5fedec404fad">AudioEffectHardLimiter.get_ceiling_db</a></p><p>Возвращает <code>ceiling</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_hard_limiter.cpp#L129-L131">Строки 129–131</a> · Объявление или определение<p><a href="../../api/type-AudioEffectHardLimiter.html">Справка AudioEffectHardLimiter</a></p><p>Выражения возврата · <code>ceiling</code></p><p>Вызовы в исходнике · <code>AudioEffectHardLimiter::get_ceiling_db</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectHardLimiter::get_ceiling_db() const {
+	return ceiling;
+}</pre></details></section><section><h2 id="f4"><code>float AudioEffectHardLimiter::get_pre_gain_db() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectHardLimiter.html#entry-5d64d634d2be58">AudioEffectHardLimiter.get_pre_gain_db</a></p><p>Возвращает <code>pre_gain</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_hard_limiter.cpp#L133-L135">Строки 133–135</a> · Объявление или определение<p><a href="../../api/type-AudioEffectHardLimiter.html">Справка AudioEffectHardLimiter</a></p><p>Выражения возврата · <code>pre_gain</code></p><p>Вызовы в исходнике · <code>AudioEffectHardLimiter::get_pre_gain_db</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectHardLimiter::get_pre_gain_db() const {
+	return pre_gain;
+}</pre></details></section><section><h2 id="f5"><code>void AudioEffectHardLimiter::set_pre_gain_db(const float p_pre_gain)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectHardLimiter.html#entry-5e8e04eac02332">AudioEffectHardLimiter.set_pre_gain_db</a></p><p>Записывает <code>p_pre_gain</code> в <code>pre_gain</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_hard_limiter.cpp#L137-L139">Строки 137–139</a> · Объявление или определение<p><a href="../../api/type-AudioEffectHardLimiter.html">Справка AudioEffectHardLimiter</a></p><p>Вызовы в исходнике · <code>AudioEffectHardLimiter::set_pre_gain_db</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectHardLimiter::set_pre_gain_db(const float p_pre_gain) {
+	pre_gain = p_pre_gain;
+}</pre></details></section><section><h2 id="f6"><code>float AudioEffectHardLimiter::get_release() const</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectHardLimiter.html#entry-ccb3110480759d">AudioEffectHardLimiter.get_release</a></p><p>Возвращает <code>release</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_hard_limiter.cpp#L141-L143">Строки 141–143</a> · Объявление или определение<p><a href="../../api/type-AudioEffectHardLimiter.html">Справка AudioEffectHardLimiter</a></p><p>Выражения возврата · <code>release</code></p><p>Вызовы в исходнике · <code>AudioEffectHardLimiter::get_release</code></p><details><summary>Текст исходника</summary><pre>float AudioEffectHardLimiter::get_release() const {
+	return release;
+}</pre></details></section><section><h2 id="f7"><code>void AudioEffectHardLimiter::set_release(const float p_release)</code></h2><p>Публичный контракт · <a href="../../api/type-AudioEffectHardLimiter.html#entry-9dab78104ae14c">AudioEffectHardLimiter.set_release</a></p><p>Записывает <code>p_release</code> в <code>release</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_hard_limiter.cpp#L145-L147">Строки 145–147</a> · Объявление или определение<p><a href="../../api/type-AudioEffectHardLimiter.html">Справка AudioEffectHardLimiter</a></p><p>Вызовы в исходнике · <code>AudioEffectHardLimiter::set_release</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectHardLimiter::set_release(const float p_release) {
+	release = p_release;
+}</pre></details></section><section><h2 id="f8"><code>void AudioEffectHardLimiter::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/audio_effect_hard_limiter.cpp#L149-L162">Строки 149–162</a> · Объявление или определение<p><a href="../../api/type-AudioEffectHardLimiter.html">Справка AudioEffectHardLimiter</a></p><p>Вызовы в исходнике · <code>AudioEffectHardLimiter::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void AudioEffectHardLimiter::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;set_ceiling_db&quot;, &quot;ceiling&quot;), &amp;AudioEffectHardLimiter::set_ceiling_db);
+	ClassDB::bind_method(D_METHOD(&quot;get_ceiling_db&quot;), &amp;AudioEffectHardLimiter::get_ceiling_db);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_pre_gain_db&quot;, &quot;pre_gain&quot;), &amp;AudioEffectHardLimiter::set_pre_gain_db);
+	ClassDB::bind_method(D_METHOD(&quot;get_pre_gain_db&quot;), &amp;AudioEffectHardLimiter::get_pre_gain_db);
+
+	ClassDB::bind_method(D_METHOD(&quot;set_release&quot;, &quot;release&quot;), &amp;AudioEffectHardLimiter::set_release);
+	ClassDB::bind_method(D_METHOD(&quot;get_release&quot;), &amp;AudioEffectHardLimiter::get_release);
+
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;pre_gain_db&quot;, PROPERTY_HINT_RANGE, &quot;-24,24,0.01,suffix:dB&quot;), &quot;set_pre_gain_db&quot;, &quot;get_pre_gain_db&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;ceiling_db&quot;, PROPERTY_HINT_RANGE, &quot;-24,0.0,0.01,suffix:dB&quot;), &quot;set_ceiling_db&quot;, &quot;get_ceiling_db&quot;);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, &quot;release&quot;, PROPERTY_HINT_RANGE, &quot;0.01,3,0.01&quot;), &quot;set_release&quot;, &quot;get_release&quot;);
+}</pre></details></section></main></html>

@@ -1,0 +1,221 @@
+# W
+
+[Все буквы](README.md)
+
+- [WebRTCDataChannelExtension · `_was_string_packet() → bool`](../api/type-WebRTCDataChannelExtension.md#entry-f65452d1aad156) — Методы
+- [PhysicsServer2DExtension · `_world_boundary_shape_create() → RID`](../api/type-PhysicsServer2DExtension.md#entry-3eb4dc9362229a) — Методы
+- [PhysicsServer3DExtension · `_world_boundary_shape_create() → RID`](../api/type-PhysicsServer3DExtension.md#entry-3eb4dc9362229a) — Методы
+- [MovieWriter · `_write_begin(movie_size: Vector2i, fps: int, base_path: String) → int`](../api/type-MovieWriter.md#entry-ec180e09653f8a) — Методы
+- [MovieWriter · `_write_end() → void`](../api/type-MovieWriter.md#entry-0845a89073fd26) — Методы
+- [MovieWriter · `_write_frame(frame_image: Image, audio_frame_block: const void*) → int`](../api/type-MovieWriter.md#entry-a750ff8302cee6) — Методы
+- [Projection · `w`](../api/type-Projection.md#entry-e9b276924cc737) — Свойства
+- [Quaternion · `w`](../api/type-Quaternion.md#entry-e9b276924cc737) — Свойства
+- [Vector4 · `w`](../api/type-Vector4.md#entry-e9b276924cc737) — Свойства
+- [Vector4i · `w`](../api/type-Vector4i.md#entry-e9b276924cc737) — Свойства
+- [PacketPeerUDP · `wait() → int`](../api/type-PacketPeerUDP.md#entry-c63ae65b28e1e9) — Методы
+- [Semaphore · `wait() → void`](../api/type-Semaphore.md#entry-f0e99053e7fbb4) — Методы
+- [WorkerThreadPool · `wait_for_group_task_completion(group_id: int) → void`](../api/type-WorkerThreadPool.md#entry-2b29ab64c5a4fa) — Методы
+- [WorkerThreadPool · `wait_for_task_completion(task_id: int) → int`](../api/type-WorkerThreadPool.md#entry-317b56cc03049b) — Методы
+- [Timer · `wait_time`](../api/type-Timer.md#entry-263fbadfe28a33) — Свойства
+- [Thread · `wait_to_finish() → Variant`](../api/type-Thread.md#entry-d2e986c41ef9ec) — Методы
+- [CharacterBody2D · `wall_min_slide_angle`](../api/type-CharacterBody2D.md#entry-4448956a191344) — Свойства
+- [CharacterBody3D · `wall_min_slide_angle`](../api/type-CharacterBody3D.md#entry-4448956a191344) — Свойства
+- [Control · `warp_mouse(position: Vector2) → void`](../api/type-Control.md#entry-08dd02fc676650) — Методы
+- [DisplayServer · `warp_mouse(position: Vector2i) → void`](../api/type-DisplayServer.md#entry-3d43346f43c968) — Методы
+- [Input · `warp_mouse(position: Vector2) → void`](../api/type-Input.md#entry-08dd02fc676650) — Методы
+- [Viewport · `warp_mouse(position: Vector2) → void`](../api/type-Viewport.md#entry-08dd02fc676650) — Методы
+- [WebRTCDataChannel · `was_string_packet() → bool`](../api/type-WebRTCDataChannel.md#entry-cb494bd7f6a410) — Методы
+- [WebSocketPeer · `was_string_packet() → bool`](../api/type-WebSocketPeer.md#entry-cb494bd7f6a410) — Методы
+- [NavigationAgent2D · `waypoint_reached(details: Dictionary)`](../api/type-NavigationAgent2D.md#entry-dca003bcc94b7e) — Сигналы
+- [NavigationAgent3D · `waypoint_reached(details: Dictionary)`](../api/type-NavigationAgent3D.md#entry-dca003bcc94b7e) — Сигналы
+- [@GlobalScope · `weakref(obj: Variant) → Variant`](../api/type-@GlobalScope.md#entry-c1b51316fb4471) — Методы
+- [Color · `WEB_GRAY`](../api/type-Color.md#entry-6a8cd889b324e4) — Константы и перечисления
+- [Color · `WEB_GREEN`](../api/type-Color.md#entry-062ed8cd6f0ea9) — Константы и перечисления
+- [Color · `WEB_MAROON`](../api/type-Color.md#entry-54fe994af8c95a) — Константы и перечисления
+- [Color · `WEB_PURPLE`](../api/type-Color.md#entry-c57650918aa23f) — Константы и перечисления
+- [OpenXRDpadBindingModifier · `wedge_angle`](../api/type-OpenXRDpadBindingModifier.md#entry-5e5a103336fabd) — Свойства
+- [Time · `WEEKDAY_FRIDAY`](../api/type-Time.md#entry-8fda8f4b03191a) — Константы и перечисления
+- [Time · `WEEKDAY_MONDAY`](../api/type-Time.md#entry-52334c0fb32900) — Константы и перечисления
+- [Time · `WEEKDAY_SATURDAY`](../api/type-Time.md#entry-e7a72e3f0c9bbb) — Константы и перечисления
+- [Time · `WEEKDAY_SUNDAY`](../api/type-Time.md#entry-c022144aa2a57d) — Константы и перечисления
+- [Time · `WEEKDAY_THURSDAY`](../api/type-Time.md#entry-23c3d71796a653) — Константы и перечисления
+- [Time · `WEEKDAY_TUESDAY`](../api/type-Time.md#entry-07661467e4d733) — Константы и перечисления
+- [Time · `WEEKDAY_WEDNESDAY`](../api/type-Time.md#entry-359b341fd1591c) — Константы и перечисления
+- [AudioEffectChorus · `wet`](../api/type-AudioEffectChorus.md#entry-8504a95c9499a6) — Свойства
+- [AudioEffectReverb · `wet`](../api/type-AudioEffectReverb.md#entry-8504a95c9499a6) — Свойства
+- [Color · `WHEAT`](../api/type-Color.md#entry-1ae3ebdedbddd9) — Константы и перечисления
+- [VehicleWheel3D · `wheel_friction_slip`](../api/type-VehicleWheel3D.md#entry-55f72b273bf3f2) — Свойства
+- [VehicleWheel3D · `wheel_radius`](../api/type-VehicleWheel3D.md#entry-87a8fdfdef3eb4) — Свойства
+- [VehicleWheel3D · `wheel_rest_length`](../api/type-VehicleWheel3D.md#entry-519d0e19bcdfd5) — Свойства
+- [VehicleWheel3D · `wheel_roll_influence`](../api/type-VehicleWheel3D.md#entry-5b11f688ad28eb) — Свойства
+- [CameraTexture · `which_feed`](../api/type-CameraTexture.md#entry-ae7f6d91bca706) — Свойства
+- [Color · `WHITE`](../api/type-Color.md#entry-67ed5bf483603d) — Константы и перечисления
+- [Color · `WHITE_SMOKE`](../api/type-Color.md#entry-a8c4b3fec6ed25) — Константы и перечисления
+- [CurveTexture · `width`](../api/type-CurveTexture.md#entry-4b9bfb2e646fa5) — Свойства
+- [CurveXYZTexture · `width`](../api/type-CurveXYZTexture.md#entry-4b9bfb2e646fa5) — Свойства
+- [GradientTexture1D · `width`](../api/type-GradientTexture1D.md#entry-4b9bfb2e646fa5) — Свойства
+- [GradientTexture2D · `width`](../api/type-GradientTexture2D.md#entry-4b9bfb2e646fa5) — Свойства
+- [Label3D · `width`](../api/type-Label3D.md#entry-4b9bfb2e646fa5) — Свойства
+- [Line2D · `width`](../api/type-Line2D.md#entry-4b9bfb2e646fa5) — Свойства
+- [NoiseTexture2D · `width`](../api/type-NoiseTexture2D.md#entry-4b9bfb2e646fa5) — Свойства
+- [NoiseTexture3D · `width`](../api/type-NoiseTexture3D.md#entry-4b9bfb2e646fa5) — Свойства
+- [RDTextureFormat · `width`](../api/type-RDTextureFormat.md#entry-4b9bfb2e646fa5) — Свойства
+- [TextLine · `width`](../api/type-TextLine.md#entry-4b9bfb2e646fa5) — Свойства
+- [TextMesh · `width`](../api/type-TextMesh.md#entry-4b9bfb2e646fa5) — Свойства
+- [TextParagraph · `width`](../api/type-TextParagraph.md#entry-4b9bfb2e646fa5) — Свойства
+- [Line2D · `width_curve`](../api/type-Line2D.md#entry-4b3eadb2781054) — Свойства
+- [GDScriptTextDocument · `willSaveWaitUntil(params: Variant) → void`](../api/type-GDScriptTextDocument.md#entry-e86f7b582af89f) — Методы
+- [Area3D · `wind_attenuation_factor`](../api/type-Area3D.md#entry-23eb09f2a4bf65) — Свойства
+- [Area3D · `wind_force_magnitude`](../api/type-Area3D.md#entry-3fa1f3a11ad3f2) — Свойства
+- [Area3D · `wind_source_path`](../api/type-Area3D.md#entry-7fae45294a79ff) — Свойства
+- [DisplayServer · `window_can_draw(window_id: int = 0) → bool`](../api/type-DisplayServer.md#entry-7d1b8af9a17c90) — Методы
+- [DisplayServer · `WINDOW_EDGE_BOTTOM`](../api/type-DisplayServer.md#entry-9b56fb7e591240) — Константы и перечисления
+- [DisplayServer · `WINDOW_EDGE_BOTTOM_LEFT`](../api/type-DisplayServer.md#entry-4db2b91f51b9db) — Константы и перечисления
+- [DisplayServer · `WINDOW_EDGE_BOTTOM_RIGHT`](../api/type-DisplayServer.md#entry-cfdf1b23ba2c53) — Константы и перечисления
+- [DisplayServer · `WINDOW_EDGE_LEFT`](../api/type-DisplayServer.md#entry-c0e7646ea2ece2) — Константы и перечисления
+- [DisplayServer · `WINDOW_EDGE_MAX`](../api/type-DisplayServer.md#entry-0654b56a363007) — Константы и перечисления
+- [DisplayServer · `WINDOW_EDGE_RIGHT`](../api/type-DisplayServer.md#entry-7f86a77c7a9e4b) — Константы и перечисления
+- [DisplayServer · `WINDOW_EDGE_TOP`](../api/type-DisplayServer.md#entry-8754ce862e950a) — Константы и перечисления
+- [DisplayServer · `WINDOW_EDGE_TOP_LEFT`](../api/type-DisplayServer.md#entry-b705b25a002299) — Константы и перечисления
+- [DisplayServer · `WINDOW_EDGE_TOP_RIGHT`](../api/type-DisplayServer.md#entry-18155a5fd22f4e) — Константы и перечисления
+- [DisplayServer · `WINDOW_EVENT_CLOSE_REQUEST`](../api/type-DisplayServer.md#entry-1e09477f3022f9) — Константы и перечисления
+- [DisplayServer · `WINDOW_EVENT_DPI_CHANGE`](../api/type-DisplayServer.md#entry-11ba21573c6b4f) — Константы и перечисления
+- [DisplayServer · `WINDOW_EVENT_FOCUS_IN`](../api/type-DisplayServer.md#entry-916f9f344a9ce1) — Константы и перечисления
+- [DisplayServer · `WINDOW_EVENT_FOCUS_OUT`](../api/type-DisplayServer.md#entry-7e43fc553bb3d9) — Константы и перечисления
+- [DisplayServer · `WINDOW_EVENT_FORCE_CLOSE`](../api/type-DisplayServer.md#entry-6f1b257288bb58) — Константы и перечисления
+- [DisplayServer · `WINDOW_EVENT_GO_BACK_REQUEST`](../api/type-DisplayServer.md#entry-0cad96ccda4da1) — Константы и перечисления
+- [DisplayServer · `WINDOW_EVENT_MOUSE_ENTER`](../api/type-DisplayServer.md#entry-32d5a29ca8aff4) — Константы и перечисления
+- [DisplayServer · `WINDOW_EVENT_MOUSE_EXIT`](../api/type-DisplayServer.md#entry-525678cc47773f) — Константы и перечисления
+- [DisplayServer · `WINDOW_EVENT_OUTPUT_MAX_LINEAR_VALUE_CHANGED`](../api/type-DisplayServer.md#entry-b505c43b8acfbb) — Константы и перечисления
+- [DisplayServer · `WINDOW_EVENT_TITLEBAR_CHANGE`](../api/type-DisplayServer.md#entry-7070d5d3450996) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_ALWAYS_ON_TOP`](../api/type-DisplayServer.md#entry-799bd01a64be58) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_BORDERLESS`](../api/type-DisplayServer.md#entry-e2ecdfb9c58522) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_EXCLUDE_FROM_CAPTURE`](../api/type-DisplayServer.md#entry-1f73e8e0051e04) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_EXTEND_TO_TITLE`](../api/type-DisplayServer.md#entry-ca05688d4d5165) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_MAX`](../api/type-DisplayServer.md#entry-b02c6f1edef99e) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_MAXIMIZE_DISABLED`](../api/type-DisplayServer.md#entry-ca5319c2af6678) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_MINIMIZE_DISABLED`](../api/type-DisplayServer.md#entry-be73b550f9d372) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_MOUSE_PASSTHROUGH`](../api/type-DisplayServer.md#entry-c1aba624cfa866) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_NO_FOCUS`](../api/type-DisplayServer.md#entry-27fdf9e8083d53) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_POPUP`](../api/type-DisplayServer.md#entry-b6686074e859de) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_POPUP_WM_HINT`](../api/type-DisplayServer.md#entry-7626e2ecfe5308) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_RESIZE_DISABLED`](../api/type-DisplayServer.md#entry-814fd3f9f595f9) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_SHARP_CORNERS`](../api/type-DisplayServer.md#entry-d5fb084561d1a8) — Константы и перечисления
+- [DisplayServer · `WINDOW_FLAG_TRANSPARENT`](../api/type-DisplayServer.md#entry-18c88adc24ddd9) — Константы и перечисления
+- [DisplayServer · `window_get_active_popup() → int`](../api/type-DisplayServer.md#entry-3017da4c65e092) — Методы
+- [DisplayServer · `window_get_attached_instance_id(window_id: int = 0) → int`](../api/type-DisplayServer.md#entry-7fbcfd73dde062) — Методы
+- [DisplayServer · `window_get_current_screen(window_id: int = 0) → int`](../api/type-DisplayServer.md#entry-f0631faf9db07f) — Методы
+- [DisplayServer · `window_get_flag(flag: int, window_id: int = 0) → bool`](../api/type-DisplayServer.md#entry-5e3190bb45c356) — Методы
+- [DisplayServer · `window_get_hdr_output_current_max_luminance(window_id: int = 0) → float`](../api/type-DisplayServer.md#entry-ee0edfaa0d675c) — Методы
+- [DisplayServer · `window_get_hdr_output_current_reference_luminance(window_id: int = 0) → float`](../api/type-DisplayServer.md#entry-470d0d3dd2577e) — Методы
+- [DisplayServer · `window_get_hdr_output_max_luminance(window_id: int = 0) → float`](../api/type-DisplayServer.md#entry-2c1c69a7b2b2e2) — Методы
+- [DisplayServer · `window_get_hdr_output_reference_luminance(window_id: int = 0) → float`](../api/type-DisplayServer.md#entry-5fbd66f9c84e84) — Методы
+- [DisplayServer · `window_get_max_size(window_id: int = 0) → Vector2i`](../api/type-DisplayServer.md#entry-1e5c7d247cd12a) — Методы
+- [DisplayServer · `window_get_min_size(window_id: int = 0) → Vector2i`](../api/type-DisplayServer.md#entry-ef0b08391e63ba) — Методы
+- [DisplayServer · `window_get_mode(window_id: int = 0) → int`](../api/type-DisplayServer.md#entry-8fce17b57bff57) — Методы
+- [DisplayServer · `window_get_native_handle(handle_type: int, window_id: int = 0) → int`](../api/type-DisplayServer.md#entry-5b4b54e3c73365) — Методы
+- [DisplayServer · `window_get_output_max_linear_value(window_id: int = 0) → float`](../api/type-DisplayServer.md#entry-a189ade65cce53) — Методы
+- [DisplayServer · `window_get_popup_safe_rect(window: int) → Rect2i`](../api/type-DisplayServer.md#entry-ac189e8eb75d77) — Методы
+- [DisplayServer · `window_get_position(window_id: int = 0) → Vector2i`](../api/type-DisplayServer.md#entry-ad69649771a8f1) — Методы
+- [DisplayServer · `window_get_position_with_decorations(window_id: int = 0) → Vector2i`](../api/type-DisplayServer.md#entry-6c60c22aa5f305) — Методы
+- [DisplayServer · `window_get_safe_title_margins(window_id: int = 0) → Vector3i`](../api/type-DisplayServer.md#entry-f8a06f5c83d509) — Методы
+- [DisplayServer · `window_get_size(window_id: int = 0) → Vector2i`](../api/type-DisplayServer.md#entry-c55f607c2f6cc5) — Методы
+- [DisplayServer · `window_get_size_with_decorations(window_id: int = 0) → Vector2i`](../api/type-DisplayServer.md#entry-8c58f8c43a5ad9) — Методы
+- [DisplayServer · `window_get_title_size(title: String, window_id: int = 0) → Vector2i`](../api/type-DisplayServer.md#entry-5223b2c23db66d) — Методы
+- [DisplayServer · `window_get_vsync_mode(window_id: int = 0) → int`](../api/type-DisplayServer.md#entry-39abb5695606bd) — Методы
+- [DisplayServer · `WINDOW_HANDLE`](../api/type-DisplayServer.md#entry-6a6b0421444aa7) — Константы и перечисления
+- [InputEventFromWindow · `window_id`](../api/type-InputEventFromWindow.md#entry-71c07132850376) — Свойства
+- [Window · `WINDOW_INITIAL_POSITION_ABSOLUTE`](../api/type-Window.md#entry-06f82149c81c23) — Константы и перечисления
+- [Window · `WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN`](../api/type-Window.md#entry-6b0c7ea3892c3f) — Константы и перечисления
+- [Window · `WINDOW_INITIAL_POSITION_CENTER_OTHER_SCREEN`](../api/type-Window.md#entry-f37044356b9ca3) — Константы и перечисления
+- [Window · `WINDOW_INITIAL_POSITION_CENTER_PRIMARY_SCREEN`](../api/type-Window.md#entry-d0c07ad1263d2c) — Константы и перечисления
+- [Window · `WINDOW_INITIAL_POSITION_CENTER_SCREEN_WITH_KEYBOARD_FOCUS`](../api/type-Window.md#entry-0bdbfaf80cb80f) — Константы и перечисления
+- [Window · `WINDOW_INITIAL_POSITION_CENTER_SCREEN_WITH_MOUSE_FOCUS`](../api/type-Window.md#entry-803f50ddfa3a02) — Константы и перечисления
+- [Window · `window_input(event: InputEvent)`](../api/type-Window.md#entry-2fa43f810898ea) — Сигналы
+- [DisplayServer · `window_is_focused(window_id: int = 0) → bool`](../api/type-DisplayServer.md#entry-5df10d6dbc960b) — Методы
+- [DisplayServer · `window_is_hdr_output_enabled(window_id: int = 0) → bool`](../api/type-DisplayServer.md#entry-d272dbe67f64f3) — Методы
+- [DisplayServer · `window_is_hdr_output_requested(window_id: int = 0) → bool`](../api/type-DisplayServer.md#entry-08a9b18d5a4119) — Методы
+- [DisplayServer · `window_is_hdr_output_supported(window_id: int = 0) → bool`](../api/type-DisplayServer.md#entry-fd97ee076b0bcd) — Методы
+- [DisplayServer · `window_is_maximize_allowed(window_id: int = 0) → bool`](../api/type-DisplayServer.md#entry-4159c312621cf0) — Методы
+- [DisplayServer · `window_maximize_on_title_dbl_click() → bool`](../api/type-DisplayServer.md#entry-33817b4e0fa94a) — Методы
+- [NativeMenu · `WINDOW_MENU_ID`](../api/type-NativeMenu.md#entry-1b727b551cdff9) — Константы и перечисления
+- [DisplayServer · `window_minimize_on_title_dbl_click() → bool`](../api/type-DisplayServer.md#entry-155a6e664e6ac9) — Методы
+- [DisplayServer · `WINDOW_MODE_EXCLUSIVE_FULLSCREEN`](../api/type-DisplayServer.md#entry-d469a3d106c87e) — Константы и перечисления
+- [DisplayServer · `WINDOW_MODE_FULLSCREEN`](../api/type-DisplayServer.md#entry-b8ff40919af8eb) — Константы и перечисления
+- [DisplayServer · `WINDOW_MODE_MAXIMIZED`](../api/type-DisplayServer.md#entry-17b6dd8b16e100) — Константы и перечисления
+- [DisplayServer · `WINDOW_MODE_MINIMIZED`](../api/type-DisplayServer.md#entry-9d4882726497a1) — Константы и перечисления
+- [DisplayServer · `WINDOW_MODE_WINDOWED`](../api/type-DisplayServer.md#entry-68a44330ea8eeb) — Константы и перечисления
+- [DisplayServer · `window_move_to_foreground(window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-af649cc7df9045) — Методы
+- [DisplayServer · `window_request_attention(window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-3cc8286beeb83a) — Методы
+- [DisplayServer · `window_request_hdr_output(enable: bool, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-5251b5b6d0cfdb) — Методы
+- [DisplayServer · `window_set_color(color: Color) → void`](../api/type-DisplayServer.md#entry-f4a4865e74e165) — Методы
+- [DisplayServer · `window_set_current_screen(screen: int, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-b5bcd356c62bae) — Методы
+- [DisplayServer · `window_set_drop_files_callback(callback: Callable, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-8f361c995f68ad) — Методы
+- [DisplayServer · `window_set_exclusive(window_id: int, exclusive: bool) → void`](../api/type-DisplayServer.md#entry-0ac69792019b85) — Методы
+- [DisplayServer · `window_set_flag(flag: int, enabled: bool, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-6522eea8625e60) — Методы
+- [DisplayServer · `window_set_hdr_output_max_luminance(max_luminance: float, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-acdcbf8bd486fd) — Методы
+- [DisplayServer · `window_set_hdr_output_reference_luminance(reference_luminance: float, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-b2231cfca7c283) — Методы
+- [DisplayServer · `window_set_icon(icon: Image, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-425617972d1fc7) — Методы
+- [DisplayServer · `window_set_ime_active(active: bool, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-85b0f8558d855c) — Методы
+- [DisplayServer · `window_set_ime_position(position: Vector2i, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-bc2cc70388376f) — Методы
+- [DisplayServer · `window_set_input_event_callback(callback: Callable, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-7be886d5173b48) — Методы
+- [DisplayServer · `window_set_input_text_callback(callback: Callable, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-2ce4cb1a096c5d) — Методы
+- [DisplayServer · `window_set_max_size(max_size: Vector2i, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-ca0c23ef8c5063) — Методы
+- [DisplayServer · `window_set_min_size(min_size: Vector2i, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-e10718f3ec68f7) — Методы
+- [DisplayServer · `window_set_mode(mode: int, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-392ac1c29bd3eb) — Методы
+- [DisplayServer · `window_set_mouse_passthrough(region: PackedVector2Array, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-055bc45c2d86be) — Методы
+- [DisplayServer · `window_set_popup_safe_rect(window: int, rect: Rect2i) → void`](../api/type-DisplayServer.md#entry-809d20b1f3bc7d) — Методы
+- [DisplayServer · `window_set_position(position: Vector2i, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-a12679dc8d8cee) — Методы
+- [DisplayServer · `window_set_rect_changed_callback(callback: Callable, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-c6741435437a12) — Методы
+- [DisplayServer · `window_set_size(size: Vector2i, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-bcab43a6ac4f11) — Методы
+- [DisplayServer · `window_set_taskbar_progress_state(state: int, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-7111cf0493a5f1) — Методы
+- [DisplayServer · `window_set_taskbar_progress_value(value: float, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-26f2f28de50524) — Методы
+- [DisplayServer · `window_set_title(title: String, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-482f06a2b74149) — Методы
+- [DisplayServer · `window_set_transient(window_id: int, parent_window_id: int) → void`](../api/type-DisplayServer.md#entry-c6a4d161c72532) — Методы
+- [DisplayServer · `window_set_vsync_mode(vsync_mode: int, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-77f214a763bf11) — Методы
+- [DisplayServer · `window_set_window_buttons_offset(offset: Vector2i, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-f9358c1d07c8d4) — Методы
+- [DisplayServer · `window_set_window_event_callback(callback: Callable, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-b76e0b30aff7a2) — Методы
+- [DisplayServer · `window_start_drag(window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-19575137f50257) — Методы
+- [DisplayServer · `window_start_resize(edge: int, window_id: int = 0) → void`](../api/type-DisplayServer.md#entry-0f483a09501644) — Методы
+- [DisplayServer · `WINDOW_VIEW`](../api/type-DisplayServer.md#entry-a90be89e398dfb) — Константы и перечисления
+- [RDPipelineRasterizationState · `wireframe`](../api/type-RDPipelineRasterizationState.md#entry-ae2813d87b3a09) — Свойства
+- [TextEdit · `word_highlighted_color`](../api/type-TextEdit.md#entry-6b6b7f952fe8a1) — Элементы темы
+- [@GlobalScope · `WorkerThreadPool`](../api/type-@GlobalScope.md#entry-ba7b784467a03e) — Свойства
+- [Viewport · `world_2d`](../api/type-Viewport.md#entry-5f3223495f5696) — Свойства
+- [Viewport · `world_3d`](../api/type-Viewport.md#entry-d243c83212e486) — Свойства
+- [PhysicsServer2D · `world_boundary_shape_create() → RID`](../api/type-PhysicsServer2D.md#entry-a011883d8a681f) — Методы
+- [PhysicsServer3D · `world_boundary_shape_create() → RID`](../api/type-PhysicsServer3D.md#entry-a011883d8a681f) — Методы
+- [XRServer · `world_origin`](../api/type-XRServer.md#entry-220f8681d48d16) — Свойства
+- [XRServer · `world_origin_changed()`](../api/type-XRServer.md#entry-fbe6a9a0050f60) — Сигналы
+- [XROrigin3D · `world_scale`](../api/type-XROrigin3D.md#entry-8a7e5d90f35763) — Свойства
+- [XRServer · `world_scale`](../api/type-XRServer.md#entry-8a7e5d90f35763) — Свойства
+- [@GlobalScope · `wrap(value: Variant, min: Variant, max: Variant) → Variant`](../api/type-@GlobalScope.md#entry-ac795a62804626) — Методы
+- [JavaClassWrapper · `wrap(name: String) → JavaClass`](../api/type-JavaClassWrapper.md#entry-b3a0b9082534ae) — Методы
+- [OpenXRCompositionLayer · `WRAP_CLAMP_TO_BORDER`](../api/type-OpenXRCompositionLayer.md#entry-45c0aff2ac7dfc) — Константы и перечисления
+- [OpenXRCompositionLayer · `WRAP_CLAMP_TO_EDGE`](../api/type-OpenXRCompositionLayer.md#entry-0ab3be053a014f) — Константы и перечисления
+- [AcceptDialog · `wrap_controls`](../api/type-AcceptDialog.md#entry-a592c89dffb8f0) — Свойства
+- [Popup · `wrap_controls`](../api/type-Popup.md#entry-a592c89dffb8f0) — Свойства
+- [Window · `wrap_controls`](../api/type-Window.md#entry-a592c89dffb8f0) — Свойства
+- [OpenXRCompositionLayer · `WRAP_MIRROR_CLAMP_TO_EDGE`](../api/type-OpenXRCompositionLayer.md#entry-2101d1920e53a7) — Константы и перечисления
+- [OpenXRCompositionLayer · `WRAP_MIRRORED_REPEAT`](../api/type-OpenXRCompositionLayer.md#entry-b92ebf6ef423b4) — Константы и перечисления
+- [TextEdit · `wrap_mode`](../api/type-TextEdit.md#entry-09ec5c3f985938) — Свойства
+- [TextEdit · `wrap_offset`](../api/type-TextEdit.md#entry-a9a5dfb4f9a229) — Элементы темы
+- [OpenXRCompositionLayer · `WRAP_REPEAT`](../api/type-OpenXRCompositionLayer.md#entry-e16c58c8a69fac) — Константы и перечисления
+- [GLTFTextureSampler · `wrap_s`](../api/type-GLTFTextureSampler.md#entry-7bf3761728e0db) — Свойства
+- [GLTFTextureSampler · `wrap_t`](../api/type-GLTFTextureSampler.md#entry-55142bf3af3247) — Свойства
+- [ItemList · `wraparound_items`](../api/type-ItemList.md#entry-01b511672696f3) — Свойства
+- [@GlobalScope · `wrapf(value: float, min: float, max: float) → float`](../api/type-@GlobalScope.md#entry-b10326e23399a5) — Методы
+- [@GlobalScope · `wrapi(value: int, min: int, max: int) → int`](../api/type-@GlobalScope.md#entry-ab9499f8464b2a) — Методы
+- [FileAccess · `WRITE`](../api/type-FileAccess.md#entry-7f96589f459fb1) — Константы и перечисления
+- [RDPipelineColorBlendStateAttachment · `write_a`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-e96e8e977d8f00) — Свойства
+- [RDPipelineColorBlendStateAttachment · `write_b`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-011fe9dc598a48) — Свойства
+- [ZIPPacker · `write_file(data: PackedByteArray) → int`](../api/type-ZIPPacker.md#entry-63e5cbd459eef8) — Методы
+- [RDPipelineColorBlendStateAttachment · `write_g`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-07ea548f83a767) — Свойства
+- [WebRTCDataChannel · `write_mode`](../api/type-WebRTCDataChannel.md#entry-6ee4059b52aa87) — Свойства
+- [WebRTCDataChannel · `WRITE_MODE_BINARY`](../api/type-WebRTCDataChannel.md#entry-18fbfae34695e8) — Константы и перечисления
+- [WebSocketPeer · `WRITE_MODE_BINARY`](../api/type-WebSocketPeer.md#entry-18fbfae34695e8) — Константы и перечисления
+- [WebRTCDataChannel · `WRITE_MODE_TEXT`](../api/type-WebRTCDataChannel.md#entry-bba423c884eb53) — Константы и перечисления
+- [WebSocketPeer · `WRITE_MODE_TEXT`](../api/type-WebSocketPeer.md#entry-bba423c884eb53) — Константы и перечисления
+- [RDPipelineColorBlendStateAttachment · `write_r`](../api/type-RDPipelineColorBlendStateAttachment.md#entry-4e6af1a65c907e) — Свойства
+- [FileAccess · `WRITE_READ`](../api/type-FileAccess.md#entry-8450f6f33cfb1e) — Константы и перечисления
+- [GLTFDocument · `write_to_filesystem(state: GLTFState, path: String) → int`](../api/type-GLTFDocument.md#entry-09b873c1ee53b1) — Методы

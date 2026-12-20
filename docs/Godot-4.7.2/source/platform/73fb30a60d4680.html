@@ -1,0 +1,1817 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/android/java_class_wrapper.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/android/java_class_wrapper.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp">Файл в релизе</a><section><h2 id="f0"><code>bool JavaClass::_call_method(JavaObject * p_instance,const StringName &amp; p_method,const Variant ** p_args,int p_argcount,Callable::CallError &amp; r_error,Variant &amp; ret)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L36-L720">Строки 36–720</a> · Объявление или определение<p><a href="../../api/type-JavaClass.html">Справка JavaClass</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(env, false);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code>, <code>success</code></p><p>Вызовы в исходнике · <code>JavaClass::_call_method</code>, <code>methods.find</code>, <code>env-&gt;PushLocalFrame</code>, <code>env-&gt;ExceptionCheck</code>, <code>env-&gt;ExceptionDescribe</code>, <code>env-&gt;ExceptionClear</code>, <code>param_types.size</code>, <code>param_types.ptrw</code></p><details><summary>Текст исходника</summary><pre>bool JavaClass::_call_method(JavaObject *p_instance, const StringName &amp;p_method, const Variant **p_args, int p_argcount, Callable::CallError &amp;r_error, Variant &amp;ret) {
+	HashMap&lt;StringName, List&lt;MethodInfo&gt;&gt;::Iterator M = methods.find(p_method);
+	if (!M) {
+		r_error.error = Callable::CallError::CALL_ERROR_INVALID_METHOD;
+		return false;
+	}
+
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL_V(env, false);
+
+	env-&gt;PushLocalFrame(p_argcount);
+	if (env-&gt;ExceptionCheck()) {
+		env-&gt;ExceptionDescribe();
+		env-&gt;ExceptionClear();
+		return false;
+	}
+
+	MethodInfo *method = nullptr;
+	for (MethodInfo &amp;E : M-&gt;value) {
+		if (!p_instance &amp;&amp; !E._static &amp;&amp; !E._constructor) {
+			r_error.error = Callable::CallError::CALL_ERROR_INSTANCE_IS_NULL;
+			continue;
+		}
+
+		int pc = E.param_types.size();
+		if (p_argcount &lt; pc) {
+			r_error.error = Callable::CallError::CALL_ERROR_TOO_FEW_ARGUMENTS;
+			r_error.expected = pc;
+			continue;
+		}
+		if (p_argcount &gt; pc) {
+			r_error.error = Callable::CallError::CALL_ERROR_TOO_MANY_ARGUMENTS;
+			r_error.expected = pc;
+			continue;
+		}
+		uint32_t *ptypes = E.param_types.ptrw();
+		bool valid = true;
+
+		for (int i = 0; i &lt; pc; i++) {
+			Variant::Type arg_expected = Variant::NIL;
+			switch (ptypes[i]) {
+				case ARG_TYPE_VOID: {
+					//bug?
+				} break;
+				case ARG_TYPE_BOOLEAN: {
+					if (p_args[i]-&gt;get_type() != Variant::BOOL) {
+						arg_expected = Variant::BOOL;
+					}
+				} break;
+				case ARG_NUMBER_CLASS_BIT | ARG_TYPE_BYTE:
+				case ARG_NUMBER_CLASS_BIT | ARG_TYPE_CHAR:
+				case ARG_NUMBER_CLASS_BIT | ARG_TYPE_SHORT:
+				case ARG_NUMBER_CLASS_BIT | ARG_TYPE_INT:
+				case ARG_NUMBER_CLASS_BIT | ARG_TYPE_LONG:
+				case ARG_TYPE_BYTE:
+				case ARG_TYPE_CHAR:
+				case ARG_TYPE_SHORT:
+				case ARG_TYPE_INT:
+				case ARG_TYPE_LONG: {
+					if (!p_args[i]-&gt;is_num()) {
+						arg_expected = Variant::INT;
+					}
+				} break;
+				case ARG_NUMBER_CLASS_BIT | ARG_TYPE_FLOAT:
+				case ARG_NUMBER_CLASS_BIT | ARG_TYPE_DOUBLE:
+				case ARG_TYPE_FLOAT:
+				case ARG_TYPE_DOUBLE: {
+					if (!p_args[i]-&gt;is_num()) {
+						arg_expected = Variant::FLOAT;
+					}
+				} break;
+				case ARG_TYPE_STRING:
+				case ARG_TYPE_CHARSEQUENCE: {
+					if (!p_args[i]-&gt;is_string()) {
+						arg_expected = Variant::STRING;
+					}
+				} break;
+				case ARG_TYPE_CALLABLE: {
+					if (p_args[i]-&gt;get_type() != Variant::CALLABLE) {
+						arg_expected = Variant::CALLABLE;
+					}
+				} break;
+				case ARG_TYPE_CLASS: {
+					String cn = E.param_sigs[i].operator String();
+					if (cn.begins_with(&quot;L&quot;) &amp;&amp; cn.ends_with(&quot;;&quot;)) {
+						cn = cn.substr(1, cn.length() - 2);
+					}
+					if (cn == &quot;org/godotengine/godot/Dictionary&quot;) {
+						if (p_args[i]-&gt;get_type() != Variant::DICTIONARY) {
+							arg_expected = Variant::DICTIONARY;
+						}
+					} else if (p_args[i]-&gt;get_type() != Variant::OBJECT &amp;&amp; p_args[i]-&gt;get_type() != Variant::NIL) {
+						arg_expected = Variant::OBJECT;
+					} else {
+						Ref&lt;RefCounted&gt; ref = *p_args[i];
+						if (ref.is_valid()) {
+							if (Object::cast_to&lt;JavaObject&gt;(ref.ptr())) {
+								Ref&lt;JavaObject&gt; jo = ref;
+								jclass c = jni_find_class(env, cn.utf8().get_data());
+								if (!c || !env-&gt;IsInstanceOf(jo-&gt;instance, c)) {
+									arg_expected = Variant::OBJECT;
+								} else {
+									//ok
+								}
+							} else {
+								arg_expected = Variant::OBJECT;
+							}
+						}
+					}
+				} break;
+				case ARG_ARRAY_BIT | ARG_TYPE_BOOLEAN: {
+					if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+						Array arr = *p_args[i];
+						if (arr.is_typed() &amp;&amp; arr.get_typed_builtin() != Variant::BOOL) {
+							arg_expected = Variant::ARRAY;
+						}
+					} else {
+						arg_expected = Variant::ARRAY;
+					}
+				} break;
+				case ARG_ARRAY_BIT | ARG_TYPE_BYTE:
+				case ARG_ARRAY_BIT | ARG_TYPE_CHAR: {
+					if (p_args[i]-&gt;get_type() != Variant::PACKED_BYTE_ARRAY) {
+						arg_expected = Variant::PACKED_BYTE_ARRAY;
+					}
+				} break;
+				case ARG_ARRAY_BIT | ARG_TYPE_SHORT:
+				case ARG_ARRAY_BIT | ARG_TYPE_INT: {
+					if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+						Array arr = *p_args[i];
+						if (arr.is_typed() &amp;&amp; arr.get_typed_builtin() != Variant::INT) {
+							arg_expected = Variant::ARRAY;
+						}
+					} else if (p_args[i]-&gt;get_type() != Variant::PACKED_INT32_ARRAY) {
+						arg_expected = Variant::ARRAY;
+					}
+				} break;
+				case ARG_ARRAY_BIT | ARG_TYPE_LONG: {
+					if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+						Array arr = *p_args[i];
+						if (arr.is_typed() &amp;&amp; arr.get_typed_builtin() != Variant::INT) {
+							arg_expected = Variant::ARRAY;
+						}
+					} else if (p_args[i]-&gt;get_type() != Variant::PACKED_INT64_ARRAY) {
+						arg_expected = Variant::ARRAY;
+					}
+				} break;
+				case ARG_ARRAY_BIT | ARG_TYPE_FLOAT: {
+					if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+						Array arr = *p_args[i];
+						if (arr.is_typed() &amp;&amp; arr.get_typed_builtin() != Variant::FLOAT) {
+							arg_expected = Variant::ARRAY;
+						}
+					} else if (p_args[i]-&gt;get_type() != Variant::PACKED_FLOAT32_ARRAY) {
+						arg_expected = Variant::ARRAY;
+					}
+				} break;
+				case ARG_ARRAY_BIT | ARG_TYPE_DOUBLE: {
+					if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+						Array arr = *p_args[i];
+						if (arr.is_typed() &amp;&amp; arr.get_typed_builtin() != Variant::FLOAT) {
+							arg_expected = Variant::ARRAY;
+						}
+					} else if (p_args[i]-&gt;get_type() != Variant::PACKED_FLOAT64_ARRAY) {
+						arg_expected = Variant::ARRAY;
+					}
+				} break;
+				case ARG_ARRAY_BIT | ARG_TYPE_STRING:
+				case ARG_ARRAY_BIT | ARG_TYPE_CHARSEQUENCE: {
+					if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+						Array arr = *p_args[i];
+						if (arr.is_typed() &amp;&amp; (arr.get_typed_builtin() != Variant::STRING &amp;&amp; arr.get_typed_builtin() != Variant::STRING_NAME)) {
+							arg_expected = Variant::ARRAY;
+						}
+					} else if (p_args[i]-&gt;get_type() != Variant::PACKED_STRING_ARRAY) {
+						arg_expected = Variant::ARRAY;
+					}
+				} break;
+				case ARG_ARRAY_BIT | ARG_TYPE_CALLABLE: {
+					if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+						Array arr = *p_args[i];
+						if (arr.is_typed() &amp;&amp; arr.get_typed_builtin() != Variant::CALLABLE) {
+							arg_expected = Variant::ARRAY;
+						}
+					} else {
+						arg_expected = Variant::ARRAY;
+					}
+				} break;
+				case ARG_ARRAY_BIT | ARG_TYPE_CLASS: {
+					if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+						Array arr = *p_args[i];
+						if (arr.is_typed() &amp;&amp; arr.get_typed_builtin() != Variant::OBJECT) {
+							arg_expected = Variant::ARRAY;
+						} else {
+							String cn = E.param_sigs[i].operator String();
+							if (cn.begins_with(&quot;[L&quot;) &amp;&amp; cn.ends_with(&quot;;&quot;)) {
+								cn = cn.substr(2, cn.length() - 3);
+							}
+							jclass c = jni_find_class(env, cn.utf8().get_data());
+							if (c) {
+								for (int j = 0; j &lt; arr.size(); j++) {
+									Ref&lt;JavaObject&gt; jo = arr[j];
+									if (jo.is_valid()) {
+										if (!env-&gt;IsInstanceOf(jo-&gt;instance, c)) {
+											arg_expected = Variant::ARRAY;
+											break;
+										}
+									} else {
+										arg_expected = Variant::ARRAY;
+										break;
+									}
+								}
+							} else {
+								arg_expected = Variant::ARRAY;
+							}
+						}
+					} else {
+						arg_expected = Variant::ARRAY;
+					}
+				} break;
+				default: {
+					if (p_args[i]-&gt;get_type() != Variant::ARRAY) {
+						arg_expected = Variant::ARRAY;
+					}
+				} break;
+			}
+
+			if (arg_expected != Variant::NIL) {
+				r_error.error = Callable::CallError::CALL_ERROR_INVALID_ARGUMENT;
+				r_error.argument = i;
+				r_error.expected = arg_expected;
+				valid = false;
+				break;
+			}
+		}
+		if (!valid) {
+			continue;
+		}
+
+		method = &amp;E;
+		break;
+	}
+
+	if (!method) {
+		if (r_error.error == Callable::CallError::CALL_ERROR_INSTANCE_IS_NULL) {
+			ERR_PRINT(vformat(R&quot;(Cannot call static function &quot;%s&quot; on Java class &quot;%s&quot; directly. Make an instance instead.)&quot;, p_method, java_class_name));
+		}
+		return true; //no version convinces
+	}
+
+	r_error.error = Callable::CallError::CALL_OK;
+
+	jvalue *argv = nullptr;
+
+	if (method-&gt;param_types.size()) {
+		argv = (jvalue *)alloca(sizeof(jvalue) * method-&gt;param_types.size());
+	}
+
+	for (int i = 0; i &lt; method-&gt;param_types.size(); i++) {
+		switch (method-&gt;param_types[i]) {
+			case ARG_TYPE_VOID: {
+				//can&#x27;t happen
+				argv[i].l = nullptr; //I hope this works
+			} break;
+
+			case ARG_TYPE_BOOLEAN: {
+				argv[i].z = *p_args[i];
+			} break;
+			case ARG_TYPE_BYTE: {
+				argv[i].b = *p_args[i];
+			} break;
+			case ARG_TYPE_CHAR: {
+				argv[i].c = *p_args[i];
+			} break;
+			case ARG_TYPE_SHORT: {
+				argv[i].s = *p_args[i];
+			} break;
+			case ARG_TYPE_INT: {
+				argv[i].i = *p_args[i];
+			} break;
+			case ARG_TYPE_LONG: {
+				argv[i].j = (int64_t)*p_args[i];
+			} break;
+			case ARG_TYPE_FLOAT: {
+				argv[i].f = *p_args[i];
+			} break;
+			case ARG_TYPE_DOUBLE: {
+				argv[i].d = *p_args[i];
+			} break;
+			case ARG_NUMBER_CLASS_BIT | ARG_TYPE_BOOLEAN: {
+				jclass bclass = jni_find_class(env, &quot;java/lang/Boolean&quot;);
+				jmethodID ctor = env-&gt;GetMethodID(bclass, &quot;&lt;init&gt;&quot;, &quot;(Z)V&quot;);
+				jvalue val;
+				val.z = (bool)(*p_args[i]);
+				jobject obj = env-&gt;NewObjectA(bclass, ctor, &amp;val);
+				argv[i].l = obj;
+			} break;
+			case ARG_NUMBER_CLASS_BIT | ARG_TYPE_BYTE: {
+				jclass bclass = jni_find_class(env, &quot;java/lang/Byte&quot;);
+				jmethodID ctor = env-&gt;GetMethodID(bclass, &quot;&lt;init&gt;&quot;, &quot;(B)V&quot;);
+				jvalue val;
+				val.b = (int)(*p_args[i]);
+				jobject obj = env-&gt;NewObjectA(bclass, ctor, &amp;val);
+				argv[i].l = obj;
+			} break;
+			case ARG_NUMBER_CLASS_BIT | ARG_TYPE_CHAR: {
+				jclass bclass = jni_find_class(env, &quot;java/lang/Character&quot;);
+				jmethodID ctor = env-&gt;GetMethodID(bclass, &quot;&lt;init&gt;&quot;, &quot;(C)V&quot;);
+				jvalue val;
+				val.c = (int)(*p_args[i]);
+				jobject obj = env-&gt;NewObjectA(bclass, ctor, &amp;val);
+				argv[i].l = obj;
+			} break;
+			case ARG_NUMBER_CLASS_BIT | ARG_TYPE_SHORT: {
+				jclass bclass = jni_find_class(env, &quot;java/lang/Short&quot;);
+				jmethodID ctor = env-&gt;GetMethodID(bclass, &quot;&lt;init&gt;&quot;, &quot;(S)V&quot;);
+				jvalue val;
+				val.s = (int)(*p_args[i]);
+				jobject obj = env-&gt;NewObjectA(bclass, ctor, &amp;val);
+				argv[i].l = obj;
+			} break;
+			case ARG_NUMBER_CLASS_BIT | ARG_TYPE_INT: {
+				jclass bclass = jni_find_class(env, &quot;java/lang/Integer&quot;);
+				jmethodID ctor = env-&gt;GetMethodID(bclass, &quot;&lt;init&gt;&quot;, &quot;(I)V&quot;);
+				jvalue val;
+				val.i = (int)(*p_args[i]);
+				jobject obj = env-&gt;NewObjectA(bclass, ctor, &amp;val);
+				argv[i].l = obj;
+			} break;
+			case ARG_NUMBER_CLASS_BIT | ARG_TYPE_LONG: {
+				jclass bclass = jni_find_class(env, &quot;java/lang/Long&quot;);
+				jmethodID ctor = env-&gt;GetMethodID(bclass, &quot;&lt;init&gt;&quot;, &quot;(J)V&quot;);
+				jvalue val;
+				val.j = (int64_t)(*p_args[i]);
+				jobject obj = env-&gt;NewObjectA(bclass, ctor, &amp;val);
+				argv[i].l = obj;
+			} break;
+			case ARG_NUMBER_CLASS_BIT | ARG_TYPE_FLOAT: {
+				jclass bclass = jni_find_class(env, &quot;java/lang/Float&quot;);
+				jmethodID ctor = env-&gt;GetMethodID(bclass, &quot;&lt;init&gt;&quot;, &quot;(F)V&quot;);
+				jvalue val;
+				val.f = (float)(*p_args[i]);
+				jobject obj = env-&gt;NewObjectA(bclass, ctor, &amp;val);
+				argv[i].l = obj;
+			} break;
+			case ARG_NUMBER_CLASS_BIT | ARG_TYPE_DOUBLE: {
+				jclass bclass = jni_find_class(env, &quot;java/lang/Double&quot;);
+				jmethodID ctor = env-&gt;GetMethodID(bclass, &quot;&lt;init&gt;&quot;, &quot;(D)V&quot;);
+				jvalue val;
+				val.d = (double)(*p_args[i]);
+				jobject obj = env-&gt;NewObjectA(bclass, ctor, &amp;val);
+				argv[i].l = obj;
+			} break;
+			case ARG_TYPE_STRING:
+			case ARG_TYPE_CHARSEQUENCE: {
+				String s = *p_args[i];
+				jstring jStr = env-&gt;NewStringUTF(s.utf8().get_data());
+				argv[i].l = jStr;
+			} break;
+			case ARG_TYPE_CALLABLE: {
+				jobject jcallable = callable_to_jcallable(env, *p_args[i]);
+				argv[i].l = jcallable;
+			} break;
+			case ARG_TYPE_CLASS: {
+				if (p_args[i]-&gt;get_type() == Variant::DICTIONARY) {
+					argv[i].l = _variant_to_jobject(env, Variant::DICTIONARY, p_args[i]);
+				} else {
+					Ref&lt;JavaObject&gt; jo = *p_args[i];
+					if (jo.is_valid()) {
+						argv[i].l = jo-&gt;instance;
+					} else {
+						argv[i].l = nullptr; //I hope this works
+					}
+				}
+			} break;
+			case ARG_ARRAY_BIT | ARG_TYPE_BOOLEAN: {
+				Array arr = *p_args[i];
+				jbooleanArray a = env-&gt;NewBooleanArray(arr.size());
+				for (int j = 0; j &lt; arr.size(); j++) {
+					jboolean val = arr[j];
+					env-&gt;SetBooleanArrayRegion(a, j, 1, &amp;val);
+				}
+				argv[i].l = a;
+			} break;
+			case ARG_ARRAY_BIT | ARG_TYPE_BYTE: {
+				jbyteArray a = nullptr;
+
+				if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+					Array arr = *p_args[i];
+					a = env-&gt;NewByteArray(arr.size());
+					for (int j = 0; j &lt; arr.size(); j++) {
+						jbyte val = arr[j];
+						env-&gt;SetByteArrayRegion(a, j, 1, &amp;val);
+					}
+				} else if (p_args[i]-&gt;get_type() == Variant::PACKED_BYTE_ARRAY) {
+					PackedByteArray arr = *p_args[i];
+					a = env-&gt;NewByteArray(arr.size());
+					env-&gt;SetByteArrayRegion(a, 0, arr.size(), (const jbyte *)arr.ptr());
+				}
+
+				argv[i].l = a;
+			} break;
+			case ARG_ARRAY_BIT | ARG_TYPE_CHAR: {
+				jcharArray a = nullptr;
+
+				if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+					Array arr = *p_args[i];
+					a = env-&gt;NewCharArray(arr.size());
+					for (int j = 0; j &lt; arr.size(); j++) {
+						jchar val = arr[j];
+						env-&gt;SetCharArrayRegion(a, j, 1, &amp;val);
+					}
+				} else if (p_args[i]-&gt;get_type() == Variant::PACKED_BYTE_ARRAY) {
+					PackedByteArray arr = *p_args[i];
+					// The data is expected to be UTF-16 encoded, so the length is half the size of the byte array.
+					int size = arr.size() / 2;
+					a = env-&gt;NewCharArray(size);
+					env-&gt;SetCharArrayRegion(a, 0, size, (const jchar *)arr.ptr());
+				}
+
+				argv[i].l = a;
+
+			} break;
+			case ARG_ARRAY_BIT | ARG_TYPE_SHORT: {
+				jshortArray a = nullptr;
+
+				if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+					Array arr = *p_args[i];
+					a = env-&gt;NewShortArray(arr.size());
+					for (int j = 0; j &lt; arr.size(); j++) {
+						jshort val = arr[j];
+						env-&gt;SetShortArrayRegion(a, j, 1, &amp;val);
+					}
+				} else if (p_args[i]-&gt;get_type() == Variant::PACKED_INT32_ARRAY) {
+					PackedInt32Array arr = *p_args[i];
+					a = env-&gt;NewShortArray(arr.size());
+					for (int j = 0; j &lt; arr.size(); j++) {
+						jshort val = arr[j];
+						env-&gt;SetShortArrayRegion(a, j, 1, &amp;val);
+					}
+				}
+
+				argv[i].l = a;
+
+			} break;
+			case ARG_ARRAY_BIT | ARG_TYPE_INT: {
+				jintArray a = nullptr;
+
+				if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+					Array arr = *p_args[i];
+					a = env-&gt;NewIntArray(arr.size());
+					for (int j = 0; j &lt; arr.size(); j++) {
+						jint val = arr[j];
+						env-&gt;SetIntArrayRegion(a, j, 1, &amp;val);
+					}
+				} else if (p_args[i]-&gt;get_type() == Variant::PACKED_INT32_ARRAY) {
+					PackedInt32Array arr = *p_args[i];
+					a = env-&gt;NewIntArray(arr.size());
+					env-&gt;SetIntArrayRegion(a, 0, arr.size(), arr.ptr());
+				}
+
+				argv[i].l = a;
+			} break;
+			case ARG_ARRAY_BIT | ARG_TYPE_LONG: {
+				jlongArray a = nullptr;
+
+				if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+					Array arr = *p_args[i];
+					a = env-&gt;NewLongArray(arr.size());
+					for (int j = 0; j &lt; arr.size(); j++) {
+						jlong val = (int64_t)arr[j];
+						env-&gt;SetLongArrayRegion(a, j, 1, &amp;val);
+					}
+				} else if (p_args[i]-&gt;get_type() == Variant::PACKED_INT64_ARRAY) {
+					PackedInt64Array arr = *p_args[i];
+					a = env-&gt;NewLongArray(arr.size());
+					env-&gt;SetLongArrayRegion(a, 0, arr.size(), arr.ptr());
+				}
+
+				argv[i].l = a;
+			} break;
+			case ARG_ARRAY_BIT | ARG_TYPE_FLOAT: {
+				jfloatArray a = nullptr;
+
+				if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+					Array arr = *p_args[i];
+					a = env-&gt;NewFloatArray(arr.size());
+					for (int j = 0; j &lt; arr.size(); j++) {
+						jfloat val = arr[j];
+						env-&gt;SetFloatArrayRegion(a, j, 1, &amp;val);
+					}
+				} else if (p_args[i]-&gt;get_type() == Variant::PACKED_FLOAT32_ARRAY) {
+					PackedFloat32Array arr = *p_args[i];
+					a = env-&gt;NewFloatArray(arr.size());
+					env-&gt;SetFloatArrayRegion(a, 0, arr.size(), arr.ptr());
+				}
+
+				argv[i].l = a;
+			} break;
+			case ARG_ARRAY_BIT | ARG_TYPE_DOUBLE: {
+				jdoubleArray a = nullptr;
+
+				if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+					Array arr = *p_args[i];
+					a = env-&gt;NewDoubleArray(arr.size());
+					for (int j = 0; j &lt; arr.size(); j++) {
+						jdouble val = arr[j];
+						env-&gt;SetDoubleArrayRegion(a, j, 1, &amp;val);
+					}
+				} else if (p_args[i]-&gt;get_type() == Variant::PACKED_FLOAT64_ARRAY) {
+					PackedFloat64Array arr = *p_args[i];
+					a = env-&gt;NewDoubleArray(arr.size());
+					env-&gt;SetDoubleArrayRegion(a, 0, arr.size(), arr.ptr());
+				}
+
+				argv[i].l = a;
+			} break;
+			case ARG_ARRAY_BIT | ARG_TYPE_STRING:
+			case ARG_ARRAY_BIT | ARG_TYPE_CHARSEQUENCE: {
+				jobjectArray a = nullptr;
+
+				if (p_args[i]-&gt;get_type() == Variant::ARRAY) {
+					Array arr = *p_args[i];
+					a = env-&gt;NewObjectArray(arr.size(), jni_find_class(env, &quot;java/lang/String&quot;), nullptr);
+					for (int j = 0; j &lt; arr.size(); j++) {
+						String s = arr[j];
+						jstring jStr = env-&gt;NewStringUTF(s.utf8().get_data());
+						env-&gt;SetObjectArrayElement(a, j, jStr);
+					}
+				} else if (p_args[i]-&gt;get_type() == Variant::PACKED_STRING_ARRAY) {
+					PackedStringArray arr = *p_args[i];
+					a = env-&gt;NewObjectArray(arr.size(), jni_find_class(env, &quot;java/lang/String&quot;), nullptr);
+					for (int j = 0; j &lt; arr.size(); j++) {
+						String s = arr[j];
+						jstring jStr = env-&gt;NewStringUTF(s.utf8().get_data());
+						env-&gt;SetObjectArrayElement(a, j, jStr);
+					}
+				}
+
+				argv[i].l = a;
+			} break;
+			case ARG_ARRAY_BIT | ARG_TYPE_CALLABLE: {
+				Array arr = *p_args[i];
+				jobjectArray jarr = env-&gt;NewObjectArray(arr.size(), jni_find_class(env, &quot;org/godotengine/godot/variant/Callable&quot;), nullptr);
+				for (int j = 0; j &lt; arr.size(); j++) {
+					Variant callable = arr[j];
+					jobject jcallable = callable_to_jcallable(env, callable);
+					env-&gt;SetObjectArrayElement(jarr, j, jcallable);
+				}
+
+				argv[i].l = jarr;
+			} break;
+			case ARG_ARRAY_BIT | ARG_TYPE_CLASS: {
+				String cn = method-&gt;param_sigs[i].operator String();
+				if (cn.begins_with(&quot;[L&quot;) &amp;&amp; cn.ends_with(&quot;;&quot;)) {
+					cn = cn.substr(2, cn.length() - 3);
+				}
+				jclass c = jni_find_class(env, cn.utf8().get_data());
+				if (c) {
+					Array arr = *p_args[i];
+					jobjectArray jarr = env-&gt;NewObjectArray(arr.size(), c, nullptr);
+					for (int j = 0; j &lt; arr.size(); j++) {
+						Ref&lt;JavaObject&gt; jo = arr[j];
+						env-&gt;SetObjectArrayElement(jarr, j, jo-&gt;instance);
+					}
+
+					argv[i].l = jarr;
+				}
+			} break;
+		}
+	}
+
+	r_error.error = Callable::CallError::CALL_OK;
+	bool success = true;
+
+	switch (method-&gt;return_type) {
+		case ARG_TYPE_VOID: {
+			if (method-&gt;_static) {
+				env-&gt;CallStaticVoidMethodA(_class, method-&gt;method, argv);
+			} else {
+				env-&gt;CallVoidMethodA(p_instance-&gt;instance, method-&gt;method, argv);
+			}
+			ret = Variant();
+
+		} break;
+		case ARG_TYPE_BOOLEAN: {
+			if (method-&gt;_static) {
+				ret = env-&gt;CallStaticBooleanMethodA(_class, method-&gt;method, argv);
+			} else {
+				ret = env-&gt;CallBooleanMethodA(p_instance-&gt;instance, method-&gt;method, argv);
+			}
+		} break;
+		case ARG_TYPE_BYTE: {
+			if (method-&gt;_static) {
+				ret = env-&gt;CallStaticByteMethodA(_class, method-&gt;method, argv);
+			} else {
+				ret = env-&gt;CallByteMethodA(p_instance-&gt;instance, method-&gt;method, argv);
+			}
+		} break;
+		case ARG_TYPE_CHAR: {
+			if (method-&gt;_static) {
+				ret = env-&gt;CallStaticCharMethodA(_class, method-&gt;method, argv);
+			} else {
+				ret = env-&gt;CallCharMethodA(p_instance-&gt;instance, method-&gt;method, argv);
+			}
+		} break;
+		case ARG_TYPE_SHORT: {
+			if (method-&gt;_static) {
+				ret = env-&gt;CallStaticShortMethodA(_class, method-&gt;method, argv);
+			} else {
+				ret = env-&gt;CallShortMethodA(p_instance-&gt;instance, method-&gt;method, argv);
+			}
+
+		} break;
+		case ARG_TYPE_INT: {
+			if (method-&gt;_static) {
+				ret = env-&gt;CallStaticIntMethodA(_class, method-&gt;method, argv);
+			} else {
+				ret = env-&gt;CallIntMethodA(p_instance-&gt;instance, method-&gt;method, argv);
+			}
+
+		} break;
+		case ARG_TYPE_LONG: {
+			if (method-&gt;_static) {
+				ret = (int64_t)env-&gt;CallStaticLongMethodA(_class, method-&gt;method, argv);
+			} else {
+				ret = (int64_t)env-&gt;CallLongMethodA(p_instance-&gt;instance, method-&gt;method, argv);
+			}
+
+		} break;
+		case ARG_TYPE_FLOAT: {
+			if (method-&gt;_static) {
+				ret = env-&gt;CallStaticFloatMethodA(_class, method-&gt;method, argv);
+			} else {
+				ret = env-&gt;CallFloatMethodA(p_instance-&gt;instance, method-&gt;method, argv);
+			}
+
+		} break;
+		case ARG_TYPE_DOUBLE: {
+			if (method-&gt;_static) {
+				ret = env-&gt;CallStaticDoubleMethodA(_class, method-&gt;method, argv);
+			} else {
+				ret = env-&gt;CallDoubleMethodA(p_instance-&gt;instance, method-&gt;method, argv);
+			}
+
+		} break;
+		default: {
+			jobject obj;
+			if (method-&gt;_constructor) {
+				obj = env-&gt;NewObjectA(_class, method-&gt;method, argv);
+			} else if (method-&gt;_static) {
+				obj = env-&gt;CallStaticObjectMethodA(_class, method-&gt;method, argv);
+			} else {
+				obj = env-&gt;CallObjectMethodA(p_instance-&gt;instance, method-&gt;method, argv);
+			}
+
+			if (!obj) {
+				ret = Variant();
+			} else {
+				if (!_convert_object_to_variant(env, obj, ret, method-&gt;return_type)) {
+					ret = Variant();
+					r_error.error = Callable::CallError::CALL_ERROR_INVALID_METHOD;
+					success = false;
+				}
+			}
+
+		} break;
+	}
+
+	jobject exception = env-&gt;ExceptionOccurred();
+	if (exception) {
+		env-&gt;ExceptionClear();
+
+		jclass java_class = env-&gt;GetObjectClass(exception);
+		Ref&lt;JavaClass&gt; java_class_wrapped = JavaClassWrapper::singleton-&gt;wrap_jclass(java_class);
+
+		JavaClassWrapper::singleton-&gt;exception.instantiate(java_class_wrapped, exception);
+	} else {
+		JavaClassWrapper::singleton-&gt;exception.unref();
+	}
+
+	env-&gt;PopLocalFrame(nullptr);
+
+	return success;
+}</pre></details></section><section><h2 id="f1"><code>bool JavaClass::_get(const StringName &amp; p_name,Variant &amp; r_ret) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L722-L729">Строки 722–729</a> · Объявление или определение<p><a href="../../api/type-JavaClass.html">Справка JavaClass</a></p><p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>JavaClass::_get</code>, <code>constant_map.has</code></p><details><summary>Текст исходника</summary><pre>bool JavaClass::_get(const StringName &amp;p_name, Variant &amp;r_ret) const {
+	if (constant_map.has(p_name)) {
+		r_ret = constant_map[p_name];
+		return true;
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f2"><code>Variant JavaClass::callp(const StringName &amp; p_method,const Variant ** p_args,int p_argcount,Callable::CallError &amp; r_error)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L731-L745">Строки 731–745</a> · Объявление или определение<p><a href="../../api/type-JavaClass.html">Справка JavaClass</a></p><p>Выражения возврата · <code>ret</code>, <code>Variant()</code></p><p>Вызовы в исходнике · <code>JavaClass::callp</code>, <code>RefCounted::callp</code></p><details><summary>Текст исходника</summary><pre>Variant JavaClass::callp(const StringName &amp;p_method, const Variant **p_args, int p_argcount, Callable::CallError &amp;r_error) {
+	// Godot methods take precedence.
+	Variant ret = RefCounted::callp(p_method, p_args, p_argcount, r_error);
+	if (r_error.error == Callable::CallError::CALL_OK) {
+		return ret;
+	}
+
+	String method = (p_method == java_constructor_name) ? &quot;&lt;init&gt;&quot; : p_method;
+	bool found = _call_method(nullptr, method, p_args, p_argcount, r_error, ret);
+	if (found) {
+		return ret;
+	}
+
+	return Variant();
+}</pre></details></section><section><h2 id="f3"><code>String JavaClass::get_java_class_name() const</code></h2><p>Публичный контракт · <a href="../../api/type-JavaClass.html#entry-40384569b168d4">JavaClass.get_java_class_name</a></p><p>Возвращает <code>java_class_name</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L747-L749">Строки 747–749</a> · Объявление или определение<p><a href="../../api/type-JavaClass.html">Справка JavaClass</a></p><p>Выражения возврата · <code>java_class_name</code></p><p>Вызовы в исходнике · <code>JavaClass::get_java_class_name</code></p><details><summary>Текст исходника</summary><pre>String JavaClass::get_java_class_name() const {
+	return java_class_name;
+}</pre></details></section><section><h2 id="f4"><code>TypedArray&lt;Dictionary&gt; JavaClass::get_java_method_list() const</code></h2><p>Публичный контракт · <a href="../../api/type-JavaClass.html#entry-657ed2e63e1908">JavaClass.get_java_method_list</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L751-L816">Строки 751–816</a> · Объявление или определение<p><a href="../../api/type-JavaClass.html">Справка JavaClass</a></p><p>Выражения возврата · <code>method_list</code></p><p>Вызовы в исходнике · <code>JavaClass::get_java_method_list</code>, <code>a.push_back</code>, <code>method_list.push_back</code></p><details><summary>Текст исходника</summary><pre>TypedArray&lt;Dictionary&gt; JavaClass::get_java_method_list() const {
+	TypedArray&lt;Dictionary&gt; method_list;
+
+	for (const KeyValue&lt;StringName, List&lt;MethodInfo&gt;&gt; &amp;item : methods) {
+		for (const MethodInfo &amp;mi : item.value) {
+			Dictionary method;
+
+			method[&quot;name&quot;] = mi._constructor ? java_constructor_name : String(item.key);
+			method[&quot;id&quot;] = (uint64_t)mi.method;
+			method[&quot;default_args&quot;] = Array();
+			method[&quot;flags&quot;] = METHOD_FLAGS_DEFAULT &amp; (mi._static || mi._constructor ? METHOD_FLAG_STATIC : METHOD_FLAG_NORMAL);
+
+			{
+				Array a;
+
+				for (uint32_t argtype : mi.param_types) {
+					Dictionary d;
+
+					Variant::Type t = Variant::NIL;
+					float likelihood = 0.0;
+					_convert_to_variant_type(argtype, t, likelihood);
+					d[&quot;type&quot;] = t;
+					if (t == Variant::OBJECT) {
+						d[&quot;hint&quot;] = PROPERTY_HINT_RESOURCE_TYPE;
+						d[&quot;hint_string&quot;] = &quot;JavaObject&quot;;
+					} else {
+						d[&quot;hint&quot;] = 0;
+						d[&quot;hint_string&quot;] = &quot;&quot;;
+					}
+
+					a.push_back(d);
+				}
+
+				method[&quot;args&quot;] = a;
+			}
+
+			{
+				Dictionary d;
+
+				if (mi._constructor) {
+					d[&quot;type&quot;] = Variant::OBJECT;
+					d[&quot;hint&quot;] = PROPERTY_HINT_RESOURCE_TYPE;
+					d[&quot;hint_string&quot;] = &quot;JavaObject&quot;;
+				} else {
+					Variant::Type t = Variant::NIL;
+					float likelihood = 0.0;
+					_convert_to_variant_type(mi.return_type, t, likelihood);
+					d[&quot;type&quot;] = t;
+					if (t == Variant::OBJECT) {
+						d[&quot;hint&quot;] = PROPERTY_HINT_RESOURCE_TYPE;
+						d[&quot;hint_string&quot;] = &quot;JavaObject&quot;;
+					} else {
+						d[&quot;hint&quot;] = 0;
+						d[&quot;hint_string&quot;] = &quot;&quot;;
+					}
+				}
+
+				method[&quot;return_type&quot;] = d;
+			}
+
+			method_list.push_back(method);
+		}
+	}
+
+	return method_list;
+}</pre></details></section><section><h2 id="f5"><code>Ref&lt;JavaClass&gt; JavaClass::get_java_parent_class() const</code></h2><p>Публичный контракт · <a href="../../api/type-JavaClass.html#entry-ca0383b68fd207">JavaClass.get_java_parent_class</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L818-L832">Строки 818–832</a> · Объявление или определение<p><a href="../../api/type-JavaClass.html">Справка JavaClass</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(_class, Ref&lt;JavaClass&gt;());</code>, <code>ERR_FAIL_NULL_V(env, Ref&lt;JavaClass&gt;());</code></p><p>Выражения возврата · <code>Ref&lt;JavaClass&gt;()</code>, <code>ret</code></p><p>Вызовы в исходнике · <code>JavaClass::get_java_parent_class</code>, <code>env-&gt;CallObjectMethod</code>, <code>JavaClassWrapper::singleton-&gt;wrap_jclass</code>, <code>env-&gt;DeleteLocalRef</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;JavaClass&gt; JavaClass::get_java_parent_class() const {
+	ERR_FAIL_NULL_V(_class, Ref&lt;JavaClass&gt;());
+
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL_V(env, Ref&lt;JavaClass&gt;());
+
+	jclass superclass = (jclass)env-&gt;CallObjectMethod(_class, JavaClassWrapper::singleton-&gt;Class_getSuperclass);
+	if (!superclass) {
+		return Ref&lt;JavaClass&gt;();
+	}
+
+	Ref&lt;JavaClass&gt; ret = JavaClassWrapper::singleton-&gt;wrap_jclass(superclass);
+	env-&gt;DeleteLocalRef(superclass);
+	return ret;
+}</pre></details></section><section><h2 id="f6"><code>String JavaClass::_to_string()</code></h2><p>Возвращает <code>&quot;&lt;JavaClass:&quot; + java_class_name + &quot;&gt;&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L834-L836">Строки 834–836</a> · Объявление или определение<p><a href="../../api/type-JavaClass.html">Справка JavaClass</a></p><p>Выражения возврата · <code>&quot;&lt;JavaClass:&quot; + java_class_name + &quot;&gt;&quot;</code></p><p>Вызовы в исходнике · <code>JavaClass::_to_string</code></p><details><summary>Текст исходника</summary><pre>String JavaClass::_to_string() {
+	return &quot;&lt;JavaClass:&quot; + java_class_name + &quot;&gt;&quot;;
+}</pre></details></section><section><h2 id="f7"><code>bool JavaClass::has_java_method(const StringName &amp; p_method) const</code></h2><p>Публичный контракт · <a href="../../api/type-JavaClass.html#entry-77bc7099886c3d">JavaClass.has_java_method</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L838-L841">Строки 838–841</a> · Объявление или определение<p><a href="../../api/type-JavaClass.html">Справка JavaClass</a></p><p>Выражения возврата · <code>methods.has(method)</code></p><p>Вызовы в исходнике · <code>JavaClass::has_java_method</code>, <code>methods.has</code></p><details><summary>Текст исходника</summary><pre>bool JavaClass::has_java_method(const StringName &amp;p_method) const {
+	String method = (p_method == java_constructor_name) ? &quot;&lt;init&gt;&quot; : p_method;
+	return methods.has(method);
+}</pre></details></section><section><h2 id="f8"><code>JavaClass::JavaClass()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L843-L844">Строки 843–844</a> · Объявление или определение<p><a href="../../api/type-JavaClass.html">Справка JavaClass</a></p><p>Вызовы в исходнике · <code>JavaClass::JavaClass</code></p><details><summary>Текст исходника</summary><pre>JavaClass::JavaClass() {
+}</pre></details></section><section><h2 id="f9"><code>JavaClass::~JavaClass()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L846-L853">Строки 846–853</a> · Объявление или определение<p><a href="../../api/type-JavaClass.html">Справка JavaClass</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(env);</code></p><p>Вызовы в исходнике · <code>env-&gt;DeleteGlobalRef</code></p><details><summary>Текст исходника</summary><pre>JavaClass::~JavaClass() {
+	if (_class) {
+		JNIEnv *env = get_jni_env();
+		ERR_FAIL_NULL(env);
+
+		env-&gt;DeleteGlobalRef(_class);
+	}
+}</pre></details></section><section><h2 id="f10"><code>Variant JavaObject::callp(const StringName &amp; p_method,const Variant ** p_args,int p_argcount,Callable::CallError &amp; r_error)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L857-L876">Строки 857–876</a> · Объявление или определение<p><a href="../../api/type-JavaObject.html">Справка JavaObject</a></p><p>Выражения возврата · <code>ret</code>, <code>Variant()</code></p><p>Вызовы в исходнике · <code>JavaObject::callp</code>, <code>RefCounted::callp</code>, <code>c.is_valid</code>, <code>c-&gt;_call_method</code>, <code>c-&gt;get_java_parent_class</code></p><details><summary>Текст исходника</summary><pre>Variant JavaObject::callp(const StringName &amp;p_method, const Variant **p_args, int p_argcount, Callable::CallError &amp;r_error) {
+	// Godot methods take precedence.
+	Variant ret = RefCounted::callp(p_method, p_args, p_argcount, r_error);
+	if (r_error.error == Callable::CallError::CALL_OK) {
+		return ret;
+	}
+
+	if (instance) {
+		Ref&lt;JavaClass&gt; c = base_class;
+		while (c.is_valid()) {
+			bool found = c-&gt;_call_method(this, p_method, p_args, p_argcount, r_error, ret);
+			if (found) {
+				return ret;
+			}
+			c = c-&gt;get_java_parent_class();
+		}
+	}
+
+	return Variant();
+}</pre></details></section><section><h2 id="f11"><code>Ref&lt;JavaClass&gt; JavaObject::get_java_class() const</code></h2><p>Публичный контракт · <a href="../../api/type-JavaObject.html#entry-96071cd4acd5fe">JavaObject.get_java_class</a></p><p>Возвращает <code>base_class</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L878-L880">Строки 878–880</a> · Объявление или определение<p><a href="../../api/type-JavaObject.html">Справка JavaObject</a></p><p>Выражения возврата · <code>base_class</code></p><p>Вызовы в исходнике · <code>JavaObject::get_java_class</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;JavaClass&gt; JavaObject::get_java_class() const {
+	return base_class;
+}</pre></details></section><section><h2 id="f12"><code>String JavaObject::_to_string()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L882-L887">Строки 882–887</a> · Объявление или определение<p><a href="../../api/type-JavaObject.html">Справка JavaObject</a></p><p>Выражения возврата · <code>&quot;&lt;JavaObject:&quot; + base_class-&gt;java_class_name + &quot; \&quot;&quot; + (String)call(&quot;toString&quot;) + &quot;\&quot;&gt;&quot;</code>, <code>RefCounted::_to_string()</code></p><p>Вызовы в исходнике · <code>JavaObject::_to_string</code>, <code>base_class.is_valid</code>, <code>RefCounted::_to_string</code></p><details><summary>Текст исходника</summary><pre>String JavaObject::_to_string() {
+	if (base_class.is_valid() &amp;&amp; instance) {
+		return &quot;&lt;JavaObject:&quot; + base_class-&gt;java_class_name + &quot; \&quot;&quot; + (String)call(&quot;toString&quot;) + &quot;\&quot;&gt;&quot;;
+	}
+	return RefCounted::_to_string();
+}</pre></details></section><section><h2 id="f13"><code>bool JavaObject::has_java_method(const StringName &amp; p_method) const</code></h2><p>Публичный контракт · <a href="../../api/type-JavaObject.html#entry-77bc7099886c3d">JavaObject.has_java_method</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L889-L900">Строки 889–900</a> · Объявление или определение<p><a href="../../api/type-JavaObject.html">Справка JavaObject</a></p><p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>JavaObject::has_java_method</code>, <code>c.is_valid</code>, <code>c-&gt;has_java_method</code>, <code>c-&gt;get_java_parent_class</code></p><details><summary>Текст исходника</summary><pre>bool JavaObject::has_java_method(const StringName &amp;p_method) const {
+	if (instance) {
+		Ref&lt;JavaClass&gt; c = base_class;
+		while (c.is_valid()) {
+			if (c-&gt;has_java_method(p_method)) {
+				return true;
+			}
+			c = c-&gt;get_java_parent_class();
+		}
+	}
+	return false;
+}</pre></details></section><section><h2 id="f14"><code>JavaObject::JavaObject()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L902-L903">Строки 902–903</a> · Объявление или определение<p><a href="../../api/type-JavaObject.html">Справка JavaObject</a></p><p>Вызовы в исходнике · <code>JavaObject::JavaObject</code></p><details><summary>Текст исходника</summary><pre>JavaObject::JavaObject() {
+}</pre></details></section><section><h2 id="f15"><code>JavaObject::JavaObject(const Ref&lt;JavaClass&gt; &amp; p_base,jobject p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L905-L911">Строки 905–911</a> · Объявление или определение<p><a href="../../api/type-JavaObject.html">Справка JavaObject</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(env);</code></p><p>Вызовы в исходнике · <code>JavaObject::JavaObject</code>, <code>env-&gt;NewGlobalRef</code></p><details><summary>Текст исходника</summary><pre>JavaObject::JavaObject(const Ref&lt;JavaClass&gt; &amp;p_base, jobject p_instance) {
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL(env);
+
+	base_class = p_base;
+	instance = env-&gt;NewGlobalRef(p_instance);
+}</pre></details></section><section><h2 id="f16"><code>JavaObject::~JavaObject()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L913-L920">Строки 913–920</a> · Объявление или определение<p><a href="../../api/type-JavaObject.html">Справка JavaObject</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(env);</code></p><p>Вызовы в исходнике · <code>env-&gt;DeleteGlobalRef</code></p><details><summary>Текст исходника</summary><pre>JavaObject::~JavaObject() {
+	if (instance) {
+		JNIEnv *env = get_jni_env();
+		ERR_FAIL_NULL(env);
+
+		env-&gt;DeleteGlobalRef(instance);
+	}
+}</pre></details></section><section><h2 id="f17"><code>bool JavaClassWrapper::_get_type_sig(JNIEnv * env,jobject obj,uint32_t &amp; sig,String &amp; strsig)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L924-L1012">Строки 924–1012</a> · Объявление или определение<p><a href="../../api/type-JavaClassWrapper.html">Справка JavaClassWrapper</a></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>JavaClassWrapper::_get_type_sig</code>, <code>env-&gt;CallObjectMethod</code>, <code>env-&gt;DeleteLocalRef</code>, <code>str_type.begins_with</code>, <code>str_type.substr</code>, <code>str_type.length</code>, <code>str_type.replace_char</code></p><details><summary>Текст исходника</summary><pre>bool JavaClassWrapper::_get_type_sig(JNIEnv *env, jobject obj, uint32_t &amp;sig, String &amp;strsig) {
+	jstring name2 = (jstring)env-&gt;CallObjectMethod(obj, Class_getName);
+	String str_type = jstring_to_string(name2, env);
+	env-&gt;DeleteLocalRef(name2);
+	uint32_t t = 0;
+
+	if (str_type.begins_with(&quot;[&quot;)) {
+		t = JavaClass::ARG_ARRAY_BIT;
+		strsig = &quot;[&quot;;
+		str_type = str_type.substr(1);
+		if (str_type.begins_with(&quot;[&quot;)) {
+			print_line(&quot;Nested arrays not supported for type: &quot; + str_type);
+			return false;
+		}
+		if (str_type.begins_with(&quot;L&quot;)) {
+			str_type = str_type.substr(1, str_type.length() - 2); //ok it&#x27;s a class
+		}
+	}
+
+	if (str_type == &quot;void&quot; || str_type == &quot;V&quot;) {
+		t |= JavaClass::ARG_TYPE_VOID;
+		strsig += &quot;V&quot;;
+	} else if (str_type == &quot;boolean&quot; || str_type == &quot;Z&quot;) {
+		t |= JavaClass::ARG_TYPE_BOOLEAN;
+		strsig += &quot;Z&quot;;
+	} else if (str_type == &quot;byte&quot; || str_type == &quot;B&quot;) {
+		t |= JavaClass::ARG_TYPE_BYTE;
+		strsig += &quot;B&quot;;
+	} else if (str_type == &quot;char&quot; || str_type == &quot;C&quot;) {
+		t |= JavaClass::ARG_TYPE_CHAR;
+		strsig += &quot;C&quot;;
+	} else if (str_type == &quot;short&quot; || str_type == &quot;S&quot;) {
+		t |= JavaClass::ARG_TYPE_SHORT;
+		strsig += &quot;S&quot;;
+	} else if (str_type == &quot;int&quot; || str_type == &quot;I&quot;) {
+		t |= JavaClass::ARG_TYPE_INT;
+		strsig += &quot;I&quot;;
+	} else if (str_type == &quot;long&quot; || str_type == &quot;J&quot;) {
+		t |= JavaClass::ARG_TYPE_LONG;
+		strsig += &quot;J&quot;;
+	} else if (str_type == &quot;float&quot; || str_type == &quot;F&quot;) {
+		t |= JavaClass::ARG_TYPE_FLOAT;
+		strsig += &quot;F&quot;;
+	} else if (str_type == &quot;double&quot; || str_type == &quot;D&quot;) {
+		t |= JavaClass::ARG_TYPE_DOUBLE;
+		strsig += &quot;D&quot;;
+	} else if (str_type == &quot;java.lang.String&quot;) {
+		t |= JavaClass::ARG_TYPE_STRING;
+		strsig += &quot;Ljava/lang/String;&quot;;
+	} else if (str_type == &quot;java.lang.CharSequence&quot;) {
+		t |= JavaClass::ARG_TYPE_CHARSEQUENCE;
+		strsig += &quot;Ljava/lang/CharSequence;&quot;;
+	} else if (str_type == &quot;org.godotengine.godot.variant.Callable&quot;) {
+		t |= JavaClass::ARG_TYPE_CALLABLE;
+		strsig += &quot;Lorg/godotengine/godot/variant/Callable;&quot;;
+	} else if (str_type == &quot;java.lang.Boolean&quot;) {
+		t |= JavaClass::ARG_TYPE_BOOLEAN | JavaClass::ARG_NUMBER_CLASS_BIT;
+		strsig += &quot;Ljava/lang/Boolean;&quot;;
+	} else if (str_type == &quot;java.lang.Byte&quot;) {
+		t |= JavaClass::ARG_TYPE_BYTE | JavaClass::ARG_NUMBER_CLASS_BIT;
+		strsig += &quot;Ljava/lang/Byte;&quot;;
+	} else if (str_type == &quot;java.lang.Character&quot;) {
+		t |= JavaClass::ARG_TYPE_CHAR | JavaClass::ARG_NUMBER_CLASS_BIT;
+		strsig += &quot;Ljava/lang/Character;&quot;;
+	} else if (str_type == &quot;java.lang.Short&quot;) {
+		t |= JavaClass::ARG_TYPE_SHORT | JavaClass::ARG_NUMBER_CLASS_BIT;
+		strsig += &quot;Ljava/lang/Short;&quot;;
+	} else if (str_type == &quot;java.lang.Integer&quot;) {
+		t |= JavaClass::ARG_TYPE_INT | JavaClass::ARG_NUMBER_CLASS_BIT;
+		strsig += &quot;Ljava/lang/Integer;&quot;;
+	} else if (str_type == &quot;java.lang.Long&quot;) {
+		t |= JavaClass::ARG_TYPE_LONG | JavaClass::ARG_NUMBER_CLASS_BIT;
+		strsig += &quot;Ljava/lang/Long;&quot;;
+	} else if (str_type == &quot;java.lang.Float&quot;) {
+		t |= JavaClass::ARG_TYPE_FLOAT | JavaClass::ARG_NUMBER_CLASS_BIT;
+		strsig += &quot;Ljava/lang/Float;&quot;;
+	} else if (str_type == &quot;java.lang.Double&quot;) {
+		t |= JavaClass::ARG_TYPE_DOUBLE | JavaClass::ARG_NUMBER_CLASS_BIT;
+		strsig += &quot;Ljava/lang/Double;&quot;;
+	} else {
+		//a class likely
+		strsig += &quot;L&quot; + str_type.replace_char(&#x27;.&#x27;, &#x27;/&#x27;) + &quot;;&quot;;
+		t |= JavaClass::ARG_TYPE_CLASS;
+	}
+
+	sig = t;
+
+	return true;
+}</pre></details></section><section><h2 id="f18"><code>bool JavaClass::_convert_object_to_variant(JNIEnv * env,jobject obj,Variant &amp; var,uint32_t p_sig)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L1014-L1462">Строки 1014–1462</a> · Объявление или определение<p><a href="../../api/type-JavaClass.html">Справка JavaClass</a></p><p>Выражения возврата · <code>true</code>, <code>Variant()</code>, <code>false</code></p><p>Вызовы в исходнике · <code>JavaClass::_convert_object_to_variant</code>, <code>env-&gt;CallBooleanMethod</code>, <code>env-&gt;CallByteMethod</code>, <code>env-&gt;CallCharMethod</code>, <code>env-&gt;CallShortMethod</code>, <code>env-&gt;CallIntMethod</code>, <code>env-&gt;CallLongMethod</code>, <code>env-&gt;CallFloatMethod</code></p><details><summary>Текст исходника</summary><pre>bool JavaClass::_convert_object_to_variant(JNIEnv *env, jobject obj, Variant &amp;var, uint32_t p_sig) {
+	if (!obj) {
+		var = Variant(); //seems null is just null...
+		return true;
+	}
+
+	switch (p_sig) {
+		case ARG_TYPE_VOID: {
+			return Variant();
+		} break;
+		case ARG_TYPE_BOOLEAN | ARG_NUMBER_CLASS_BIT: {
+			var = env-&gt;CallBooleanMethod(obj, JavaClassWrapper::singleton-&gt;Boolean_booleanValue);
+			return true;
+		} break;
+		case ARG_TYPE_BYTE | ARG_NUMBER_CLASS_BIT: {
+			var = env-&gt;CallByteMethod(obj, JavaClassWrapper::singleton-&gt;Byte_byteValue);
+			return true;
+
+		} break;
+		case ARG_TYPE_CHAR | ARG_NUMBER_CLASS_BIT: {
+			var = env-&gt;CallCharMethod(obj, JavaClassWrapper::singleton-&gt;Character_characterValue);
+			return true;
+
+		} break;
+		case ARG_TYPE_SHORT | ARG_NUMBER_CLASS_BIT: {
+			var = env-&gt;CallShortMethod(obj, JavaClassWrapper::singleton-&gt;Short_shortValue);
+			return true;
+
+		} break;
+		case ARG_TYPE_INT | ARG_NUMBER_CLASS_BIT: {
+			var = env-&gt;CallIntMethod(obj, JavaClassWrapper::singleton-&gt;Integer_integerValue);
+			return true;
+
+		} break;
+		case ARG_TYPE_LONG | ARG_NUMBER_CLASS_BIT: {
+			var = (int64_t)env-&gt;CallLongMethod(obj, JavaClassWrapper::singleton-&gt;Long_longValue);
+			return true;
+
+		} break;
+		case ARG_TYPE_FLOAT | ARG_NUMBER_CLASS_BIT: {
+			var = env-&gt;CallFloatMethod(obj, JavaClassWrapper::singleton-&gt;Float_floatValue);
+			return true;
+
+		} break;
+		case ARG_TYPE_DOUBLE | ARG_NUMBER_CLASS_BIT: {
+			var = env-&gt;CallDoubleMethod(obj, JavaClassWrapper::singleton-&gt;Double_doubleValue);
+			return true;
+		} break;
+		case ARG_TYPE_STRING: {
+			var = jstring_to_string((jstring)obj, env);
+			return true;
+		} break;
+		case ARG_TYPE_CHARSEQUENCE: {
+			var = charsequence_to_string(env, obj);
+			return true;
+		} break;
+		case ARG_TYPE_CALLABLE: {
+			var = jcallable_to_callable(env, obj);
+			return true;
+		} break;
+		case ARG_TYPE_CLASS: {
+			jclass java_class = env-&gt;GetObjectClass(obj);
+			Ref&lt;JavaClass&gt; java_class_wrapped = JavaClassWrapper::singleton-&gt;wrap_jclass(java_class);
+			env-&gt;DeleteLocalRef(java_class);
+
+			if (java_class_wrapped.is_valid()) {
+				String cn = java_class_wrapped-&gt;get_java_class_name();
+				if (cn == &quot;org.godotengine.godot.Dictionary&quot;) {
+					var = _jobject_to_variant(env, obj);
+				} else {
+					Ref&lt;JavaObject&gt; ret = Ref&lt;JavaObject&gt;(memnew(JavaObject(java_class_wrapped, obj)));
+					var = ret;
+				}
+				return true;
+			}
+
+			return false;
+		} break;
+		case ARG_ARRAY_BIT | ARG_TYPE_VOID: {
+			var = Array(); // ?
+			return true;
+		} break;
+		case ARG_ARRAY_BIT | ARG_TYPE_BOOLEAN: {
+			Array ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+
+			for (int i = 0; i &lt; count; i++) {
+				jboolean val;
+				env-&gt;GetBooleanArrayRegion((jbooleanArray)arr, i, 1, &amp;val);
+				ret[i] = (bool)val;
+			}
+
+			var = ret;
+			return true;
+
+		} break;
+		case ARG_ARRAY_BIT | ARG_TYPE_BYTE: {
+			PackedByteArray ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+			env-&gt;GetByteArrayRegion((jbyteArray)arr, 0, count, (int8_t *)ret.ptrw());
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_ARRAY_BIT | ARG_TYPE_CHAR: {
+			PackedByteArray ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			// Char arrays are UTF-16 encoded, so it&#x27;s double the length.
+			ret.resize(count * 2);
+			env-&gt;GetCharArrayRegion((jcharArray)arr, 0, count, (jchar *)ret.ptrw());
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_ARRAY_BIT | ARG_TYPE_SHORT: {
+			PackedInt32Array ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+
+			int32_t *ptr = ret.ptrw();
+			for (int i = 0; i &lt; count; i++) {
+				jshort val;
+				env-&gt;GetShortArrayRegion((jshortArray)arr, i, 1, &amp;val);
+				ptr[i] = val;
+			}
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_ARRAY_BIT | ARG_TYPE_INT: {
+			PackedInt32Array ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+			env-&gt;GetIntArrayRegion((jintArray)arr, 0, count, ret.ptrw());
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_ARRAY_BIT | ARG_TYPE_LONG: {
+			PackedInt64Array ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+			env-&gt;GetLongArrayRegion((jlongArray)arr, 0, count, ret.ptrw());
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_ARRAY_BIT | ARG_TYPE_FLOAT: {
+			PackedFloat32Array ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+			env-&gt;GetFloatArrayRegion((jfloatArray)arr, 0, count, ret.ptrw());
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_ARRAY_BIT | ARG_TYPE_DOUBLE: {
+			PackedFloat64Array ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+			env-&gt;GetDoubleArrayRegion((jdoubleArray)arr, 0, count, ret.ptrw());
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_NUMBER_CLASS_BIT | ARG_ARRAY_BIT | ARG_TYPE_BOOLEAN: {
+			Array ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+
+			for (int i = 0; i &lt; count; i++) {
+				jobject o = env-&gt;GetObjectArrayElement(arr, i);
+				if (o) {
+					bool val = env-&gt;CallBooleanMethod(o, JavaClassWrapper::singleton-&gt;Boolean_booleanValue);
+					ret[i] = val;
+				}
+				env-&gt;DeleteLocalRef(o);
+			}
+
+			var = ret;
+			return true;
+
+		} break;
+		case ARG_NUMBER_CLASS_BIT | ARG_ARRAY_BIT | ARG_TYPE_BYTE: {
+			PackedByteArray ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+
+			uint8_t *ptr = ret.ptrw();
+			for (int i = 0; i &lt; count; i++) {
+				jobject o = env-&gt;GetObjectArrayElement(arr, i);
+				if (!o) {
+					ptr[i] = 0;
+				} else {
+					int val = env-&gt;CallByteMethod(o, JavaClassWrapper::singleton-&gt;Byte_byteValue);
+					ptr[i] = (uint8_t)val;
+				}
+				env-&gt;DeleteLocalRef(o);
+			}
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_NUMBER_CLASS_BIT | ARG_ARRAY_BIT | ARG_TYPE_CHAR: {
+			PackedByteArray ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			// Char arrays are UTF-16 encoded, so it&#x27;s double the length.
+			ret.resize(count * 2);
+
+			jchar *ptr = (jchar *)ret.ptrw();
+			for (int i = 0; i &lt; count; i++) {
+				jobject o = env-&gt;GetObjectArrayElement(arr, i);
+				if (!o) {
+					count = i;
+					break;
+				} else {
+					int val = env-&gt;CallCharMethod(o, JavaClassWrapper::singleton-&gt;Character_characterValue);
+					ptr[i] = (jchar)val;
+				}
+				env-&gt;DeleteLocalRef(o);
+			}
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_NUMBER_CLASS_BIT | ARG_ARRAY_BIT | ARG_TYPE_SHORT: {
+			PackedInt32Array ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+
+			int32_t *ptr = ret.ptrw();
+			for (int i = 0; i &lt; count; i++) {
+				jobject o = env-&gt;GetObjectArrayElement(arr, i);
+				if (!o) {
+					ptr[i] = 0;
+				} else {
+					int val = env-&gt;CallShortMethod(o, JavaClassWrapper::singleton-&gt;Short_shortValue);
+					ptr[i] = val;
+				}
+				env-&gt;DeleteLocalRef(o);
+			}
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_NUMBER_CLASS_BIT | ARG_ARRAY_BIT | ARG_TYPE_INT: {
+			PackedInt32Array ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+
+			int32_t *ptr = ret.ptrw();
+			for (int i = 0; i &lt; count; i++) {
+				jobject o = env-&gt;GetObjectArrayElement(arr, i);
+				if (!o) {
+					ptr[i] = 0;
+				} else {
+					int val = env-&gt;CallIntMethod(o, JavaClassWrapper::singleton-&gt;Integer_integerValue);
+					ptr[i] = val;
+				}
+				env-&gt;DeleteLocalRef(o);
+			}
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_NUMBER_CLASS_BIT | ARG_ARRAY_BIT | ARG_TYPE_LONG: {
+			PackedInt64Array ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+
+			int64_t *ptr = ret.ptrw();
+			for (int i = 0; i &lt; count; i++) {
+				jobject o = env-&gt;GetObjectArrayElement(arr, i);
+				if (!o) {
+					ptr[i] = 0;
+				} else {
+					int64_t val = env-&gt;CallLongMethod(o, JavaClassWrapper::singleton-&gt;Long_longValue);
+					ptr[i] = val;
+				}
+				env-&gt;DeleteLocalRef(o);
+			}
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_NUMBER_CLASS_BIT | ARG_ARRAY_BIT | ARG_TYPE_FLOAT: {
+			PackedFloat32Array ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+
+			float *ptr = ret.ptrw();
+			for (int i = 0; i &lt; count; i++) {
+				jobject o = env-&gt;GetObjectArrayElement(arr, i);
+				if (!o) {
+					ptr[i] = 0.0;
+				} else {
+					float val = env-&gt;CallFloatMethod(o, JavaClassWrapper::singleton-&gt;Float_floatValue);
+					ptr[i] = val;
+				}
+				env-&gt;DeleteLocalRef(o);
+			}
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_NUMBER_CLASS_BIT | ARG_ARRAY_BIT | ARG_TYPE_DOUBLE: {
+			PackedFloat64Array ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+
+			double *ptr = ret.ptrw();
+			for (int i = 0; i &lt; count; i++) {
+				jobject o = env-&gt;GetObjectArrayElement(arr, i);
+				if (!o) {
+					ptr[i] = 0.0;
+				} else {
+					double val = env-&gt;CallDoubleMethod(o, JavaClassWrapper::singleton-&gt;Double_doubleValue);
+					ptr[i] = val;
+				}
+				env-&gt;DeleteLocalRef(o);
+			}
+
+			var = ret;
+			return true;
+		} break;
+
+		case ARG_ARRAY_BIT | ARG_TYPE_STRING: {
+			PackedStringArray ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+
+			String *ptr = ret.ptrw();
+			for (int i = 0; i &lt; count; i++) {
+				jobject o = env-&gt;GetObjectArrayElement(arr, i);
+				if (o) {
+					String val = jstring_to_string((jstring)o, env);
+					ptr[i] = val;
+				}
+				env-&gt;DeleteLocalRef(o);
+			}
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_ARRAY_BIT | ARG_TYPE_CHARSEQUENCE: {
+			PackedStringArray ret;
+			jobjectArray arr = (jobjectArray)obj;
+
+			int count = env-&gt;GetArrayLength(arr);
+			ret.resize(count);
+
+			String *ptr = ret.ptrw();
+			for (int i = 0; i &lt; count; i++) {
+				jobject o = env-&gt;GetObjectArrayElement(arr, i);
+				if (o) {
+					String val = charsequence_to_string(env, o);
+					ptr[i] = val;
+				}
+				env-&gt;DeleteLocalRef(o);
+			}
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_ARRAY_BIT | ARG_TYPE_CALLABLE: {
+			Array ret;
+			jobjectArray jarr = (jobjectArray)obj;
+			int count = env-&gt;GetArrayLength(jarr);
+			ret.resize(count);
+			for (int i = 0; i &lt; count; i++) {
+				jobject o = env-&gt;GetObjectArrayElement(jarr, i);
+				if (o) {
+					Callable callable = jcallable_to_callable(env, o);
+					ret[i] = callable;
+				}
+				env-&gt;DeleteLocalRef(o);
+			}
+
+			var = ret;
+			return true;
+		} break;
+		case ARG_ARRAY_BIT | ARG_TYPE_CLASS: {
+			Array ret;
+			jobjectArray jarr = (jobjectArray)obj;
+			int count = env-&gt;GetArrayLength(jarr);
+			ret.resize(count);
+			for (int i = 0; i &lt; count; i++) {
+				jobject obj = env-&gt;GetObjectArrayElement(jarr, i);
+				if (obj) {
+					jclass java_class = env-&gt;GetObjectClass(obj);
+					Ref&lt;JavaClass&gt; java_class_wrapped = JavaClassWrapper::singleton-&gt;wrap_jclass(java_class);
+					env-&gt;DeleteLocalRef(java_class);
+
+					if (java_class_wrapped.is_valid()) {
+						String cn = java_class_wrapped-&gt;get_java_class_name();
+						if (cn == &quot;org.godotengine.godot.Dictionary&quot;) {
+							ret[i] = _jobject_to_variant(env, obj);
+						} else {
+							Ref&lt;JavaObject&gt; java_obj_wrapped = Ref&lt;JavaObject&gt;(memnew(JavaObject(java_class_wrapped, obj)));
+							ret[i] = java_obj_wrapped;
+						}
+					}
+				}
+				env-&gt;DeleteLocalRef(obj);
+			}
+
+			var = ret;
+			return true;
+		} break;
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f19"><code>bool JavaClassWrapper::_wrap_class_components(JNIEnv * p_env,const Ref&lt;JavaClass&gt; &amp; p_java_class,jclass p_class,bool p_allow_non_public_methods_access)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L1464-L1675">Строки 1464–1675</a> · Объявление или определение<p><a href="../../api/type-JavaClassWrapper.html">Справка JavaClassWrapper</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(p_class, false);</code>, <code>ERR_FAIL_NULL_V(constructors, false);</code>, <code>ERR_FAIL_NULL_V(methods, false);</code></p><p>Выражения возврата · <code>true</code></p><p>Вызовы в исходнике · <code>JavaClassWrapper::_wrap_class_components</code>, <code>p_env-&gt;CallObjectMethod</code>, <code>p_env-&gt;ExceptionCheck</code>, <code>p_env-&gt;ExceptionDescribe</code>, <code>p_env-&gt;ExceptionClear</code>, <code>p_env-&gt;GetArrayLength</code>, <code>p_env-&gt;GetObjectArrayElement</code>, <code>p_env-&gt;DeleteLocalRef</code></p><details><summary>Текст исходника</summary><pre>bool JavaClassWrapper::_wrap_class_components(JNIEnv *p_env, const Ref&lt;JavaClass&gt; &amp;p_java_class, jclass p_class, bool p_allow_non_public_methods_access) {
+	ERR_FAIL_NULL_V(p_class, false);
+
+	jobjectArray constructors = (jobjectArray)p_env-&gt;CallObjectMethod(p_class, Class_getConstructors);
+	if (p_env-&gt;ExceptionCheck()) {
+		p_env-&gt;ExceptionDescribe();
+		p_env-&gt;ExceptionClear();
+	}
+	ERR_FAIL_NULL_V(constructors, false);
+
+	jobjectArray methods = (jobjectArray)p_env-&gt;CallObjectMethod(p_class, Class_getDeclaredMethods);
+	if (p_env-&gt;ExceptionCheck()) {
+		p_env-&gt;ExceptionDescribe();
+		p_env-&gt;ExceptionClear();
+	}
+	ERR_FAIL_NULL_V(methods, false);
+
+	int constructor_count = p_env-&gt;GetArrayLength(constructors);
+	int method_count = p_env-&gt;GetArrayLength(methods);
+
+	int methods_and_constructors_count = method_count + constructor_count;
+	for (int i = 0; i &lt; methods_and_constructors_count; i++) {
+		bool is_constructor = i &lt; constructor_count;
+		jobject obj = is_constructor
+				? p_env-&gt;GetObjectArrayElement(constructors, i)
+				: p_env-&gt;GetObjectArrayElement(methods, i - constructor_count);
+		ERR_CONTINUE(!obj);
+
+		String str_method;
+		if (is_constructor) {
+			str_method = &quot;&lt;init&gt;&quot;;
+		} else {
+			jstring name = (jstring)p_env-&gt;CallObjectMethod(obj, Method_getName);
+			str_method = jstring_to_string(name, p_env);
+			p_env-&gt;DeleteLocalRef(name);
+		}
+
+		Vector&lt;String&gt; params;
+
+		jint mods = p_env-&gt;CallIntMethod(obj, is_constructor ? Constructor_getModifiers : Method_getModifiers);
+		bool is_public = (mods &amp; 0x0001) != 0; // java.lang.reflect.Modifier.PUBLIC
+
+		if (!is_public &amp;&amp; (is_constructor || !p_allow_non_public_methods_access)) {
+			p_env-&gt;DeleteLocalRef(obj);
+			continue; //not public bye
+		}
+
+		jobjectArray param_types = (jobjectArray)p_env-&gt;CallObjectMethod(obj, is_constructor ? Constructor_getParameterTypes : Method_getParameterTypes);
+		int count = p_env-&gt;GetArrayLength(param_types);
+
+		if (!p_java_class-&gt;methods.has(str_method)) {
+			p_java_class-&gt;methods[str_method] = List&lt;JavaClass::MethodInfo&gt;();
+		}
+
+		JavaClass::MethodInfo mi;
+		mi._public = is_public;
+		mi._static = (mods &amp; 0x8) != 0;
+		mi._constructor = is_constructor;
+		bool valid = true;
+		String signature = &quot;(&quot;;
+
+		for (int j = 0; j &lt; count; j++) {
+			jobject obj2 = p_env-&gt;GetObjectArrayElement(param_types, j);
+			String strsig;
+			uint32_t sig = 0;
+			if (!_get_type_sig(p_env, obj2, sig, strsig)) {
+				valid = false;
+				p_env-&gt;DeleteLocalRef(obj2);
+				break;
+			}
+			signature += strsig;
+			mi.param_types.push_back(sig);
+			mi.param_sigs.push_back(strsig);
+			p_env-&gt;DeleteLocalRef(obj2);
+		}
+
+		if (!valid) {
+			print_line(&quot;Method can&#x27;t be bound (unsupported arguments): &quot; + p_java_class-&gt;java_class_name + &quot;::&quot; + str_method);
+			p_env-&gt;DeleteLocalRef(obj);
+			p_env-&gt;DeleteLocalRef(param_types);
+			continue;
+		}
+
+		signature += &quot;)&quot;;
+
+		if (is_constructor) {
+			signature += &quot;V&quot;;
+			mi.return_type = JavaClass::ARG_TYPE_CLASS;
+		} else {
+			jobject return_type = (jobject)p_env-&gt;CallObjectMethod(obj, Method_getReturnType);
+
+			String strsig;
+			uint32_t sig = 0;
+			if (!_get_type_sig(p_env, return_type, sig, strsig)) {
+				print_line(&quot;Method can&#x27;t be bound (unsupported return type): &quot; + p_java_class-&gt;java_class_name + &quot;::&quot; + str_method);
+				p_env-&gt;DeleteLocalRef(obj);
+				p_env-&gt;DeleteLocalRef(param_types);
+				p_env-&gt;DeleteLocalRef(return_type);
+				continue;
+			}
+
+			signature += strsig;
+			mi.return_type = sig;
+
+			p_env-&gt;DeleteLocalRef(return_type);
+		}
+
+		bool discard = false;
+
+		for (List&lt;JavaClass::MethodInfo&gt;::Element *E = p_java_class-&gt;methods[str_method].front(); E; E = E-&gt;next()) {
+			float new_likeliness = 0;
+			float existing_likeliness = 0;
+
+			if (E-&gt;get().param_types.size() != mi.param_types.size()) {
+				continue;
+			}
+			bool this_valid = true;
+			for (int j = 0; j &lt; E-&gt;get().param_types.size(); j++) {
+				Variant::Type _new;
+				float new_l;
+				Variant::Type existing;
+				float existing_l;
+				JavaClass::_convert_to_variant_type(E-&gt;get().param_types[j], existing, existing_l);
+				JavaClass::_convert_to_variant_type(mi.param_types[j], _new, new_l);
+				if (_new != existing) {
+					this_valid = false;
+					break;
+				} else if ((_new == Variant::OBJECT || _new == Variant::ARRAY) &amp;&amp; E-&gt;get().param_sigs[j] != mi.param_sigs[j]) {
+					this_valid = false;
+					break;
+				}
+				new_likeliness += new_l;
+				existing_likeliness += existing_l;
+			}
+
+			if (!this_valid) {
+				continue;
+			}
+
+			if (new_likeliness &gt; existing_likeliness) {
+				p_java_class-&gt;methods[str_method].erase(E);
+				break;
+			} else {
+				discard = true;
+			}
+		}
+
+		if (!discard) {
+			if (mi._static) {
+				mi.method = p_env-&gt;GetStaticMethodID(p_class, str_method.utf8().get_data(), signature.utf8().get_data());
+			} else {
+				mi.method = p_env-&gt;GetMethodID(p_class, str_method.utf8().get_data(), signature.utf8().get_data());
+			}
+
+			if (p_env-&gt;ExceptionCheck()) {
+				// Exceptions may be thrown when trying to access hidden methods; write the exception to the logs and continue.
+				p_env-&gt;ExceptionDescribe();
+				p_env-&gt;ExceptionClear();
+				continue;
+			}
+
+			if (mi.method) {
+				p_java_class-&gt;methods[str_method].push_back(mi);
+			}
+		}
+
+		p_env-&gt;DeleteLocalRef(obj);
+		p_env-&gt;DeleteLocalRef(param_types);
+	}
+
+	p_env-&gt;DeleteLocalRef(constructors);
+	p_env-&gt;DeleteLocalRef(methods);
+
+	jobjectArray fields = (jobjectArray)p_env-&gt;CallObjectMethod(p_class, Class_getFields);
+
+	int count = p_env-&gt;GetArrayLength(fields);
+
+	for (int i = 0; i &lt; count; i++) {
+		jobject obj = p_env-&gt;GetObjectArrayElement(fields, i);
+		ERR_CONTINUE(!obj);
+
+		jstring name = (jstring)p_env-&gt;CallObjectMethod(obj, Field_getName);
+		String str_field = jstring_to_string(name, p_env);
+		p_env-&gt;DeleteLocalRef(name);
+		int mods = p_env-&gt;CallIntMethod(obj, Field_getModifiers);
+		if ((mods &amp; 0x8) &amp;&amp; (mods &amp; 0x1)) { //static public!
+
+			jobject objc = p_env-&gt;CallObjectMethod(obj, Field_get, nullptr);
+			if (objc) {
+				uint32_t sig;
+				String strsig;
+				jclass cl = p_env-&gt;GetObjectClass(objc);
+				if (JavaClassWrapper::_get_type_sig(p_env, cl, sig, strsig)) {
+					if ((sig &amp; JavaClass::ARG_TYPE_MASK) &lt;= JavaClass::ARG_TYPE_STRING) {
+						Variant value;
+						if (JavaClass::_convert_object_to_variant(p_env, objc, value, sig)) {
+							p_java_class-&gt;constant_map[str_field] = value;
+						}
+					}
+				}
+
+				p_env-&gt;DeleteLocalRef(cl);
+			}
+
+			p_env-&gt;DeleteLocalRef(objc);
+		}
+		p_env-&gt;DeleteLocalRef(obj);
+	}
+
+	p_env-&gt;DeleteLocalRef(fields);
+	return true;
+}</pre></details></section><section><h2 id="f20"><code>Ref&lt;JavaClass&gt; JavaClassWrapper::_wrap(const String &amp; p_class,bool p_allow_non_public_methods_access)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L1677-L1734">Строки 1677–1734</a> · Объявление или определение<p><a href="../../api/type-JavaClassWrapper.html">Справка JavaClassWrapper</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(env, Ref&lt;JavaClass&gt;());</code>, <code>ERR_FAIL_NULL_V_MSG(bclass, Ref&lt;JavaClass&gt;(), vformat(&quot;Java class &#x27;%s&#x27; not found.&quot;, p_class));</code></p><p>Выражения возврата · <code>class_cache[class_name_dots]</code>, <code>Ref&lt;JavaClass&gt;()</code>, <code>java_class</code></p><p>Вызовы в исходнике · <code>JavaClassWrapper::_wrap</code>, <code>p_class.replace_char</code>, <code>class_cache.has</code>, <code>class_name_dots.replace_char</code>, <code>java_class.instantiate</code>, <code>class_name_dots.split</code>, <code>class_name_parts.size</code>, <code>env-&gt;NewGlobalRef</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;JavaClass&gt; JavaClassWrapper::_wrap(const String &amp;p_class, bool p_allow_non_public_methods_access) {
+	String class_name_dots = p_class.replace_char(&#x27;/&#x27;, &#x27;.&#x27;);
+	if (class_cache.has(class_name_dots)) {
+		return class_cache[class_name_dots];
+	}
+
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL_V(env, Ref&lt;JavaClass&gt;());
+
+	jclass bclass = jni_find_class(env, class_name_dots.replace_char(&#x27;.&#x27;, &#x27;/&#x27;).utf8().get_data());
+	ERR_FAIL_NULL_V_MSG(bclass, Ref&lt;JavaClass&gt;(), vformat(&quot;Java class &#x27;%s&#x27; not found.&quot;, p_class));
+
+	Ref&lt;JavaClass&gt; java_class;
+	java_class.instantiate();
+	java_class-&gt;java_class_name = class_name_dots;
+	Vector&lt;String&gt; class_name_parts = class_name_dots.split(&quot;.&quot;);
+	java_class-&gt;java_constructor_name = class_name_parts[class_name_parts.size() - 1];
+	java_class-&gt;_class = (jclass)env-&gt;NewGlobalRef(bclass);
+	java_class-&gt;is_interface = env-&gt;CallBooleanMethod(bclass, Class_isInterface);
+
+	bool class_components_configured;
+	if (_is_proxy_class(env, bclass)) {
+		// Proxy class components must be setup using the interfaces they implement.
+		jobjectArray interfaces = (jobjectArray)env-&gt;CallObjectMethod(bclass, Class_getInterfaces);
+		if (env-&gt;ExceptionCheck()) {
+			env-&gt;ExceptionDescribe();
+			env-&gt;ExceptionClear();
+		}
+		int interfaces_count = interfaces == nullptr ? 0 : env-&gt;GetArrayLength(interfaces);
+		for (int i = 0; i &lt; interfaces_count; i++) {
+			jclass interface = (jclass)env-&gt;GetObjectArrayElement(interfaces, i);
+			ERR_CONTINUE(!interface);
+
+			jstring j_interface_name = (jstring)env-&gt;CallObjectMethod(interface, Class_getName);
+			String interface_name = jstring_to_string(j_interface_name, env);
+			env-&gt;DeleteLocalRef(j_interface_name);
+			if (!_wrap_class_components(env, java_class, interface, p_allow_non_public_methods_access)) {
+				ERR_PRINT(vformat(&quot;Unable to set up components for proxy class interface %s.&quot;, interface_name));
+				continue;
+			}
+
+			class_components_configured = true;
+		}
+	} else {
+		class_components_configured = _wrap_class_components(env, java_class, bclass, p_allow_non_public_methods_access);
+	}
+	env-&gt;DeleteLocalRef(bclass);
+
+	if (!class_components_configured) {
+		java_class.unref();
+		return Ref&lt;JavaClass&gt;();
+	}
+
+	// Cache the initialized JavaClass instance.
+	class_cache[class_name_dots] = java_class;
+
+	return java_class;
+}</pre></details></section><section><h2 id="f21"><code>Ref&lt;JavaObject&gt; JavaClassWrapper::create_sam_callback(const String &amp; p_sam_interface,const Callable &amp; p_callable)</code></h2><p>Публичный контракт · <a href="../../api/type-JavaClassWrapper.html#entry-7bf2e9bce1eeee">JavaClassWrapper.create_sam_callback</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L1736-L1768">Строки 1736–1768</a> · Объявление или определение<p><a href="../../api/type-JavaClassWrapper.html">Справка JavaClassWrapper</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(env, Ref&lt;JavaObject&gt;());</code>, <code>ERR_FAIL_NULL_V(android_runtime_class, Ref&lt;JavaObject&gt;());</code>, <code>ERR_FAIL_NULL_V(ARP_create_proxy_from_godot_callable, Ref&lt;JavaObject&gt;());</code></p><p>Выражения возврата · <code>Ref&lt;JavaObject&gt;()</code>, <code>result</code></p><p>Вызовы в исходнике · <code>JavaClassWrapper::create_sam_callback</code>, <code>interface_class.is_null</code>, <code>methods.size</code>, <code>env-&gt;NewStringUTF</code>, <code>p_sam_interface.utf8</code>, <code>env-&gt;CallStaticObjectMethod</code>, <code>env-&gt;DeleteLocalRef</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;JavaObject&gt; JavaClassWrapper::create_sam_callback(const String &amp;p_sam_interface, const Callable &amp;p_callable) {
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL_V(env, Ref&lt;JavaObject&gt;());
+	ERR_FAIL_NULL_V(android_runtime_class, Ref&lt;JavaObject&gt;());
+	ERR_FAIL_NULL_V(ARP_create_proxy_from_godot_callable, Ref&lt;JavaObject&gt;());
+
+	Ref&lt;JavaClass&gt; interface_class = wrap(p_sam_interface);
+	if (interface_class.is_null()) {
+		ERR_PRINT(vformat(&quot;Invalid java class: %s.&quot;, p_sam_interface));
+		return Ref&lt;JavaObject&gt;();
+	}
+	if (!interface_class-&gt;is_interface) {
+		ERR_PRINT(vformat(&quot;Java class %s must be an interface.&quot;, p_sam_interface));
+		return Ref&lt;JavaObject&gt;();
+	}
+
+	if (interface_class-&gt;methods.size() != 1) {
+		ERR_PRINT(vformat(&quot;%s must be a Single Abstract Method (SAM) interface.&quot;, p_sam_interface));
+		return Ref&lt;JavaObject&gt;();
+	}
+
+	jobject j_callable = callable_to_jcallable(env, p_callable);
+	jstring j_interface = env-&gt;NewStringUTF(p_sam_interface.utf8().get_data());
+
+	jobject proxy = env-&gt;CallStaticObjectMethod(android_runtime_class, ARP_create_proxy_from_godot_callable, j_interface, j_callable);
+	Ref&lt;JavaObject&gt; result = _jobject_to_variant(env, proxy);
+
+	env-&gt;DeleteLocalRef(j_callable);
+	env-&gt;DeleteLocalRef(j_interface);
+	env-&gt;DeleteLocalRef(proxy);
+
+	return result;
+}</pre></details></section><section><h2 id="f22"><code>Ref&lt;JavaObject&gt; JavaClassWrapper::create_proxy(const Object * p_object,const PackedStringArray &amp; p_interfaces)</code></h2><p>Публичный контракт · <a href="../../api/type-JavaClassWrapper.html#entry-c839a3c953a099">JavaClassWrapper.create_proxy</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L1770-L1807">Строки 1770–1807</a> · Объявление или определение<p><a href="../../api/type-JavaClassWrapper.html">Справка JavaClassWrapper</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(p_object, Ref&lt;JavaObject&gt;());</code>, <code>ERR_FAIL_COND_V(p_interfaces.is_empty(), Ref&lt;JavaObject&gt;());</code>, <code>ERR_FAIL_NULL_V(env, Ref&lt;JavaObject&gt;());</code>, <code>ERR_FAIL_NULL_V(android_runtime_class, Ref&lt;JavaObject&gt;());</code></p><p>Выражения возврата · <code>Ref&lt;JavaObject&gt;()</code>, <code>result</code></p><p>Вызовы в исходнике · <code>JavaClassWrapper::create_proxy</code>, <code>p_interfaces.is_empty</code>, <code>interface_class.is_null</code>, <code>p_object-&gt;get_instance_id</code>, <code>env-&gt;NewObjectArray</code>, <code>p_interfaces.size</code>, <code>env-&gt;NewStringUTF</code>, <code>env-&gt;SetObjectArrayElement</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;JavaObject&gt; JavaClassWrapper::create_proxy(const Object *p_object, const PackedStringArray &amp;p_interfaces) {
+	ERR_FAIL_NULL_V(p_object, Ref&lt;JavaObject&gt;());
+	ERR_FAIL_COND_V(p_interfaces.is_empty(), Ref&lt;JavaObject&gt;());
+
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL_V(env, Ref&lt;JavaObject&gt;());
+	ERR_FAIL_NULL_V(android_runtime_class, Ref&lt;JavaObject&gt;());
+	ERR_FAIL_NULL_V(ARP_create_proxy_from_godot_callable, Ref&lt;JavaObject&gt;());
+
+	for (const String &amp;interface_name : p_interfaces) {
+		Ref&lt;JavaClass&gt; interface_class = wrap(interface_name);
+		if (interface_class.is_null()) {
+			ERR_PRINT(vformat(&quot;Invalid java class: %s.&quot;, interface_name));
+			return Ref&lt;JavaObject&gt;();
+		}
+
+		if (!interface_class-&gt;is_interface) {
+			ERR_PRINT(vformat(&quot;Java class %s must be an interface.&quot;, interface_name));
+			return Ref&lt;JavaObject&gt;();
+		}
+	}
+
+	jlong object_id = p_object-&gt;get_instance_id();
+	jobjectArray j_interfaces = env-&gt;NewObjectArray(p_interfaces.size(), jni_find_class(env, &quot;java/lang/String&quot;), nullptr);
+	for (int i = 0; i &lt; p_interfaces.size(); i++) {
+		jstring j_interface = env-&gt;NewStringUTF(p_interfaces[i].utf8().get_data());
+		env-&gt;SetObjectArrayElement(j_interfaces, i, j_interface);
+		env-&gt;DeleteLocalRef(j_interface);
+	}
+
+	jobject proxy = env-&gt;CallStaticObjectMethod(android_runtime_class, ARP_create_proxy_from_godot_object_id, object_id, j_interfaces);
+	Ref&lt;JavaObject&gt; result = _jobject_to_variant(env, proxy);
+
+	env-&gt;DeleteLocalRef(j_interfaces);
+	env-&gt;DeleteLocalRef(proxy);
+
+	return result;
+}</pre></details></section><section><h2 id="f23"><code>Ref&lt;JavaClass&gt; JavaClassWrapper::wrap_jclass(jclass p_class,bool p_allow_non_public_methods_access)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L1809-L1818">Строки 1809–1818</a> · Объявление или определение<p><a href="../../api/type-JavaClassWrapper.html">Справка JavaClassWrapper</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(env, Ref&lt;JavaClass&gt;());</code></p><p>Выражения возврата · <code>_wrap(class_name_string, p_allow_non_public_methods_access)</code></p><p>Вызовы в исходнике · <code>JavaClassWrapper::wrap_jclass</code>, <code>env-&gt;CallObjectMethod</code>, <code>env-&gt;DeleteLocalRef</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;JavaClass&gt; JavaClassWrapper::wrap_jclass(jclass p_class, bool p_allow_non_public_methods_access) {
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL_V(env, Ref&lt;JavaClass&gt;());
+
+	jstring class_name = (jstring)env-&gt;CallObjectMethod(p_class, Class_getName);
+	String class_name_string = jstring_to_string(class_name, env);
+	env-&gt;DeleteLocalRef(class_name);
+
+	return _wrap(class_name_string, p_allow_non_public_methods_access);
+}</pre></details></section><section><h2 id="f24"><code>bool JavaClassWrapper::_is_proxy_class(JNIEnv * env,jclass p_class)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L1820-L1826">Строки 1820–1826</a> · Объявление или определение<p><a href="../../api/type-JavaClassWrapper.html">Справка JavaClassWrapper</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL_V(proxy_class, false);</code>, <code>ERR_FAIL_NULL_V(Proxy_isProxyClass, false);</code>, <code>ERR_FAIL_NULL_V(env, false);</code></p><p>Выражения возврата · <code>env-&gt;CallStaticBooleanMethod(proxy_class, Proxy_isProxyClass, p_class)</code></p><p>Вызовы в исходнике · <code>JavaClassWrapper::_is_proxy_class</code>, <code>env-&gt;CallStaticBooleanMethod</code></p><details><summary>Текст исходника</summary><pre>bool JavaClassWrapper::_is_proxy_class(JNIEnv *env, jclass p_class) {
+	ERR_FAIL_NULL_V(proxy_class, false);
+	ERR_FAIL_NULL_V(Proxy_isProxyClass, false);
+	ERR_FAIL_NULL_V(env, false);
+
+	return env-&gt;CallStaticBooleanMethod(proxy_class, Proxy_isProxyClass, p_class);
+}</pre></details></section><section><h2 id="f25"><code>JavaClassWrapper::JavaClassWrapper()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/android/java_class_wrapper.cpp#L1830-L1908">Строки 1830–1908</a> · Объявление или определение<p><a href="../../api/type-JavaClassWrapper.html">Справка JavaClassWrapper</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(env);</code></p><p>Вызовы в исходнике · <code>JavaClassWrapper::JavaClassWrapper</code>, <code>env-&gt;NewGlobalRef</code>, <code>env-&gt;GetStaticMethodID</code>, <code>env-&gt;GetMethodID</code>, <code>env-&gt;DeleteLocalRef</code></p><details><summary>Текст исходника</summary><pre>JavaClassWrapper::JavaClassWrapper() {
+	singleton = this;
+
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL(env);
+
+	proxy_class = jni_find_class(env, &quot;java/lang/reflect/Proxy&quot;);
+	if (proxy_class) {
+		proxy_class = (jclass)env-&gt;NewGlobalRef(proxy_class);
+		Proxy_isProxyClass = env-&gt;GetStaticMethodID(proxy_class, &quot;isProxyClass&quot;, &quot;(Ljava/lang/Class;)Z&quot;);
+	}
+
+	android_runtime_class = jni_find_class(env, &quot;org/godotengine/godot/plugin/AndroidRuntimePlugin&quot;);
+	if (android_runtime_class) {
+		android_runtime_class = (jclass)env-&gt;NewGlobalRef(android_runtime_class);
+		ARP_create_proxy_from_godot_callable = env-&gt;GetStaticMethodID(android_runtime_class, &quot;createProxyFromGodotCallable&quot;, &quot;(Ljava/lang/String;Lorg/godotengine/godot/variant/Callable;)Ljava/lang/Object;&quot;);
+		ARP_create_proxy_from_godot_object_id = env-&gt;GetStaticMethodID(android_runtime_class, &quot;createProxyFromGodotObjectID&quot;, &quot;(J[Ljava/lang/String;)Ljava/lang/Object;&quot;);
+	}
+
+	jclass bclass = jni_find_class(env, &quot;java/lang/Class&quot;);
+	Class_getConstructors = env-&gt;GetMethodID(bclass, &quot;getConstructors&quot;, &quot;()[Ljava/lang/reflect/Constructor;&quot;);
+	Class_getDeclaredMethods = env-&gt;GetMethodID(bclass, &quot;getDeclaredMethods&quot;, &quot;()[Ljava/lang/reflect/Method;&quot;);
+	Class_getFields = env-&gt;GetMethodID(bclass, &quot;getFields&quot;, &quot;()[Ljava/lang/reflect/Field;&quot;);
+	Class_getInterfaces = env-&gt;GetMethodID(bclass, &quot;getInterfaces&quot;, &quot;()[Ljava/lang/Class;&quot;);
+	Class_getName = env-&gt;GetMethodID(bclass, &quot;getName&quot;, &quot;()Ljava/lang/String;&quot;);
+	Class_getSuperclass = env-&gt;GetMethodID(bclass, &quot;getSuperclass&quot;, &quot;()Ljava/lang/Class;&quot;);
+	Class_isInterface = env-&gt;GetMethodID(bclass, &quot;isInterface&quot;, &quot;()Z&quot;);
+	env-&gt;DeleteLocalRef(bclass);
+
+	bclass = jni_find_class(env, &quot;java/lang/reflect/Constructor&quot;);
+	Constructor_getParameterTypes = env-&gt;GetMethodID(bclass, &quot;getParameterTypes&quot;, &quot;()[Ljava/lang/Class;&quot;);
+	Constructor_getModifiers = env-&gt;GetMethodID(bclass, &quot;getModifiers&quot;, &quot;()I&quot;);
+	env-&gt;DeleteLocalRef(bclass);
+
+	bclass = jni_find_class(env, &quot;java/lang/reflect/Method&quot;);
+	Method_getParameterTypes = env-&gt;GetMethodID(bclass, &quot;getParameterTypes&quot;, &quot;()[Ljava/lang/Class;&quot;);
+	Method_getReturnType = env-&gt;GetMethodID(bclass, &quot;getReturnType&quot;, &quot;()Ljava/lang/Class;&quot;);
+	Method_getName = env-&gt;GetMethodID(bclass, &quot;getName&quot;, &quot;()Ljava/lang/String;&quot;);
+	Method_getModifiers = env-&gt;GetMethodID(bclass, &quot;getModifiers&quot;, &quot;()I&quot;);
+	env-&gt;DeleteLocalRef(bclass);
+
+	bclass = jni_find_class(env, &quot;java/lang/reflect/Field&quot;);
+	Field_getName = env-&gt;GetMethodID(bclass, &quot;getName&quot;, &quot;()Ljava/lang/String;&quot;);
+	Field_getModifiers = env-&gt;GetMethodID(bclass, &quot;getModifiers&quot;, &quot;()I&quot;);
+	Field_get = env-&gt;GetMethodID(bclass, &quot;get&quot;, &quot;(Ljava/lang/Object;)Ljava/lang/Object;&quot;);
+	env-&gt;DeleteLocalRef(bclass);
+
+	bclass = jni_find_class(env, &quot;java/lang/Boolean&quot;);
+	Boolean_booleanValue = env-&gt;GetMethodID(bclass, &quot;booleanValue&quot;, &quot;()Z&quot;);
+	env-&gt;DeleteLocalRef(bclass);
+
+	bclass = jni_find_class(env, &quot;java/lang/Byte&quot;);
+	Byte_byteValue = env-&gt;GetMethodID(bclass, &quot;byteValue&quot;, &quot;()B&quot;);
+	env-&gt;DeleteLocalRef(bclass);
+
+	bclass = jni_find_class(env, &quot;java/lang/Character&quot;);
+	Character_characterValue = env-&gt;GetMethodID(bclass, &quot;charValue&quot;, &quot;()C&quot;);
+	env-&gt;DeleteLocalRef(bclass);
+
+	bclass = jni_find_class(env, &quot;java/lang/Short&quot;);
+	Short_shortValue = env-&gt;GetMethodID(bclass, &quot;shortValue&quot;, &quot;()S&quot;);
+	env-&gt;DeleteLocalRef(bclass);
+
+	bclass = jni_find_class(env, &quot;java/lang/Integer&quot;);
+	Integer_integerValue = env-&gt;GetMethodID(bclass, &quot;intValue&quot;, &quot;()I&quot;);
+	env-&gt;DeleteLocalRef(bclass);
+
+	bclass = jni_find_class(env, &quot;java/lang/Long&quot;);
+	Long_longValue = env-&gt;GetMethodID(bclass, &quot;longValue&quot;, &quot;()J&quot;);
+	env-&gt;DeleteLocalRef(bclass);
+
+	bclass = jni_find_class(env, &quot;java/lang/Float&quot;);
+	Float_floatValue = env-&gt;GetMethodID(bclass, &quot;floatValue&quot;, &quot;()F&quot;);
+	env-&gt;DeleteLocalRef(bclass);
+
+	bclass = jni_find_class(env, &quot;java/lang/Double&quot;);
+	Double_doubleValue = env-&gt;GetMethodID(bclass, &quot;doubleValue&quot;, &quot;()D&quot;);
+	env-&gt;DeleteLocalRef(bclass);
+}</pre></details></section></main></html>

@@ -1,0 +1,62 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/mono/glue/GodotSharp/GodotPlugins/PluginLoadContext.cs</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/mono/glue/GodotSharp/GodotPlugins/PluginLoadContext.cs</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/GodotPlugins/PluginLoadContext.cs">Файл в релизе</a><section><h2 id="f0"><code>GodotPlugins.PluginLoadContext::PluginLoadContext(string pluginPath, ICollection&lt;string&gt; sharedAssemblies, AssemblyLoadContext mainLoadContext, bool isCollectible)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/GodotPlugins/PluginLoadContext.cs#L17-L44">Строки 17–44</a> · Объявление или определение<p>Вызовы в исходнике · <code>string.IsNullOrEmpty</code>, <code>Path.GetDirectoryName</code>, <code>Path.EndsInDirectorySeparator</code>, <code>CurrentDomain.SetData</code>, <code>Error.WriteLine</code></p><details><summary>Текст исходника</summary><pre>        public PluginLoadContext(string pluginPath, ICollection&lt;string&gt; sharedAssemblies,
+            AssemblyLoadContext mainLoadContext, bool isCollectible)
+            : base(isCollectible)
+        {
+            _resolver = new AssemblyDependencyResolver(pluginPath);
+            _sharedAssemblies = sharedAssemblies;
+            _mainLoadContext = mainLoadContext;
+
+            if (string.IsNullOrEmpty(AppContext.BaseDirectory))
+            {
+                // See https://github.com/dotnet/runtime/blob/v6.0.0/src/libraries/System.Private.CoreLib/src/System/AppContext.AnyOS.cs#L17-L35
+                // but Assembly.Location is unavailable, because we load assemblies from memory.
+                string? baseDirectory = Path.GetDirectoryName(pluginPath);
+                if (baseDirectory != null)
+                {
+                    if (!Path.EndsInDirectorySeparator(baseDirectory))
+                        baseDirectory += Path.DirectorySeparatorChar;
+                    // This SetData call effectively sets AppContext.BaseDirectory
+                    // See https://github.com/dotnet/runtime/blob/v6.0.0/src/libraries/System.Private.CoreLib/src/System/AppContext.cs#L21-L25
+                    AppDomain.CurrentDomain.SetData(&quot;APP_CONTEXT_BASE_DIRECTORY&quot;, baseDirectory);
+                }
+                else
+                {
+                    // TODO: How to log from GodotPlugins? (delegate pointer?)
+                    Console.Error.WriteLine(&quot;Failed to set AppContext.BaseDirectory. Dynamic loading of libraries may fail.&quot;);
+                }
+            }
+        }</pre></details></section><section><h2 id="f1"><code>GodotPlugins.PluginLoadContext::Load(AssemblyName assemblyName)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/GodotPlugins/PluginLoadContext.cs#L46-L73">Строки 46–73</a> · Объявление или определение<p>Выражения возврата · <code>null</code>, <code>_mainLoadContext.LoadFromAssemblyName(assemblyName)</code>, <code>LoadFromStream(assemblyFile, pdbFile)</code>, <code>LoadFromStream(assemblyFile)</code></p><p>Вызовы в исходнике · <code>_sharedAssemblies.Contains</code>, <code>_mainLoadContext.LoadFromAssemblyName</code>, <code>_resolver.ResolveAssemblyToPath</code>, <code>File.Open</code>, <code>Path.ChangeExtension</code>, <code>File.Exists</code></p><details><summary>Текст исходника</summary><pre>        protected override Assembly? Load(AssemblyName assemblyName)
+        {
+            if (assemblyName.Name == null)
+                return null;
+
+            if (_sharedAssemblies.Contains(assemblyName.Name))
+                return _mainLoadContext.LoadFromAssemblyName(assemblyName);
+
+            string? assemblyPath = _resolver.ResolveAssemblyToPath(assemblyName);
+            if (assemblyPath != null)
+            {
+                AssemblyLoadedPath = assemblyPath;
+
+                // Load in memory to prevent locking the file
+                using var assemblyFile = File.Open(assemblyPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                string pdbPath = Path.ChangeExtension(assemblyPath, &quot;.pdb&quot;);
+
+                if (File.Exists(pdbPath))
+                {
+                    using var pdbFile = File.Open(pdbPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    return LoadFromStream(assemblyFile, pdbFile);
+                }
+
+                return LoadFromStream(assemblyFile);
+            }
+
+            return null;
+        }</pre></details></section><section><h2 id="f2"><code>GodotPlugins.PluginLoadContext::LoadUnmanagedDll(string unmanagedDllName)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/mono/glue/GodotSharp/GodotPlugins/PluginLoadContext.cs#L75-L82">Строки 75–82</a> · Объявление или определение<p>Выражения возврата · <code>LoadUnmanagedDllFromPath(libraryPath)</code>, <code>IntPtr.Zero</code></p><p>Вызовы в исходнике · <code>_resolver.ResolveUnmanagedDllToPath</code></p><details><summary>Текст исходника</summary><pre>        protected override IntPtr LoadUnmanagedDll(string unmanagedDllName)
+        {
+            string? libraryPath = _resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
+            if (libraryPath != null)
+                return LoadUnmanagedDllFromPath(libraryPath);
+
+            return IntPtr.Zero;
+        }</pre></details></section></main></html>

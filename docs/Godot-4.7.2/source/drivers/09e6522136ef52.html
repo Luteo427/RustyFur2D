@@ -1,0 +1,127 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>drivers/xaudio2/audio_driver_xaudio2.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>drivers/xaudio2/audio_driver_xaudio2.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/xaudio2/audio_driver_xaudio2.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error AudioDriverXAudio2::init()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/xaudio2/audio_driver_xaudio2.cpp#L36-L80">Строки 36–80</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(hr != S_OK, ERR_UNAVAILABLE, &quot;Error creating XAudio2 engine.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(hr != S_OK, ERR_UNAVAILABLE, &quot;Error creating XAudio2 mastering voice.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(hr != S_OK, ERR_UNAVAILABLE, &quot;Error creating XAudio2 source voice. Error code: &quot; + itos(hr) + &quot;.&quot;);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>AudioDriverXAudio2::init</code>, <code>active.clear</code>, <code>exit_thread.clear</code>, <code>Engine::get_singleton</code>, <code>Math::closest_power_of_2</code>, <code>xaudio-&gt;CreateMasteringVoice</code>, <code>xaudio-&gt;CreateSourceVoice</code>, <code>thread.start</code></p><details><summary>Текст исходника</summary><pre>Error AudioDriverXAudio2::init() {
+	active.clear();
+	exit_thread.clear();
+	pcm_open = false;
+	samples_in = nullptr;
+
+	mix_rate = _get_configured_mix_rate();
+
+	// FIXME: speaker_mode seems unused in the Xaudio2 driver so far
+	speaker_mode = SPEAKER_MODE_STEREO;
+	channels = 2;
+
+	int latency = Engine::get_singleton()-&gt;get_audio_output_latency();
+	buffer_size = Math::closest_power_of_2(latency * mix_rate / 1000);
+
+	samples_in = memnew_arr(int32_t, size_t(buffer_size) * channels);
+	for (int i = 0; i &lt; AUDIO_BUFFERS; i++) {
+		samples_out[i] = memnew_arr(int16_t, size_t(buffer_size) * channels);
+		xaudio_buffer[i].AudioBytes = buffer_size * channels * sizeof(int16_t);
+		xaudio_buffer[i].pAudioData = (const BYTE *)(samples_out[i]);
+		xaudio_buffer[i].Flags = 0;
+	}
+
+	HRESULT hr;
+	hr = XAudio2Create(&amp;xaudio, 0, XAUDIO2_DEFAULT_PROCESSOR);
+	ERR_FAIL_COND_V_MSG(hr != S_OK, ERR_UNAVAILABLE, &quot;Error creating XAudio2 engine.&quot;);
+
+	hr = xaudio-&gt;CreateMasteringVoice(&amp;mastering_voice);
+	ERR_FAIL_COND_V_MSG(hr != S_OK, ERR_UNAVAILABLE, &quot;Error creating XAudio2 mastering voice.&quot;);
+
+	wave_format.nChannels = channels;
+	wave_format.cbSize = 0;
+	wave_format.nSamplesPerSec = mix_rate;
+	wave_format.wFormatTag = WAVE_FORMAT_PCM;
+	wave_format.wBitsPerSample = 16;
+	wave_format.nBlockAlign = channels * wave_format.wBitsPerSample &gt;&gt; 3;
+	wave_format.nAvgBytesPerSec = mix_rate * wave_format.nBlockAlign;
+
+	hr = xaudio-&gt;CreateSourceVoice(&amp;source_voice, &amp;wave_format, 0, XAUDIO2_MAX_FREQ_RATIO, &amp;voice_callback);
+	ERR_FAIL_COND_V_MSG(hr != S_OK, ERR_UNAVAILABLE, &quot;Error creating XAudio2 source voice. Error code: &quot; + itos(hr) + &quot;.&quot;);
+
+	thread.start(AudioDriverXAudio2::thread_func, this);
+
+	return OK;
+}</pre></details></section><section><h2 id="f1"><code>void AudioDriverXAudio2::thread_func(void * p_udata)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/xaudio2/audio_driver_xaudio2.cpp#L82-L118">Строки 82–118</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverXAudio2::thread_func</code>, <code>exit_thread.is_set</code>, <code>active.is_set</code>, <code>ad-&gt;lock</code>, <code>ad-&gt;start_counting_ticks</code>, <code>ad-&gt;audio_server_process</code>, <code>ad-&gt;stop_counting_ticks</code>, <code>ad-&gt;unlock</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverXAudio2::thread_func(void *p_udata) {
+	AudioDriverXAudio2 *ad = static_cast&lt;AudioDriverXAudio2 *&gt;(p_udata);
+
+	while (!ad-&gt;exit_thread.is_set()) {
+		if (!ad-&gt;active.is_set()) {
+			for (int i = 0; i &lt; AUDIO_BUFFERS; i++) {
+				ad-&gt;xaudio_buffer[i].Flags = XAUDIO2_END_OF_STREAM;
+			}
+
+		} else {
+			ad-&gt;lock();
+			ad-&gt;start_counting_ticks();
+
+			ad-&gt;audio_server_process(ad-&gt;buffer_size, ad-&gt;samples_in);
+
+			ad-&gt;stop_counting_ticks();
+			ad-&gt;unlock();
+
+			for (int i = 0; i &lt; ad-&gt;buffer_size * ad-&gt;channels; i++) {
+				ad-&gt;samples_out[ad-&gt;current_buffer][i] = ad-&gt;samples_in[i] &gt;&gt; 16;
+			}
+
+			ad-&gt;xaudio_buffer[ad-&gt;current_buffer].Flags = 0;
+			ad-&gt;xaudio_buffer[ad-&gt;current_buffer].AudioBytes = ad-&gt;buffer_size * ad-&gt;channels * sizeof(int16_t);
+			ad-&gt;xaudio_buffer[ad-&gt;current_buffer].pAudioData = (const BYTE *)(ad-&gt;samples_out[ad-&gt;current_buffer]);
+			ad-&gt;xaudio_buffer[ad-&gt;current_buffer].PlayBegin = 0;
+			ad-&gt;source_voice-&gt;SubmitSourceBuffer(&amp;(ad-&gt;xaudio_buffer[ad-&gt;current_buffer]));
+
+			ad-&gt;current_buffer = (ad-&gt;current_buffer + 1) % AUDIO_BUFFERS;
+
+			XAUDIO2_VOICE_STATE state;
+			while (ad-&gt;source_voice-&gt;GetState(&amp;state), state.BuffersQueued &gt; AUDIO_BUFFERS - 1) {
+				WaitForSingleObject(ad-&gt;voice_callback.buffer_end_event, INFINITE);
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>void AudioDriverXAudio2::start()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/xaudio2/audio_driver_xaudio2.cpp#L120-L124">Строки 120–124</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(hr != S_OK, &quot;Error starting XAudio2 driver. Error code: &quot; + itos(hr) + &quot;.&quot;);</code></p><p>Вызовы в исходнике · <code>AudioDriverXAudio2::start</code>, <code>active.set</code>, <code>source_voice-&gt;Start</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverXAudio2::start() {
+	active.set();
+	HRESULT hr = source_voice-&gt;Start(0);
+	ERR_FAIL_COND_MSG(hr != S_OK, &quot;Error starting XAudio2 driver. Error code: &quot; + itos(hr) + &quot;.&quot;);
+}</pre></details></section><section><h2 id="f3"><code>int AudioDriverXAudio2::get_mix_rate() const</code></h2><p>Возвращает <code>mix_rate</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/xaudio2/audio_driver_xaudio2.cpp#L126-L128">Строки 126–128</a> · Объявление или определение<p>Выражения возврата · <code>mix_rate</code></p><p>Вызовы в исходнике · <code>AudioDriverXAudio2::get_mix_rate</code></p><details><summary>Текст исходника</summary><pre>int AudioDriverXAudio2::get_mix_rate() const {
+	return mix_rate;
+}</pre></details></section><section><h2 id="f4"><code>AudioDriver::SpeakerMode AudioDriverXAudio2::get_speaker_mode() const</code></h2><p>Возвращает <code>speaker_mode</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/xaudio2/audio_driver_xaudio2.cpp#L130-L132">Строки 130–132</a> · Объявление или определение<p>Выражения возврата · <code>speaker_mode</code></p><p>Вызовы в исходнике · <code>AudioDriverXAudio2::get_speaker_mode</code></p><details><summary>Текст исходника</summary><pre>AudioDriver::SpeakerMode AudioDriverXAudio2::get_speaker_mode() const {
+	return speaker_mode;
+}</pre></details></section><section><h2 id="f5"><code>float AudioDriverXAudio2::get_latency()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/xaudio2/audio_driver_xaudio2.cpp#L134-L142">Строки 134–142</a> · Объявление или определение<p>Выражения возврата · <code>(float)(perf_data.CurrentLatencyInSamples / ((float)mix_rate))</code>, <code>0</code></p><p>Вызовы в исходнике · <code>AudioDriverXAudio2::get_latency</code>, <code>xaudio-&gt;GetPerformanceData</code></p><details><summary>Текст исходника</summary><pre>float AudioDriverXAudio2::get_latency() {
+	XAUDIO2_PERFORMANCE_DATA perf_data;
+	xaudio-&gt;GetPerformanceData(&amp;perf_data);
+	if (perf_data.CurrentLatencyInSamples) {
+		return (float)(perf_data.CurrentLatencyInSamples / ((float)mix_rate));
+	} else {
+		return 0;
+	}
+}</pre></details></section><section><h2 id="f6"><code>void AudioDriverXAudio2::lock()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/xaudio2/audio_driver_xaudio2.cpp#L144-L146">Строки 144–146</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverXAudio2::lock</code>, <code>mutex.lock</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverXAudio2::lock() {
+	mutex.lock();
+}</pre></details></section><section><h2 id="f7"><code>void AudioDriverXAudio2::unlock()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/xaudio2/audio_driver_xaudio2.cpp#L148-L150">Строки 148–150</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverXAudio2::unlock</code>, <code>mutex.unlock</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverXAudio2::unlock() {
+	mutex.unlock();
+}</pre></details></section><section><h2 id="f8"><code>void AudioDriverXAudio2::finish()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/xaudio2/audio_driver_xaudio2.cpp#L152-L173">Строки 152–173</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverXAudio2::finish</code>, <code>exit_thread.set</code>, <code>thread.is_started</code>, <code>thread.wait_to_finish</code>, <code>source_voice-&gt;Stop</code>, <code>source_voice-&gt;DestroyVoice</code>, <code>mastering_voice-&gt;DestroyVoice</code></p><details><summary>Текст исходника</summary><pre>void AudioDriverXAudio2::finish() {
+	exit_thread.set();
+	if (thread.is_started()) {
+		thread.wait_to_finish();
+	}
+
+	if (source_voice) {
+		source_voice-&gt;Stop(0);
+		source_voice-&gt;DestroyVoice();
+	}
+
+	if (samples_in) {
+		memdelete_arr(samples_in);
+	}
+	if (samples_out[0]) {
+		for (int i = 0; i &lt; AUDIO_BUFFERS; i++) {
+			memdelete_arr(samples_out[i]);
+		}
+	}
+
+	mastering_voice-&gt;DestroyVoice();
+}</pre></details></section><section><h2 id="f9"><code>AudioDriverXAudio2::AudioDriverXAudio2()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/drivers/xaudio2/audio_driver_xaudio2.cpp#L175-L180">Строки 175–180</a> · Объявление или определение<p>Вызовы в исходнике · <code>AudioDriverXAudio2::AudioDriverXAudio2</code></p><details><summary>Текст исходника</summary><pre>AudioDriverXAudio2::AudioDriverXAudio2() {
+	for (int i = 0; i &lt; AUDIO_BUFFERS; i++) {
+		xaudio_buffer[i] = {};
+		samples_out[i] = nullptr;
+	}
+}</pre></details></section></main></html>

@@ -1,0 +1,1176 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/editor_data.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/editor_data.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp">Файл в релизе</a><section><h2 id="f0"><code>void EditorSelectionHistory::cleanup_history()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L49-L108">Строки 49–108</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorSelectionHistory::cleanup_history</code>, <code>history.size</code>, <code>path.size</code>, <code>ref.is_valid</code>, <code>multi_node_edit.is_valid</code>, <code>EditorNode::get_singleton</code>, <code>multi_node_edit-&gt;get_node_count</code>, <code>multi_node_edit-&gt;get_node</code></p><details><summary>Текст исходника</summary><pre>void EditorSelectionHistory::cleanup_history() {
+	for (int i = 0; i &lt; history.size(); i++) {
+		bool fail = false;
+
+		for (int j = 0; j &lt; history[i].path.size(); j++) {
+			if (history[i].path[j].ref.is_valid()) {
+				// If the node is a MultiNodeEdit node, examine it and see if anything is missing from it.
+				Ref&lt;MultiNodeEdit&gt; multi_node_edit = history[i].path[j].ref;
+				if (multi_node_edit.is_valid()) {
+					Node *root = EditorNode::get_singleton()-&gt;get_edited_scene();
+					if (root) {
+						for (int k = 0; k &lt; multi_node_edit-&gt;get_node_count(); k++) {
+							NodePath np = multi_node_edit-&gt;get_node(k);
+							Node *multi_node_selected_node = root-&gt;get_node_or_null(np);
+							if (!multi_node_selected_node) {
+								fail = true;
+								break;
+							}
+						}
+					} else {
+						fail = true;
+					}
+				} else {
+					// Reference is not null - object still alive.
+					continue;
+				}
+			}
+
+			if (!fail) {
+				Object *obj = ObjectDB::get_instance(history[i].path[j].object);
+				if (obj) {
+					Node *n = Object::cast_to&lt;Node&gt;(obj);
+					if (n &amp;&amp; n-&gt;is_inside_tree()) {
+						// Node valid and inside tree - object still alive.
+						continue;
+					}
+					if (!n) {
+						// Node possibly still alive.
+						continue;
+					}
+				} // Else: object not valid - not alive.
+
+				fail = true;
+			}
+
+			if (fail) {
+				break;
+			}
+		}
+
+		if (fail) {
+			history.remove_at(i);
+			i--;
+		}
+	}
+
+	if (current_elem_idx &gt;= history.size()) {
+		current_elem_idx = history.size() - 1;
+	}
+}</pre></details></section><section><h2 id="f1"><code>void EditorSelectionHistory::add_object(ObjectID p_object,const String &amp; p_property,bool p_inspector_only)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L110-L145">Строки 110–145</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(obj);</code></p><p>Вызовы в исходнике · <code>EditorSelectionHistory::add_object</code>, <code>ObjectDB::get_instance</code>, <code>history.size</code>, <code>history.resize</code>, <code>p_property.is_empty</code>, <code>path.resize</code>, <code>path.push_back</code>, <code>history.push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorSelectionHistory::add_object(ObjectID p_object, const String &amp;p_property, bool p_inspector_only) {
+	Object *obj = ObjectDB::get_instance(p_object);
+	ERR_FAIL_NULL(obj);
+	RefCounted *r = Object::cast_to&lt;RefCounted&gt;(obj);
+	_Object o;
+	if (r) {
+		o.ref = Ref&lt;RefCounted&gt;(r);
+	}
+	o.object = p_object;
+	o.property = p_property;
+	o.inspector_only = p_inspector_only;
+
+	bool has_prev = current_elem_idx &gt;= 0 &amp;&amp; current_elem_idx &lt; history.size();
+
+	if (has_prev) {
+		history.resize(current_elem_idx + 1); // Clip history to next.
+	}
+
+	HistoryElement h;
+	if (!p_property.is_empty() &amp;&amp; has_prev) {
+		// Add a sub property.
+		HistoryElement &amp;prev_element = history.write[current_elem_idx];
+		h = prev_element;
+		h.path.resize(h.level + 1);
+		h.path.push_back(o);
+		h.level++;
+
+	} else {
+		// Create a new history item.
+		h.path.push_back(o);
+		h.level = 0;
+	}
+
+	history.push_back(h);
+	current_elem_idx++;
+}</pre></details></section><section><h2 id="f2"><code>void EditorSelectionHistory::replace_object(ObjectID p_old_object,ObjectID p_new_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L147-L155">Строки 147–155</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorSelectionHistory::replace_object</code>, <code>path.size</code></p><details><summary>Текст исходника</summary><pre>void EditorSelectionHistory::replace_object(ObjectID p_old_object, ObjectID p_new_object) {
+	for (HistoryElement &amp;element : history) {
+		for (int index = 0; index &lt; element.path.size(); index++) {
+			if (element.path[index].object == p_old_object) {
+				element.path.write[index].object = p_new_object;
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f3"><code>int EditorSelectionHistory::get_history_len()</code></h2><p>Возвращает <code>history.size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L157-L159">Строки 157–159</a> · Объявление или определение<p>Выражения возврата · <code>history.size()</code></p><p>Вызовы в исходнике · <code>EditorSelectionHistory::get_history_len</code>, <code>history.size</code></p><details><summary>Текст исходника</summary><pre>int EditorSelectionHistory::get_history_len() {
+	return history.size();
+}</pre></details></section><section><h2 id="f4"><code>int EditorSelectionHistory::get_history_pos()</code></h2><p>Возвращает <code>current_elem_idx</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L161-L163">Строки 161–163</a> · Объявление или определение<p>Выражения возврата · <code>current_elem_idx</code></p><p>Вызовы в исходнике · <code>EditorSelectionHistory::get_history_pos</code></p><details><summary>Текст исходника</summary><pre>int EditorSelectionHistory::get_history_pos() {
+	return current_elem_idx;
+}</pre></details></section><section><h2 id="f5"><code>ObjectID EditorSelectionHistory::get_history_obj(int p_obj) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L165-L169">Строки 165–169</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_obj, history.size(), ObjectID());</code>, <code>ERR_FAIL_INDEX_V(history[p_obj].level, history[p_obj].path.size(), ObjectID());</code></p><p>Выражения возврата · <code>history[p_obj].path[history[p_obj].level].object</code></p><p>Вызовы в исходнике · <code>EditorSelectionHistory::get_history_obj</code>, <code>history.size</code>, <code>path.size</code></p><details><summary>Текст исходника</summary><pre>ObjectID EditorSelectionHistory::get_history_obj(int p_obj) const {
+	ERR_FAIL_INDEX_V(p_obj, history.size(), ObjectID());
+	ERR_FAIL_INDEX_V(history[p_obj].level, history[p_obj].path.size(), ObjectID());
+	return history[p_obj].path[history[p_obj].level].object;
+}</pre></details></section><section><h2 id="f6"><code>bool EditorSelectionHistory::is_at_beginning() const</code></h2><p>Возвращает <code>current_elem_idx &lt;= 0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L171-L173">Строки 171–173</a> · Объявление или определение<p>Выражения возврата · <code>current_elem_idx &lt;= 0</code></p><p>Вызовы в исходнике · <code>EditorSelectionHistory::is_at_beginning</code></p><details><summary>Текст исходника</summary><pre>bool EditorSelectionHistory::is_at_beginning() const {
+	return current_elem_idx &lt;= 0;
+}</pre></details></section><section><h2 id="f7"><code>bool EditorSelectionHistory::is_at_end() const</code></h2><p>Возвращает <code>((current_elem_idx + 1) &gt;= history.size())</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L175-L177">Строки 175–177</a> · Объявление или определение<p>Выражения возврата · <code>((current_elem_idx + 1) &gt;= history.size())</code></p><p>Вызовы в исходнике · <code>EditorSelectionHistory::is_at_end</code>, <code>history.size</code></p><details><summary>Текст исходника</summary><pre>bool EditorSelectionHistory::is_at_end() const {
+	return ((current_elem_idx + 1) &gt;= history.size());
+}</pre></details></section><section><h2 id="f8"><code>bool EditorSelectionHistory::next()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L179-L189">Строки 179–189</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>EditorSelectionHistory::next</code>, <code>history.size</code></p><details><summary>Текст исходника</summary><pre>bool EditorSelectionHistory::next() {
+	cleanup_history();
+
+	if ((current_elem_idx + 1) &lt; history.size()) {
+		current_elem_idx++;
+	} else {
+		return false;
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f9"><code>bool EditorSelectionHistory::previous()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L191-L201">Строки 191–201</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>EditorSelectionHistory::previous</code></p><details><summary>Текст исходника</summary><pre>bool EditorSelectionHistory::previous() {
+	cleanup_history();
+
+	if (current_elem_idx &gt; 0) {
+		current_elem_idx--;
+	} else {
+		return false;
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f10"><code>bool EditorSelectionHistory::is_current_inspector_only() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L203-L210">Строки 203–210</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>h.path[h.level].inspector_only</code></p><p>Вызовы в исходнике · <code>EditorSelectionHistory::is_current_inspector_only</code>, <code>history.size</code></p><details><summary>Текст исходника</summary><pre>bool EditorSelectionHistory::is_current_inspector_only() const {
+	if (current_elem_idx &lt; 0 || current_elem_idx &gt;= history.size()) {
+		return false;
+	}
+
+	const HistoryElement &amp;h = history[current_elem_idx];
+	return h.path[h.level].inspector_only;
+}</pre></details></section><section><h2 id="f11"><code>ObjectID EditorSelectionHistory::get_current()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L212-L219">Строки 212–219</a> · Объявление или определение<p>Выражения возврата · <code>ObjectID()</code>, <code>obj ? obj-&gt;get_instance_id() : ObjectID()</code></p><p>Вызовы в исходнике · <code>EditorSelectionHistory::get_current</code>, <code>history.size</code>, <code>ObjectDB::get_instance</code>, <code>obj-&gt;get_instance_id</code></p><details><summary>Текст исходника</summary><pre>ObjectID EditorSelectionHistory::get_current() {
+	if (current_elem_idx &lt; 0 || current_elem_idx &gt;= history.size()) {
+		return ObjectID();
+	}
+
+	Object *obj = ObjectDB::get_instance(get_history_obj(current_elem_idx));
+	return obj ? obj-&gt;get_instance_id() : ObjectID();
+}</pre></details></section><section><h2 id="f12"><code>int EditorSelectionHistory::get_path_size() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L221-L227">Строки 221–227</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>history[current_elem_idx].path.size()</code></p><p>Вызовы в исходнике · <code>EditorSelectionHistory::get_path_size</code>, <code>history.size</code>, <code>path.size</code></p><details><summary>Текст исходника</summary><pre>int EditorSelectionHistory::get_path_size() const {
+	if (current_elem_idx &lt; 0 || current_elem_idx &gt;= history.size()) {
+		return 0;
+	}
+
+	return history[current_elem_idx].path.size();
+}</pre></details></section><section><h2 id="f13"><code>ObjectID EditorSelectionHistory::get_path_object(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L229-L238">Строки 229–238</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_index, history[current_elem_idx].path.size(), ObjectID());</code></p><p>Выражения возврата · <code>ObjectID()</code>, <code>obj ? obj-&gt;get_instance_id() : ObjectID()</code></p><p>Вызовы в исходнике · <code>EditorSelectionHistory::get_path_object</code>, <code>history.size</code>, <code>path.size</code>, <code>ObjectDB::get_instance</code>, <code>obj-&gt;get_instance_id</code></p><details><summary>Текст исходника</summary><pre>ObjectID EditorSelectionHistory::get_path_object(int p_index) const {
+	if (current_elem_idx &lt; 0 || current_elem_idx &gt;= history.size()) {
+		return ObjectID();
+	}
+
+	ERR_FAIL_INDEX_V(p_index, history[current_elem_idx].path.size(), ObjectID());
+
+	Object *obj = ObjectDB::get_instance(history[current_elem_idx].path[p_index].object);
+	return obj ? obj-&gt;get_instance_id() : ObjectID();
+}</pre></details></section><section><h2 id="f14"><code>String EditorSelectionHistory::get_path_property(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L240-L247">Строки 240–247</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_index, history[current_elem_idx].path.size(), &quot;&quot;);</code></p><p>Выражения возврата · <code>&quot;&quot;</code>, <code>history[current_elem_idx].path[p_index].property</code></p><p>Вызовы в исходнике · <code>EditorSelectionHistory::get_path_property</code>, <code>history.size</code>, <code>path.size</code></p><details><summary>Текст исходника</summary><pre>String EditorSelectionHistory::get_path_property(int p_index) const {
+	if (current_elem_idx &lt; 0 || current_elem_idx &gt;= history.size()) {
+		return &quot;&quot;;
+	}
+
+	ERR_FAIL_INDEX_V(p_index, history[current_elem_idx].path.size(), &quot;&quot;);
+	return history[current_elem_idx].path[p_index].property;
+}</pre></details></section><section><h2 id="f15"><code>void EditorSelectionHistory::clear()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L249-L252">Строки 249–252</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorSelectionHistory::clear</code>, <code>history.clear</code></p><details><summary>Текст исходника</summary><pre>void EditorSelectionHistory::clear() {
+	history.clear();
+	current_elem_idx = -1;
+}</pre></details></section><section><h2 id="f16"><code>EditorSelectionHistory::EditorSelectionHistory()</code></h2><p>Записывает <code>-1</code> в <code>current_elem_idx</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L254-L256">Строки 254–256</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorSelectionHistory::EditorSelectionHistory</code></p><details><summary>Текст исходника</summary><pre>EditorSelectionHistory::EditorSelectionHistory() {
+	current_elem_idx = -1;
+}</pre></details></section><section><h2 id="f17"><code>EditorPlugin * EditorData::get_handling_main_editor(Object * p_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L260-L270">Строки 260–270</a> · Объявление или определение<p>Выражения возврата · <code>editor_plugins[i]</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>EditorData::get_handling_main_editor</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>EditorPlugin *EditorData::get_handling_main_editor(Object *p_object) {
+	// We need to iterate backwards so that we can check user-created plugins first.
+	// Otherwise, it would not be possible for plugins to handle CanvasItem and Spatial nodes.
+	for (int i = editor_plugins.size() - 1; i &gt; -1; i--) {
+		if (editor_plugins[i]-&gt;has_main_screen() &amp;&amp; editor_plugins[i]-&gt;handles(p_object)) {
+			return editor_plugins[i];
+		}
+	}
+
+	return nullptr;
+}</pre></details></section><section><h2 id="f18"><code>Vector&lt;EditorPlugin * &gt; EditorData::get_handling_sub_editors(Object * p_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L272-L280">Строки 272–280</a> · Объявление или определение<p>Выражения возврата · <code>sub_plugins</code></p><p>Вызовы в исходнике · <code>EditorData::get_handling_sub_editors</code>, <code>plugin-&gt;has_main_screen</code>, <code>plugin-&gt;handles</code>, <code>sub_plugins.push_back</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;EditorPlugin *&gt; EditorData::get_handling_sub_editors(Object *p_object) {
+	Vector&lt;EditorPlugin *&gt; sub_plugins;
+	for (EditorPlugin *plugin : editor_plugins) {
+		if (!plugin-&gt;has_main_screen() &amp;&amp; plugin-&gt;handles(p_object)) {
+			sub_plugins.push_back(plugin);
+		}
+	}
+	return sub_plugins;
+}</pre></details></section><section><h2 id="f19"><code>EditorPlugin * EditorData::get_editor_by_name(const String &amp; p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L282-L290">Строки 282–290</a> · Объявление или определение<p>Выражения возврата · <code>editor_plugins[i]</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>EditorData::get_editor_by_name</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>EditorPlugin *EditorData::get_editor_by_name(const String &amp;p_name) {
+	for (int i = editor_plugins.size() - 1; i &gt; -1; i--) {
+		if (editor_plugins[i]-&gt;get_plugin_name() == p_name) {
+			return editor_plugins[i];
+		}
+	}
+
+	return nullptr;
+}</pre></details></section><section><h2 id="f20"><code>void EditorData::copy_object_params(Object * p_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L292-L308">Строки 292–308</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::copy_object_params</code>, <code>clipboard.clear</code>, <code>p_object-&gt;get_property_list</code>, <code>p_object-&gt;get</code>, <code>clipboard.push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorData::copy_object_params(Object *p_object) {
+	clipboard.clear();
+
+	List&lt;PropertyInfo&gt; pinfo;
+	p_object-&gt;get_property_list(&amp;pinfo);
+
+	for (const PropertyInfo &amp;E : pinfo) {
+		if (!(E.usage &amp; PROPERTY_USAGE_EDITOR) || E.name == &quot;script&quot; || E.name == &quot;scripts&quot; || E.name == &quot;resource_path&quot;) {
+			continue;
+		}
+
+		PropertyData pd;
+		pd.name = E.name;
+		pd.value = p_object-&gt;get(pd.name);
+		clipboard.push_back(pd);
+	}
+}</pre></details></section><section><h2 id="f21"><code>void EditorData::get_editor_breakpoints(List&lt;String&gt; * p_breakpoints)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L310-L314">Строки 310–314</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::get_editor_breakpoints</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>void EditorData::get_editor_breakpoints(List&lt;String&gt; *p_breakpoints) {
+	for (int i = 0; i &lt; editor_plugins.size(); i++) {
+		editor_plugins[i]-&gt;get_breakpoints(p_breakpoints);
+	}
+}</pre></details></section><section><h2 id="f22"><code>Dictionary EditorData::get_editor_plugin_states() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L316-L327">Строки 316–327</a> · Объявление или определение<p>Выражения возврата · <code>metadata</code></p><p>Вызовы в исходнике · <code>EditorData::get_editor_plugin_states</code>, <code>editor_plugins.size</code>, <code>state.is_empty</code></p><details><summary>Текст исходника</summary><pre>Dictionary EditorData::get_editor_plugin_states() const {
+	Dictionary metadata;
+	for (int i = 0; i &lt; editor_plugins.size(); i++) {
+		Dictionary state = editor_plugins[i]-&gt;get_state();
+		if (state.is_empty()) {
+			continue;
+		}
+		metadata[editor_plugins[i]-&gt;get_plugin_name()] = state;
+	}
+
+	return metadata;
+}</pre></details></section><section><h2 id="f23"><code>Dictionary EditorData::get_scene_editor_states(int p_idx) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L329-L332">Строки 329–332</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), Dictionary());</code></p><p>Выражения возврата · <code>edited_scene[p_idx].editor_states</code></p><p>Вызовы в исходнике · <code>EditorData::get_scene_editor_states</code>, <code>edited_scene.size</code></p><details><summary>Текст исходника</summary><pre>Dictionary EditorData::get_scene_editor_states(int p_idx) const {
+	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), Dictionary());
+	return edited_scene[p_idx].editor_states;
+}</pre></details></section><section><h2 id="f24"><code>Dictionary EditorData::get_scene_editor_states_with_selection(int p_idx) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L334-L348">Строки 334–348</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), Dictionary());</code></p><p>Выражения возврата · <code>states</code></p><p>Вызовы в исходнике · <code>EditorData::get_scene_editor_states_with_selection</code>, <code>edited_scene.size</code>, <code>selected_paths.push_back</code>, <code>root-&gt;get_path_to</code></p><details><summary>Текст исходника</summary><pre>Dictionary EditorData::get_scene_editor_states_with_selection(int p_idx) const {
+	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), Dictionary());
+	const EditedScene &amp;es = edited_scene[p_idx];
+	Dictionary states = es.editor_states;
+
+	TypedArray&lt;NodePath&gt; selected_paths;
+	Node *root = es.root;
+	if (root) {
+		for (Node *node : es.selection) {
+			selected_paths.push_back(root-&gt;get_path_to(node));
+		}
+		states[&quot;$selected_nodes&quot;] = selected_paths;
+	}
+	return states;
+}</pre></details></section><section><h2 id="f25"><code>void EditorData::set_editor_plugin_states(const Dictionary &amp; p_states)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L350-L364">Строки 350–364</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::set_editor_plugin_states</code>, <code>p_states.is_empty</code>, <code>ep-&gt;clear</code>, <code>plugin-&gt;set_state</code></p><details><summary>Текст исходника</summary><pre>void EditorData::set_editor_plugin_states(const Dictionary &amp;p_states) {
+	if (p_states.is_empty()) {
+		for (EditorPlugin *ep : editor_plugins) {
+			ep-&gt;clear();
+		}
+		return;
+	}
+
+	for (const KeyValue&lt;Variant, Variant&gt; &amp;kv : p_states) {
+		EditorPlugin *plugin = get_editor_by_name(kv.key);
+		if (plugin) {
+			plugin-&gt;set_state(kv.value);
+		}
+	}
+}</pre></details></section><section><h2 id="f26"><code>void EditorData::notify_edited_scene_changed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L366-L371">Строки 366–371</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::notify_edited_scene_changed</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>void EditorData::notify_edited_scene_changed() {
+	for (int i = 0; i &lt; editor_plugins.size(); i++) {
+		editor_plugins[i]-&gt;edited_scene_changed();
+		editor_plugins[i]-&gt;notify_scene_changed(get_edited_scene_root());
+	}
+}</pre></details></section><section><h2 id="f27"><code>void EditorData::notify_resource_saved(const Ref&lt;Resource&gt; &amp; p_resource)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L373-L377">Строки 373–377</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::notify_resource_saved</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>void EditorData::notify_resource_saved(const Ref&lt;Resource&gt; &amp;p_resource) {
+	for (int i = 0; i &lt; editor_plugins.size(); i++) {
+		editor_plugins[i]-&gt;notify_resource_saved(p_resource);
+	}
+}</pre></details></section><section><h2 id="f28"><code>void EditorData::notify_scene_saved(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L379-L383">Строки 379–383</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::notify_scene_saved</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>void EditorData::notify_scene_saved(const String &amp;p_path) {
+	for (int i = 0; i &lt; editor_plugins.size(); i++) {
+		editor_plugins[i]-&gt;notify_scene_saved(p_path);
+	}
+}</pre></details></section><section><h2 id="f29"><code>void EditorData::load_editor_plugin_states_from_config(const Ref&lt;ConfigFile&gt; &amp; p_config_file,int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L385-L413">Строки 385–413</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_idx, edited_scene.size());</code></p><p>Вызовы в исходнике · <code>EditorData::load_editor_plugin_states_from_config</code>, <code>edited_scene.size</code>, <code>p_config_file-&gt;get_section_keys</code>, <code>p_config_file-&gt;get_value</code>, <code>state.get_type</code>, <code>p_config_file-&gt;has_section_key</code>, <code>root-&gt;get_node_or_null</code>, <code>nodes.push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorData::load_editor_plugin_states_from_config(const Ref&lt;ConfigFile&gt; &amp;p_config_file, int p_idx) {
+	ERR_FAIL_INDEX(p_idx, edited_scene.size());
+	EditedScene &amp;es = edited_scene.write[p_idx];
+
+	const Vector&lt;String&gt; esl = p_config_file-&gt;get_section_keys(&quot;editor_states&quot;);
+
+	Dictionary states;
+	for (const String &amp;E : esl) {
+		const Variant state = p_config_file-&gt;get_value(&quot;editor_states&quot;, E);
+		if (state.get_type() != Variant::NIL) {
+			states[E] = state;
+		}
+	}
+	es.editor_states = states;
+
+	const Node *root = es.root;
+	if (root &amp;&amp; p_config_file-&gt;has_section_key(&quot;editor_states&quot;, &quot;$selected_nodes&quot;)) {
+		TypedArray&lt;NodePath&gt; node_paths = p_config_file-&gt;get_value(&quot;editor_states&quot;, &quot;$selected_nodes&quot;);
+		List&lt;Node *&gt; nodes;
+
+		for (const Variant &amp;np : node_paths) {
+			Node *node = root-&gt;get_node_or_null(np);
+			if (node) {
+				nodes.push_back(node);
+			}
+		}
+		es.selection = nodes;
+	}
+}</pre></details></section><section><h2 id="f30"><code>void EditorData::clear_editor_states()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L415-L419">Строки 415–419</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::clear_editor_states</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>void EditorData::clear_editor_states() {
+	for (int i = 0; i &lt; editor_plugins.size(); i++) {
+		editor_plugins[i]-&gt;clear();
+	}
+}</pre></details></section><section><h2 id="f31"><code>void EditorData::save_editor_external_data()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L421-L425">Строки 421–425</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::save_editor_external_data</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>void EditorData::save_editor_external_data() {
+	for (int i = 0; i &lt; editor_plugins.size(); i++) {
+		editor_plugins[i]-&gt;save_external_data();
+	}
+}</pre></details></section><section><h2 id="f32"><code>void EditorData::apply_changes_in_editors()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L427-L431">Строки 427–431</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::apply_changes_in_editors</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>void EditorData::apply_changes_in_editors() {
+	for (int i = 0; i &lt; editor_plugins.size(); i++) {
+		editor_plugins[i]-&gt;apply_changes();
+	}
+}</pre></details></section><section><h2 id="f33"><code>void EditorData::paste_object_params(Object * p_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L433-L442">Строки 433–442</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(p_object);</code></p><p>Вызовы в исходнике · <code>EditorData::paste_object_params</code>, <code>undo_redo_manager-&gt;create_action</code>, <code>undo_redo_manager-&gt;add_do_property</code>, <code>undo_redo_manager-&gt;add_undo_property</code>, <code>p_object-&gt;get</code>, <code>undo_redo_manager-&gt;commit_action</code></p><details><summary>Текст исходника</summary><pre>void EditorData::paste_object_params(Object *p_object) {
+	ERR_FAIL_NULL(p_object);
+	undo_redo_manager-&gt;create_action(TTR(&quot;Paste Params&quot;));
+	for (const PropertyData &amp;E : clipboard) {
+		String name = E.name;
+		undo_redo_manager-&gt;add_do_property(p_object, name, E.value);
+		undo_redo_manager-&gt;add_undo_property(p_object, name, p_object-&gt;get(name));
+	}
+	undo_redo_manager-&gt;commit_action();
+}</pre></details></section><section><h2 id="f34"><code>bool EditorData::call_build()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L444-L452">Строки 444–452</a> · Объявление или определение<p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>EditorData::call_build</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>bool EditorData::call_build() {
+	bool result = true;
+
+	for (int i = 0; i &lt; editor_plugins.size() &amp;&amp; result; i++) {
+		result &amp;= editor_plugins[i]-&gt;build();
+	}
+
+	return result;
+}</pre></details></section><section><h2 id="f35"><code>void EditorData::set_scene_as_saved(int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L454-L461">Строки 454–461</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_idx, edited_scene.size());</code></p><p>Вызовы в исходнике · <code>EditorData::set_scene_as_saved</code>, <code>edited_scene.size</code>, <code>undo_redo_manager-&gt;set_history_as_saved</code></p><details><summary>Текст исходника</summary><pre>void EditorData::set_scene_as_saved(int p_idx) {
+	if (p_idx == -1) {
+		p_idx = current_edited_scene;
+	}
+	ERR_FAIL_INDEX(p_idx, edited_scene.size());
+
+	undo_redo_manager-&gt;set_history_as_saved(edited_scene[p_idx].history_id);
+}</pre></details></section><section><h2 id="f36"><code>bool EditorData::is_scene_changed(int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L463-L473">Строки 463–473</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), false);</code></p><p>Выражения возврата · <code>is_changed</code></p><p>Вызовы в исходнике · <code>EditorData::is_scene_changed</code>, <code>edited_scene.size</code>, <code>undo_redo_manager-&gt;get_or_create_history</code>, <code>undo_redo-&gt;get_version</code></p><details><summary>Текст исходника</summary><pre>bool EditorData::is_scene_changed(int p_idx) {
+	if (p_idx == -1) {
+		p_idx = current_edited_scene;
+	}
+	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), false);
+
+	uint64_t current_scene_version = undo_redo_manager-&gt;get_or_create_history(edited_scene[p_idx].history_id).undo_redo-&gt;get_version();
+	bool is_changed = edited_scene[p_idx].last_checked_version != current_scene_version;
+	edited_scene.write[p_idx].last_checked_version = current_scene_version;
+	return is_changed;
+}</pre></details></section><section><h2 id="f37"><code>int EditorData::get_scene_history_id_from_path(const String &amp; p_path) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L475-L482">Строки 475–482</a> · Объявление или определение<p>Выражения возврата · <code>E.history_id</code>, <code>0</code></p><p>Вызовы в исходнике · <code>EditorData::get_scene_history_id_from_path</code></p><details><summary>Текст исходника</summary><pre>int EditorData::get_scene_history_id_from_path(const String &amp;p_path) const {
+	for (const EditedScene &amp;E : edited_scene) {
+		if (E.path == p_path) {
+			return E.history_id;
+		}
+	}
+	return 0;
+}</pre></details></section><section><h2 id="f38"><code>int EditorData::get_current_edited_scene_history_id() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L484-L489">Строки 484–489</a> · Объявление или определение<p>Выражения возврата · <code>edited_scene[current_edited_scene].history_id</code>, <code>0</code></p><p>Вызовы в исходнике · <code>EditorData::get_current_edited_scene_history_id</code></p><details><summary>Текст исходника</summary><pre>int EditorData::get_current_edited_scene_history_id() const {
+	if (current_edited_scene != -1) {
+		return edited_scene[current_edited_scene].history_id;
+	}
+	return 0;
+}</pre></details></section><section><h2 id="f39"><code>int EditorData::get_scene_history_id(int p_idx) const</code></h2><p>Возвращает <code>edited_scene[p_idx].history_id</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L491-L493">Строки 491–493</a> · Объявление или определение<p>Выражения возврата · <code>edited_scene[p_idx].history_id</code></p><p>Вызовы в исходнике · <code>EditorData::get_scene_history_id</code></p><details><summary>Текст исходника</summary><pre>int EditorData::get_scene_history_id(int p_idx) const {
+	return edited_scene[p_idx].history_id;
+}</pre></details></section><section><h2 id="f40"><code>void EditorData::add_undo_redo_inspector_hook_callback(Callable p_callable)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L495-L497">Строки 495–497</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::add_undo_redo_inspector_hook_callback</code>, <code>undo_redo_callbacks.push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorData::add_undo_redo_inspector_hook_callback(Callable p_callable) {
+	undo_redo_callbacks.push_back(p_callable);
+}</pre></details></section><section><h2 id="f41"><code>void EditorData::remove_undo_redo_inspector_hook_callback(Callable p_callable)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L499-L501">Строки 499–501</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::remove_undo_redo_inspector_hook_callback</code>, <code>undo_redo_callbacks.erase</code></p><details><summary>Текст исходника</summary><pre>void EditorData::remove_undo_redo_inspector_hook_callback(Callable p_callable) {
+	undo_redo_callbacks.erase(p_callable);
+}</pre></details></section><section><h2 id="f42"><code>const Vector&lt;Callable&gt; EditorData::get_undo_redo_inspector_hook_callback()</code></h2><p>Возвращает <code>undo_redo_callbacks</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L503-L505">Строки 503–505</a> · Объявление или определение<p>Выражения возврата · <code>undo_redo_callbacks</code></p><p>Вызовы в исходнике · <code>EditorData::get_undo_redo_inspector_hook_callback</code></p><details><summary>Текст исходника</summary><pre>const Vector&lt;Callable&gt; EditorData::get_undo_redo_inspector_hook_callback() {
+	return undo_redo_callbacks;
+}</pre></details></section><section><h2 id="f43"><code>void EditorData::add_move_array_element_function(const StringName &amp; p_class,Callable p_callable)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L507-L509">Строки 507–509</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::add_move_array_element_function</code>, <code>move_element_functions.insert</code></p><details><summary>Текст исходника</summary><pre>void EditorData::add_move_array_element_function(const StringName &amp;p_class, Callable p_callable) {
+	move_element_functions.insert(p_class, p_callable);
+}</pre></details></section><section><h2 id="f44"><code>void EditorData::remove_move_array_element_function(const StringName &amp; p_class)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L511-L513">Строки 511–513</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::remove_move_array_element_function</code>, <code>move_element_functions.erase</code></p><details><summary>Текст исходника</summary><pre>void EditorData::remove_move_array_element_function(const StringName &amp;p_class) {
+	move_element_functions.erase(p_class);
+}</pre></details></section><section><h2 id="f45"><code>Callable EditorData::get_move_array_element_function(const StringName &amp; p_class) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L515-L520">Строки 515–520</a> · Объявление или определение<p>Выражения возврата · <code>move_element_functions[p_class]</code>, <code>Callable()</code></p><p>Вызовы в исходнике · <code>EditorData::get_move_array_element_function</code>, <code>move_element_functions.has</code></p><details><summary>Текст исходника</summary><pre>Callable EditorData::get_move_array_element_function(const StringName &amp;p_class) const {
+	if (move_element_functions.has(p_class)) {
+		return move_element_functions[p_class];
+	}
+	return Callable();
+}</pre></details></section><section><h2 id="f46"><code>void EditorData::remove_editor_plugin(EditorPlugin * p_plugin)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L522-L524">Строки 522–524</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::remove_editor_plugin</code>, <code>editor_plugins.erase</code></p><details><summary>Текст исходника</summary><pre>void EditorData::remove_editor_plugin(EditorPlugin *p_plugin) {
+	editor_plugins.erase(p_plugin);
+}</pre></details></section><section><h2 id="f47"><code>void EditorData::add_editor_plugin(EditorPlugin * p_plugin)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L526-L528">Строки 526–528</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::add_editor_plugin</code>, <code>editor_plugins.push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorData::add_editor_plugin(EditorPlugin *p_plugin) {
+	editor_plugins.push_back(p_plugin);
+}</pre></details></section><section><h2 id="f48"><code>int EditorData::get_editor_plugin_count() const</code></h2><p>Возвращает <code>editor_plugins.size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L530-L532">Строки 530–532</a> · Объявление или определение<p>Выражения возврата · <code>editor_plugins.size()</code></p><p>Вызовы в исходнике · <code>EditorData::get_editor_plugin_count</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>int EditorData::get_editor_plugin_count() const {
+	return editor_plugins.size();
+}</pre></details></section><section><h2 id="f49"><code>EditorPlugin * EditorData::get_editor_plugin(int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L534-L537">Строки 534–537</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, editor_plugins.size(), nullptr);</code></p><p>Выражения возврата · <code>editor_plugins[p_idx]</code></p><p>Вызовы в исходнике · <code>EditorData::get_editor_plugin</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>EditorPlugin *EditorData::get_editor_plugin(int p_idx) {
+	ERR_FAIL_INDEX_V(p_idx, editor_plugins.size(), nullptr);
+	return editor_plugins[p_idx];
+}</pre></details></section><section><h2 id="f50"><code>void EditorData::add_extension_editor_plugin(const StringName &amp; p_class_name,EditorPlugin * p_plugin)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L539-L542">Строки 539–542</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(extension_editor_plugins.has(p_class_name));</code></p><p>Вызовы в исходнике · <code>EditorData::add_extension_editor_plugin</code>, <code>extension_editor_plugins.has</code>, <code>extension_editor_plugins.insert</code></p><details><summary>Текст исходника</summary><pre>void EditorData::add_extension_editor_plugin(const StringName &amp;p_class_name, EditorPlugin *p_plugin) {
+	ERR_FAIL_COND(extension_editor_plugins.has(p_class_name));
+	extension_editor_plugins.insert(p_class_name, p_plugin);
+}</pre></details></section><section><h2 id="f51"><code>void EditorData::remove_extension_editor_plugin(const StringName &amp; p_class_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L544-L546">Строки 544–546</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::remove_extension_editor_plugin</code>, <code>extension_editor_plugins.erase</code></p><details><summary>Текст исходника</summary><pre>void EditorData::remove_extension_editor_plugin(const StringName &amp;p_class_name) {
+	extension_editor_plugins.erase(p_class_name);
+}</pre></details></section><section><h2 id="f52"><code>bool EditorData::has_extension_editor_plugin(const StringName &amp; p_class_name)</code></h2><p>Возвращает <code>extension_editor_plugins.has(p_class_name)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L548-L550">Строки 548–550</a> · Объявление или определение<p>Выражения возврата · <code>extension_editor_plugins.has(p_class_name)</code></p><p>Вызовы в исходнике · <code>EditorData::has_extension_editor_plugin</code>, <code>extension_editor_plugins.has</code></p><details><summary>Текст исходника</summary><pre>bool EditorData::has_extension_editor_plugin(const StringName &amp;p_class_name) {
+	return extension_editor_plugins.has(p_class_name);
+}</pre></details></section><section><h2 id="f53"><code>EditorPlugin * EditorData::get_extension_editor_plugin(const StringName &amp; p_class_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L552-L555">Строки 552–555</a> · Объявление или определение<p>Выражения возврата · <code>plugin == nullptr ? nullptr : *plugin</code></p><p>Вызовы в исходнике · <code>EditorData::get_extension_editor_plugin</code>, <code>extension_editor_plugins.getptr</code></p><details><summary>Текст исходника</summary><pre>EditorPlugin *EditorData::get_extension_editor_plugin(const StringName &amp;p_class_name) {
+	EditorPlugin **plugin = extension_editor_plugins.getptr(p_class_name);
+	return plugin == nullptr ? nullptr : *plugin;
+}</pre></details></section><section><h2 id="f54"><code>void EditorData::add_custom_type(const String &amp; p_type,const String &amp; p_inherits,const Ref&lt;Script&gt; &amp; p_script,const Ref&lt;Texture2D&gt; &amp; p_icon)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L557-L568">Строки 557–568</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(p_script.is_null(), &quot;It&#x27;s not a reference to a valid Script object.&quot;);</code></p><p>Вызовы в исходнике · <code>EditorData::add_custom_type</code>, <code>p_script.is_null</code>, <code>custom_types.has</code></p><details><summary>Текст исходника</summary><pre>void EditorData::add_custom_type(const String &amp;p_type, const String &amp;p_inherits, const Ref&lt;Script&gt; &amp;p_script, const Ref&lt;Texture2D&gt; &amp;p_icon) {
+	ERR_FAIL_COND_MSG(p_script.is_null(), &quot;It&#x27;s not a reference to a valid Script object.&quot;);
+	CustomType ct;
+	ct.name = p_type;
+	ct.icon = p_icon;
+	ct.script = p_script;
+
+	if (!custom_types.has(p_inherits)) {
+		custom_types[p_inherits] = Vector&lt;CustomType&gt;();
+	}
+	custom_types[p_inherits].push_back(ct);
+}</pre></details></section><section><h2 id="f55"><code>Variant EditorData::instantiate_custom_type(const String &amp; p_type,const String &amp; p_inherits)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L570-L593">Строки 570–593</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!v, Variant());</code></p><p>Выражения возврата · <code>v</code>, <code>Variant()</code></p><p>Вызовы в исходнике · <code>EditorData::instantiate_custom_type</code>, <code>ClassDB::instantiate</code>, <code>n-&gt;set_name</code>, <code>PropertyUtils::assign_custom_type_script</code>, <code>ob-&gt;set_script</code></p><details><summary>Текст исходника</summary><pre>Variant EditorData::instantiate_custom_type(const String &amp;p_type, const String &amp;p_inherits) {
+	if (get_custom_types().has(p_inherits)) {
+		for (int i = 0; i &lt; get_custom_types()[p_inherits].size(); i++) {
+			if (get_custom_types()[p_inherits][i].name == p_type) {
+				Ref&lt;Script&gt; script = get_custom_types()[p_inherits][i].script;
+
+				// Store in a variant to initialize the refcount if needed.
+				Variant v = ClassDB::instantiate(p_inherits);
+				ERR_FAIL_COND_V(!v, Variant());
+				Object *ob = v;
+
+				Node *n = Object::cast_to&lt;Node&gt;(ob);
+				if (n) {
+					n-&gt;set_name(p_type);
+				}
+				PropertyUtils::assign_custom_type_script(ob, script);
+				ob-&gt;set_script(script);
+				return v;
+			}
+		}
+	}
+
+	return Variant();
+}</pre></details></section><section><h2 id="f56"><code>const EditorData::CustomType * EditorData::get_custom_type_by_name(const String &amp; p_type) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L595-L604">Строки 595–604</a> · Объявление или определение<p>Выражения возврата · <code>&amp;F</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>EditorData::get_custom_type_by_name</code></p><details><summary>Текст исходника</summary><pre>const EditorData::CustomType *EditorData::get_custom_type_by_name(const String &amp;p_type) const {
+	for (const KeyValue&lt;String, Vector&lt;CustomType&gt;&gt; &amp;E : custom_types) {
+		for (const CustomType &amp;F : E.value) {
+			if (F.name == p_type) {
+				return &amp;F;
+			}
+		}
+	}
+	return nullptr;
+}</pre></details></section><section><h2 id="f57"><code>const EditorData::CustomType * EditorData::get_custom_type_by_path(const String &amp; p_path) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L606-L615">Строки 606–615</a> · Объявление или определение<p>Выражения возврата · <code>&amp;F</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>EditorData::get_custom_type_by_path</code>, <code>script-&gt;get_path</code></p><details><summary>Текст исходника</summary><pre>const EditorData::CustomType *EditorData::get_custom_type_by_path(const String &amp;p_path) const {
+	for (const KeyValue&lt;String, Vector&lt;CustomType&gt;&gt; &amp;E : custom_types) {
+		for (const CustomType &amp;F : E.value) {
+			if (F.script-&gt;get_path() == p_path) {
+				return &amp;F;
+			}
+		}
+	}
+	return nullptr;
+}</pre></details></section><section><h2 id="f58"><code>bool EditorData::is_type_recognized(const String &amp; p_type) const</code></h2><p>Возвращает <code>ClassDB::class_exists(p_type) || ScriptServer::is_global_class(p_type) || get_custom_type_by_name(p_type)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L617-L619">Строки 617–619</a> · Объявление или определение<p>Выражения возврата · <code>ClassDB::class_exists(p_type) || ScriptServer::is_global_class(p_type) || get_custom_type_by_name(p_type)</code></p><p>Вызовы в исходнике · <code>EditorData::is_type_recognized</code>, <code>ClassDB::class_exists</code>, <code>ScriptServer::is_global_class</code></p><details><summary>Текст исходника</summary><pre>bool EditorData::is_type_recognized(const String &amp;p_type) const {
+	return ClassDB::class_exists(p_type) || ScriptServer::is_global_class(p_type) || get_custom_type_by_name(p_type);
+}</pre></details></section><section><h2 id="f59"><code>void EditorData::remove_custom_type(const String &amp; p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L621-L633">Строки 621–633</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::remove_custom_type</code>, <code>value.size</code>, <code>value.remove_at</code>, <code>value.is_empty</code>, <code>custom_types.erase</code></p><details><summary>Текст исходника</summary><pre>void EditorData::remove_custom_type(const String &amp;p_type) {
+	for (KeyValue&lt;String, Vector&lt;CustomType&gt;&gt; &amp;E : custom_types) {
+		for (int i = 0; i &lt; E.value.size(); i++) {
+			if (E.value[i].name == p_type) {
+				E.value.remove_at(i);
+				if (E.value.is_empty()) {
+					custom_types.erase(E.key);
+				}
+				return;
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f60"><code>void EditorData::instantiate_object_properties(Object * p_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L635-L647">Строки 635–647</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(p_object);</code></p><p>Вызовы в исходнике · <code>EditorData::instantiate_object_properties</code>, <code>p_object-&gt;get_property_list</code>, <code>ClassDB::instantiate</code>, <code>p_object-&gt;set</code></p><details><summary>Текст исходника</summary><pre>void EditorData::instantiate_object_properties(Object *p_object) {
+	ERR_FAIL_NULL(p_object);
+	// Check if any Object-type property should be instantiated.
+	List&lt;PropertyInfo&gt; pinfo;
+	p_object-&gt;get_property_list(&amp;pinfo);
+
+	for (const PropertyInfo &amp;pi : pinfo) {
+		if (pi.type == Variant::OBJECT &amp;&amp; pi.usage &amp; PROPERTY_USAGE_EDITOR_INSTANTIATE_OBJECT) {
+			Object *prop = ClassDB::instantiate(pi.class_name);
+			p_object-&gt;set(pi.name, prop);
+		}
+	}
+}</pre></details></section><section><h2 id="f61"><code>int EditorData::add_edited_scene(int p_at_pos)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L649-L672">Строки 649–672</a> · Объявление или определение<p>Выражения возврата · <code>p_at_pos</code></p><p>Вызовы в исходнике · <code>EditorData::add_edited_scene</code>, <code>edited_scene.size</code>, <code>Time::get_singleton</code>, <code>edited_scene.push_back</code>, <code>edited_scene.insert</code></p><details><summary>Текст исходника</summary><pre>int EditorData::add_edited_scene(int p_at_pos) {
+	if (p_at_pos &lt; 0) {
+		p_at_pos = edited_scene.size();
+	}
+	EditedScene es;
+	es.root = nullptr;
+	es.path = String();
+	es.file_modified_time = 0;
+	es.history_current = -1;
+	es.live_edit_root = NodePath(String(&quot;/root&quot;));
+	es.history_id = last_created_scene++;
+	es.time_opened = Time::get_singleton()-&gt;get_unix_time_from_system();
+
+	if (p_at_pos == edited_scene.size()) {
+		edited_scene.push_back(es);
+	} else {
+		edited_scene.insert(p_at_pos, es);
+	}
+
+	if (current_edited_scene &lt; 0) {
+		current_edited_scene = 0;
+	}
+	return p_at_pos;
+}</pre></details></section><section><h2 id="f62"><code>void EditorData::remove_scene(int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L674-L702">Строки 674–702</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_idx, edited_scene.size());</code></p><p>Вызовы в исходнике · <code>EditorData::remove_scene</code>, <code>edited_scene.size</code>, <code>editor_plugins.size</code>, <code>root-&gt;get_scene_file_path</code>, <code>SceneTree::get_singleton</code>, <code>path.is_empty</code>, <code>EditorNode::get_singleton</code>, <code>undo_redo_manager-&gt;has_history</code></p><details><summary>Текст исходника</summary><pre>void EditorData::remove_scene(int p_idx) {
+	ERR_FAIL_INDEX(p_idx, edited_scene.size());
+	if (edited_scene[p_idx].root) {
+		for (int i = 0; i &lt; editor_plugins.size(); i++) {
+			editor_plugins[i]-&gt;notify_scene_closed(edited_scene[p_idx].root-&gt;get_scene_file_path());
+		}
+
+		if (edited_scene[p_idx].root == SceneTree::get_singleton()-&gt;get_edited_scene_root()) {
+			SceneTree::get_singleton()-&gt;set_edited_scene_root(nullptr);
+		}
+		memdelete(edited_scene[p_idx].root);
+		edited_scene.write[p_idx].root = nullptr;
+	}
+
+	if (current_edited_scene &gt; p_idx) {
+		current_edited_scene--;
+	} else if (current_edited_scene == p_idx &amp;&amp; current_edited_scene &gt; 0) {
+		current_edited_scene--;
+	}
+
+	if (!edited_scene[p_idx].path.is_empty()) {
+		EditorNode::get_singleton()-&gt;emit_signal(&quot;scene_closed&quot;, edited_scene[p_idx].path);
+	}
+
+	if (undo_redo_manager-&gt;has_history(edited_scene[p_idx].history_id)) { // Might not exist if scene failed to load.
+		undo_redo_manager-&gt;discard_history(edited_scene[p_idx].history_id);
+	}
+	edited_scene.remove_at(p_idx);
+}</pre></details></section><section><h2 id="f63"><code>void EditorData::set_scene_root(int p_idx,Node * p_root)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L704-L720">Строки 704–720</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_idx, edited_scene.size());</code></p><p>Вызовы в исходнике · <code>EditorData::set_scene_root</code>, <code>edited_scene.size</code>, <code>p_root-&gt;is_instance</code>, <code>p_root-&gt;get_scene_file_path</code>, <code>p_root-&gt;set_scene_file_path</code>, <code>path.is_empty</code>, <code>FileAccess::get_modified_time</code></p><details><summary>Текст исходника</summary><pre>void EditorData::set_scene_root(int p_idx, Node *p_root) {
+	ERR_FAIL_INDEX(p_idx, edited_scene.size());
+	EditedScene &amp;scene_info = edited_scene.write[p_idx];
+
+	scene_info.root = p_root;
+	if (p_root) {
+		if (p_root-&gt;is_instance()) {
+			scene_info.path = p_root-&gt;get_scene_file_path();
+		} else {
+			p_root-&gt;set_scene_file_path(scene_info.path);
+		}
+	}
+
+	if (!scene_info.path.is_empty()) {
+		scene_info.file_modified_time = FileAccess::get_modified_time(scene_info.path);
+	}
+}</pre></details></section><section><h2 id="f64"><code>bool EditorData::_find_updated_instances(Node * p_root,Node * p_node,HashSet&lt;String&gt; &amp; checked_paths)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L722-L752">Строки 722–752</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><p>Вызовы в исходнике · <code>EditorData::_find_updated_instances</code>, <code>p_node-&gt;get_scene_inherited_state</code>, <code>p_node-&gt;is_instance</code>, <code>p_node-&gt;get_scene_instance_state</code>, <code>ss.is_valid</code>, <code>ss-&gt;get_path</code>, <code>checked_paths.has</code>, <code>FileAccess::get_modified_time</code></p><details><summary>Текст исходника</summary><pre>bool EditorData::_find_updated_instances(Node *p_root, Node *p_node, HashSet&lt;String&gt; &amp;checked_paths) {
+	Ref&lt;SceneState&gt; ss;
+
+	if (p_node == p_root) {
+		ss = p_node-&gt;get_scene_inherited_state();
+	} else if (p_node-&gt;is_instance()) {
+		ss = p_node-&gt;get_scene_instance_state();
+	}
+
+	if (ss.is_valid()) {
+		String path = ss-&gt;get_path();
+
+		if (!checked_paths.has(path)) {
+			uint64_t modified_time = FileAccess::get_modified_time(path);
+			if (modified_time != ss-&gt;get_last_modified_time()) {
+				return true; //external scene changed
+			}
+
+			checked_paths.insert(path);
+		}
+	}
+
+	for (int i = 0; i &lt; p_node-&gt;get_child_count(); i++) {
+		bool found = _find_updated_instances(p_root, p_node-&gt;get_child(i), checked_paths);
+		if (found) {
+			return true;
+		}
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f65"><code>bool EditorData::check_and_update_scene(int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L754-L771">Строки 754–771</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), false);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>EditorData::check_and_update_scene</code>, <code>edited_scene.size</code></p><details><summary>Текст исходника</summary><pre>bool EditorData::check_and_update_scene(int p_idx) {
+	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), false);
+	if (!edited_scene[p_idx].root) {
+		return false;
+	}
+
+	HashSet&lt;String&gt; checked_scenes;
+
+	bool must_reload = _find_updated_instances(edited_scene[p_idx].root, edited_scene[p_idx].root, checked_scenes);
+
+	if (must_reload) {
+		reload_scene_from_memory(p_idx, false);
+
+		return true;
+	}
+
+	return false;
+}</pre></details></section><section><h2 id="f66"><code>bool EditorData::reload_scene_from_memory(int p_idx,bool p_mark_unsaved)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L773-L811">Строки 773–811</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), false);</code>, <code>ERR_FAIL_COND_V(err != OK, false);</code>, <code>ERR_FAIL_NULL_V(new_scene, false);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>EditorData::reload_scene_from_memory</code>, <code>edited_scene.size</code>, <code>pscene.instantiate</code>, <code>ep.step</code>, <code>pscene-&gt;pack</code>, <code>pscene-&gt;instantiate</code>, <code>root-&gt;get_path_to</code>, <code>new_scene-&gt;get_node</code></p><details><summary>Текст исходника</summary><pre>bool EditorData::reload_scene_from_memory(int p_idx, bool p_mark_unsaved) {
+	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), false);
+	if (!edited_scene[p_idx].root) {
+		return false;
+	}
+
+	Ref&lt;PackedScene&gt; pscene;
+	pscene.instantiate();
+
+	EditorProgress ep(&quot;update_scene&quot;, TTR(&quot;Updating Scene&quot;), 2);
+	ep.step(TTR(&quot;Storing local changes...&quot;), 0);
+	// Pack first, so it stores diffs to previous version of saved scene.
+	Error err = pscene-&gt;pack(edited_scene[p_idx].root);
+	ERR_FAIL_COND_V(err != OK, false);
+	ep.step(TTR(&quot;Updating scene...&quot;), 1);
+	Node *new_scene = pscene-&gt;instantiate(PackedScene::GEN_EDIT_STATE_MAIN);
+	ERR_FAIL_NULL_V(new_scene, false);
+
+	// Transfer selection.
+	List&lt;Node *&gt; new_selection;
+	for (const Node *E : edited_scene.write[p_idx].selection) {
+		NodePath p = edited_scene[p_idx].root-&gt;get_path_to(E);
+		Node *new_node = new_scene-&gt;get_node(p);
+		if (new_node) {
+			new_selection.push_back(new_node);
+		}
+	}
+
+	new_scene-&gt;set_scene_file_path(edited_scene[p_idx].root-&gt;get_scene_file_path());
+	Node *old_root = edited_scene[p_idx].root;
+	EditorNode::get_singleton()-&gt;set_edited_scene(new_scene);
+	memdelete(old_root);
+	edited_scene.write[p_idx].selection = new_selection;
+
+	if (p_mark_unsaved) {
+		EditorUndoRedoManager::get_singleton()-&gt;clear_history(get_scene_history_id(p_idx));
+	}
+	return true;
+}</pre></details></section><section><h2 id="f67"><code>void EditorData::move_scene_to_index(int p_idx,int p_to_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L813-L820">Строки 813–820</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_idx, edited_scene.size());</code>, <code>ERR_FAIL_INDEX(p_to_idx, edited_scene.size());</code></p><p>Вызовы в исходнике · <code>EditorData::move_scene_to_index</code>, <code>edited_scene.size</code>, <code>edited_scene.remove_at</code>, <code>edited_scene.insert</code></p><details><summary>Текст исходника</summary><pre>void EditorData::move_scene_to_index(int p_idx, int p_to_idx) {
+	ERR_FAIL_INDEX(p_idx, edited_scene.size());
+	ERR_FAIL_INDEX(p_to_idx, edited_scene.size());
+
+	EditedScene es = edited_scene[p_idx];
+	edited_scene.remove_at(p_idx);
+	edited_scene.insert(p_to_idx, es);
+}</pre></details></section><section><h2 id="f68"><code>int EditorData::get_edited_scene() const</code></h2><p>Возвращает <code>current_edited_scene</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L822-L824">Строки 822–824</a> · Объявление или определение<p>Выражения возврата · <code>current_edited_scene</code></p><p>Вызовы в исходнике · <code>EditorData::get_edited_scene</code></p><details><summary>Текст исходника</summary><pre>int EditorData::get_edited_scene() const {
+	return current_edited_scene;
+}</pre></details></section><section><h2 id="f69"><code>int EditorData::get_edited_scene_from_path(const String &amp; p_path) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L826-L834">Строки 826–834</a> · Объявление или определение<p>Выражения возврата · <code>i</code>, <code>-1</code></p><p>Вызовы в исходнике · <code>EditorData::get_edited_scene_from_path</code>, <code>edited_scene.size</code></p><details><summary>Текст исходника</summary><pre>int EditorData::get_edited_scene_from_path(const String &amp;p_path) const {
+	for (int i = 0; i &lt; edited_scene.size(); i++) {
+		if (edited_scene[i].path == p_path) {
+			return i;
+		}
+	}
+
+	return -1;
+}</pre></details></section><section><h2 id="f70"><code>void EditorData::set_edited_scene(int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L836-L839">Строки 836–839</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_idx, edited_scene.size());</code></p><p>Вызовы в исходнике · <code>EditorData::set_edited_scene</code>, <code>edited_scene.size</code></p><details><summary>Текст исходника</summary><pre>void EditorData::set_edited_scene(int p_idx) {
+	ERR_FAIL_INDEX(p_idx, edited_scene.size());
+	current_edited_scene = p_idx;
+}</pre></details></section><section><h2 id="f71"><code>Node * EditorData::get_edited_scene_root(int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L841-L849">Строки 841–849</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(current_edited_scene, edited_scene.size(), nullptr);</code>, <code>ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), nullptr);</code></p><p>Выражения возврата · <code>edited_scene[current_edited_scene].root</code>, <code>edited_scene[p_idx].root</code></p><p>Вызовы в исходнике · <code>EditorData::get_edited_scene_root</code>, <code>edited_scene.size</code></p><details><summary>Текст исходника</summary><pre>Node *EditorData::get_edited_scene_root(int p_idx) {
+	if (p_idx &lt; 0) {
+		ERR_FAIL_INDEX_V(current_edited_scene, edited_scene.size(), nullptr);
+		return edited_scene[current_edited_scene].root;
+	} else {
+		ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), nullptr);
+		return edited_scene[p_idx].root;
+	}
+}</pre></details></section><section><h2 id="f72"><code>void EditorData::set_edited_scene_root(Node * p_root)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L851-L853">Строки 851–853</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::set_edited_scene_root</code></p><details><summary>Текст исходника</summary><pre>void EditorData::set_edited_scene_root(Node *p_root) {
+	set_scene_root(current_edited_scene, p_root);
+}</pre></details></section><section><h2 id="f73"><code>int EditorData::get_edited_scene_count() const</code></h2><p>Возвращает <code>edited_scene.size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L855-L857">Строки 855–857</a> · Объявление или определение<p>Выражения возврата · <code>edited_scene.size()</code></p><p>Вызовы в исходнике · <code>EditorData::get_edited_scene_count</code>, <code>edited_scene.size</code></p><details><summary>Текст исходника</summary><pre>int EditorData::get_edited_scene_count() const {
+	return edited_scene.size();
+}</pre></details></section><section><h2 id="f74"><code>Vector&lt;EditorData::EditedScene&gt; EditorData::get_edited_scenes() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L859-L867">Строки 859–867</a> · Объявление или определение<p>Выражения возврата · <code>out_edited_scenes_list</code></p><p>Вызовы в исходнике · <code>EditorData::get_edited_scenes</code>, <code>edited_scene.size</code>, <code>out_edited_scenes_list.push_back</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;EditorData::EditedScene&gt; EditorData::get_edited_scenes() const {
+	Vector&lt;EditedScene&gt; out_edited_scenes_list = Vector&lt;EditedScene&gt;();
+
+	for (int i = 0; i &lt; edited_scene.size(); i++) {
+		out_edited_scenes_list.push_back(edited_scene[i]);
+	}
+
+	return out_edited_scenes_list;
+}</pre></details></section><section><h2 id="f75"><code>uint64_t EditorData::get_scene_time_opened(int p_idx) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L869-L872">Строки 869–872</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), 0);</code></p><p>Выражения возврата · <code>edited_scene[p_idx].time_opened</code></p><p>Вызовы в исходнике · <code>EditorData::get_scene_time_opened</code>, <code>edited_scene.size</code></p><details><summary>Текст исходника</summary><pre>uint64_t EditorData::get_scene_time_opened(int p_idx) const {
+	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), 0);
+	return edited_scene[p_idx].time_opened;
+}</pre></details></section><section><h2 id="f76"><code>void EditorData::set_scene_modified_time(int p_idx,uint64_t p_time)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L874-L881">Строки 874–881</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_idx, edited_scene.size());</code></p><p>Вызовы в исходнике · <code>EditorData::set_scene_modified_time</code>, <code>edited_scene.size</code></p><details><summary>Текст исходника</summary><pre>void EditorData::set_scene_modified_time(int p_idx, uint64_t p_time) {
+	if (p_idx == -1) {
+		p_idx = current_edited_scene;
+	}
+	ERR_FAIL_INDEX(p_idx, edited_scene.size());
+
+	edited_scene.write[p_idx].file_modified_time = p_time;
+}</pre></details></section><section><h2 id="f77"><code>uint64_t EditorData::get_scene_modified_time(int p_idx) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L883-L886">Строки 883–886</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), 0);</code></p><p>Выражения возврата · <code>edited_scene[p_idx].file_modified_time</code></p><p>Вызовы в исходнике · <code>EditorData::get_scene_modified_time</code>, <code>edited_scene.size</code></p><details><summary>Текст исходника</summary><pre>uint64_t EditorData::get_scene_modified_time(int p_idx) const {
+	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), 0);
+	return edited_scene[p_idx].file_modified_time;
+}</pre></details></section><section><h2 id="f78"><code>String EditorData::get_scene_type(int p_idx) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L888-L894">Строки 888–894</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), String());</code></p><p>Выражения возврата · <code>&quot;&quot;</code>, <code>edited_scene[p_idx].root-&gt;get_class()</code></p><p>Вызовы в исходнике · <code>EditorData::get_scene_type</code>, <code>edited_scene.size</code>, <code>root-&gt;get_class</code></p><details><summary>Текст исходника</summary><pre>String EditorData::get_scene_type(int p_idx) const {
+	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), String());
+	if (!edited_scene[p_idx].root) {
+		return &quot;&quot;;
+	}
+	return edited_scene[p_idx].root-&gt;get_class();
+}</pre></details></section><section><h2 id="f79"><code>void EditorData::move_edited_scene_to_index(int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L896-L902">Строки 896–902</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(current_edited_scene, edited_scene.size());</code>, <code>ERR_FAIL_INDEX(p_idx, edited_scene.size());</code></p><p>Вызовы в исходнике · <code>EditorData::move_edited_scene_to_index</code>, <code>edited_scene.size</code></p><details><summary>Текст исходника</summary><pre>void EditorData::move_edited_scene_to_index(int p_idx) {
+	ERR_FAIL_INDEX(current_edited_scene, edited_scene.size());
+	ERR_FAIL_INDEX(p_idx, edited_scene.size());
+
+	move_scene_to_index(current_edited_scene, p_idx);
+	current_edited_scene = p_idx;
+}</pre></details></section><section><h2 id="f80"><code>Ref&lt;Script&gt; EditorData::get_scene_root_script(int p_idx) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L904-L918">Строки 904–918</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), Ref&lt;Script&gt;());</code></p><p>Выражения возврата · <code>Ref&lt;Script&gt;()</code>, <code>s</code></p><p>Вызовы в исходнике · <code>EditorData::get_scene_root_script</code>, <code>edited_scene.size</code>, <code>root-&gt;get_script</code>, <code>s.is_null</code>, <code>root-&gt;get_child_count</code>, <code>root-&gt;get_child</code>, <code>n-&gt;is_instance</code>, <code>n-&gt;get_script</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Script&gt; EditorData::get_scene_root_script(int p_idx) const {
+	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), Ref&lt;Script&gt;());
+	if (!edited_scene[p_idx].root) {
+		return Ref&lt;Script&gt;();
+	}
+	Ref&lt;Script&gt; s = edited_scene[p_idx].root-&gt;get_script();
+	if (s.is_null() &amp;&amp; edited_scene[p_idx].root-&gt;get_child_count()) {
+		Node *n = edited_scene[p_idx].root-&gt;get_child(0);
+		while (s.is_null() &amp;&amp; n &amp;&amp; !n-&gt;is_instance()) {
+			s = n-&gt;get_script();
+			n = n-&gt;get_parent();
+		}
+	}
+	return s;
+}</pre></details></section><section><h2 id="f81"><code>String EditorData::get_scene_title(int p_idx,bool p_always_strip_extension) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L920-L950">Строки 920–950</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), String());</code></p><p>Выражения возврата · <code>TTR(&quot;[empty]&quot;)</code>, <code>TTR(&quot;[unsaved]&quot;)</code>, <code>basename</code>, <code>filename</code></p><p>Вызовы в исходнике · <code>EditorData::get_scene_title</code>, <code>edited_scene.size</code>, <code>root-&gt;get_scene_file_path</code>, <code>filename.get_basename</code></p><details><summary>Текст исходника</summary><pre>String EditorData::get_scene_title(int p_idx, bool p_always_strip_extension) const {
+	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), String());
+	if (!edited_scene[p_idx].root) {
+		return TTR(&quot;[empty]&quot;);
+	}
+	if (edited_scene[p_idx].root-&gt;get_scene_file_path().is_empty()) {
+		return TTR(&quot;[unsaved]&quot;);
+	}
+
+	const String filename = edited_scene[p_idx].root-&gt;get_scene_file_path().get_file();
+	const String basename = filename.get_basename();
+
+	if (p_always_strip_extension) {
+		return basename;
+	}
+
+	// Return the filename including the extension if there&#x27;s ambiguity (e.g. both `foo.tscn` and `foo.scn` are being edited).
+	for (int i = 0; i &lt; edited_scene.size(); i++) {
+		if (i == p_idx) {
+			// Don&#x27;t compare the edited scene against itself.
+			continue;
+		}
+
+		if (edited_scene[i].root &amp;&amp; basename == edited_scene[i].root-&gt;get_scene_file_path().get_file().get_basename()) {
+			return filename;
+		}
+	}
+
+	// Else, return just the basename as there&#x27;s no ambiguity.
+	return basename;
+}</pre></details></section><section><h2 id="f82"><code>void EditorData::set_scene_path(int p_idx,const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L952-L960">Строки 952–960</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(p_idx, edited_scene.size());</code></p><p>Вызовы в исходнике · <code>EditorData::set_scene_path</code>, <code>edited_scene.size</code>, <code>root-&gt;set_scene_file_path</code></p><details><summary>Текст исходника</summary><pre>void EditorData::set_scene_path(int p_idx, const String &amp;p_path) {
+	ERR_FAIL_INDEX(p_idx, edited_scene.size());
+	edited_scene.write[p_idx].path = p_path;
+
+	if (!edited_scene[p_idx].root) {
+		return;
+	}
+	edited_scene[p_idx].root-&gt;set_scene_file_path(p_path);
+}</pre></details></section><section><h2 id="f83"><code>String EditorData::get_scene_path(int p_idx) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L962-L974">Строки 962–974</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), String());</code></p><p>Выражения возврата · <code>edited_scene[p_idx].root-&gt;get_scene_file_path()</code>, <code>edited_scene[p_idx].path</code></p><p>Вызовы в исходнике · <code>EditorData::get_scene_path</code>, <code>edited_scene.size</code>, <code>root-&gt;get_scene_file_path</code>, <code>path.is_empty</code>, <code>root-&gt;set_scene_file_path</code></p><details><summary>Текст исходника</summary><pre>String EditorData::get_scene_path(int p_idx) const {
+	ERR_FAIL_INDEX_V(p_idx, edited_scene.size(), String());
+
+	if (edited_scene[p_idx].root) {
+		if (edited_scene[p_idx].root-&gt;get_scene_file_path().is_empty() &amp;&amp; !edited_scene[p_idx].path.is_empty()) {
+			edited_scene[p_idx].root-&gt;set_scene_file_path(edited_scene[p_idx].path);
+		} else {
+			return edited_scene[p_idx].root-&gt;get_scene_file_path();
+		}
+	}
+
+	return edited_scene[p_idx].path;
+}</pre></details></section><section><h2 id="f84"><code>void EditorData::set_edited_scene_live_edit_root(const NodePath &amp; p_root)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L976-L980">Строки 976–980</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(current_edited_scene, edited_scene.size());</code></p><p>Вызовы в исходнике · <code>EditorData::set_edited_scene_live_edit_root</code>, <code>edited_scene.size</code></p><details><summary>Текст исходника</summary><pre>void EditorData::set_edited_scene_live_edit_root(const NodePath &amp;p_root) {
+	ERR_FAIL_INDEX(current_edited_scene, edited_scene.size());
+
+	edited_scene.write[current_edited_scene].live_edit_root = p_root;
+}</pre></details></section><section><h2 id="f85"><code>NodePath EditorData::get_edited_scene_live_edit_root()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L982-L986">Строки 982–986</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(current_edited_scene, edited_scene.size(), String());</code></p><p>Выражения возврата · <code>edited_scene[current_edited_scene].live_edit_root</code></p><p>Вызовы в исходнике · <code>EditorData::get_edited_scene_live_edit_root</code>, <code>edited_scene.size</code></p><details><summary>Текст исходника</summary><pre>NodePath EditorData::get_edited_scene_live_edit_root() {
+	ERR_FAIL_INDEX_V(current_edited_scene, edited_scene.size(), String());
+
+	return edited_scene[current_edited_scene].live_edit_root;
+}</pre></details></section><section><h2 id="f86"><code>void EditorData::save_edited_scene_state(EditorSelection * p_selection,EditorSelectionHistory * p_history,const Dictionary &amp; p_custom)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L988-L997">Строки 988–997</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX(current_edited_scene, edited_scene.size());</code></p><p>Вызовы в исходнике · <code>EditorData::save_edited_scene_state</code>, <code>edited_scene.size</code>, <code>p_selection-&gt;get_full_selected_node_list</code></p><details><summary>Текст исходника</summary><pre>void EditorData::save_edited_scene_state(EditorSelection *p_selection, EditorSelectionHistory *p_history, const Dictionary &amp;p_custom) {
+	ERR_FAIL_INDEX(current_edited_scene, edited_scene.size());
+
+	EditedScene &amp;es = edited_scene.write[current_edited_scene];
+	es.selection = p_selection-&gt;get_full_selected_node_list();
+	es.history_current = p_history-&gt;current_elem_idx;
+	es.history_stored = p_history-&gt;history;
+	es.editor_states = get_editor_plugin_states();
+	es.custom_state = p_custom;
+}</pre></details></section><section><h2 id="f87"><code>Dictionary EditorData::restore_edited_scene_state(EditorSelection * p_selection,EditorSelectionHistory * p_history)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L999-L1014">Строки 999–1014</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(current_edited_scene, edited_scene.size(), Dictionary());</code></p><p>Выражения возврата · <code>es.custom_state</code></p><p>Вызовы в исходнике · <code>EditorData::restore_edited_scene_state</code>, <code>edited_scene.size</code>, <code>p_selection-&gt;clear</code>, <code>p_selection-&gt;add_node</code></p><details><summary>Текст исходника</summary><pre>Dictionary EditorData::restore_edited_scene_state(EditorSelection *p_selection, EditorSelectionHistory *p_history) {
+	ERR_FAIL_INDEX_V(current_edited_scene, edited_scene.size(), Dictionary());
+
+	const EditedScene &amp;es = edited_scene.write[current_edited_scene];
+
+	p_history-&gt;current_elem_idx = es.history_current;
+	p_history-&gt;history = es.history_stored;
+
+	p_selection-&gt;clear();
+	for (Node *E : es.selection) {
+		p_selection-&gt;add_node(E);
+	}
+	set_editor_plugin_states(es.editor_states);
+
+	return es.custom_state;
+}</pre></details></section><section><h2 id="f88"><code>void EditorData::clear_edited_scenes()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1016-L1024">Строки 1016–1024</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::clear_edited_scenes</code>, <code>edited_scene.size</code>, <code>edited_scene.clear</code>, <code>SceneTree::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void EditorData::clear_edited_scenes() {
+	for (int i = 0; i &lt; edited_scene.size(); i++) {
+		if (edited_scene[i].root) {
+			memdelete(edited_scene[i].root);
+		}
+	}
+	edited_scene.clear();
+	SceneTree::get_singleton()-&gt;set_edited_scene_root(nullptr);
+}</pre></details></section><section><h2 id="f89"><code>void EditorData::set_plugin_window_layout(Ref&lt;ConfigFile&gt; p_layout)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1026-L1030">Строки 1026–1030</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::set_plugin_window_layout</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>void EditorData::set_plugin_window_layout(Ref&lt;ConfigFile&gt; p_layout) {
+	for (int i = 0; i &lt; editor_plugins.size(); i++) {
+		editor_plugins[i]-&gt;set_window_layout(p_layout);
+	}
+}</pre></details></section><section><h2 id="f90"><code>void EditorData::get_plugin_window_layout(Ref&lt;ConfigFile&gt; p_layout)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1032-L1036">Строки 1032–1036</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::get_plugin_window_layout</code>, <code>editor_plugins.size</code></p><details><summary>Текст исходника</summary><pre>void EditorData::get_plugin_window_layout(Ref&lt;ConfigFile&gt; p_layout) {
+	for (int i = 0; i &lt; editor_plugins.size(); i++) {
+		editor_plugins[i]-&gt;get_window_layout(p_layout);
+	}
+}</pre></details></section><section><h2 id="f91"><code>bool EditorData::script_class_is_parent(const String &amp; p_class,const String &amp; p_inherits)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1038-L1054">Строки 1038–1054</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>ClassDB::is_parent_class(base, p_inherits)</code>, <code>true</code></p><p>Вызовы в исходнике · <code>EditorData::script_class_is_parent</code>, <code>ScriptServer::is_global_class</code>, <code>ClassDB::class_exists</code>, <code>ClassDB::is_parent_class</code>, <code>ScriptServer::get_global_class_base</code></p><details><summary>Текст исходника</summary><pre>bool EditorData::script_class_is_parent(const String &amp;p_class, const String &amp;p_inherits) {
+	if (!ScriptServer::is_global_class(p_class)) {
+		return false;
+	}
+
+	String base = p_class;
+	while (base != p_inherits) {
+		if (ClassDB::class_exists(base)) {
+			return ClassDB::is_parent_class(base, p_inherits);
+		} else if (ScriptServer::is_global_class(base)) {
+			base = ScriptServer::get_global_class_base(base);
+		} else {
+			return false;
+		}
+	}
+	return true;
+}</pre></details></section><section><h2 id="f92"><code>Variant EditorData::script_class_instance(const String &amp; p_class)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1056-L1071">Строки 1056–1071</a> · Объявление или определение<p>Выражения возврата · <code>v</code>, <code>Variant()</code></p><p>Вызовы в исходнике · <code>EditorData::script_class_instance</code>, <code>ScriptServer::is_global_class</code>, <code>script.is_valid</code>, <code>ClassDB::instantiate</code>, <code>script-&gt;get_instance_base_type</code>, <code>PropertyUtils::assign_custom_type_script</code>, <code>obj-&gt;set_script</code></p><details><summary>Текст исходника</summary><pre>Variant EditorData::script_class_instance(const String &amp;p_class) {
+	if (ScriptServer::is_global_class(p_class)) {
+		Ref&lt;Script&gt; script = script_class_load_script(p_class);
+		if (script.is_valid()) {
+			// Store in a variant to initialize the refcount if needed.
+			Variant v = ClassDB::instantiate(script-&gt;get_instance_base_type());
+			if (v) {
+				Object *obj = v;
+				PropertyUtils::assign_custom_type_script(obj, script);
+				obj-&gt;set_script(script);
+			}
+			return v;
+		}
+	}
+	return Variant();
+}</pre></details></section><section><h2 id="f93"><code>Ref&lt;Script&gt; EditorData::script_class_load_script(const String &amp; p_class) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1073-L1080">Строки 1073–1080</a> · Объявление или определение<p>Выражения возврата · <code>Ref&lt;Script&gt;()</code>, <code>ResourceLoader::load(path, &quot;Script&quot;)</code></p><p>Вызовы в исходнике · <code>EditorData::script_class_load_script</code>, <code>ScriptServer::is_global_class</code>, <code>ScriptServer::get_global_class_path</code>, <code>ResourceLoader::load</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Script&gt; EditorData::script_class_load_script(const String &amp;p_class) const {
+	if (!ScriptServer::is_global_class(p_class)) {
+		return Ref&lt;Script&gt;();
+	}
+
+	String path = ScriptServer::get_global_class_path(p_class);
+	return ResourceLoader::load(path, &quot;Script&quot;);
+}</pre></details></section><section><h2 id="f94"><code>void EditorData::script_class_set_icon_path(const String &amp; p_class,const String &amp; p_icon_path)</code></h2><p>Записывает <code>p_icon_path</code> в <code>_script_class_icon_paths[p_class]</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1082-L1084">Строки 1082–1084</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::script_class_set_icon_path</code></p><details><summary>Текст исходника</summary><pre>void EditorData::script_class_set_icon_path(const String &amp;p_class, const String &amp;p_icon_path) {
+	_script_class_icon_paths[p_class] = p_icon_path;
+}</pre></details></section><section><h2 id="f95"><code>String EditorData::script_class_get_icon_path(const String &amp; p_class,bool * r_valid) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1086-L1107">Строки 1086–1107</a> · Объявление или определение<p>Выражения возврата · <code>String()</code>, <code>E-&gt;value</code></p><p>Вызовы в исходнике · <code>EditorData::script_class_get_icon_path</code>, <code>ScriptServer::is_global_class</code>, <code>ClassDB::class_exists</code>, <code>_script_class_icon_paths.find</code>, <code>value.is_empty</code>, <code>ScriptServer::get_global_class_base</code></p><details><summary>Текст исходника</summary><pre>String EditorData::script_class_get_icon_path(const String &amp;p_class, bool *r_valid) const {
+	String current = p_class;
+	while (true) {
+		if (!ScriptServer::is_global_class(current)) {
+			// If the classnames chain has a native class ancestor, we&#x27;re done with success.
+			if (r_valid) {
+				*r_valid = ClassDB::class_exists(current);
+			}
+			return String();
+		}
+		HashMap&lt;StringName, String&gt;::ConstIterator E = _script_class_icon_paths.find(current);
+		if ((bool)E) {
+			if (r_valid) {
+				*r_valid = !E-&gt;value.is_empty();
+				return E-&gt;value;
+			} else if (!E-&gt;value.is_empty()) {
+				return E-&gt;value;
+			}
+		}
+		current = ScriptServer::get_global_class_base(current);
+	}
+}</pre></details></section><section><h2 id="f96"><code>StringName EditorData::script_class_get_name(const String &amp; p_path) const</code></h2><p>Возвращает <code>_script_class_file_to_path.has(p_path) ? _script_class_file_to_path[p_path] : StringName()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1109-L1111">Строки 1109–1111</a> · Объявление или определение<p>Выражения возврата · <code>_script_class_file_to_path.has(p_path) ? _script_class_file_to_path[p_path] : StringName()</code></p><p>Вызовы в исходнике · <code>EditorData::script_class_get_name</code>, <code>_script_class_file_to_path.has</code></p><details><summary>Текст исходника</summary><pre>StringName EditorData::script_class_get_name(const String &amp;p_path) const {
+	return _script_class_file_to_path.has(p_path) ? _script_class_file_to_path[p_path] : StringName();
+}</pre></details></section><section><h2 id="f97"><code>void EditorData::script_class_set_name(const String &amp; p_path,const StringName &amp; p_class)</code></h2><p>Записывает <code>p_class</code> в <code>_script_class_file_to_path[p_path]</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1113-L1115">Строки 1113–1115</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::script_class_set_name</code></p><details><summary>Текст исходника</summary><pre>void EditorData::script_class_set_name(const String &amp;p_path, const StringName &amp;p_class) {
+	_script_class_file_to_path[p_path] = p_class;
+}</pre></details></section><section><h2 id="f98"><code>void EditorData::script_class_save_global_classes()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1117-L1134">Строки 1117–1134</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::script_class_save_global_classes</code>, <code>ScriptServer::get_global_class_list</code>, <code>_script_class_icon_paths.getptr</code>, <code>ScriptServer::get_global_class_language</code>, <code>ScriptServer::get_global_class_path</code>, <code>ScriptServer::get_global_class_base</code>, <code>ScriptServer::is_global_class_abstract</code>, <code>ScriptServer::is_global_class_tool</code></p><details><summary>Текст исходника</summary><pre>void EditorData::script_class_save_global_classes() {
+	LocalVector&lt;StringName&gt; global_classes;
+	ScriptServer::get_global_class_list(global_classes);
+	Array array_classes;
+	for (const StringName &amp;class_name : global_classes) {
+		Dictionary d;
+		String *icon = _script_class_icon_paths.getptr(class_name);
+		d[&quot;class&quot;] = class_name;
+		d[&quot;language&quot;] = ScriptServer::get_global_class_language(class_name);
+		d[&quot;path&quot;] = ScriptServer::get_global_class_path(class_name);
+		d[&quot;base&quot;] = ScriptServer::get_global_class_base(class_name);
+		d[&quot;icon&quot;] = icon ? *icon : String();
+		d[&quot;is_abstract&quot;] = ScriptServer::is_global_class_abstract(class_name);
+		d[&quot;is_tool&quot;] = ScriptServer::is_global_class_tool(class_name);
+		array_classes.push_back(d);
+	}
+	ProjectSettings::get_singleton()-&gt;store_global_class_list(array_classes);
+}</pre></details></section><section><h2 id="f99"><code>void EditorData::script_class_load_icon_paths()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1136-L1165">Строки 1136–1165</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::script_class_load_icon_paths</code>, <code>ProjectSettings::get_singleton</code>, <code>ScriptServer::get_global_class_path</code>, <code>script_classes.size</code>, <code>d.has</code></p><details><summary>Текст исходника</summary><pre>void EditorData::script_class_load_icon_paths() {
+	script_class_clear_icon_paths();
+
+#ifndef DISABLE_DEPRECATED
+	if (ProjectSettings::get_singleton()-&gt;has_setting(&quot;_global_script_class_icons&quot;)) {
+		Dictionary d = GLOBAL_GET(&quot;_global_script_class_icons&quot;);
+
+		for (const KeyValue&lt;Variant, Variant&gt; &amp;kv : d) {
+			String name = kv.key.operator String();
+			_script_class_icon_paths[name] = kv.value;
+
+			String path = ScriptServer::get_global_class_path(name);
+			script_class_set_name(path, name);
+		}
+		ProjectSettings::get_singleton()-&gt;clear(&quot;_global_script_class_icons&quot;);
+	}
+#endif
+
+	Array script_classes = ProjectSettings::get_singleton()-&gt;get_global_class_list();
+	for (int i = 0; i &lt; script_classes.size(); i++) {
+		Dictionary d = script_classes[i];
+		if (!d.has(&quot;class&quot;) || !d.has(&quot;path&quot;) || !d.has(&quot;icon&quot;)) {
+			continue;
+		}
+
+		String name = d[&quot;class&quot;];
+		_script_class_icon_paths[name] = d[&quot;icon&quot;];
+		script_class_set_name(d[&quot;path&quot;], name);
+	}
+}</pre></details></section><section><h2 id="f100"><code>Ref&lt;Texture2D&gt; EditorData::extension_class_get_icon(const String &amp; p_class) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1167-L1176">Строки 1167–1176</a> · Объявление или определение<p>Выражения возврата · <code>icon</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>EditorData::extension_class_get_icon</code>, <code>GDExtensionManager::get_singleton</code>, <code>icon.is_valid</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Texture2D&gt; EditorData::extension_class_get_icon(const String &amp;p_class) const {
+	if (GDExtensionManager::get_singleton()-&gt;class_has_icon_path(p_class)) {
+		String icon_path = GDExtensionManager::get_singleton()-&gt;class_get_icon_path(p_class);
+		Ref&lt;Texture2D&gt; icon = _load_script_icon(icon_path);
+		if (icon.is_valid()) {
+			return icon;
+		}
+	}
+	return nullptr;
+}</pre></details></section><section><h2 id="f101"><code>Ref&lt;Texture2D&gt; EditorData::_load_script_icon(const String &amp; p_path) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1178-L1186">Строки 1178–1186</a> · Объявление или определение<p>Выражения возврата · <code>icon</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>EditorData::_load_script_icon</code>, <code>p_path.is_empty</code>, <code>ResourceLoader::exists</code>, <code>ResourceLoader::load</code>, <code>icon.is_valid</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Texture2D&gt; EditorData::_load_script_icon(const String &amp;p_path) const {
+	if (!p_path.is_empty() &amp;&amp; ResourceLoader::exists(p_path)) {
+		Ref&lt;Texture2D&gt; icon = ResourceLoader::load(p_path);
+		if (icon.is_valid()) {
+			return icon;
+		}
+	}
+	return nullptr;
+}</pre></details></section><section><h2 id="f102"><code>Ref&lt;Texture2D&gt; EditorData::get_script_icon(const String &amp; p_script_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1188-L1252">Строки 1188–1252</a> · Объявление или определение<p>Выражения возврата · <code>*icon</code>, <code>icon</code>, <code>ctype-&gt;icon</code>, <code>ext_icon</code></p><p>Вызовы в исходнике · <code>EditorData::get_script_icon</code>, <code>_script_icon_cache.getptr</code>, <code>ResourceLoader::load</code>, <code>base_scr.is_valid</code>, <code>base_scr-&gt;get_path</code>, <code>base_scr-&gt;is_built_in</code>, <code>base_scr-&gt;get_class_icon_path</code>, <code>icon.is_valid</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Texture2D&gt; EditorData::get_script_icon(const String &amp;p_script_path) {
+	// Take from the local cache, if available.
+	{
+		Ref&lt;Texture2D&gt; *icon = _script_icon_cache.getptr(p_script_path);
+		if (icon) {
+			// Can be an empty value if we can&#x27;t resolve any icon for this script.
+			// An empty value is still cached to avoid unnecessary attempts at resolving it again.
+			return *icon;
+		}
+	}
+
+	// Fast path in case the whole hierarchy is made of global classes.
+	StringName class_name = script_class_get_name(p_script_path);
+	{
+		if (class_name != StringName()) {
+			bool icon_valid = false;
+			String icon_path = script_class_get_icon_path(class_name, &amp;icon_valid);
+			if (icon_valid) {
+				Ref&lt;Texture2D&gt; icon = _load_script_icon(icon_path);
+				_script_icon_cache[p_script_path] = icon;
+				return icon;
+			}
+		}
+	}
+
+	Ref&lt;Script&gt; base_scr = ResourceLoader::load(p_script_path, &quot;Script&quot;);
+	while (base_scr.is_valid()) {
+		// Check for scripted classes.
+		String icon_path;
+		StringName base_class_name = script_class_get_name(base_scr-&gt;get_path());
+		if (base_scr-&gt;is_built_in() || base_class_name == StringName()) {
+			icon_path = base_scr-&gt;get_class_icon_path();
+		} else {
+			icon_path = script_class_get_icon_path(base_class_name);
+		}
+
+		Ref&lt;Texture2D&gt; icon = _load_script_icon(icon_path);
+		if (icon.is_valid()) {
+			_script_icon_cache[p_script_path] = icon;
+			return icon;
+		}
+
+		// Check for legacy custom classes defined by plugins.
+		// TODO: Should probably be deprecated in 4.x
+		const EditorData::CustomType *ctype = get_custom_type_by_path(base_scr-&gt;get_path());
+		if (ctype &amp;&amp; ctype-&gt;icon.is_valid()) {
+			_script_icon_cache[p_script_path] = ctype-&gt;icon;
+			return ctype-&gt;icon;
+		}
+
+		// Move to the base class.
+		base_scr = base_scr-&gt;get_base_script();
+	}
+
+	// Check if the base type is an extension-defined type.
+	Ref&lt;Texture2D&gt; ext_icon = extension_class_get_icon(class_name);
+	if (ext_icon.is_valid()) {
+		_script_icon_cache[p_script_path] = ext_icon;
+		return ext_icon;
+	}
+
+	// If no icon found, cache it as null.
+	_script_icon_cache[p_script_path] = Ref&lt;Texture2D&gt;();
+	return Ref&lt;Texture2D&gt;();
+}</pre></details></section><section><h2 id="f103"><code>void EditorData::clear_script_icon_cache()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1254-L1256">Строки 1254–1256</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::clear_script_icon_cache</code>, <code>_script_icon_cache.clear</code></p><details><summary>Текст исходника</summary><pre>void EditorData::clear_script_icon_cache() {
+	_script_icon_cache.clear();
+}</pre></details></section><section><h2 id="f104"><code>EditorData::EditorData()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1258-L1261">Строки 1258–1261</a> · Объявление или определение<p>Вызовы в исходнике · <code>EditorData::EditorData</code></p><details><summary>Текст исходника</summary><pre>EditorData::EditorData() {
+	undo_redo_manager = memnew(EditorUndoRedoManager);
+	script_class_load_icon_paths();
+}</pre></details></section><section><h2 id="f105"><code>EditorData::~EditorData()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1263-L1265">Строки 1263–1265</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>EditorData::~EditorData() {
+	memdelete(undo_redo_manager);
+}</pre></details></section><section><h2 id="f106"><code>void EditorSelection::_node_removed(Node * p_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1269-L1281">Строки 1269–1281</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(p_node);</code></p><p>Вызовы в исходнике · <code>EditorSelection::_node_removed</code>, <code>p_node-&gt;get_instance_id</code>, <code>selection.has</code>, <code>selection.erase</code></p><details><summary>Текст исходника</summary><pre>void EditorSelection::_node_removed(Node *p_node) {
+	ERR_FAIL_NULL(p_node);
+	ObjectID nid = p_node-&gt;get_instance_id();
+	if (!selection.has(nid)) {
+		return;
+	}
+
+	Object *meta = selection[nid];
+	memdelete_notnull(meta);
+	selection.erase(nid);
+	changed = true;
+	node_list_changed = true;
+}</pre></details></section><section><h2 id="f107"><code>void EditorSelection::add_node(Node * p_node)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSelection.html#entry-244504ef64da34">EditorSelection.add_node</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1283-L1303">Строки 1283–1303</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(p_node);</code>, <code>ERR_FAIL_COND(!p_node-&gt;is_inside_tree());</code></p><p>Вызовы в исходнике · <code>EditorSelection::add_node</code>, <code>p_node-&gt;is_inside_tree</code>, <code>p_node-&gt;get_instance_id</code>, <code>selection.has</code>, <code>E-&gt;call</code>, <code>p_node-&gt;connect</code></p><details><summary>Текст исходника</summary><pre>void EditorSelection::add_node(Node *p_node) {
+	ERR_FAIL_NULL(p_node);
+	ERR_FAIL_COND(!p_node-&gt;is_inside_tree());
+	ObjectID nid = p_node-&gt;get_instance_id();
+	if (selection.has(nid)) {
+		return;
+	}
+
+	changed = true;
+	node_list_changed = true;
+	Object *meta = nullptr;
+	for (Object *E : editor_plugins) {
+		meta = E-&gt;call(&quot;_get_editor_data&quot;, p_node);
+		if (meta) {
+			break;
+		}
+	}
+	selection[nid] = meta;
+
+	p_node-&gt;connect(SceneStringName(tree_exiting), callable_mp(this, &amp;EditorSelection::_node_removed).bind(p_node), CONNECT_ONE_SHOT);
+}</pre></details></section><section><h2 id="f108"><code>void EditorSelection::remove_node(Node * p_node)</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSelection.html#entry-24c5669dd0c416">EditorSelection.remove_node</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1305-L1319">Строки 1305–1319</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Проверки в теле · <code>ERR_FAIL_NULL(p_node);</code></p><p>Вызовы в исходнике · <code>EditorSelection::remove_node</code>, <code>p_node-&gt;get_instance_id</code>, <code>selection.has</code>, <code>selection.erase</code>, <code>p_node-&gt;disconnect</code></p><details><summary>Текст исходника</summary><pre>void EditorSelection::remove_node(Node *p_node) {
+	ERR_FAIL_NULL(p_node);
+	ObjectID nid = p_node-&gt;get_instance_id();
+	if (!selection.has(nid)) {
+		return;
+	}
+
+	changed = true;
+	node_list_changed = true;
+	Object *meta = selection[nid];
+	memdelete_notnull(meta);
+	selection.erase(nid);
+
+	p_node-&gt;disconnect(SceneStringName(tree_exiting), callable_mp(this, &amp;EditorSelection::_node_removed));
+}</pre></details></section><section><h2 id="f109"><code>bool EditorSelection::is_selected(Node * p_node) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1321-L1326">Строки 1321–1326</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Выражения возврата · <code>false</code>, <code>selection.has(p_node-&gt;get_instance_id())</code></p><p>Вызовы в исходнике · <code>EditorSelection::is_selected</code>, <code>selection.has</code>, <code>p_node-&gt;get_instance_id</code></p><details><summary>Текст исходника</summary><pre>bool EditorSelection::is_selected(Node *p_node) const {
+	if (!p_node) {
+		return false;
+	}
+	return selection.has(p_node-&gt;get_instance_id());
+}</pre></details></section><section><h2 id="f110"><code>void EditorSelection::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1328-L1338">Строки 1328–1338</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Вызовы в исходнике · <code>EditorSelection::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void EditorSelection::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;clear&quot;), &amp;EditorSelection::clear);
+	ClassDB::bind_method(D_METHOD(&quot;add_node&quot;, &quot;node&quot;), &amp;EditorSelection::add_node);
+	ClassDB::bind_method(D_METHOD(&quot;remove_node&quot;, &quot;node&quot;), &amp;EditorSelection::remove_node);
+	ClassDB::bind_method(D_METHOD(&quot;get_selected_nodes&quot;), &amp;EditorSelection::get_selected_nodes);
+	ClassDB::bind_method(D_METHOD(&quot;get_top_selected_nodes&quot;), &amp;EditorSelection::get_top_selected_nodes);
+#ifndef DISABLE_DEPRECATED
+	ClassDB::bind_method(D_METHOD(&quot;get_transformable_selected_nodes&quot;), &amp;EditorSelection::get_top_selected_nodes);
+#endif // DISABLE_DEPRECATED
+	ADD_SIGNAL(MethodInfo(&quot;selection_changed&quot;));
+}</pre></details></section><section><h2 id="f111"><code>void EditorSelection::add_editor_plugin(Object * p_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1340-L1342">Строки 1340–1342</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Вызовы в исходнике · <code>EditorSelection::add_editor_plugin</code>, <code>editor_plugins.push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorSelection::add_editor_plugin(Object *p_object) {
+	editor_plugins.push_back(p_object);
+}</pre></details></section><section><h2 id="f112"><code>void EditorSelection::_update_node_list()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1344-L1376">Строки 1344–1376</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Вызовы в исходнике · <code>EditorSelection::_update_node_list</code>, <code>top_selected_node_list.clear</code>, <code>parent-&gt;get_parent</code>, <code>selection.has</code>, <code>parent-&gt;get_instance_id</code>, <code>top_selected_node_list.push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorSelection::_update_node_list() {
+	if (!node_list_changed) {
+		return;
+	}
+
+	top_selected_node_list.clear();
+
+	// If the selection does not have the parent of the selected node, then add the node to the node list.
+	// However, if the parent is already selected, then adding this node is redundant as
+	// it is included with the parent, so skip it.
+	for (const KeyValue&lt;ObjectID, Object *&gt; &amp;E : selection) {
+		Node *parent = ObjectDB::get_instance&lt;Node&gt;(E.key);
+		if (!parent) {
+			continue;
+		}
+		parent = parent-&gt;get_parent();
+		bool skip = false;
+		while (parent) {
+			if (selection.has(parent-&gt;get_instance_id())) {
+				skip = true;
+				break;
+			}
+			parent = parent-&gt;get_parent();
+		}
+
+		if (skip) {
+			continue;
+		}
+		top_selected_node_list.push_back(E.key);
+	}
+
+	node_list_changed = false;
+}</pre></details></section><section><h2 id="f113"><code>void EditorSelection::update(bool p_deferred)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1378-L1393">Строки 1378–1393</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Вызовы в исходнике · <code>EditorSelection::update</code></p><details><summary>Текст исходника</summary><pre>void EditorSelection::update(bool p_deferred) {
+	_update_node_list();
+
+	if (!changed) {
+		return;
+	}
+	changed = false;
+	if (p_deferred) {
+		if (!emitted) {
+			emitted = true;
+			callable_mp(this, &amp;EditorSelection::_emit_change).call_deferred();
+		}
+	} else {
+		_emit_change();
+	}
+}</pre></details></section><section><h2 id="f114"><code>void EditorSelection::_emit_change()</code></h2><p>Сигналы в теле · <code>selection_changed</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1395-L1398">Строки 1395–1398</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Вызовы в исходнике · <code>EditorSelection::_emit_change</code></p><details><summary>Текст исходника</summary><pre>void EditorSelection::_emit_change() {
+	emit_signal(SNAME(&quot;selection_changed&quot;));
+	emitted = false;
+}</pre></details></section><section><h2 id="f115"><code>TypedArray&lt;Node&gt; EditorSelection::get_top_selected_nodes()</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSelection.html#entry-f6a792f8cc3683">EditorSelection.get_top_selected_nodes</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1400-L1411">Строки 1400–1411</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>EditorSelection::get_top_selected_nodes</code>, <code>ret.push_back</code></p><details><summary>Текст исходника</summary><pre>TypedArray&lt;Node&gt; EditorSelection::get_top_selected_nodes() {
+	TypedArray&lt;Node&gt; ret;
+
+	for (const ObjectID &amp;nid : top_selected_node_list) {
+		Node *node = ObjectDB::get_instance&lt;Node&gt;(nid);
+		if (node) {
+			ret.push_back(node);
+		}
+	}
+
+	return ret;
+}</pre></details></section><section><h2 id="f116"><code>TypedArray&lt;Node&gt; EditorSelection::get_selected_nodes()</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSelection.html#entry-5c4731c980aeca">EditorSelection.get_selected_nodes</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1413-L1424">Строки 1413–1424</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>EditorSelection::get_selected_nodes</code>, <code>ret.push_back</code></p><details><summary>Текст исходника</summary><pre>TypedArray&lt;Node&gt; EditorSelection::get_selected_nodes() {
+	TypedArray&lt;Node&gt; ret;
+
+	for (const KeyValue&lt;ObjectID, Object *&gt; &amp;E : selection) {
+		Node *node = ObjectDB::get_instance&lt;Node&gt;(E.key);
+		if (node) {
+			ret.push_back(node);
+		}
+	}
+
+	return ret;
+}</pre></details></section><section><h2 id="f117"><code>List&lt;Node * &gt; EditorSelection::get_top_selected_node_list()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1426-L1440">Строки 1426–1440</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Выражения возврата · <code>node_list</code></p><p>Вызовы в исходнике · <code>EditorSelection::get_top_selected_node_list</code>, <code>node_list.push_back</code></p><details><summary>Текст исходника</summary><pre>List&lt;Node *&gt; EditorSelection::get_top_selected_node_list() {
+	if (changed) {
+		update();
+	} else {
+		_update_node_list();
+	}
+	List&lt;Node *&gt; node_list;
+	for (const ObjectID &amp;nid : top_selected_node_list) {
+		Node *node = ObjectDB::get_instance&lt;Node&gt;(nid);
+		if (node) {
+			node_list.push_back(node);
+		}
+	}
+	return node_list;
+}</pre></details></section><section><h2 id="f118"><code>List&lt;Node * &gt; EditorSelection::get_full_selected_node_list()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1442-L1452">Строки 1442–1452</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Выражения возврата · <code>node_list</code></p><p>Вызовы в исходнике · <code>EditorSelection::get_full_selected_node_list</code>, <code>node_list.push_back</code></p><details><summary>Текст исходника</summary><pre>List&lt;Node *&gt; EditorSelection::get_full_selected_node_list() {
+	List&lt;Node *&gt; node_list;
+	for (const KeyValue&lt;ObjectID, Object *&gt; &amp;E : selection) {
+		Node *node = ObjectDB::get_instance&lt;Node&gt;(E.key);
+		if (node) {
+			node_list.push_back(node);
+		}
+	}
+
+	return node_list;
+}</pre></details></section><section><h2 id="f119"><code>void EditorSelection::clear()</code></h2><p>Публичный контракт · <a href="../../api/type-EditorSelection.html#entry-4a6242806daaea">EditorSelection.clear</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1454-L1464">Строки 1454–1464</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><p>Вызовы в исходнике · <code>EditorSelection::clear</code>, <code>selection.is_empty</code>, <code>selection.begin</code></p><details><summary>Текст исходника</summary><pre>void EditorSelection::clear() {
+	while (!selection.is_empty()) {
+		Node *node = ObjectDB::get_instance&lt;Node&gt;(selection.begin()-&gt;key);
+		if (node) {
+			remove_node(node);
+		}
+	}
+
+	changed = true;
+	node_list_changed = true;
+}</pre></details></section><section><h2 id="f120"><code>EditorSelection::~EditorSelection()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/editor_data.cpp#L1466-L1468">Строки 1466–1468</a> · Объявление или определение<p><a href="../../api/type-EditorSelection.html">Справка EditorSelection</a></p><details><summary>Текст исходника</summary><pre>EditorSelection::~EditorSelection() {
+	clear();
+}</pre></details></section></main></html>

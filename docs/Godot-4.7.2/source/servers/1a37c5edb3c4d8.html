@@ -1,0 +1,149 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/audio/effects/eq_filter.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/audio/effects/eq_filter.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp">Файл в релизе</a><section><h2 id="f0"><code>POW2(v)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L36">Строки 36–36</a> · Функциональный макрос<details><summary>Текст исходника</summary><pre>#define POW2(v) ((v) * (v))</pre></details></section><section><h2 id="f1"><code>int solve_quadratic(double a,double b,double c,double * r1,double * r2)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L39-L62">Строки 39–62</a> · Объявление или определение<p>Выражения возврата · <code>0</code>, <code>1</code>, <code>2</code></p><p>Вызовы в исходнике · <code>Math::sqrt</code></p><details><summary>Текст исходника</summary><pre>static int solve_quadratic(double a, double b, double c, double *r1, double *r2) {
+	//solves quadractic and returns number of roots
+
+	double base = 2 * a;
+	if (base == 0.0f) {
+		return 0;
+	}
+
+	double squared = b * b - 4 * a * c;
+	if (squared &lt; 0.0) {
+		return 0;
+	}
+
+	squared = Math::sqrt(squared);
+
+	*r1 = (-b + squared) / base;
+	*r2 = (-b - squared) / base;
+
+	if (*r1 == *r2) {
+		return 1;
+	} else {
+		return 2;
+	}
+}</pre></details></section><section><h2 id="f2"><code>EQ::BandProcess::BandProcess()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L64-L67">Строки 64–67</a> · Объявление или определение<p>Вызовы в исходнике · <code>BandProcess::BandProcess</code></p><details><summary>Текст исходника</summary><pre>EQ::BandProcess::BandProcess() {
+	c1 = c2 = c3 = history.a1 = history.a2 = history.a3 = 0;
+	history.b1 = history.b2 = history.b3 = 0;
+}</pre></details></section><section><h2 id="f3"><code>void EQ::recalculate_band_coefficients()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L69-L113">Строки 69–113</a> · Объявление или определение<p>Вызовы в исходнике · <code>EQ::recalculate_band_coefficients</code>, <code>Math::log</code>, <code>band.size</code>, <code>Math::round</code>, <code>Math::pow</code>, <code>Math::cos</code>, <code>Math::sin</code></p><details><summary>Текст исходника</summary><pre>void EQ::recalculate_band_coefficients() {
+#define BAND_LOG(m_f) (Math::log((m_f)) / Math::log(2.))
+
+	for (int i = 0; i &lt; band.size(); i++) {
+		double octave_size;
+
+		double frq = band[i].freq;
+
+		if (i == 0) {
+			octave_size = BAND_LOG(band[1].freq) - BAND_LOG(frq);
+		} else if (i == (band.size() - 1)) {
+			octave_size = BAND_LOG(frq) - BAND_LOG(band[i - 1].freq);
+		} else {
+			double next = BAND_LOG(band[i + 1].freq) - BAND_LOG(frq);
+			double prev = BAND_LOG(frq) - BAND_LOG(band[i - 1].freq);
+			octave_size = (next + prev) / 2.0;
+		}
+
+		double frq_l = Math::round(frq / Math::pow(2.0, octave_size / 2.0));
+
+		double side_gain2 = POW2(Math::SQRT12);
+		double th = Math::TAU * frq / mix_rate;
+		double th_l = Math::TAU * frq_l / mix_rate;
+
+		double c2a = side_gain2 * POW2(Math::cos(th)) - 2.0 * side_gain2 * Math::cos(th_l) * Math::cos(th) + side_gain2 - POW2(Math::sin(th_l));
+
+		double c2b = 2.0 * side_gain2 * POW2(Math::cos(th_l)) + side_gain2 * POW2(Math::cos(th)) - 2.0 * side_gain2 * Math::cos(th_l) * Math::cos(th) - side_gain2 + POW2(Math::sin(th_l));
+
+		double c2c = 0.25 * side_gain2 * POW2(Math::cos(th)) - 0.5 * side_gain2 * Math::cos(th_l) * Math::cos(th) + 0.25 * side_gain2 - 0.25 * POW2(Math::sin(th_l));
+
+		//printf(&quot;band %i, precoefs = %f,%f,%f\n&quot;,i,c2a,c2b,c2c);
+
+		// Default initializing to silence compiler warning about potential uninitialized use.
+		// Both variables are properly set in _solve_quadratic before use, or we continue if roots == 0.
+		double r1 = 0, r2 = 0; //roots
+		int roots = solve_quadratic(c2a, c2b, c2c, &amp;r1, &amp;r2);
+
+		ERR_CONTINUE(roots == 0);
+
+		band.write[i].c1 = 2.0 * ((0.5 - r1) / 2.0);
+		band.write[i].c2 = 2.0 * r1;
+		band.write[i].c3 = 2.0 * (0.5 + r1) * Math::cos(th);
+		//printf(&quot;band %i, coefs = %f,%f,%f\n&quot;,i,(float)bands[i].c1,(float)bands[i].c2,(float)bands[i].c3);
+	}
+}</pre></details></section><section><h2 id="f4"><code>BAND_LOG(m_f)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L70">Строки 70–70</a> · Функциональный макрос<p>Вызовы в исходнике · <code>Math::log</code></p><details><summary>Текст исходника</summary><pre>#define BAND_LOG(m_f) (Math::log((m_f)) / Math::log(2.))</pre></details></section><section><h2 id="f5"><code>void EQ::set_preset_band_mode(Preset p_preset)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L115-L159">Строки 115–159</a> · Объявление или определение<p>Вызовы в исходнике · <code>EQ::set_preset_band_mode</code>, <code>band.clear</code>, <code>band.push_back</code></p><details><summary>Текст исходника</summary><pre>void EQ::set_preset_band_mode(Preset p_preset) {
+	band.clear();
+
+#define PUSH_BANDS(m_bands) \
+	for (int i = 0; i &lt; m_bands; i++) { \
+		Band b; \
+		b.freq = bands[i]; \
+		b.c1 = b.c2 = b.c3 = 0; \
+		band.push_back(b); \
+	}
+
+	switch (p_preset) {
+		case PRESET_6_BANDS: {
+			static const double bands[] = { 32, 100, 320, 1e3, 3200, 10e3 };
+			PUSH_BANDS(6);
+
+		} break;
+
+		case PRESET_8_BANDS: {
+			static const double bands[] = { 32, 72, 192, 512, 1200, 3000, 7500, 16e3 };
+
+			PUSH_BANDS(8);
+		} break;
+
+		case PRESET_10_BANDS: {
+			static const double bands[] = { 31.25, 62.5, 125, 250, 500, 1e3, 2e3, 4e3, 8e3, 16e3 };
+
+			PUSH_BANDS(10);
+
+		} break;
+
+		case PRESET_21_BANDS: {
+			static const double bands[] = { 22, 32, 44, 63, 90, 125, 175, 250, 350, 500, 700, 1e3, 1400, 2e3, 2800, 4e3, 5600, 8e3, 11e3, 16e3, 22e3 };
+			PUSH_BANDS(21);
+
+		} break;
+
+		case PRESET_31_BANDS: {
+			static const double bands[] = { 20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1e3, 1250, 1600, 2e3, 2500, 3150, 4e3, 5e3, 6300, 8e3, 10e3, 12500, 16e3, 20e3 };
+			PUSH_BANDS(31);
+		} break;
+	};
+
+	recalculate_band_coefficients();
+}</pre></details></section><section><h2 id="f6"><code>PUSH_BANDS(m_bands)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L118-L124">Строки 118–124</a> · Функциональный макрос<p>Вызовы в исходнике · <code>band.push_back</code></p><details><summary>Текст исходника</summary><pre>#define PUSH_BANDS(m_bands) \
+	for (int i = 0; i &lt; m_bands; i++) { \
+		Band b; \
+		b.freq = bands[i]; \
+		b.c1 = b.c2 = b.c3 = 0; \
+		band.push_back(b); \
+	}</pre></details></section><section><h2 id="f7"><code>int EQ::get_band_count() const</code></h2><p>Возвращает <code>band.size()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L161-L163">Строки 161–163</a> · Объявление или определение<p>Выражения возврата · <code>band.size()</code></p><p>Вызовы в исходнике · <code>EQ::get_band_count</code>, <code>band.size</code></p><details><summary>Текст исходника</summary><pre>int EQ::get_band_count() const {
+	return band.size();
+}</pre></details></section><section><h2 id="f8"><code>float EQ::get_band_frequency(int p_band)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L165-L168">Строки 165–168</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_band, band.size(), 0);</code></p><p>Выражения возврата · <code>band[p_band].freq</code></p><p>Вызовы в исходнике · <code>EQ::get_band_frequency</code>, <code>band.size</code></p><details><summary>Текст исходника</summary><pre>float EQ::get_band_frequency(int p_band) {
+	ERR_FAIL_INDEX_V(p_band, band.size(), 0);
+	return band[p_band].freq;
+}</pre></details></section><section><h2 id="f9"><code>void EQ::set_bands(const Vector&lt;float&gt; &amp; p_bands)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L170-L177">Строки 170–177</a> · Объявление или определение<p>Вызовы в исходнике · <code>EQ::set_bands</code>, <code>band.resize</code>, <code>p_bands.size</code></p><details><summary>Текст исходника</summary><pre>void EQ::set_bands(const Vector&lt;float&gt; &amp;p_bands) {
+	band.resize(p_bands.size());
+	for (int i = 0; i &lt; p_bands.size(); i++) {
+		band.write[i].freq = p_bands[i];
+	}
+
+	recalculate_band_coefficients();
+}</pre></details></section><section><h2 id="f10"><code>void EQ::set_mix_rate(float p_mix_rate)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L179-L182">Строки 179–182</a> · Объявление или определение<p>Вызовы в исходнике · <code>EQ::set_mix_rate</code></p><details><summary>Текст исходника</summary><pre>void EQ::set_mix_rate(float p_mix_rate) {
+	mix_rate = p_mix_rate;
+	recalculate_band_coefficients();
+}</pre></details></section><section><h2 id="f11"><code>EQ::BandProcess EQ::get_band_processor(int p_band) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L184-L194">Строки 184–194</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_INDEX_V(p_band, band.size(), band_proc);</code></p><p>Выражения возврата · <code>band_proc</code></p><p>Вызовы в исходнике · <code>EQ::get_band_processor</code>, <code>band.size</code></p><details><summary>Текст исходника</summary><pre>EQ::BandProcess EQ::get_band_processor(int p_band) const {
+	EQ::BandProcess band_proc;
+
+	ERR_FAIL_INDEX_V(p_band, band.size(), band_proc);
+
+	band_proc.c1 = band[p_band].c1;
+	band_proc.c2 = band[p_band].c2;
+	band_proc.c3 = band[p_band].c3;
+
+	return band_proc;
+}</pre></details></section><section><h2 id="f12"><code>EQ::EQ()</code></h2><p>Записывает <code>44100</code> в <code>mix_rate</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L196-L198">Строки 196–198</a> · Объявление или определение<p>Вызовы в исходнике · <code>EQ::EQ</code></p><details><summary>Текст исходника</summary><pre>EQ::EQ() {
+	mix_rate = 44100;
+}</pre></details></section><section><h2 id="f13"><code>EQ::~EQ()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/audio/effects/eq_filter.cpp#L200-L201">Строки 200–201</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>EQ::~EQ() {
+}</pre></details></section></main></html>

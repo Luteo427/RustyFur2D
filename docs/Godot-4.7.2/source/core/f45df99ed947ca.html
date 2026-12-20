@@ -1,0 +1,602 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/io/file_access_pack.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/io/file_access_pack.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error PackedData::add_pack(const String &amp; p_path,bool p_replace_files,uint64_t p_offset,const Vector&lt;uint8_t&gt; &amp; p_decryption_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L39-L47">Строки 39–47</a> · Объявление или определение<p>Выражения возврата · <code>OK</code>, <code>ERR_FILE_UNRECOGNIZED</code></p><p>Вызовы в исходнике · <code>PackedData::add_pack</code>, <code>sources.size</code></p><details><summary>Текст исходника</summary><pre>Error PackedData::add_pack(const String &amp;p_path, bool p_replace_files, uint64_t p_offset, const Vector&lt;uint8_t&gt; &amp;p_decryption_key) {
+	for (int i = 0; i &lt; sources.size(); i++) {
+		if (sources[i]-&gt;try_open_pack(p_path, p_replace_files, p_offset, p_decryption_key)) {
+			return OK;
+		}
+	}
+
+	return ERR_FILE_UNRECOGNIZED;
+}</pre></details></section><section><h2 id="f1"><code>void PackedData::add_path(const String &amp; p_pkg_path,const String &amp; p_path,uint64_t p_ofs,uint64_t p_size,const uint8_t * p_md5,PackSource * p_src,bool p_replace_files,bool p_encrypted,bool p_bundle,bool p_delta,const String &amp; p_salt)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L49-L100">Строки 49–100</a> · Объявление или определение<p>Вызовы в исходнике · <code>PackedData::add_path</code>, <code>p_path.simplify_path</code>, <code>simplified_path.md5_buffer</code>, <code>files.has</code>, <code>simplified_path.contains_char</code>, <code>simplified_path.get_base_dir</code>, <code>ds.size</code>, <code>subdirs.has</code></p><details><summary>Текст исходника</summary><pre>void PackedData::add_path(const String &amp;p_pkg_path, const String &amp;p_path, uint64_t p_ofs, uint64_t p_size, const uint8_t *p_md5, PackSource *p_src, bool p_replace_files, bool p_encrypted, bool p_bundle, bool p_delta, const String &amp;p_salt) {
+	String simplified_path = p_path.simplify_path().trim_prefix(&quot;res://&quot;);
+	PathMD5 pmd5(simplified_path.md5_buffer());
+
+	bool exists = files.has(pmd5);
+
+	PackedFile pf;
+	pf.encrypted = p_encrypted;
+	pf.bundle = p_bundle;
+	pf.delta = p_delta;
+	pf.pack = p_pkg_path;
+	pf.salt = p_salt;
+	pf.offset = p_ofs;
+	pf.size = p_size;
+	for (int i = 0; i &lt; 16; i++) {
+		pf.md5[i] = p_md5[i];
+	}
+	pf.src = p_src;
+
+	if (p_delta) {
+		delta_patches[pmd5].push_back(pf);
+	} else if (!exists || p_replace_files) {
+		files[pmd5] = pf;
+		delta_patches[pmd5].clear();
+	}
+
+	if (!exists) {
+		// Search for directory.
+		PackedDir *cd = root;
+
+		if (simplified_path.contains_char(&#x27;/&#x27;)) { // In a subdirectory.
+			Vector&lt;String&gt; ds = simplified_path.get_base_dir().split(&quot;/&quot;);
+
+			for (int j = 0; j &lt; ds.size(); j++) {
+				if (!cd-&gt;subdirs.has(ds[j])) {
+					PackedDir *pd = memnew(PackedDir);
+					pd-&gt;name = ds[j];
+					pd-&gt;parent = cd;
+					cd-&gt;subdirs[pd-&gt;name] = pd;
+					cd = pd;
+				} else {
+					cd = cd-&gt;subdirs[ds[j]];
+				}
+			}
+		}
+		String filename = simplified_path.get_file();
+		// Don&#x27;t add as a file if the path points to a directory.
+		if (!filename.is_empty()) {
+			cd-&gt;files.insert(filename);
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>void PackedData::remove_path(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L102-L127">Строки 102–127</a> · Объявление или определение<p>Вызовы в исходнике · <code>PackedData::remove_path</code>, <code>p_path.simplify_path</code>, <code>simplified_path.md5_buffer</code>, <code>files.has</code>, <code>simplified_path.contains_char</code>, <code>simplified_path.get_base_dir</code>, <code>ds.size</code>, <code>subdirs.has</code></p><details><summary>Текст исходника</summary><pre>void PackedData::remove_path(const String &amp;p_path) {
+	String simplified_path = p_path.simplify_path().trim_prefix(&quot;res://&quot;);
+	PathMD5 pmd5(simplified_path.md5_buffer());
+	if (!files.has(pmd5)) {
+		return;
+	}
+
+	// Search for directory.
+	PackedDir *cd = root;
+
+	if (simplified_path.contains_char(&#x27;/&#x27;)) { // In a subdirectory.
+		Vector&lt;String&gt; ds = simplified_path.get_base_dir().split(&quot;/&quot;);
+
+		for (int j = 0; j &lt; ds.size(); j++) {
+			if (!cd-&gt;subdirs.has(ds[j])) {
+				return; // Subdirectory does not exist, do not bother creating.
+			} else {
+				cd = cd-&gt;subdirs[ds[j]];
+			}
+		}
+	}
+
+	cd-&gt;files.erase(simplified_path.get_file());
+
+	files.erase(pmd5);
+}</pre></details></section><section><h2 id="f3"><code>void PackedData::add_pack_source(PackSource * p_source)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L129-L133">Строки 129–133</a> · Объявление или определение<p>Вызовы в исходнике · <code>PackedData::add_pack_source</code>, <code>sources.push_back</code></p><details><summary>Текст исходника</summary><pre>void PackedData::add_pack_source(PackSource *p_source) {
+	if (p_source != nullptr) {
+		sources.push_back(p_source);
+	}
+}</pre></details></section><section><h2 id="f4"><code>uint8_t * PackedData::get_file_hash(const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L135-L144">Строки 135–144</a> · Объявление или определение<p>Выражения возврата · <code>nullptr</code>, <code>E-&gt;value.md5</code></p><p>Вызовы в исходнике · <code>PackedData::get_file_hash</code>, <code>p_path.simplify_path</code>, <code>simplified_path.md5_buffer</code>, <code>files.find</code></p><details><summary>Текст исходника</summary><pre>uint8_t *PackedData::get_file_hash(const String &amp;p_path) {
+	String simplified_path = p_path.simplify_path().trim_prefix(&quot;res://&quot;);
+	PathMD5 pmd5(simplified_path.md5_buffer());
+	HashMap&lt;PathMD5, PackedFile, PathMD5&gt;::Iterator E = files.find(pmd5);
+	if (!E) {
+		return nullptr;
+	}
+
+	return E-&gt;value.md5;
+}</pre></details></section><section><h2 id="f5"><code>Vector&lt;PackedData::PackedFile&gt; PackedData::get_delta_patches(const String &amp; p_path) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L146-L155">Строки 146–155</a> · Объявление или определение<p>Выражения возврата · <code>Vector&lt;PackedFile&gt;()</code>, <code>E-&gt;value</code></p><p>Вызовы в исходнике · <code>PackedData::get_delta_patches</code>, <code>p_path.simplify_path</code>, <code>simplified_path.md5_buffer</code>, <code>delta_patches.find</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;PackedData::PackedFile&gt; PackedData::get_delta_patches(const String &amp;p_path) const {
+	String simplified_path = p_path.simplify_path().trim_prefix(&quot;res://&quot;);
+	PathMD5 pmd5(simplified_path.md5_buffer());
+	HashMap&lt;PathMD5, Vector&lt;PackedFile&gt;, PathMD5&gt;::ConstIterator E = delta_patches.find(pmd5);
+	if (!E) {
+		return Vector&lt;PackedFile&gt;();
+	}
+
+	return E-&gt;value;
+}</pre></details></section><section><h2 id="f6"><code>bool PackedData::has_delta_patches(const String &amp; p_path) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L157-L166">Строки 157–166</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>!E-&gt;value.is_empty()</code></p><p>Вызовы в исходнике · <code>PackedData::has_delta_patches</code>, <code>p_path.simplify_path</code>, <code>simplified_path.md5_buffer</code>, <code>delta_patches.find</code>, <code>value.is_empty</code></p><details><summary>Текст исходника</summary><pre>bool PackedData::has_delta_patches(const String &amp;p_path) const {
+	String simplified_path = p_path.simplify_path().trim_prefix(&quot;res://&quot;);
+	PathMD5 pmd5(simplified_path.md5_buffer());
+	HashMap&lt;PathMD5, Vector&lt;PackedFile&gt;, PathMD5&gt;::ConstIterator E = delta_patches.find(pmd5);
+	if (!E) {
+		return false;
+	}
+
+	return !E-&gt;value.is_empty();
+}</pre></details></section><section><h2 id="f7"><code>HashSet&lt;String&gt; PackedData::get_file_paths() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L168-L172">Строки 168–172</a> · Объявление или определение<p>Выражения возврата · <code>file_paths</code></p><p>Вызовы в исходнике · <code>PackedData::get_file_paths</code></p><details><summary>Текст исходника</summary><pre>HashSet&lt;String&gt; PackedData::get_file_paths() const {
+	HashSet&lt;String&gt; file_paths;
+	_get_file_paths(root, root-&gt;name, file_paths);
+	return file_paths;
+}</pre></details></section><section><h2 id="f8"><code>void PackedData::_get_file_paths(PackedDir * p_dir,const String &amp; p_parent_dir,HashSet&lt;String&gt; &amp; r_paths) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L174-L182">Строки 174–182</a> · Объявление или определение<p>Вызовы в исходнике · <code>PackedData::_get_file_paths</code>, <code>r_paths.insert</code>, <code>p_parent_dir.path_join</code></p><details><summary>Текст исходника</summary><pre>void PackedData::_get_file_paths(PackedDir *p_dir, const String &amp;p_parent_dir, HashSet&lt;String&gt; &amp;r_paths) const {
+	for (const String &amp;E : p_dir-&gt;files) {
+		r_paths.insert(p_parent_dir.path_join(E));
+	}
+
+	for (const KeyValue&lt;String, PackedDir *&gt; &amp;E : p_dir-&gt;subdirs) {
+		_get_file_paths(E.value, p_parent_dir.path_join(E.key), r_paths);
+	}
+}</pre></details></section><section><h2 id="f9"><code>void PackedData::clear()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L184-L189">Строки 184–189</a> · Объявление или определение<p>Вызовы в исходнике · <code>PackedData::clear</code>, <code>files.clear</code>, <code>delta_patches.clear</code></p><details><summary>Текст исходника</summary><pre>void PackedData::clear() {
+	files.clear();
+	delta_patches.clear();
+	_free_packed_dirs(root);
+	root = memnew(PackedDir);
+}</pre></details></section><section><h2 id="f10"><code>PackedData::PackedData()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L191-L196">Строки 191–196</a> · Объявление или определение<p>Вызовы в исходнике · <code>PackedData::PackedData</code></p><details><summary>Текст исходника</summary><pre>PackedData::PackedData() {
+	singleton = this;
+	root = memnew(PackedDir);
+
+	add_pack_source(memnew(PackedSourcePCK));
+}</pre></details></section><section><h2 id="f11"><code>void PackedData::_free_packed_dirs(PackedDir * p_dir)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L198-L203">Строки 198–203</a> · Объявление или определение<p>Вызовы в исходнике · <code>PackedData::_free_packed_dirs</code></p><details><summary>Текст исходника</summary><pre>void PackedData::_free_packed_dirs(PackedDir *p_dir) {
+	for (const KeyValue&lt;String, PackedDir *&gt; &amp;E : p_dir-&gt;subdirs) {
+		_free_packed_dirs(E.value);
+	}
+	memdelete(p_dir);
+}</pre></details></section><section><h2 id="f12"><code>PackedData::~PackedData()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L205-L214">Строки 205–214</a> · Объявление или определение<p>Вызовы в исходнике · <code>sources.size</code></p><details><summary>Текст исходника</summary><pre>PackedData::~PackedData() {
+	if (singleton == this) {
+		singleton = nullptr;
+	}
+
+	for (int i = 0; i &lt; sources.size(); i++) {
+		memdelete(sources[i]);
+	}
+	_free_packed_dirs(root);
+}</pre></details></section><section><h2 id="f13"><code>bool PackedSourcePCK::try_open_pack(const String &amp; p_path,bool p_replace_files,uint64_t p_offset,const Vector&lt;uint8_t&gt; &amp; p_decryption_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L218-L374">Строки 218–374</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V_MSG(false, &quot;Loading self-contained executable with offset not supported.&quot;);</code>, <code>ERR_FAIL_COND_V_MSG(version != PACK_FORMAT_VERSION_V4 &amp;&amp; version != PACK_FORMAT_VERSION_V3 &amp;&amp; version != PACK_FORMAT_VERSION_V2, false, vformat(&quot;Pack version unsupported: %d.&quot;, version));</code>, <code>ERR_FAIL_COND_V_MSG(ver_major &gt; GODOT_VERSION_MAJOR || (ver_major == GODOT_VERSION_MAJOR &amp;&amp; ver_minor &gt; GODOT_VERSION_MINOR), false, vformat(&quot;Pack created with a newer version of the engine: %d.%d.%d.&quot;, ver_major, ver_minor, ver_patch));</code>, <code>ERR_FAIL_COND_V_MSG(fae.is_null(), false, &quot;Can&#x27;t open encrypted pack directory.&quot;);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>PackedSourcePCK::try_open_pack</code>, <code>FileAccess::open</code>, <code>f.is_null</code>, <code>f-&gt;seek</code>, <code>f-&gt;get_32</code>, <code>OS::get_singleton</code>, <code>String::num_int64</code>, <code>f-&gt;seek_end</code></p><details><summary>Текст исходника</summary><pre>bool PackedSourcePCK::try_open_pack(const String &amp;p_path, bool p_replace_files, uint64_t p_offset, const Vector&lt;uint8_t&gt; &amp;p_decryption_key) {
+	Ref&lt;FileAccess&gt; f = FileAccess::open(p_path, FileAccess::READ);
+	if (f.is_null()) {
+		return false;
+	}
+
+	bool pck_header_found = false;
+
+	// Search for the header at the start offset - standalone PCK file.
+	f-&gt;seek(p_offset);
+	uint32_t magic = f-&gt;get_32();
+	if (magic == PACK_HEADER_MAGIC) {
+		pck_header_found = true;
+	}
+
+	// Search for the header in the executable &quot;pck&quot; section - self contained executable.
+	if (!pck_header_found) {
+		// Loading with offset feature not supported for self contained exe files.
+		if (p_offset != 0) {
+			ERR_FAIL_V_MSG(false, &quot;Loading self-contained executable with offset not supported.&quot;);
+		}
+
+		int64_t pck_off = OS::get_singleton()-&gt;get_embedded_pck_offset();
+		if (pck_off != 0) {
+			// Search for the header, in case PCK start and section have different alignment.
+			for (int i = 0; i &lt; 8; i++) {
+				f-&gt;seek(pck_off);
+				magic = f-&gt;get_32();
+				if (magic == PACK_HEADER_MAGIC) {
+#ifdef DEBUG_ENABLED
+					print_verbose(&quot;PCK header found in executable pck section, loading from offset 0x&quot; + String::num_int64(pck_off - 4, 16));
+#endif
+					pck_header_found = true;
+					break;
+				}
+				pck_off++;
+			}
+		}
+	}
+
+	// Search for the header at the end of file - self contained executable.
+	if (!pck_header_found) {
+		// Loading with offset feature not supported for self contained exe files.
+		if (p_offset != 0) {
+			ERR_FAIL_V_MSG(false, &quot;Loading self-contained executable with offset not supported.&quot;);
+		}
+
+		f-&gt;seek_end();
+		f-&gt;seek(f-&gt;get_position() - 4);
+		magic = f-&gt;get_32();
+
+		if (magic == PACK_HEADER_MAGIC) {
+			f-&gt;seek(f-&gt;get_position() - 12);
+			uint64_t ds = f-&gt;get_64();
+			f-&gt;seek(f-&gt;get_position() - ds - 8);
+			magic = f-&gt;get_32();
+			if (magic == PACK_HEADER_MAGIC) {
+#ifdef DEBUG_ENABLED
+				print_verbose(&quot;PCK header found at the end of executable, loading from offset 0x&quot; + String::num_int64(f-&gt;get_position() - 4, 16));
+#endif
+				pck_header_found = true;
+			}
+		}
+	}
+
+	if (!pck_header_found) {
+		return false;
+	}
+
+	int64_t pck_start_pos = f-&gt;get_position() - 4;
+
+	// Read header.
+	uint32_t version = f-&gt;get_32();
+	uint32_t ver_major = f-&gt;get_32();
+	uint32_t ver_minor = f-&gt;get_32();
+	uint32_t ver_patch = f-&gt;get_32(); // Not used for validation.
+
+	ERR_FAIL_COND_V_MSG(version != PACK_FORMAT_VERSION_V4 &amp;&amp; version != PACK_FORMAT_VERSION_V3 &amp;&amp; version != PACK_FORMAT_VERSION_V2, false, vformat(&quot;Pack version unsupported: %d.&quot;, version));
+	ERR_FAIL_COND_V_MSG(ver_major &gt; GODOT_VERSION_MAJOR || (ver_major == GODOT_VERSION_MAJOR &amp;&amp; ver_minor &gt; GODOT_VERSION_MINOR), false, vformat(&quot;Pack created with a newer version of the engine: %d.%d.%d.&quot;, ver_major, ver_minor, ver_patch));
+
+	uint32_t pack_flags = f-&gt;get_32();
+	bool enc_directory = (pack_flags &amp; PACK_DIR_ENCRYPTED);
+	bool rel_filebase = (pack_flags &amp; PACK_REL_FILEBASE); // Note: Always enabled for V3.
+	bool sparse_bundle = (pack_flags &amp; PACK_SPARSE_BUNDLE);
+	String salt;
+
+	uint64_t file_base = f-&gt;get_64();
+	if ((version == PACK_FORMAT_VERSION_V4) || (version == PACK_FORMAT_VERSION_V3) || (version == PACK_FORMAT_VERSION_V2 &amp;&amp; rel_filebase)) {
+		file_base += pck_start_pos;
+	}
+
+	if (version == PACK_FORMAT_VERSION_V3 || version == PACK_FORMAT_VERSION_V4) {
+		// V3/V4: Read directory offset and skip reserved part of the header.
+		uint64_t dir_offset = f-&gt;get_64() + pck_start_pos;
+		if (sparse_bundle &amp;&amp; enc_directory &amp;&amp; version == PACK_FORMAT_VERSION_V4) {
+			// V4: Read encrypted directory salt.
+			Vector&lt;uint8_t&gt; salt_data = f-&gt;get_buffer(32);
+			salt.append_latin1(Span((const char *)salt_data.ptr(), salt_data.size()));
+		}
+		f-&gt;seek(dir_offset);
+	} else if (version == PACK_FORMAT_VERSION_V2) {
+		// V2: Directory directly after the header.
+		for (int i = 0; i &lt; 16; i++) {
+			f-&gt;get_32(); // Reserved.
+		}
+	}
+
+	// Read directory.
+	int file_count = f-&gt;get_32();
+	if (enc_directory) {
+		Ref&lt;FileAccessEncrypted&gt; fae;
+		fae.instantiate();
+		ERR_FAIL_COND_V_MSG(fae.is_null(), false, &quot;Can&#x27;t open encrypted pack directory.&quot;);
+
+		Vector&lt;uint8_t&gt; key;
+#ifdef TOOLS_ENABLED
+		if (!p_decryption_key.is_empty()) {
+			ERR_FAIL_COND_V_MSG(p_decryption_key.size() != 32, false, &quot;Decryption key must be 256-bit.&quot;);
+			constexpr uint8_t empty_key[32] = {};
+			if (memcmp(script_encryption_key, empty_key, sizeof(empty_key)) == 0) {
+				key = p_decryption_key;
+			}
+		} else
+#endif
+		{
+			key.resize(32);
+			memcpy(key.ptrw(), script_encryption_key, 32);
+		}
+
+		Error err = fae-&gt;open_and_parse(f, key, FileAccessEncrypted::MODE_READ, false);
+		ERR_FAIL_COND_V_MSG(err, false, &quot;Can&#x27;t open encrypted pack directory.&quot;);
+		f = fae;
+	}
+
+	for (int i = 0; i &lt; file_count; i++) {
+		uint32_t sl = f-&gt;get_32();
+		CharString cs;
+		cs.resize_uninitialized(sl + 1);
+		f-&gt;get_buffer((uint8_t *)cs.ptr(), sl);
+		cs[sl] = 0;
+
+		String path = String::utf8(cs.ptr(), sl);
+		uint64_t ofs = f-&gt;get_64();
+		uint64_t size = f-&gt;get_64();
+		uint8_t md5[16];
+		f-&gt;get_buffer(md5, 16);
+		uint32_t flags = f-&gt;get_32();
+
+		if (flags &amp; PACK_FILE_REMOVAL) { // The file was removed.
+			PackedData::get_singleton()-&gt;remove_path(path);
+		} else {
+			PackedData::get_singleton()-&gt;add_path(p_path, path, file_base + ofs, size, md5, this, p_replace_files, (flags &amp; PACK_FILE_ENCRYPTED), sparse_bundle, (flags &amp; PACK_FILE_DELTA), salt);
+		}
+	}
+
+	return true;
+}</pre></details></section><section><h2 id="f14"><code>Ref&lt;FileAccess&gt; PackedSourcePCK::get_file(const String &amp; p_path,PackedData::PackedFile * p_file,const Vector&lt;uint8_t&gt; &amp; p_decryption_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L376-L388">Строки 376–388</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(err != OK, Ref&lt;FileAccess&gt;());</code></p><p>Выражения возврата · <code>file</code></p><p>Вызовы в исходнике · <code>PackedSourcePCK::get_file</code>, <code>PackedData::get_singleton</code>, <code>file_patched.instantiate</code>, <code>file_patched-&gt;open_custom</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;FileAccess&gt; PackedSourcePCK::get_file(const String &amp;p_path, PackedData::PackedFile *p_file, const Vector&lt;uint8_t&gt; &amp;p_decryption_key) {
+	Ref&lt;FileAccess&gt; file(memnew(FileAccessPack(p_path, *p_file, p_decryption_key)));
+
+	if (PackedData::get_singleton()-&gt;has_delta_patches(p_path)) {
+		Ref&lt;FileAccessPatched&gt; file_patched;
+		file_patched.instantiate();
+		Error err = file_patched-&gt;open_custom(file);
+		ERR_FAIL_COND_V(err != OK, Ref&lt;FileAccess&gt;());
+		file = file_patched;
+	}
+
+	return file;
+}</pre></details></section><section><h2 id="f15"><code>bool PackedSourceDirectory::try_open_pack(const String &amp; p_path,bool p_replace_files,uint64_t p_offset,const Vector&lt;uint8_t&gt; &amp; p_decryption_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L392-L401">Строки 392–401</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(p_offset != 0, false, &quot;Invalid PCK data. Note that loading files with a non-zero offset isn&#x27;t supported with directories.&quot;);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>PackedSourceDirectory::try_open_pack</code></p><details><summary>Текст исходника</summary><pre>bool PackedSourceDirectory::try_open_pack(const String &amp;p_path, bool p_replace_files, uint64_t p_offset, const Vector&lt;uint8_t&gt; &amp;p_decryption_key) {
+	// Load with offset feature only supported for PCK files.
+	ERR_FAIL_COND_V_MSG(p_offset != 0, false, &quot;Invalid PCK data. Note that loading files with a non-zero offset isn&#x27;t supported with directories.&quot;);
+
+	if (p_path != &quot;res://&quot;) {
+		return false;
+	}
+	add_directory(p_path, p_replace_files);
+	return true;
+}</pre></details></section><section><h2 id="f16"><code>Ref&lt;FileAccess&gt; PackedSourceDirectory::get_file(const String &amp; p_path,PackedData::PackedFile * p_file,const Vector&lt;uint8_t&gt; &amp; p_decryption_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L403-L407">Строки 403–407</a> · Объявление или определение<p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>PackedSourceDirectory::get_file</code>, <code>FileAccess::create_for_path</code>, <code>ret-&gt;reopen</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;FileAccess&gt; PackedSourceDirectory::get_file(const String &amp;p_path, PackedData::PackedFile *p_file, const Vector&lt;uint8_t&gt; &amp;p_decryption_key) {
+	Ref&lt;FileAccess&gt; ret = FileAccess::create_for_path(p_path);
+	ret-&gt;reopen(p_path, FileAccess::READ);
+	return ret;
+}</pre></details></section><section><h2 id="f17"><code>void PackedSourceDirectory::add_directory(const String &amp; p_path,bool p_replace_files)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L409-L426">Строки 409–426</a> · Объявление или определение<p>Вызовы в исходнике · <code>PackedSourceDirectory::add_directory</code>, <code>DirAccess::open</code>, <code>da.is_null</code>, <code>da-&gt;set_include_hidden</code>, <code>da-&gt;get_files</code>, <code>p_path.path_join</code>, <code>PackedData::get_singleton</code>, <code>da-&gt;get_directories</code></p><details><summary>Текст исходника</summary><pre>void PackedSourceDirectory::add_directory(const String &amp;p_path, bool p_replace_files) {
+	Ref&lt;DirAccess&gt; da = DirAccess::open(p_path);
+	if (da.is_null()) {
+		return;
+	}
+	da-&gt;set_include_hidden(true);
+
+	for (const String &amp;file_name : da-&gt;get_files()) {
+		String file_path = p_path.path_join(file_name);
+		uint8_t md5[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+		PackedData::get_singleton()-&gt;add_path(p_path, file_path, 0, 0, md5, this, p_replace_files, false, false, false);
+	}
+
+	for (const String &amp;sub_dir_name : da-&gt;get_directories()) {
+		String sub_dir_path = p_path.path_join(sub_dir_name);
+		add_directory(sub_dir_path, p_replace_files);
+	}
+}</pre></details></section><section><h2 id="f18"><code>Error FileAccessPack::open_internal(const String &amp; p_path,int p_mode_flags)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L430-L433">Строки 430–433</a> · Объявление или определение<p>Выражения возврата · <code>ERR_UNAVAILABLE</code></p><p>Вызовы в исходнике · <code>FileAccessPack::open_internal</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessPack::open_internal(const String &amp;p_path, int p_mode_flags) {
+	ERR_PRINT(&quot;Can&#x27;t open pack-referenced file.&quot;);
+	return ERR_UNAVAILABLE;
+}</pre></details></section><section><h2 id="f19"><code>bool FileAccessPack::is_open() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L435-L441">Строки 435–441</a> · Объявление или определение<p>Выражения возврата · <code>f-&gt;is_open()</code>, <code>false</code></p><p>Вызовы в исходнике · <code>FileAccessPack::is_open</code>, <code>f.is_valid</code>, <code>f-&gt;is_open</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessPack::is_open() const {
+	if (f.is_valid()) {
+		return f-&gt;is_open();
+	} else {
+		return false;
+	}
+}</pre></details></section><section><h2 id="f20"><code>void FileAccessPack::seek(uint64_t p_position)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L443-L454">Строки 443–454</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(f.is_null(), &quot;File must be opened before use.&quot;);</code></p><p>Вызовы в исходнике · <code>FileAccessPack::seek</code>, <code>f.is_null</code>, <code>f-&gt;seek</code></p><details><summary>Текст исходника</summary><pre>void FileAccessPack::seek(uint64_t p_position) {
+	ERR_FAIL_COND_MSG(f.is_null(), &quot;File must be opened before use.&quot;);
+
+	if (p_position &gt; pf.size) {
+		eof = true;
+	} else {
+		eof = false;
+	}
+
+	f-&gt;seek(off + p_position);
+	pos = p_position;
+}</pre></details></section><section><h2 id="f21"><code>void FileAccessPack::seek_end(int64_t p_position)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L456-L458">Строки 456–458</a> · Объявление или определение<p>Вызовы в исходнике · <code>FileAccessPack::seek_end</code></p><details><summary>Текст исходника</summary><pre>void FileAccessPack::seek_end(int64_t p_position) {
+	seek(pf.size + p_position);
+}</pre></details></section><section><h2 id="f22"><code>uint64_t FileAccessPack::get_position() const</code></h2><p>Возвращает <code>pos</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L460-L462">Строки 460–462</a> · Объявление или определение<p>Выражения возврата · <code>pos</code></p><p>Вызовы в исходнике · <code>FileAccessPack::get_position</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessPack::get_position() const {
+	return pos;
+}</pre></details></section><section><h2 id="f23"><code>uint64_t FileAccessPack::get_length() const</code></h2><p>Возвращает <code>pf.size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L464-L466">Строки 464–466</a> · Объявление или определение<p>Выражения возврата · <code>pf.size</code></p><p>Вызовы в исходнике · <code>FileAccessPack::get_length</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessPack::get_length() const {
+	return pf.size;
+}</pre></details></section><section><h2 id="f24"><code>bool FileAccessPack::eof_reached() const</code></h2><p>Возвращает <code>eof</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L468-L470">Строки 468–470</a> · Объявление или определение<p>Выражения возврата · <code>eof</code></p><p>Вызовы в исходнике · <code>FileAccessPack::eof_reached</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessPack::eof_reached() const {
+	return eof;
+}</pre></details></section><section><h2 id="f25"><code>uint64_t FileAccessPack::get_buffer(uint8_t * p_dst,uint64_t p_length) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L472-L494">Строки 472–494</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(f.is_null(), -1, &quot;File must be opened before use.&quot;);</code>, <code>ERR_FAIL_COND_V(!p_dst &amp;&amp; p_length &gt; 0, -1);</code></p><p>Выражения возврата · <code>0</code>, <code>to_read</code></p><p>Вызовы в исходнике · <code>FileAccessPack::get_buffer</code>, <code>f.is_null</code>, <code>f-&gt;get_buffer</code></p><details><summary>Текст исходника</summary><pre>uint64_t FileAccessPack::get_buffer(uint8_t *p_dst, uint64_t p_length) const {
+	ERR_FAIL_COND_V_MSG(f.is_null(), -1, &quot;File must be opened before use.&quot;);
+	ERR_FAIL_COND_V(!p_dst &amp;&amp; p_length &gt; 0, -1);
+
+	if (eof) {
+		return 0;
+	}
+
+	int64_t to_read = p_length;
+	if (to_read + pos &gt; pf.size) {
+		eof = true;
+		to_read = (int64_t)pf.size - (int64_t)pos;
+	}
+
+	pos += to_read;
+
+	if (to_read &lt;= 0) {
+		return 0;
+	}
+	f-&gt;get_buffer(p_dst, to_read);
+
+	return to_read;
+}</pre></details></section><section><h2 id="f26"><code>void FileAccessPack::set_big_endian(bool p_big_endian)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L496-L501">Строки 496–501</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(f.is_null(), &quot;File must be opened before use.&quot;);</code></p><p>Вызовы в исходнике · <code>FileAccessPack::set_big_endian</code>, <code>f.is_null</code>, <code>FileAccess::set_big_endian</code>, <code>f-&gt;set_big_endian</code></p><details><summary>Текст исходника</summary><pre>void FileAccessPack::set_big_endian(bool p_big_endian) {
+	ERR_FAIL_COND_MSG(f.is_null(), &quot;File must be opened before use.&quot;);
+
+	FileAccess::set_big_endian(p_big_endian);
+	f-&gt;set_big_endian(p_big_endian);
+}</pre></details></section><section><h2 id="f27"><code>Error FileAccessPack::get_error() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L503-L508">Строки 503–508</a> · Объявление или определение<p>Выражения возврата · <code>ERR_FILE_EOF</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>FileAccessPack::get_error</code></p><details><summary>Текст исходника</summary><pre>Error FileAccessPack::get_error() const {
+	if (eof) {
+		return ERR_FILE_EOF;
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f28"><code>void FileAccessPack::flush()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L510-L512">Строки 510–512</a> · Объявление или определение<p>Вызовы в исходнике · <code>FileAccessPack::flush</code></p><details><summary>Текст исходника</summary><pre>void FileAccessPack::flush() {
+	ERR_FAIL();
+}</pre></details></section><section><h2 id="f29"><code>bool FileAccessPack::store_buffer(const uint8_t * p_src,uint64_t p_length)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L514-L516">Строки 514–516</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_V(false);</code></p><p>Вызовы в исходнике · <code>FileAccessPack::store_buffer</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessPack::store_buffer(const uint8_t *p_src, uint64_t p_length) {
+	ERR_FAIL_V(false);
+}</pre></details></section><section><h2 id="f30"><code>bool FileAccessPack::file_exists(const String &amp; p_name)</code></h2><p>Возвращает <code>false</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L518-L520">Строки 518–520</a> · Объявление или определение<p>Выражения возврата · <code>false</code></p><p>Вызовы в исходнике · <code>FileAccessPack::file_exists</code></p><details><summary>Текст исходника</summary><pre>bool FileAccessPack::file_exists(const String &amp;p_name) {
+	return false;
+}</pre></details></section><section><h2 id="f31"><code>void FileAccessPack::close()</code></h2><p>Записывает <code>Ref&lt;FileAccess&gt;()</code> в <code>f</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L522-L524">Строки 522–524</a> · Объявление или определение<p>Вызовы в исходнике · <code>FileAccessPack::close</code></p><details><summary>Текст исходника</summary><pre>void FileAccessPack::close() {
+	f = Ref&lt;FileAccess&gt;();
+}</pre></details></section><section><h2 id="f32"><code>FileAccessPack::FileAccessPack(const String &amp; p_path,const PackedData::PackedFile &amp; p_file,const Vector&lt;uint8_t&gt; &amp; p_decryption_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L526-L582">Строки 526–582</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_MSG(err != OK, vformat(R&quot;(Can&#x27;t open pack-referenced file &quot;%s&quot; from sparse pack &quot;%s&quot; due to error &quot;%s&quot;.)&quot;, simplified_path, pf.pack, error_names[err]));</code>, <code>ERR_FAIL_COND_MSG(err != OK, vformat(R&quot;(Can&#x27;t open pack-referenced file &quot;%s&quot; from pack &quot;%s&quot; due to error &quot;%s&quot;.)&quot;, p_path, pf.pack, error_names[err]));</code>, <code>ERR_FAIL_COND_MSG(fae.is_null(), vformat(R&quot;(Can&#x27;t open encrypted pack-referenced file &quot;%s&quot; from pack &quot;%s&quot;.)&quot;, p_path, pf.pack));</code>, <code>ERR_FAIL_COND_MSG(p_decryption_key.size() != 32, &quot;Decryption key must be 256-bit.&quot;);</code></p><p>Вызовы в исходнике · <code>FileAccessPack::FileAccessPack</code>, <code>p_path.simplify_path</code>, <code>salt.is_empty</code>, <code>pack.get_base_dir</code>, <code>simplified_path.replace</code>, <code>FileAccess::open</code>, <code>f-&gt;seek</code>, <code>fae.instantiate</code></p><details><summary>Текст исходника</summary><pre>FileAccessPack::FileAccessPack(const String &amp;p_path, const PackedData::PackedFile &amp;p_file, const Vector&lt;uint8_t&gt; &amp;p_decryption_key) {
+	path = p_path;
+	pf = p_file;
+	if (pf.bundle) {
+		String simplified_path = p_path.simplify_path();
+		String path_to_load = simplified_path;
+#ifdef TOOLS_ENABLED
+		if (!pf.salt.is_empty()) {
+			path_to_load = pf.pack.get_base_dir().path_join((simplified_path + pf.salt).sha256_text());
+		} else {
+			path_to_load = pf.pack.get_base_dir().path_join(simplified_path.replace(&quot;res://&quot;, &quot;&quot;));
+		}
+#else
+		if (!pf.salt.is_empty()) {
+			path_to_load = &quot;res://&quot; + (simplified_path + pf.salt).sha256_text();
+		}
+#endif
+		Error err = OK;
+		f = FileAccess::open(path_to_load, FileAccess::READ | FileAccess::SKIP_PACK, &amp;err);
+		ERR_FAIL_COND_MSG(err != OK, vformat(R&quot;(Can&#x27;t open pack-referenced file &quot;%s&quot; from sparse pack &quot;%s&quot; due to error &quot;%s&quot;.)&quot;, simplified_path, pf.pack, error_names[err]));
+		off = 0; // For the sparse pack offset is always zero.
+	} else {
+		Error err = OK;
+		f = FileAccess::open(pf.pack, FileAccess::READ, &amp;err);
+		ERR_FAIL_COND_MSG(err != OK, vformat(R&quot;(Can&#x27;t open pack-referenced file &quot;%s&quot; from pack &quot;%s&quot; due to error &quot;%s&quot;.)&quot;, p_path, pf.pack, error_names[err]));
+		f-&gt;seek(pf.offset);
+		off = pf.offset;
+	}
+
+	if (pf.encrypted) {
+		Ref&lt;FileAccessEncrypted&gt; fae;
+		fae.instantiate();
+		ERR_FAIL_COND_MSG(fae.is_null(), vformat(R&quot;(Can&#x27;t open encrypted pack-referenced file &quot;%s&quot; from pack &quot;%s&quot;.)&quot;, p_path, pf.pack));
+
+		Vector&lt;uint8_t&gt; key;
+#ifdef TOOLS_ENABLED
+		if (!p_decryption_key.is_empty()) {
+			ERR_FAIL_COND_MSG(p_decryption_key.size() != 32, &quot;Decryption key must be 256-bit.&quot;);
+			constexpr uint8_t empty_key[32] = {};
+			if (memcmp(script_encryption_key, empty_key, sizeof(empty_key)) == 0) {
+				key = p_decryption_key;
+			}
+		} else
+#endif
+		{
+			key.resize(32);
+			memcpy(key.ptrw(), script_encryption_key, 32);
+		}
+
+		Error err = fae-&gt;open_and_parse(f, key, FileAccessEncrypted::MODE_READ, false);
+		ERR_FAIL_COND_MSG(err != OK, vformat(R&quot;(Can&#x27;t open encrypted pack-referenced file &quot;%s&quot; from pack &quot;%s&quot; due to error &quot;%s&quot;.)&quot;, p_path, pf.pack, error_names[err]));
+		f = fae;
+		off = 0;
+	}
+	pos = 0;
+	eof = false;
+}</pre></details></section><section><h2 id="f33"><code>Error DirAccessPack::list_dir_begin()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L588-L601">Строки 588–601</a> · Объявление или определение<p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>DirAccessPack::list_dir_begin</code>, <code>list_dirs.clear</code>, <code>list_files.clear</code>, <code>list_dirs.push_back</code>, <code>list_files.push_back</code></p><details><summary>Текст исходника</summary><pre>Error DirAccessPack::list_dir_begin() {
+	list_dirs.clear();
+	list_files.clear();
+
+	for (const KeyValue&lt;String, PackedData::PackedDir *&gt; &amp;E : current-&gt;subdirs) {
+		list_dirs.push_back(E.key);
+	}
+
+	for (const String &amp;E : current-&gt;files) {
+		list_files.push_back(E);
+	}
+
+	return OK;
+}</pre></details></section><section><h2 id="f34"><code>String DirAccessPack::get_next()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L603-L617">Строки 603–617</a> · Объявление или определение<p>Выражения возврата · <code>d</code>, <code>f</code>, <code>String()</code></p><p>Вызовы в исходнике · <code>DirAccessPack::get_next</code>, <code>list_dirs.size</code>, <code>list_dirs.front</code>, <code>list_dirs.pop_front</code>, <code>list_files.size</code>, <code>list_files.front</code>, <code>list_files.pop_front</code></p><details><summary>Текст исходника</summary><pre>String DirAccessPack::get_next() {
+	if (list_dirs.size()) {
+		cdir = true;
+		String d = list_dirs.front()-&gt;get();
+		list_dirs.pop_front();
+		return d;
+	} else if (list_files.size()) {
+		cdir = false;
+		String f = list_files.front()-&gt;get();
+		list_files.pop_front();
+		return f;
+	} else {
+		return String();
+	}
+}</pre></details></section><section><h2 id="f35"><code>bool DirAccessPack::current_is_dir() const</code></h2><p>Возвращает <code>cdir</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L619-L621">Строки 619–621</a> · Объявление или определение<p>Выражения возврата · <code>cdir</code></p><p>Вызовы в исходнике · <code>DirAccessPack::current_is_dir</code></p><details><summary>Текст исходника</summary><pre>bool DirAccessPack::current_is_dir() const {
+	return cdir;
+}</pre></details></section><section><h2 id="f36"><code>bool DirAccessPack::current_is_hidden() const</code></h2><p>Возвращает <code>false</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L623-L625">Строки 623–625</a> · Объявление или определение<p>Выражения возврата · <code>false</code></p><p>Вызовы в исходнике · <code>DirAccessPack::current_is_hidden</code></p><details><summary>Текст исходника</summary><pre>bool DirAccessPack::current_is_hidden() const {
+	return false;
+}</pre></details></section><section><h2 id="f37"><code>void DirAccessPack::list_dir_end()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L627-L630">Строки 627–630</a> · Объявление или определение<p>Вызовы в исходнике · <code>DirAccessPack::list_dir_end</code>, <code>list_dirs.clear</code>, <code>list_files.clear</code></p><details><summary>Текст исходника</summary><pre>void DirAccessPack::list_dir_end() {
+	list_dirs.clear();
+	list_files.clear();
+}</pre></details></section><section><h2 id="f38"><code>int DirAccessPack::get_drive_count()</code></h2><p>Возвращает <code>0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L632-L634">Строки 632–634</a> · Объявление или определение<p>Выражения возврата · <code>0</code></p><p>Вызовы в исходнике · <code>DirAccessPack::get_drive_count</code></p><details><summary>Текст исходника</summary><pre>int DirAccessPack::get_drive_count() {
+	return 0;
+}</pre></details></section><section><h2 id="f39"><code>String DirAccessPack::get_drive(int p_drive)</code></h2><p>Возвращает <code>&quot;&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L636-L638">Строки 636–638</a> · Объявление или определение<p>Выражения возврата · <code>&quot;&quot;</code></p><p>Вызовы в исходнике · <code>DirAccessPack::get_drive</code></p><details><summary>Текст исходника</summary><pre>String DirAccessPack::get_drive(int p_drive) {
+	return &quot;&quot;;
+}</pre></details></section><section><h2 id="f40"><code>PackedData::PackedDir * DirAccessPack::_find_dir(const String &amp; p_dir)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L640-L692">Строки 640–692</a> · Объявление или определение<p>Выражения возврата · <code>current-&gt;parent</code>, <code>nullptr</code>, <code>pd</code></p><p>Вызовы в исходнике · <code>DirAccessPack::_find_dir</code>, <code>p_dir.replace_char</code>, <code>nd.begins_with</code>, <code>nd.replace_first</code>, <code>nd.simplify_path</code>, <code>nd.is_empty</code>, <code>nd.split</code>, <code>PackedData::get_singleton</code></p><details><summary>Текст исходника</summary><pre>PackedData::PackedDir *DirAccessPack::_find_dir(const String &amp;p_dir) {
+	String nd = p_dir.replace_char(&#x27;\\&#x27;, &#x27;/&#x27;);
+
+	// Special handling since simplify_path() will forbid it
+	if (p_dir == &quot;..&quot;) {
+		return current-&gt;parent;
+	}
+
+	bool absolute = false;
+	if (nd.begins_with(&quot;res://&quot;)) {
+		nd = nd.replace_first(&quot;res://&quot;, &quot;&quot;);
+		absolute = true;
+	}
+
+	nd = nd.simplify_path();
+
+	if (nd.is_empty()) {
+		nd = &quot;.&quot;;
+	}
+
+	if (nd.begins_with(&quot;/&quot;)) {
+		nd = nd.replace_first(&quot;/&quot;, &quot;&quot;);
+		absolute = true;
+	}
+
+	Vector&lt;String&gt; paths = nd.split(&quot;/&quot;);
+
+	PackedData::PackedDir *pd;
+
+	if (absolute) {
+		pd = PackedData::get_singleton()-&gt;root;
+	} else {
+		pd = current;
+	}
+
+	for (int i = 0; i &lt; paths.size(); i++) {
+		const String &amp;p = paths[i];
+		if (p == &quot;.&quot;) {
+			continue;
+		} else if (p == &quot;..&quot;) {
+			if (pd-&gt;parent) {
+				pd = pd-&gt;parent;
+			}
+		} else if (pd-&gt;subdirs.has(p)) {
+			pd = pd-&gt;subdirs[p];
+
+		} else {
+			return nullptr;
+		}
+	}
+
+	return pd;
+}</pre></details></section><section><h2 id="f41"><code>Error DirAccessPack::change_dir(String p_dir)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L694-L702">Строки 694–702</a> · Объявление или определение<p>Выражения возврата · <code>OK</code>, <code>ERR_INVALID_PARAMETER</code></p><p>Вызовы в исходнике · <code>DirAccessPack::change_dir</code></p><details><summary>Текст исходника</summary><pre>Error DirAccessPack::change_dir(String p_dir) {
+	PackedData::PackedDir *pd = _find_dir(p_dir);
+	if (pd) {
+		current = pd;
+		return OK;
+	} else {
+		return ERR_INVALID_PARAMETER;
+	}
+}</pre></details></section><section><h2 id="f42"><code>String DirAccessPack::get_current_dir(bool p_include_drive) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L704-L714">Строки 704–714</a> · Объявление или определение<p>Выражения возврата · <code>&quot;res://&quot; + p</code></p><p>Вызовы в исходнике · <code>DirAccessPack::get_current_dir</code>, <code>name.path_join</code></p><details><summary>Текст исходника</summary><pre>String DirAccessPack::get_current_dir(bool p_include_drive) const {
+	PackedData::PackedDir *pd = current;
+	String p = current-&gt;name;
+
+	while (pd-&gt;parent) {
+		pd = pd-&gt;parent;
+		p = pd-&gt;name.path_join(p);
+	}
+
+	return &quot;res://&quot; + p;
+}</pre></details></section><section><h2 id="f43"><code>bool DirAccessPack::file_exists(String p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L716-L722">Строки 716–722</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>pd-&gt;files.has(p_file.get_file())</code></p><p>Вызовы в исходнике · <code>DirAccessPack::file_exists</code>, <code>p_file.get_base_dir</code>, <code>files.has</code>, <code>p_file.get_file</code></p><details><summary>Текст исходника</summary><pre>bool DirAccessPack::file_exists(String p_file) {
+	PackedData::PackedDir *pd = _find_dir(p_file.get_base_dir());
+	if (!pd) {
+		return false;
+	}
+	return pd-&gt;files.has(p_file.get_file());
+}</pre></details></section><section><h2 id="f44"><code>bool DirAccessPack::dir_exists(String p_dir)</code></h2><p>Возвращает <code>_find_dir(p_dir) != nullptr</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L724-L726">Строки 724–726</a> · Объявление или определение<p>Выражения возврата · <code>_find_dir(p_dir) != nullptr</code></p><p>Вызовы в исходнике · <code>DirAccessPack::dir_exists</code></p><details><summary>Текст исходника</summary><pre>bool DirAccessPack::dir_exists(String p_dir) {
+	return _find_dir(p_dir) != nullptr;
+}</pre></details></section><section><h2 id="f45"><code>Error DirAccessPack::make_dir(String p_dir)</code></h2><p>Возвращает <code>ERR_UNAVAILABLE</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L728-L730">Строки 728–730</a> · Объявление или определение<p>Выражения возврата · <code>ERR_UNAVAILABLE</code></p><p>Вызовы в исходнике · <code>DirAccessPack::make_dir</code></p><details><summary>Текст исходника</summary><pre>Error DirAccessPack::make_dir(String p_dir) {
+	return ERR_UNAVAILABLE;
+}</pre></details></section><section><h2 id="f46"><code>Error DirAccessPack::rename(String p_from,String p_to)</code></h2><p>Возвращает <code>ERR_UNAVAILABLE</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L732-L734">Строки 732–734</a> · Объявление или определение<p>Выражения возврата · <code>ERR_UNAVAILABLE</code></p><p>Вызовы в исходнике · <code>DirAccessPack::rename</code></p><details><summary>Текст исходника</summary><pre>Error DirAccessPack::rename(String p_from, String p_to) {
+	return ERR_UNAVAILABLE;
+}</pre></details></section><section><h2 id="f47"><code>Error DirAccessPack::remove(String p_name)</code></h2><p>Возвращает <code>ERR_UNAVAILABLE</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L736-L738">Строки 736–738</a> · Объявление или определение<p>Выражения возврата · <code>ERR_UNAVAILABLE</code></p><p>Вызовы в исходнике · <code>DirAccessPack::remove</code></p><details><summary>Текст исходника</summary><pre>Error DirAccessPack::remove(String p_name) {
+	return ERR_UNAVAILABLE;
+}</pre></details></section><section><h2 id="f48"><code>uint64_t DirAccessPack::get_space_left()</code></h2><p>Возвращает <code>0</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L740-L742">Строки 740–742</a> · Объявление или определение<p>Выражения возврата · <code>0</code></p><p>Вызовы в исходнике · <code>DirAccessPack::get_space_left</code></p><details><summary>Текст исходника</summary><pre>uint64_t DirAccessPack::get_space_left() {
+	return 0;
+}</pre></details></section><section><h2 id="f49"><code>String DirAccessPack::get_filesystem_type() const</code></h2><p>Возвращает <code>&quot;PCK&quot;</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L744-L746">Строки 744–746</a> · Объявление или определение<p>Выражения возврата · <code>&quot;PCK&quot;</code></p><p>Вызовы в исходнике · <code>DirAccessPack::get_filesystem_type</code></p><details><summary>Текст исходника</summary><pre>String DirAccessPack::get_filesystem_type() const {
+	return &quot;PCK&quot;;
+}</pre></details></section><section><h2 id="f50"><code>DirAccessPack::DirAccessPack()</code></h2><p>Записывает <code>PackedData::get_singleton()-&gt;root</code> в <code>current</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/file_access_pack.cpp#L748-L750">Строки 748–750</a> · Объявление или определение<p>Вызовы в исходнике · <code>DirAccessPack::DirAccessPack</code>, <code>PackedData::get_singleton</code></p><details><summary>Текст исходника</summary><pre>DirAccessPack::DirAccessPack() {
+	current = PackedData::get_singleton()-&gt;root;
+}</pre></details></section></main></html>

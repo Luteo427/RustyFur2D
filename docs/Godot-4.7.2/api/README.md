@@ -1,0 +1,1083 @@
+# Классы, встроенные типы и глобальная область
+
+Откройте тип, чтобы увидеть его собственные элементы. Ссылки на предков ведут к унаследованным методам и свойствам.
+
+- [@GDScript](type-@GDScript.md) — Встроенные в GDScript константы, функции и аннотации.
+- [@GlobalScope](type-@GlobalScope.md) — Константы и функции глобальной области видимости.
+- [AABB](type-AABB.md) — Ограничивающая рамка, выровненная по трехмерным осям.
+- [AcceptDialog](type-AcceptDialog.md) — Базовый диалог, используемый для уведомления пользователя.
+- [AccessibilityServer](type-AccessibilityServer.md) — Серверный интерфейс для поддержки программ чтения с экрана.
+- [AESContext](type-AESContext.md) — Предоставляет доступ к шифрованию/дешифрованию необработанных данных по алгоритму AES.
+- [AimModifier3D](type-AimModifier3D.md) — [AimModifier3D] вращает кость, чтобы она смотрела на опорную кость.
+- [AnimatableBody2D](type-AnimatableBody2D.md) — Двумерное физическое тело, которое не перемещается под действием внешних сил. При перемещении вручную оно влияет на другие тела на своем пути.
+- [AnimatableBody3D](type-AnimatableBody3D.md) — Физическое тело 3D, которое не может быть перемещено внешними силами. При перемещении вручную оно влияет на другие тела на своем пути.
+- [AnimatedSprite2D](type-AnimatedSprite2D.md) — Узел спрайта, содержащий несколько текстур в качестве кадров для анимации.
+- [AnimatedSprite3D](type-AnimatedSprite3D.md) — Узел 2D спрайта в 3D мире, который может использовать несколько 2D текстур для анимации.
+- [AnimatedTexture](type-AnimatedTexture.md) — Прокси-текстура для простых покадровых анимаций.
+- [Animation](type-Animation.md) — Содержит данные, которые можно использовать для анимации чего угодно в движке.
+- [AnimationLibrary](type-AnimationLibrary.md) — Контейнер для ресурсов [Анимации].
+- [AnimationMixer](type-AnimationMixer.md) — Базовый класс для [AnimationPlayer] и [AnimationTree].
+- [AnimationNode](type-AnimationNode.md) — Базовый класс для узлов [AnimationTree]. Не относится к узлам сцены.
+- [AnimationNodeAdd2](type-AnimationNodeAdd2.md) — Смешивает две анимации аддитивно внутри [AnimationNodeBlendTree].
+- [AnimationNodeAdd3](type-AnimationNodeAdd3.md) — Смешивает две из трех анимаций аддитивно внутри [AnimationNodeBlendTree].
+- [AnimationNodeAnimation](type-AnimationNodeAnimation.md) — Входная анимация для [AnimationNodeBlendTree].
+- [AnimationNodeBlend2](type-AnimationNodeBlend2.md) — Смешивает две анимации линейно внутри [AnimationNodeBlendTree].
+- [AnimationNodeBlend3](type-AnimationNodeBlend3.md) — Смешивает две из трех анимаций линейно внутри [AnimationNodeBlendTree].
+- [AnimationNodeBlendSpace1D](type-AnimationNodeBlendSpace1D.md) — Набор [AnimationRootNode], размещенных на виртуальной оси, плавно переходящих между двумя соседними. Используется [AnimationTree].
+- [AnimationNodeBlendSpace2D](type-AnimationNodeBlendSpace2D.md) — Набор [AnimationRootNode], размещенных в 2D-координатах, плавно переходящих между тремя соседними. Используется [AnimationTree].
+- [AnimationNodeBlendTree](type-AnimationNodeBlendTree.md) — Поддерево многих типов [AnimationNode], используемых для сложных анимаций. Используется [AnimationTree].
+- [AnimationNodeExtension](type-AnimationNodeExtension.md) — Базовый класс для расширения [AnimationRootNode] из GDScript, C# или C++.
+- [AnimationNodeOneShot](type-AnimationNodeOneShot.md) — Воспроизводит анимацию один раз в [AnimationNodeBlendTree].
+- [AnimationNodeOutput](type-AnimationNodeOutput.md) — Узел вывода анимации [AnimationNodeBlendTree].
+- [AnimationNodeStateMachine](type-AnimationNodeStateMachine.md) — Конечный автомат с несколькими [AnimationRootNode], используемый [AnimationTree].
+- [AnimationNodeStateMachinePlayback](type-AnimationNodeStateMachinePlayback.md) — Обеспечивает управление воспроизведением для [AnimationNodeStateMachine].
+- [AnimationNodeStateMachineTransition](type-AnimationNodeStateMachineTransition.md) — Переход внутри [AnimationNodeStateMachine], соединяющий два [AnimationRootNode]-ов.
+- [AnimationNodeSub2](type-AnimationNodeSub2.md) — Смешивает две анимации методом вычитания внутри [AnimationNodeBlendTree].
+- [AnimationNodeSync](type-AnimationNodeSync.md) — Базовый класс для [AnimationNode] с несколькими входными портами, которые необходимо синхронизировать.
+- [AnimationNodeTimeScale](type-AnimationNodeTimeScale.md) — Узел анимации масштабирования времени, используемый в [AnimationTree].
+- [AnimationNodeTimeSeek](type-AnimationNodeTimeSeek.md) — Узел анимации поиска по времени, используемый в [AnimationTree].
+- [AnimationNodeTransition](type-AnimationNodeTransition.md) — Переход внутри [AnimationTree], соединяющий две [AnimationNode]-ы.
+- [AnimationPlayer](type-AnimationPlayer.md) — Узел, используемый для воспроизведения анимации.
+- [AnimationRootNode](type-AnimationRootNode.md) — Базовый класс для [AnimationNode], которые содержат одну или несколько составных анимаций. Обычно используется для [member AnimationTree.tree_root].
+- [AnimationTree](type-AnimationTree.md) — Узел, используемый для расширенных анимационных переходов в [AnimationPlayer].
+- [Area2D](type-Area2D.md) — Область 2D пространства, которая обнаруживает другие [CollisionObject2D], входящие в нее или выходящие из нее.
+- [Area3D](type-Area3D.md) — Область трехмерного пространства, которая обнаруживает другие [CollisionObject3D], входящие в нее или выходящие из нее.
+- [AreaLight3D](type-AreaLight3D.md) — Светильник, освещающий большую площадь, например, неоновая лампа или экран.
+- [Array](type-Array.md) — Встроенная структура данных, содержащая последовательность элементов.
+- [ArrayMesh](type-ArrayMesh.md) — Тип [Mesh], предоставляющий утилиту для построения поверхности из массивов.
+- [ArrayOccluder3D](type-ArrayOccluder3D.md) — Трехмерная многоугольная форма для использования с отбраковкой окклюзии в [OccluderInstance3D].
+- [AspectRatioContainer](type-AspectRatioContainer.md) — Контейнер, сохраняющий пропорции своих дочерних элементов управления.
+- [AStar2D](type-AStar2D.md) — Реализация A* для поиска кратчайшего пути между двумя вершинами связного графа в двумерном пространстве.
+- [AStar3D](type-AStar3D.md) — Реализация A* для поиска кратчайшего пути между двумя вершинами связного графа в трехмерном пространстве.
+- [AStarGrid2D](type-AStarGrid2D.md) — Реализация A* для поиска кратчайшего пути между двумя точками на частичной двумерной сетке.
+- [AtlasTexture](type-AtlasTexture.md) — Текстура, которая вырезает часть другой Texture2D.
+- [AudioBusLayout](type-AudioBusLayout.md) — Сохраняет информацию об аудио шинах.
+- [AudioEffect](type-AudioEffect.md) — Базовый класс для ресурсов аудиоэффектов.
+- [AudioEffectAmplify](type-AudioEffectAmplify.md) — Добавляет эффект регулировки громкости к аудиошине.
+- [AudioEffectBandLimitFilter](type-AudioEffectBandLimitFilter.md) — Добавляет фильтр ограничения полосы частот на аудиошину.
+- [AudioEffectBandPassFilter](type-AudioEffectBandPassFilter.md) — Добавляет полосовой фильтр на аудиошину.
+- [AudioEffectCapture](type-AudioEffectCapture.md) — Предоставляет доступ к аудиосэмплам с аудиошины в режиме реального времени, позволяя использовать их как данные.
+- [AudioEffectChorus](type-AudioEffectChorus.md) — Добавляет эффект хоруса к аудиошине. Создает впечатление наличия нескольких источников звука.
+- [AudioEffectCompressor](type-AudioEffectCompressor.md) — Добавляет эффект компрессора с понижением частоты к аудиошине. Позволяет управлять динамическим диапазоном с помощью порогового значения громкости и регуляторов времени.
+- [AudioEffectDelay](type-AudioEffectDelay.md) — Добавляет эффект задержки звука к аудиошине. Имитирует эхо, воспроизводя входной звук через определенный промежуток времени.
+- [AudioEffectDistortion](type-AudioEffectDistortion.md) — Добавляет эффект искажения звука к аудиошине. Переназначает аудиосэмплы с помощью нелинейной функции для получения искаженного звука.
+- [AudioEffectEQ](type-AudioEffectEQ.md) — Базовый класс для аудиоэквалайзеров (EQ). Предоставляет вам контроль над частотами. Используйте его для создания пользовательского эквалайзера, если [AudioEffectEQ6], [AudioEffectEQ10] или [AudioEffectEQ21] не соответствуют вашим потребностям.
+- [AudioEffectEQ10](type-AudioEffectEQ10.md) — Добавляет 10-полосный эквалайзер к аудиошине. Позволяет управлять частотами от 31 Гц до 16000 Гц. Каждая частота может модулироваться в диапазоне от -60 до +24 дБ.
+- [AudioEffectEQ21](type-AudioEffectEQ21.md) — Добавляет 21-полосный эквалайзер к аудиошине. Позволяет управлять частотами от 22 Гц до 22000 Гц. Каждая частота может модулироваться в диапазоне от -60 до +24 дБ.
+- [AudioEffectEQ6](type-AudioEffectEQ6.md) — Добавляет 6-полосный эквалайзер к аудиошине. Позволяет управлять частотами от 32 Гц до 10000 Гц. Каждая частота может модулироваться в диапазоне от -60 до +24 дБ.
+- [AudioEffectFilter](type-AudioEffectFilter.md) — Базовый класс для фильтров. Используйте эффекты, наследующие этот класс, вместо прямого использования его.
+- [AudioEffectHardLimiter](type-AudioEffectHardLimiter.md) — Добавляет эффект ограничения громкости к аудиошине. Предотвращает превышение аудиосигналом заданного уровня громкости.
+- [AudioEffectHighPassFilter](type-AudioEffectHighPassFilter.md) — Добавляет фильтр верхних частот к аудиошине.
+- [AudioEffectHighShelfFilter](type-AudioEffectHighShelfFilter.md) — Добавляет высокочастотный фильтр к аудиошине.
+- [AudioEffectInstance](type-AudioEffectInstance.md) — Манипулирует получаемым звуком для достижения заданного эффекта.
+- [AudioEffectLimiter](type-AudioEffectLimiter.md) — Добавляет эффект мягкого ограничения звука к аудиошине.
+- [AudioEffectLowPassFilter](type-AudioEffectLowPassFilter.md) — Добавляет фильтр нижних частот к аудиошине.
+- [AudioEffectLowShelfFilter](type-AudioEffectLowShelfFilter.md) — Добавляет низкочастотный фильтр к аудиошине.
+- [AudioEffectNotchFilter](type-AudioEffectNotchFilter.md) — Добавляет режекторный фильтр к аудиошине.
+- [AudioEffectPanner](type-AudioEffectPanner.md) — Добавляет эффект панорамирования звука к аудиошине. Панорамирует звук влево или вправо.
+- [AudioEffectPhaser](type-AudioEffectPhaser.md) — Добавляет эффект фазера к аудиошине. Создает несколько режекторных и пиковых фильтров, которые изменяют частоту дискретизации.
+- [AudioEffectPitchShift](type-AudioEffectPitchShift.md) — Добавляет эффект изменения высоты тона к аудиошине. Повышает или понижает высоту тона входного аудиосигнала.
+- [AudioEffectRecord](type-AudioEffectRecord.md) — Аудиоэффект, используемый для записи звука с аудиошины.
+- [AudioEffectReverb](type-AudioEffectReverb.md) — Добавляет эффект реверберации к аудиошине. Имитирует эхо, воспроизводя размытую версию входного аудиосигнала.
+- [AudioEffectSpectrumAnalyzer](type-AudioEffectSpectrumAnalyzer.md) — Создает [AudioEffectInstance], который выполняет частотный анализ и предоставляет результаты для доступа в режиме реального времени.
+- [AudioEffectSpectrumAnalyzerInstance](type-AudioEffectSpectrumAnalyzerInstance.md) — Запрашиваемый экземпляр [AudioEffectSpectrumAnalyzer].
+- [AudioEffectStereoEnhance](type-AudioEffectStereoEnhance.md) — Добавляет эффект стереоманипуляции к аудиошине. Управляет усилением боковых каналов и расширяет стереоизображение.
+- [AudioListener2D](type-AudioListener2D.md) — Переопределяет местоположение, откуда слышны звуки.
+- [AudioListener3D](type-AudioListener3D.md) — Переопределяет местоположение, откуда слышны звуки.
+- [AudioSample](type-AudioSample.md) — Базовый класс для аудиосэмплов.
+- [AudioSamplePlayback](type-AudioSamplePlayback.md) — Метакласс для воспроизведения аудиосэмплов.
+- [AudioServer](type-AudioServer.md) — Серверный интерфейс для низкоуровневого доступа к звуку.
+- [AudioStream](type-AudioStream.md) — Базовый класс для аудиопотоков.
+- [AudioStreamGenerator](type-AudioStreamGenerator.md) — Аудиопоток с утилитами для процедурной генерации звука.
+- [AudioStreamGeneratorPlayback](type-AudioStreamGeneratorPlayback.md) — Воспроизводит звук, созданный с помощью [AudioStreamGenerator].
+- [AudioStreamInteractive](type-AudioStreamInteractive.md) — Аудиопоток, который может воспроизводить музыку в интерактивном режиме, объединяя клипы и таблицу переходов.
+- [AudioStreamMicrophone](type-AudioStreamMicrophone.md) — Воспроизводит входные аудиоданные в реальном времени.
+- [AudioStreamMP3](type-AudioStreamMP3.md) — MP3 audio stream драйвер.
+- [AudioStreamOggVorbis](type-AudioStreamOggVorbis.md) — Класс, представляющий аудиопоток Ogg Vorbis.
+- [AudioStreamPlayback](type-AudioStreamPlayback.md) — Метакласс для воспроизведения звука.
+- [AudioStreamPlaybackInteractive](type-AudioStreamPlaybackInteractive.md) — Компонент воспроизведения [AudioStreamInteractive].
+- [AudioStreamPlaybackOggVorbis](type-AudioStreamPlaybackOggVorbis.md) — Класс воспроизведения, используемый для [AudioStreamOggVorbis].
+- [AudioStreamPlaybackPlaylist](type-AudioStreamPlaybackPlaylist.md) — Класс воспроизведения, используемый для [AudioStreamPlaylist].
+- [AudioStreamPlaybackPolyphonic](type-AudioStreamPlaybackPolyphonic.md) — Экземпляр воспроизведения для [AudioStreamPolyphonic].
+- [AudioStreamPlaybackResampled](type-AudioStreamPlaybackResampled.md) — Класс воспроизведения, используемый для передискретизированных [AudioStream].
+- [AudioStreamPlaybackSynchronized](type-AudioStreamPlaybackSynchronized.md) — Класс воспроизведения, используемый для [AudioStreamSynchronized].
+- [AudioStreamPlayer](type-AudioStreamPlayer.md) — Узел для воспроизведения звука.
+- [AudioStreamPlayer2D](type-AudioStreamPlayer2D.md) — Воспроизводит позиционный звук в 2D-пространстве.
+- [AudioStreamPlayer3D](type-AudioStreamPlayer3D.md) — Воспроизводит позиционный звук в трехмерном пространстве.
+- [AudioStreamPlaylist](type-AudioStreamPlaylist.md) — [AudioStream], который включает в себя подпотоки и воспроизводит их как плейлист.
+- [AudioStreamPolyphonic](type-AudioStreamPolyphonic.md) — AudioStream, который позволяет пользователю воспроизводить пользовательские потоки в любое время из кода, одновременно используя один проигрыватель.
+- [AudioStreamRandomizer](type-AudioStreamRandomizer.md) — Объединяет пул аудиопотоков с изменением высоты тона и громкости.
+- [AudioStreamSynchronized](type-AudioStreamSynchronized.md) — Поток, который может быть дополнен подпотоками, которые будут воспроизводиться синхронно.
+- [AudioStreamWAV](type-AudioStreamWAV.md) — Сохраняет аудиоданные, загруженные из WAV-файлов.
+- [AwaitTweener](type-AwaitTweener.md) — Ожидает получения указанного сигнала.
+- [BackBufferCopy](type-BackBufferCopy.md) — Узел, который копирует область экрана в буфер для доступа в коде шейдера.
+- [BaseButton](type-BaseButton.md) — Абстрактный базовый класс для кнопок графического интерфейса.
+- [BaseMaterial3D](type-BaseMaterial3D.md) — Абстрактный базовый класс для определения свойств 3D-рендеринга сеток.
+- [Basis](type-Basis.md) — Матрица 3×3 для представления трехмерного вращения и масштаба.
+- [BitMap](type-BitMap.md) — Логическая матрица.
+- [BlitMaterial](type-BlitMaterial.md) — Материал, обрабатывающий операцию blit, вызывает DrawableTexture.
+- [Bone2D](type-Bone2D.md) — Соединение, используемое совместно с [Skeleton2D] для управления и анимации других узлов.
+- [BoneAttachment3D](type-BoneAttachment3D.md) — Узел, который динамически копирует или переопределяет 3D-преобразование кости в ее родителе [Skeleton3D].
+- [BoneConstraint3D](type-BoneConstraint3D.md) — Узел, который может модифицировать кость Skeleton3D, связывая две кости.
+- [BoneMap](type-BoneMap.md) — Описывает сопоставление названий костей для перенацеливания [Skeleton3D] на общие названия, определяемые [SkeletonProfile].
+- [BoneTwistDisperser3D](type-BoneTwistDisperser3D.md) — Узел, который распространяет и распределяет скручивание дочерней кости на родительские кости.
+- [bool](type-bool.md) — Встроенный логический тип.
+- [BoxContainer](type-BoxContainer.md) — Контейнер, который располагает свои дочерние элементы управления горизонтально или вертикально.
+- [BoxMesh](type-BoxMesh.md) — Создаёт выровненный по осям куб [PrimitiveMesh].
+- [BoxOccluder3D](type-BoxOccluder3D.md) — Кубовидная форма для использования с отбраковкой окклюзии в [OccluderInstance3D].
+- [BoxShape3D](type-BoxShape3D.md) — Трехмерная форма куба, используемая для физического столкновения.
+- [Button](type-Button.md) — Тематическая кнопка, которая может содержать текст и значок.
+- [ButtonGroup](type-ButtonGroup.md) — Группа кнопок, не позволяющая нажимать более одной кнопки одновременно.
+- [Callable](type-Callable.md) — Встроенный тип, представляющий метод или отдельную функцию.
+- [CallbackTweener](type-CallbackTweener.md) — Вызывает указанный метод после необязательной задержки.
+- [Camera2D](type-Camera2D.md) — Узел камеры для двумерных сцен.
+- [Camera3D](type-Camera3D.md) — Узел камеры, отображает точку обзора.
+- [CameraAttributes](type-CameraAttributes.md) — Родительский класс для настроек камеры.
+- [CameraAttributesPhysical](type-CameraAttributesPhysical.md) — Настройки камеры на основе физики.
+- [CameraAttributesPractical](type-CameraAttributesPractical.md) — Настройки камеры в удобном формате.
+- [CameraFeed](type-CameraFeed.md) — Видеопоток с камеры обеспечивает вам доступ к одной физической камере, подключенной к вашему устройству.
+- [CameraServer](type-CameraServer.md) — Сервер отслеживает различные камеры, доступные в Godot.
+- [CameraTexture](type-CameraTexture.md) — Текстура предоставлена [CameraFeed].
+- [CanvasGroup](type-CanvasGroup.md) — Объединяет несколько 2D-узлов в одну операцию рисования.
+- [CanvasItem](type-CanvasItem.md) — Абстрактный базовый класс для всего, что находится в двумерном пространстве.
+- [CanvasItemMaterial](type-CanvasItemMaterial.md) — Материал для [CanvasItem]-ов.
+- [CanvasLayer](type-CanvasLayer.md) — Узел, используемый для независимой визуализации объектов в 2D-сцене.
+- [CanvasModulate](type-CanvasModulate.md) — Узел, который применяет цветовой оттенок к холсту.
+- [CanvasTexture](type-CanvasTexture.md) — Текстура с дополнительными картами нормалей и отражений для использования в 2D-рендеринге.
+- [CapsuleMesh](type-CapsuleMesh.md) — Класс, представляющий собой капсулообразную [PrimitiveMesh].
+- [CapsuleShape2D](type-CapsuleShape2D.md) — Форма 2D-капсулы, используемая для физического столкновения.
+- [CapsuleShape3D](type-CapsuleShape3D.md) — Форма 3D-капсулы, используемая для физического столкновения.
+- [CCDIK3D](type-CCDIK3D.md) — Решатель обратной кинематики на основе циклического координатного спуска с вращением.
+- [CenterContainer](type-CenterContainer.md) — Контейнер, в центре которого находятся дочерние элементы управления.
+- [ChainIK3D](type-ChainIK3D.md) — [SkeletonModifier3D] для применения обратной кинематики к цепочкам костей, содержащим произвольное количество костей.
+- [CharacterBody2D](type-CharacterBody2D.md) — Двухмерное физическое тело, специально предназначенное для персонажей, перемещаемых по сценарию.
+- [CharacterBody3D](type-CharacterBody3D.md) — Трехмерное физическое тело, специально разработанное для персонажей, перемещаемых по сценарию.
+- [CharFXTransform](type-CharFXTransform.md) — Управляет тем, как будет отображаться отдельный символ в [RichTextEffect].
+- [CheckBox](type-CheckBox.md) — Кнопка, представляющая бинарный выбор.
+- [CheckButton](type-CheckButton.md) — Кнопка, представляющая бинарный выбор.
+- [CircleShape2D](type-CircleShape2D.md) — 2D круглая форма, используемая для физического столкновения.
+- [ClassDB](type-ClassDB.md) — Хранилище информации о классах.
+- [CodeEdit](type-CodeEdit.md) — Многострочный текстовый редактор, предназначенный для редактирования кода.
+- [CodeHighlighter](type-CodeHighlighter.md) — Подсветка синтаксиса, предназначенная для кода.
+- [CollisionObject2D](type-CollisionObject2D.md) — Абстрактный базовый класс для 2D физических объектов.
+- [CollisionObject3D](type-CollisionObject3D.md) — Абстрактный базовый класс для трехмерных физических объектов.
+- [CollisionPolygon2D](type-CollisionPolygon2D.md) — Узел, который придает многоугольную форму родительскому объекту [CollisionObject2D].
+- [CollisionPolygon3D](type-CollisionPolygon3D.md) — Узел, который придает утолщенную форму многоугольника (призму) родительскому объекту [CollisionObject3D].
+- [CollisionShape2D](type-CollisionShape2D.md) — Узел, который предоставляет [Shape2D] родительскому [CollisionObject2D].
+- [CollisionShape3D](type-CollisionShape3D.md) — Узел, который предоставляет [Shape3D] родительскому элементу [CollisionObject3D].
+- [Color](type-Color.md) — Цвет, представленный в формате RGBA.
+- [ColorPalette](type-ColorPalette.md) — Класс ресурсов для управления палитрой цветов, которую можно загрузить и сохранить с помощью [ColorPicker].
+- [ColorPicker](type-ColorPicker.md) — Виджет, предоставляющий интерфейс для выбора или изменения цвета.
+- [ColorPickerButton](type-ColorPickerButton.md) — Кнопка, при нажатии которой открывается [ColorPicker].
+- [ColorRect](type-ColorRect.md) — Элемент управления, отображающий сплошной цветной прямоугольник.
+- [Compositor](type-Compositor.md) — Сохраняет атрибуты, используемые для настройки способа визуализации области просмотра.
+- [CompositorEffect](type-CompositorEffect.md) — Этот ресурс позволяет создавать индивидуальный эффект рендеринга.
+- [CompressedCubemap](type-CompressedCubemap.md) — Опционально сжатая [Cubemap].
+- [CompressedCubemapArray](type-CompressedCubemapArray.md) — Необязательно сжатый [CubemapArray].
+- [CompressedTexture2D](type-CompressedTexture2D.md) — Текстура с 2 измерениями, опционально сжатая.
+- [CompressedTexture2DArray](type-CompressedTexture2DArray.md) — Массив двумерных текстур, опционально сжатых.
+- [CompressedTexture3D](type-CompressedTexture3D.md) — Текстура с 3 измерениями, опционально сжатая.
+- [CompressedTextureLayered](type-CompressedTextureLayered.md) — Базовый класс для массивов текстур, которые при необходимости можно сжать.
+- [ConcavePolygonShape2D](type-ConcavePolygonShape2D.md) — Двумерная полилиния, используемая для физического столкновения.
+- [ConcavePolygonShape3D](type-ConcavePolygonShape3D.md) — Трехмерная сетка, используемая для физики столкновений.
+- [ConeTwistJoint3D](type-ConeTwistJoint3D.md) — Физический шарнир, соединяющий два трехмерных физических тела таким образом, что он имитирует шаровой шарнир.
+- [ConfigFile](type-ConfigFile.md) — Вспомогательный класс для обработки файлов в стиле INI.
+- [ConfirmationDialog](type-ConfirmationDialog.md) — Диалог, используемый для подтверждения действий.
+- [Container](type-Container.md) — Базовый класс для всех контейнеров GUI.
+- [Control](type-Control.md) — Базовый класс для всех элементов управления GUI. Адаптирует свое положение и размер на основе родительского элемента управления.
+- [ConvertTransformModifier3D](type-ConvertTransformModifier3D.md) — [SkeletonModifier3D], который применяет преобразование к кости, преобразованной из ссылки.
+- [ConvexPolygonShape2D](type-ConvexPolygonShape2D.md) — Выпуклая двухмерная многоугольная форма, используемая для физического столкновения.
+- [ConvexPolygonShape3D](type-ConvexPolygonShape3D.md) — Трехмерная выпуклая многогранная форма, используемая для физического столкновения.
+- [CopyTransformModifier3D](type-CopyTransformModifier3D.md) — [SkeletonModifier3D], который применяет преобразование к кости, скопированной из ссылки.
+- [CPUParticles2D](type-CPUParticles2D.md) — Двумерный излучатель частиц на базе ЦП (CPU).
+- [CPUParticles3D](type-CPUParticles3D.md) — 3D-излучатель частиц на базе процессора.
+- [Crypto](type-Crypto.md) — Предоставляет доступ к расширенным криптографическим функциям.
+- [CryptoKey](type-CryptoKey.md) — Криптографический ключ (RSA или эллиптическая кривая).
+- [CSGBox3D](type-CSGBox3D.md) — Форма CSG-коробки.
+- [CSGCombiner3D](type-CSGCombiner3D.md) — Узел CSG, позволяющий комбинировать другие модификаторы CSG.
+- [CSGCylinder3D](type-CSGCylinder3D.md) — Форма цилиндра CSG.
+- [CSGMesh3D](type-CSGMesh3D.md) — Форма сетки CSG, использующая ресурс сетки.
+- [CSGPolygon3D](type-CSGPolygon3D.md) — Выдавливает 2D-многоугольник для создания 3D-сетки.
+- [CSGPrimitive3D](type-CSGPrimitive3D.md) — Базовый класс для примитивов CSG.
+- [CSGShape3D](type-CSGShape3D.md) — Базовый класс CSG.
+- [CSGSphere3D](type-CSGSphere3D.md) — Форма сферы CSG.
+- [CSGTorus3D](type-CSGTorus3D.md) — Форма тора CSG.
+- [CSharpScript](type-CSharpScript.md) — Скрипт, реализованный на языке программирования C#, сохраненный с расширением [code].cs[/code] (только для сборок с поддержкой Mono).
+- [Cubemap](type-Cubemap.md) — Шесть квадратных текстур, представляющих грани куба. Обычно используются как скайбокс.
+- [CubemapArray](type-CubemapArray.md) — Массивы [Cubemap]-ы, хранящихся вместе и имеющих одну ссылку.
+- [Curve](type-Curve.md) — Математическая кривая.
+- [Curve2D](type-Curve2D.md) — Описывает кривую Безье в 2D пространстве.
+- [Curve3D](type-Curve3D.md) — Описывает кривую Безье в 3D пространстве.
+- [CurveTexture](type-CurveTexture.md) — Одномерная текстура, в которой яркость пикселей соответствует точкам на кривой.
+- [CurveXYZTexture](type-CurveXYZTexture.md) — Одномерная текстура, в которой каналы красного, зеленого и синего цветов соответствуют точкам на трех кривых.
+- [CylinderMesh](type-CylinderMesh.md) — Класс, представляющий цилиндрическую [PrimitiveMesh].
+- [CylinderShape3D](type-CylinderShape3D.md) — Трехмерная цилиндрическая форма, используемая для физического столкновения.
+- [DampedSpringJoint2D](type-DampedSpringJoint2D.md) — Физический шарнир, соединяющий два двумерных физических тела с помощью пружинообразной силы.
+- [Decal](type-Decal.md) — Узел, который проецирует текстуру на [MeshInstance3D].
+- [Dictionary](type-Dictionary.md) — Встроенная структура данных, содержащая пары ключ-значение.
+- [DirAccess](type-DirAccess.md) — Предоставляет методы управления каталогами и их содержимым.
+- [DirectionalLight2D](type-DirectionalLight2D.md) — Направленный 2D-свет на расстоянии.
+- [DirectionalLight3D](type-DirectionalLight3D.md) — Направленный свет с расстояния, например, от Солнца.
+- [DisplayServer](type-DisplayServer.md) — Серверный интерфейс для низкоуровневого управления окнами.
+- [DPITexture](type-DPITexture.md) — Автоматически масштабируемая [Texture2D] на основе изображения SVG.
+- [DrawableTexture2D](type-DrawableTexture2D.md) — 2D текстура, поддерживающая отрисовку самой на себя с помощью вызовов Blit.
+- [DTLSServer](type-DTLSServer.md) — Вспомогательный класс для реализации сервера DTLS.
+- [EditorCommandPalette](type-EditorCommandPalette.md) — Палитра команд редактора Godot.
+- [EditorContextMenuPlugin](type-EditorContextMenuPlugin.md) — Плагин для добавления пользовательских контекстных меню в редакторе.
+- [EditorDebuggerPlugin](type-EditorDebuggerPlugin.md) — Базовый класс для реализации плагинов отладчика.
+- [EditorDebuggerSession](type-EditorDebuggerSession.md) — Класс для взаимодействия с отладчиком редактора.
+- [EditorDock](type-EditorDock.md) — Встраиваемый контейнер для редактора.
+- [EditorExportPlatform](type-EditorExportPlatform.md) — Определяет поддерживаемую платформу экспорта и внутренне обеспечивает функциональность экспорта на эту платформу.
+- [EditorExportPlatformAndroid](type-EditorExportPlatformAndroid.md) — Экспортер для ОС Android.
+- [EditorExportPlatformAppleEmbedded](type-EditorExportPlatformAppleEmbedded.md) — Базовый класс для экспортеров встроенных платформ Apple (iOS и visionOS).
+- [EditorExportPlatformExtension](type-EditorExportPlatformExtension.md) — Базовый класс для пользовательских реализаций [EditorExportPlatform] (плагинов).
+- [EditorExportPlatformIOS](type-EditorExportPlatformIOS.md) — Экспортер для iOS.
+- [EditorExportPlatformLinuxBSD](type-EditorExportPlatformLinuxBSD.md) — Экспортер для Linux/BSD.
+- [EditorExportPlatformMacOS](type-EditorExportPlatformMacOS.md) — Экспортер для macOS.
+- [EditorExportPlatformPC](type-EditorExportPlatformPC.md) — Базовый класс для экспортера настольной платформы (Windows и Linux/BSD).
+- [EditorExportPlatformVisionOS](type-EditorExportPlatformVisionOS.md) — Экспортер для visionOS.
+- [EditorExportPlatformWeb](type-EditorExportPlatformWeb.md) — Экспортер для Интернета.
+- [EditorExportPlatformWindows](type-EditorExportPlatformWindows.md) — Экспортер для Windows.
+- [EditorExportPlugin](type-EditorExportPlugin.md) — Скрипт, который выполняется при экспорте проекта.
+- [EditorExportPreset](type-EditorExportPreset.md) — Экспорт предустановленной конфигурации.
+- [EditorFeatureProfile](type-EditorFeatureProfile.md) — Профиль функций редактора, который можно использовать для отключения определенных функций.
+- [EditorFileDialog](type-EditorFileDialog.md) — Модифицированная версия [FileDialog], используемая редактором.
+- [EditorFileSystem](type-EditorFileSystem.md) — Файловая система ресурсов, как ее видит редактор.
+- [EditorFileSystemDirectory](type-EditorFileSystemDirectory.md) — Каталог для файловой системы ресурсов.
+- [EditorFileSystemImportFormatSupportQuery](type-EditorFileSystemImportFormatSupportQuery.md) — Используется для запроса и настройки поддержки формата импорта.
+- [EditorImportPlugin](type-EditorImportPlugin.md) — Регистрирует пользовательский импортер ресурсов в редакторе. Используйте класс для разбора любого файла и импорта его как нового типа ресурса.
+- [EditorInspector](type-EditorInspector.md) — Элемент управления, используемый для редактирования свойств объекта.
+- [EditorInspectorPlugin](type-EditorInspectorPlugin.md) — Плагин для добавления пользовательских редакторов свойств в инспектор.
+- [EditorInterface](type-EditorInterface.md) — Интерфейс редактора Godot.
+- [EditorNode3DGizmo](type-EditorNode3DGizmo.md) — Gizmo для редактирования объектов [Node3D].
+- [EditorNode3DGizmoPlugin](type-EditorNode3DGizmoPlugin.md) — Класс, используемый редактором для определения типов гизмо Node3D.
+- [EditorPaths](type-EditorPaths.md) — Синглтон, доступный только редактору, который возвращает пути к различным папкам и файлам данных, специфичным для ОС.
+- [EditorPlugin](type-EditorPlugin.md) — Используется редактором для расширения его функциональности.
+- [EditorProperty](type-EditorProperty.md) — Пользовательский элемент управления для редактирования свойств, который можно добавить в [EditorInspector].
+- [EditorResourceConversionPlugin](type-EditorResourceConversionPlugin.md) — Плагин для добавления пользовательских преобразователей из одного формата ресурсов в другой в контекстном меню выбора ресурсов редактора; например, преобразование [StandardMaterial3D] в [ShaderMaterial].
+- [EditorResourcePicker](type-EditorResourcePicker.md) — Элемент управления редактора Godot для выбора свойств типа [Resource].
+- [EditorResourcePreview](type-EditorResourcePreview.md) — Узел, используемый для создания предварительных просмотров ресурсов или файлов.
+- [EditorResourcePreviewGenerator](type-EditorResourcePreviewGenerator.md) — Пользовательский генератор превью.
+- [EditorResourceTooltipPlugin](type-EditorResourceTooltipPlugin.md) — Плагин, который расширяет подсказки для обрабатываемого типа ресурса.
+- [EditorSceneFormatImporter](type-EditorSceneFormatImporter.md) — Импортирует сцены из сторонних 3D-файлов.
+- [EditorSceneFormatImporterBlend](type-EditorSceneFormatImporterBlend.md) — Импортер для формата файла сцены Blender [code].blend[/code].
+- [EditorSceneFormatImporterFBX2GLTF](type-EditorSceneFormatImporterFBX2GLTF.md) — Импортер для формата файла сцены [code].fbx[/code].
+- [EditorSceneFormatImporterGLTF](type-EditorSceneFormatImporterGLTF.md) — 
+- [EditorSceneFormatImporterUFBX](type-EditorSceneFormatImporterUFBX.md) — Импортируйте файлы FBX с помощью библиотеки ufbx.
+- [EditorScenePostImport](type-EditorScenePostImport.md) — Постобработка сцен после импорта.
+- [EditorScenePostImportPlugin](type-EditorScenePostImportPlugin.md) — Плагин для управления и изменения процесса импорта сцены.
+- [EditorScript](type-EditorScript.md) — Базовый скрипт, который можно использовать для добавления функций расширения в редактор.
+- [EditorScriptPicker](type-EditorScriptPicker.md) — Элемент управления редактора Godot для выбора свойства [code]script[/code] [Node].
+- [EditorSelection](type-EditorSelection.md) — Управляет выбором SceneTree в редакторе.
+- [EditorSettings](type-EditorSettings.md) — Объект, содержащий независимые от проекта настройки редактора.
+- [EditorSpinSlider](type-EditorSpinSlider.md) — Элемент управления редактора Godot для редактирования числовых значений.
+- [EditorSyntaxHighlighter](type-EditorSyntaxHighlighter.md) — Базовый класс для [SyntaxHighlighter], используемый [ScriptEditor].
+- [EditorToaster](type-EditorToaster.md) — Управляет всплывающими уведомлениями в редакторе.
+- [EditorTranslationParserPlugin](type-EditorTranslationParserPlugin.md) — Плагин для добавления пользовательских парсеров для извлечения строк, которые необходимо перевести, из пользовательских файлов (.csv, .json и т. д.).
+- [EditorUndoRedoManager](type-EditorUndoRedoManager.md) — Управляет историей отмен открытых сцен, в редакторе.
+- [EditorVCSInterface](type-EditorVCSInterface.md) — Интерфейс системы контроля версий (VCS), который считывает и записывает данные в используемую локальную систему VCS.
+- [EncodedObjectAsID](type-EncodedObjectAsID.md) — Содержит ссылку на идентификатор экземпляра [Object].
+- [ENetConnection](type-ENetConnection.md) — Класс-оболочка для [url=http://enet.bespin.org/group__host.html]ENetHost[/url].
+- [ENetMultiplayerPeer](type-ENetMultiplayerPeer.md) — Реализация MultiplayerPeer с использованием библиотеки [url=http://enet.bespin.org/index.html]ENet[/url].
+- [ENetPacketPeer](type-ENetPacketPeer.md) — Класс-оболочка для [url=http://enet.bespin.org/group__peer.html]ENetPeer[/url].
+- [Engine](type-Engine.md) — Предоставляет доступ к свойствам движка.
+- [EngineDebugger](type-EngineDebugger.md) — Открывает доступ к внутреннему отладчику.
+- [EngineProfiler](type-EngineProfiler.md) — Базовый класс для создания пользовательских профилировщиков.
+- [Environment](type-Environment.md) — Ресурс для узлов среды (например, [WorldEnvironment]), которые определяют несколько параметров рендеринга.
+- [Expression](type-Expression.md) — Класс, хранящий выражение, которое вы можете выполнить.
+- [ExternalTexture](type-ExternalTexture.md) — Текстура, отображающая содержимое внешнего буфера.
+- [FABRIK3D](type-FABRIK3D.md) — Решатель обратной кинематики для достижения целей вперед и назад на основе положения.
+- [FastNoiseLite](type-FastNoiseLite.md) — Генерирует шум с помощью библиотеки FastNoiseLite.
+- [FBXDocument](type-FBXDocument.md) — Обрабатывает документы FBX.
+- [FBXState](type-FBXState.md) — 
+- [FileAccess](type-FileAccess.md) — Предоставляет методы для операций чтения и записи файлов.
+- [FileDialog](type-FileDialog.md) — Диалоговое окно для выбора файлов или каталогов в файловой системе.
+- [FileSystemDock](type-FileSystemDock.md) — Панель редактора Godot для управления файлами в проекте.
+- [float](type-float.md) — Встроенный тип для чисел с плавающей точкой.
+- [FlowContainer](type-FlowContainer.md) — Контейнер, который располагает свои дочерние элементы управления горизонтально или вертикально и оборачивает их по границам.
+- [FogMaterial](type-FogMaterial.md) — Материал, который управляет визуализацией объемного тумана, назначается [FogVolume].
+- [FogVolume](type-FogVolume.md) — Регион, который вносит свой вклад в объемный туман по умолчанию из мировой среды.
+- [FoldableContainer](type-FoldableContainer.md) — Контейнер, который можно развернуть/свернуть.
+- [FoldableGroup](type-FoldableGroup.md) — Группа складных контейнеров, позволяющая разложить не более одного контейнера одновременно.
+- [Font](type-Font.md) — Абстрактный базовый класс для шрифтов и вариаций шрифтов.
+- [FontFile](type-FontFile.md) — Содержит исходные данные шрифта и кэш предварительно отрисованных глифов, импортированных из динамического или растрового шрифта.
+- [FontVariation](type-FontVariation.md) — Вариант шрифта с дополнительными настройками.
+- [FramebufferCacheRD](type-FramebufferCacheRD.md) — Менеджер кэша кадрового буфера для рендереров на базе устройств рендеринга.
+- [GDExtension](type-GDExtension.md) — Собственная библиотека для GDExtension.
+- [GDExtensionManager](type-GDExtensionManager.md) — Предоставляет доступ к функционалу GDExtension.
+- [GDScript](type-GDScript.md) — Скрипт, реализованный на языке программирования GDScript.
+- [GDScriptLanguageProtocol](type-GDScriptLanguageProtocol.md) — Языковой сервер GDScript.
+- [GDScriptSyntaxHighlighter](type-GDScriptSyntaxHighlighter.md) — Подсветка синтаксиса GDScript, которую можно использовать с узлами [TextEdit] и [CodeEdit].
+- [GDScriptTextDocument](type-GDScriptTextDocument.md) — Функциональность языкового сервера, связанная с документацией.
+- [GDScriptWorkspace](type-GDScriptWorkspace.md) — Функциональность языкового сервера, связанная с рабочим пространством.
+- [Generic6DOFJoint3D](type-Generic6DOFJoint3D.md) — Физический сустав, обеспечивающий сложные движения и вращения между двумя трехмерными физическими телами.
+- [Geometry2D](type-Geometry2D.md) — Предоставляет методы для некоторых распространенных двумерных геометрических операций.
+- [Geometry3D](type-Geometry3D.md) — Предоставляет методы для некоторых распространенных трехмерных геометрических операций.
+- [GeometryInstance3D](type-GeometryInstance3D.md) — Базовый узел для визуальных экземпляров на основе геометрии.
+- [GLTFAccessor](type-GLTFAccessor.md) — Представляет средство доступа к glTF.
+- [GLTFAnimation](type-GLTFAnimation.md) — 
+- [GLTFBufferView](type-GLTFBufferView.md) — Представляет - представление буфера glTF.
+- [GLTFCamera](type-GLTFCamera.md) — Представляет собой камеру glTF.
+- [GLTFDocument](type-GLTFDocument.md) — Класс для импорта и экспорта файлов glTF в Godot и из него.
+- [GLTFDocumentExtension](type-GLTFDocumentExtension.md) — Класс расширения [GLTFDocument].
+- [GLTFDocumentExtensionConvertImporterMesh](type-GLTFDocumentExtensionConvertImporterMesh.md) — 
+- [GLTFLight](type-GLTFLight.md) — Представляет собой свет glTF.
+- [GLTFMesh](type-GLTFMesh.md) — GLTFMesh представляет собой сетку glTF.
+- [GLTFNode](type-GLTFNode.md) — Класс узла glTF.
+- [GLTFObjectModelProperty](type-GLTFObjectModelProperty.md) — Описывает, как получить доступ к свойству, определенному в объектной модели glTF.
+- [GLTFPhysicsBody](type-GLTFPhysicsBody.md) — Представляет собой физическое тело glTF.
+- [GLTFPhysicsShape](type-GLTFPhysicsShape.md) — Представляет собой физическую форму glTF.
+- [GLTFSkeleton](type-GLTFSkeleton.md) — 
+- [GLTFSkin](type-GLTFSkin.md) — 
+- [GLTFSpecGloss](type-GLTFSpecGloss.md) — Архивное расширение glTF для зеркальных/глянцевых материалов.
+- [GLTFState](type-GLTFState.md) — Представляет все данные файла glTF.
+- [GLTFTexture](type-GLTFTexture.md) — GLTFTexture представляет текстуру в файле glTF.
+- [GLTFTextureSampler](type-GLTFTextureSampler.md) — Представляет собой сэмплер текстуры glTF
+- [GodotInstance](type-GodotInstance.md) — Предоставляет доступ к встроенному экземпляру Godot.
+- [GPUParticles2D](type-GPUParticles2D.md) — Двумерный излучатель частиц.
+- [GPUParticles3D](type-GPUParticles3D.md) — 3D-излучатель частиц.
+- [GPUParticlesAttractor3D](type-GPUParticlesAttractor3D.md) — Абстрактный базовый класс для аттракторов трехмерных частиц.
+- [GPUParticlesAttractorBox3D](type-GPUParticlesAttractorBox3D.md) — Коробчатый аттрактор, влияющий на частицы из узлов [GPUParticles3D].
+- [GPUParticlesAttractorSphere3D](type-GPUParticlesAttractorSphere3D.md) — Аттрактор в форме сфероида, влияющий на частицы из узлов [GPUParticles3D].
+- [GPUParticlesAttractorVectorField3D](type-GPUParticlesAttractorVectorField3D.md) — Коробчатый аттрактор с различными направлениями и силами, определенными в нем, который влияет на частицы из узлов [GPUParticles3D].
+- [GPUParticlesCollision3D](type-GPUParticlesCollision3D.md) — Абстрактный базовый класс для трехмерных форм столкновений частиц, влияющих на узлы [GPUParticles3D].
+- [GPUParticlesCollisionBox3D](type-GPUParticlesCollisionBox3D.md) — Трехмерная форма столкновения частиц в форме коробки, влияющая на узлы [GPUParticles3D].
+- [GPUParticlesCollisionHeightField3D](type-GPUParticlesCollisionHeightField3D.md) — Трехмерная форма столкновения частиц в реальном времени, имеющая форму карты высот, влияющая на узлы [GPUParticles3D].
+- [GPUParticlesCollisionSDF3D](type-GPUParticlesCollisionSDF3D.md) — Запеченная знаковая форма столкновения частиц в трехмерном поле расстояний, влияющая на узлы [GPUParticles3D].
+- [GPUParticlesCollisionSphere3D](type-GPUParticlesCollisionSphere3D.md) — Сферическая трехмерная форма столкновения частиц, влияющая на узлы [GPUParticles3D].
+- [Gradient](type-Gradient.md) — Цветовой переход.
+- [GradientTexture1D](type-GradientTexture1D.md) — Одномерная текстура, использующая цвета, полученные из [Gradient].
+- [GradientTexture2D](type-GradientTexture2D.md) — 2D-текстура, создающая узор с цветами, полученными из [Gradient].
+- [GraphEdit](type-GraphEdit.md) — Редактор графоподобных структур, использующий [GraphNode].
+- [GraphElement](type-GraphElement.md) — Контейнер, представляющий собой базовый элемент, который можно поместить внутрь элемента управления [GraphEdit].
+- [GraphFrame](type-GraphFrame.md) — GraphFrame — это специальный [GraphElement], который можно использовать для организации других [GraphElement] внутри [GraphEdit].
+- [GraphNode](type-GraphNode.md) — Контейнер с портами подключения, представляющий узел в [GraphEdit].
+- [GridContainer](type-GridContainer.md) — Контейнер, который размещает свои дочерние элементы управления в виде сетки.
+- [GridMap](type-GridMap.md) — Узел для 3D-карт на основе плиток.
+- [GridMapEditorPlugin](type-GridMapEditorPlugin.md) — Редактор узлов [GridMap].
+- [GrooveJoint2D](type-GrooveJoint2D.md) — Физический шарнир, ограничивающий движение двух двумерных физических тел фиксированной осью.
+- [HashingContext](type-HashingContext.md) — Предоставляет функциональность для вычисления криптографических хешей по частям.
+- [HBoxContainer](type-HBoxContainer.md) — Контейнер, который располагает дочерние элементы управления горизонтально.
+- [HeightMapShape3D](type-HeightMapShape3D.md) — Трехмерная карта высот, используемая для моделирования физических столкновений.
+- [HFlowContainer](type-HFlowContainer.md) — Контейнер, который располагает свои дочерние элементы управления горизонтально и оборачивает их по краям.
+- [HingeJoint3D](type-HingeJoint3D.md) — Физический сустав, ограничивающий вращение трехмерного физического тела вокруг оси относительно другого физического тела.
+- [HMACContext](type-HMACContext.md) — Используется для создания HMAC для сообщения с использованием ключа.
+- [HScrollBar](type-HScrollBar.md) — Горизонтальная полоса прокрутки, идущая слева (мин.) направо (макс.).
+- [HSeparator](type-HSeparator.md) — Горизонтальная линия, используемая для разделения других элементов управления.
+- [HSlider](type-HSlider.md) — Горизонтальный ползунок, перемещающийся слева (мин) направо (макс).
+- [HSplitContainer](type-HSplitContainer.md) — Контейнер, который разделяет два дочерних элемента управления по горизонтали и предоставляет захват для настройки соотношения разделения.
+- [HTTPClient](type-HTTPClient.md) — Клиент низкоуровневого протокола передачи гипертекста.
+- [HTTPRequest](type-HTTPRequest.md) — Узел с возможностью отправки HTTP(S)-запросов.
+- [IKModifier3D](type-IKModifier3D.md) — Узел для обратной кинематики, который может изменять более одной кости.
+- [Image](type-Image.md) — Тип данных изображения.
+- [ImageFormatLoader](type-ImageFormatLoader.md) — Базовый класс для добавления поддержки определенных форматов изображений.
+- [ImageFormatLoaderExtension](type-ImageFormatLoaderExtension.md) — Базовый класс для создания расширений [ImageFormatLoader] (добавление поддержки дополнительных форматов изображений).
+- [ImageTexture](type-ImageTexture.md) — [Texture2D] на основе [Image].
+- [ImageTexture3D](type-ImageTexture3D.md) — Текстура с 3 измерениями.
+- [ImageTextureLayered](type-ImageTextureLayered.md) — Базовый класс для типов текстур, которые содержат данные нескольких [ImageTexture]. Каждое изображение имеет одинаковый размер и формат.
+- [ImmediateMesh](type-ImmediateMesh.md) — Сетка оптимизирована для создания геометрии вручную.
+- [ImporterMesh](type-ImporterMesh.md) — [Resource] содержащий геометрию на основе массива вершин во время процесса импорта.
+- [ImporterMeshInstance3D](type-ImporterMeshInstance3D.md) — 
+- [Input](type-Input.md) — Синглтон для обработки входных данных.
+- [InputEvent](type-InputEvent.md) — Абстрактный базовый класс для событий ввода.
+- [InputEventAction](type-InputEventAction.md) — Тип входного события для действий.
+- [InputEventFromWindow](type-InputEventFromWindow.md) — Абстрактный базовый класс для событий ввода на основе [Viewport].
+- [InputEventGesture](type-InputEventGesture.md) — Абстрактный базовый класс для сенсорных жестов.
+- [InputEventJoypadButton](type-InputEventJoypadButton.md) — Представляет собой нажатие или отпускание кнопки геймпада.
+- [InputEventJoypadMotion](type-InputEventJoypadMotion.md) — Представляет собой движения осей (например, джойстика или аналоговых триггеров) с геймпада.
+- [InputEventKey](type-InputEventKey.md) — Представляет собой нажатие или отпускание клавиши на клавиатуре.
+- [InputEventMagnifyGesture](type-InputEventMagnifyGesture.md) — Представляет собой увеличительный жест.
+- [InputEventMIDI](type-InputEventMIDI.md) — Представляет MIDI-сообщение от MIDI-устройства, например музыкальной клавиатуры.
+- [InputEventMouse](type-InputEventMouse.md) — Базовый тип событий ввода для событий мыши.
+- [InputEventMouseButton](type-InputEventMouseButton.md) — Представляет собой нажатие или отпускание кнопки мыши.
+- [InputEventMouseMotion](type-InputEventMouseMotion.md) — Представляет собой движение мыши или пера.
+- [InputEventPanGesture](type-InputEventPanGesture.md) — Представляет собой жест панорамирования.
+- [InputEventScreenDrag](type-InputEventScreenDrag.md) — Представляет событие перетаскивания экрана.
+- [InputEventScreenTouch](type-InputEventScreenTouch.md) — Представляет собой событие касания экрана.
+- [InputEventShortcut](type-InputEventShortcut.md) — Представляет собой активированную клавиатуру [Shortcut].
+- [InputEventWithModifiers](type-InputEventWithModifiers.md) — Абстрактный базовый класс для событий ввода, на которые влияют клавиши-модификаторы, такие как [kbd]Shift[/kbd] и [kbd]Alt[/kbd].
+- [InputMap](type-InputMap.md) — Синглтон, управляющий всеми [InputEventAction]-ами.
+- [InstancePlaceholder](type-InstancePlaceholder.md) — Заполнитель для корневого [Node] [PackedScene].
+- [int](type-int.md) — Встроенный тип для целых чисел.
+- [IntervalTweener](type-IntervalTweener.md) — Создает интервал простоя в анимации [Tween].
+- [IP](type-IP.md) — Интернет-протокол (IP) поддерживает такие функции, как разрешение DNS.
+- [ItemList](type-ItemList.md) — Вертикальный список выбираемых элементов с одним или несколькими столбцами.
+- [IterateIK3D](type-IterateIK3D.md) — [SkeletonModifier3D], позволяющий приблизиться к цели путем повторения небольших вращений.
+- [JacobianIK3D](type-JacobianIK3D.md) — Решатель обратной кинематики на основе транспонирования матрицы Якоби.
+- [JavaClass](type-JavaClass.md) — Представляет класс из Java Native Interface.
+- [JavaClassWrapper](type-JavaClassWrapper.md) — Предоставляет доступ к собственному интерфейсу Java.
+- [JavaObject](type-JavaObject.md) — Представляет объект из Java Native Interface.
+- [JavaScriptBridge](type-JavaScriptBridge.md) — Синглтон, который связывает движок с контекстом JavaScript браузера при веб-экспорте.
+- [JavaScriptObject](type-JavaScriptObject.md) — Класс-оболочка для веб-объектов JavaScript.
+- [JNISingleton](type-JNISingleton.md) — Синглтон, который связывает движок с плагинами Android для взаимодействия с собственным кодом Android.
+- [Joint2D](type-Joint2D.md) — Абстрактный базовый класс для всех 2D физических суставов.
+- [Joint3D](type-Joint3D.md) — Абстрактный базовый класс для всех трехмерных физических суставов.
+- [JointLimitation3D](type-JointLimitation3D.md) — Базовый класс ограничения, взаимодействующий с [ChainIK3D].
+- [JointLimitationCone3D](type-JointLimitationCone3D.md) — Ограничение формы конуса, взаимодействующее с [ChainIK3D].
+- [JSON](type-JSON.md) — Вспомогательный класс для создания и анализа данных JSON.
+- [JSONRPC](type-JSONRPC.md) — Помощник для работы со словарями, которые выглядят как документы JSONRPC.
+- [KinematicCollision2D](type-KinematicCollision2D.md) — Содержит данные о столкновениях при движении [PhysicsBody2D].
+- [KinematicCollision3D](type-KinematicCollision3D.md) — Содержит данные о столкновениях при движении [PhysicsBody3D].
+- [Label](type-Label.md) — Элемент управления для отображения простого текста.
+- [Label3D](type-Label3D.md) — Узел для отображения простого текста в 3D-пространстве.
+- [LabelSettings](type-LabelSettings.md) — Предоставляет общие настройки для настройки текста в [Label].
+- [Light2D](type-Light2D.md) — Излучает свет в 2D-среде.
+- [Light3D](type-Light3D.md) — Предоставляет базовый класс для различных видов световых узлов.
+- [LightmapGI](type-LightmapGI.md) — Вычисляет и сохраняет запеченные карты освещения для быстрого глобального освещения.
+- [LightmapGIData](type-LightmapGIData.md) — Содержит запеченную карту освещения и данные динамического зондирования объектов для [LightmapGI].
+- [Lightmapper](type-Lightmapper.md) — Абстрактный класс, расширенный lightmappers, для использования в [LightmapGI].
+- [LightmapperRD](type-LightmapperRD.md) — Встроенный модуль отображения освещения на базе графического процессора для использования с [LightmapGI].
+- [LightmapProbe](type-LightmapProbe.md) — Представляет собой одиночный вручную размещенный зонд для динамического освещения объекта с помощью [LightmapGI].
+- [LightOccluder2D](type-LightOccluder2D.md) — Закрывает свет, отбрасываемый Light2D, отбрасывая тени.
+- [LimitAngularVelocityModifier3D](type-LimitAngularVelocityModifier3D.md) — Ограничить угловую скорость вращения кости.
+- [Line2D](type-Line2D.md) — Двумерная полилиния, которую при желании можно текстурировать.
+- [LineEdit](type-LineEdit.md) — Поле ввода для однострочного текста.
+- [LinkButton](type-LinkButton.md) — Кнопка, представляющая ссылку.
+- [Logger](type-Logger.md) — Пользовательский журнал для получения сообщений из внутренней ошибки/предупреждения.
+- [LookAtModifier3D](type-LookAtModifier3D.md) — [LookAtModifier3D] вращает кость, чтобы смотреть на цель.
+- [MainLoop](type-MainLoop.md) — Абстрактный базовый класс для основного цикла игры.
+- [MarginContainer](type-MarginContainer.md) — Контейнер, сохраняющий отступы вокруг своих дочерних элементов управления.
+- [Marker2D](type-Marker2D.md) — Общая подсказка по положению 2D для редактирования.
+- [Marker3D](type-Marker3D.md) — Общая подсказка по положению в 3D для редактирования.
+- [Marshalls](type-Marshalls.md) — Помощники по преобразованию (маршалингу) и кодированию данных.
+- [Material](type-Material.md) — Виртуальный базовый класс для применения визуальных свойств к объекту, таких как цвет и шероховатость.
+- [MenuBar](type-MenuBar.md) — Горизонтальная строка меню, создающая меню для каждого дочернего элемента [PopupMenu].
+- [MenuButton](type-MenuButton.md) — Кнопка, при нажатии на которую открывается [PopupMenu].
+- [Mesh](type-Mesh.md) — [Resource] содержащий геометрию на основе массива вершин.
+- [MeshConvexDecompositionSettings](type-MeshConvexDecompositionSettings.md) — Параметры, которые следует использовать с операцией выпуклой декомпозиции [Mesh].
+- [MeshDataTool](type-MeshDataTool.md) — Вспомогательный инструмент для доступа и редактирования данных [Mesh].
+- [MeshInstance2D](type-MeshInstance2D.md) — Узел, используемый для отображения [Mesh] в 2D.
+- [MeshInstance3D](type-MeshInstance3D.md) — Узел, экземпляры которого встраиваются в сценарий.
+- [MeshLibrary](type-MeshLibrary.md) — Библиотека мешей.
+- [MeshTexture](type-MeshTexture.md) — Простая текстура, которая использует сетку для отрисовки.
+- [MethodTweener](type-MethodTweener.md) — Интерполирует абстрактное значение и передает его методу, вызываемому с течением времени.
+- [MissingNode](type-MissingNode.md) — Внутренний класс редактора, предназначенный для хранения данных нераспознанных узлов.
+- [MissingResource](type-MissingResource.md) — Внутренний класс редактора, предназначенный для хранения данных нераспознанных ресурсов.
+- [MobileVRInterface](type-MobileVRInterface.md) — Стандартная реализация мобильной виртуальной реальности.
+- [ModifierBoneTarget3D](type-ModifierBoneTarget3D.md) — Узел, который динамически копирует 3D-преобразование кости в ее родителе [Skeleton3D].
+- [MovieWriter](type-MovieWriter.md) — Абстрактный класс для кодировщиков видеозаписи не в реальном времени.
+- [MultiMesh](type-MultiMesh.md) — Обеспечивает высокопроизводительную отрисовку сетки несколько раз с использованием GPU-экземпляров.
+- [MultiMeshInstance2D](type-MultiMeshInstance2D.md) — Узел, который создает экземпляр [MultiMesh] в 2D.
+- [MultiMeshInstance3D](type-MultiMeshInstance3D.md) — Узел, который создает [MultiMesh].
+- [MultiplayerAPI](type-MultiplayerAPI.md) — Высокоуровневый многопользовательский API-интерфейс.
+- [MultiplayerAPIExtension](type-MultiplayerAPIExtension.md) — Базовый класс, используемый для расширения [MultiplayerAPI].
+- [MultiplayerPeer](type-MultiplayerPeer.md) — Абстрактный класс для специализированных [PacketPeer]-ов, используемых [MultiplayerAPI].
+- [MultiplayerPeerExtension](type-MultiplayerPeerExtension.md) — Класс, который можно унаследовать для реализации пользовательских сетевых уровней многопользовательского API через GDExtension.
+- [MultiplayerSpawner](type-MultiplayerSpawner.md) — Автоматически копирует создаваемые узлы из центра в другие многопользовательские игры.
+- [MultiplayerSynchronizer](type-MultiplayerSynchronizer.md) — Синхронизирует свойства многопользовательского центра с удаленными узлами.
+- [Mutex](type-Mutex.md) — Двоичный [Semaphore] для синхронизации нескольких [Thread]-ов.
+- [NativeMenu](type-NativeMenu.md) — Серверный интерфейс для собственных меню ОС.
+- [NavigationAgent2D](type-NavigationAgent2D.md) — 2D-агент, используемый для поиска пути к нужной позиции с обходом препятствий.
+- [NavigationAgent3D](type-NavigationAgent3D.md) — 3D-агент, используемый для поиска пути к нужному месту с обходом препятствий.
+- [NavigationLink2D](type-NavigationLink2D.md) — Связь между двумя позициями в [NavigationRegion2D], между которыми агенты могут быть перенаправлены.
+- [NavigationLink3D](type-NavigationLink3D.md) — Связь между двумя позициями в [NavigationRegion3D], через которую могут маршрутизироваться агенты.
+- [NavigationMesh](type-NavigationMesh.md) — Навигационная сетка, определяющая проходимую территорию и препятствия.
+- [NavigationMeshGenerator](type-NavigationMeshGenerator.md) — Вспомогательный класс для создания и очистки навигационных сеток.
+- [NavigationMeshSourceGeometryData2D](type-NavigationMeshSourceGeometryData2D.md) — Контейнер для проанализированных исходных геометрических данных, используемых при запекании навигационной сетки.
+- [NavigationMeshSourceGeometryData3D](type-NavigationMeshSourceGeometryData3D.md) — Контейнер для проанализированных исходных геометрических данных, используемых при запекании навигационной сетки.
+- [NavigationObstacle2D](type-NavigationObstacle2D.md) — Двумерное препятствие, используемое для воздействия на запекание навигационной сетки или ограничения скорости агентов, управляемых для избегания.
+- [NavigationObstacle3D](type-NavigationObstacle3D.md) — Трехмерное препятствие, используемое для воздействия на запекание навигационной сетки или ограничения скорости агентов, управляемых для избегания.
+- [NavigationPathQueryParameters2D](type-NavigationPathQueryParameters2D.md) — Предоставляет параметры для запросов пути 2D-навигации.
+- [NavigationPathQueryParameters3D](type-NavigationPathQueryParameters3D.md) — Предоставляет параметры для запросов пути 3D-навигации.
+- [NavigationPathQueryResult2D](type-NavigationPathQueryResult2D.md) — Представляет результат запроса на поиск 2D-пути.
+- [NavigationPathQueryResult3D](type-NavigationPathQueryResult3D.md) — Представляет собой результат запроса на поиск трехмерного пути.
+- [NavigationPolygon](type-NavigationPolygon.md) — Двумерная навигационная сетка, описывающая проходимую поверхность для поиска пути.
+- [NavigationRegion2D](type-NavigationRegion2D.md) — Проходимая 2D-область, которую [NavigationAgent2D] может использовать для поиска пути.
+- [NavigationRegion3D](type-NavigationRegion3D.md) — Проходимая трехмерная область, которую [NavigationAgent3D] может использовать для поиска пути.
+- [NavigationServer2D](type-NavigationServer2D.md) — Серверный интерфейс для низкоуровневого доступа к 2D-навигации.
+- [NavigationServer2DManager](type-NavigationServer2DManager.md) — Синглтон для управления реализациями [NavigationServer2D].
+- [NavigationServer3D](type-NavigationServer3D.md) — Серверный интерфейс для низкоуровневого доступа к 3D-навигации.
+- [NavigationServer3DManager](type-NavigationServer3DManager.md) — Синглтон для управления реализациями [NavigationServer3D].
+- [Nil](type-Nil.md)
+- [NinePatchRect](type-NinePatchRect.md) — Элемент управления, который отображает текстуру, сохраняя ее углы нетронутыми, но размещая ее края и центр.
+- [Node](type-Node.md) — Базовый класс для всех объектов.
+- [Node2D](type-Node2D.md) — Игровой 2D-объект, наследуемый всеми 2D-узлами. Имеет позицию, поворот, масштаб и наклон.
+- [Node3D](type-Node3D.md) — Базовый объект в трехмерном пространстве, наследуемый всеми трехмерными узлами.
+- [Node3DGizmo](type-Node3DGizmo.md) — Абстрактный класс для предоставления возможностей редактора для [Node3D].
+- [NodePath](type-NodePath.md) — Предварительно проанализированный путь дерева сцены.
+- [Noise](type-Noise.md) — Абстрактный базовый класс для генераторов шума.
+- [NoiseTexture2D](type-NoiseTexture2D.md) — 2D-текстура, заполненная шумом, созданным объектом [Noise].
+- [NoiseTexture3D](type-NoiseTexture3D.md) — 3D-текстура, заполненная шумом, созданным объектом [Noise].
+- [Object](type-Object.md) — Базовый класс для всех остальных классов в движке.
+- [Occluder3D](type-Occluder3D.md) — Ресурс формы окклюдера для использования с отбраковкой окклюзии в [OccluderInstance3D].
+- [OccluderInstance3D](type-OccluderInstance3D.md) — Обеспечивает отбраковку окклюзии для 3D-узлов, что повышает производительность в закрытых областях.
+- [OccluderPolygon2D](type-OccluderPolygon2D.md) — Определяет 2D-полигон для LightOccluder2D.
+- [OfflineMultiplayerPeer](type-OfflineMultiplayerPeer.md) — [MultiplayerPeer], который всегда подключен и действует как сервер.
+- [OggPacketSequence](type-OggPacketSequence.md) — Последовательность пакетов Ogg.
+- [OggPacketSequencePlayback](type-OggPacketSequencePlayback.md) — 
+- [OmniLight3D](type-OmniLight3D.md) — Всенаправленный свет, например, от лампочки или свечи.
+- [OpenXRAction](type-OpenXRAction.md) — Действие OpenXR.
+- [OpenXRActionBindingModifier](type-OpenXRActionBindingModifier.md) — Модификатор привязки, применяемый к отдельным действиям, связанным с профилем взаимодействия.
+- [OpenXRActionMap](type-OpenXRActionMap.md) — Коллекция ресурсов [OpenXRActionSet] и [OpenXRInteractionProfile] для модуля OpenXR.
+- [OpenXRActionSet](type-OpenXRActionSet.md) — Коллекция ресурсов [OpenXRAction], составляющих набор действий.
+- [OpenXRAnalogThresholdModifier](type-OpenXRAnalogThresholdModifier.md) — Модификатор привязки аналогового порога может преобразовать плавающий входной сигнал в логический входной сигнал с указанными пороговыми значениями.
+- [OpenXRAnchorTracker](type-OpenXRAnchorTracker.md) — Позиционный трекер для нашего расширения, устанавливающего привязки пространственных объектов.
+- [OpenXRAndroidThreadSettingsExtension](type-OpenXRAndroidThreadSettingsExtension.md) — Оборачивает расширение [url=https://registry.khronos.org/OpenXR/specs/1.1/html/xrspec.html#XR_KHR_android_thread_settings]XR_KHR_android_thread_settings[/url].
+- [OpenXRAPIExtension](type-OpenXRAPIExtension.md) — Делает API OpenXR доступным для GDExtension.
+- [OpenXRBindingModifier](type-OpenXRBindingModifier.md) — Базовый класс модификатора привязки.
+- [OpenXRBindingModifierEditor](type-OpenXRBindingModifierEditor.md) — Редактор модификаторов привязки.
+- [OpenXRCompositionLayer](type-OpenXRCompositionLayer.md) — Родительский класс всех узлов композиционного слоя OpenXR.
+- [OpenXRCompositionLayerCylinder](type-OpenXRCompositionLayerCylinder.md) — Слой композиции OpenXR, который визуализируется как внутренний срез цилиндра.
+- [OpenXRCompositionLayerEquirect](type-OpenXRCompositionLayerEquirect.md) — Слой композиции OpenXR, который визуализируется как внутренний срез сферы.
+- [OpenXRCompositionLayerQuad](type-OpenXRCompositionLayerQuad.md) — Слой композиции OpenXR, отображаемый как четырехугольник.
+- [OpenXRDpadBindingModifier](type-OpenXRDpadBindingModifier.md) — Модификатор привязки DPad преобразует входные данные оси в выходные данные dpad.
+- [OpenXRExtensionWrapper](type-OpenXRExtensionWrapper.md) — Позволяет реализовывать расширения OpenXR с помощью GDExtension.
+- [OpenXRExtensionWrapperExtension](type-OpenXRExtensionWrapperExtension.md) — Позволяет реализовывать расширения OpenXR с помощью GDExtension.
+- [OpenXRFrameSynthesisExtension](type-OpenXRFrameSynthesisExtension.md) — Расширение OpenXR Frame synthesis позволяет выполнять расширенную репроекцию при более низкой частоте кадров.
+- [OpenXRFutureExtension](type-OpenXRFutureExtension.md) — Расширение OpenXR Future позволяет использовать асинхронные API.
+- [OpenXRFutureResult](type-OpenXRFutureResult.md) — Объект результата, отслеживающий асинхронный результат объекта OpenXR Future.
+- [OpenXRHand](type-OpenXRHand.md) — Узел, поддерживающий отслеживание рук и пальцев в OpenXR.
+- [OpenXRHapticBase](type-OpenXRHapticBase.md) — Базовый класс тактильной обратной связи OpenXR.
+- [OpenXRHapticVibration](type-OpenXRHapticVibration.md) — Вибрационная тактильная обратная связь.
+- [OpenXRInteractionProfile](type-OpenXRInteractionProfile.md) — Предлагаемый объект привязки для OpenXR.
+- [OpenXRInteractionProfileEditor](type-OpenXRInteractionProfileEditor.md) — Редактор профиля взаимодействия OpenXR по умолчанию.
+- [OpenXRInteractionProfileEditorBase](type-OpenXRInteractionProfileEditorBase.md) — Базовый класс для редактирования профилей взаимодействия.
+- [OpenXRInteractionProfileMetadata](type-OpenXRInteractionProfileMetadata.md) — Метакласс, регистрирующий поддерживаемые устройства в OpenXR.
+- [OpenXRInterface](type-OpenXRInterface.md) — Интерфейс OpenXR.
+- [OpenXRIPBinding](type-OpenXRIPBinding.md) — Определяет привязку между [OpenXRAction] и входом или выходом XR.
+- [OpenXRIPBindingModifier](type-OpenXRIPBindingModifier.md) — Модификатор привязки, который применяется непосредственно к профилю взаимодействия.
+- [OpenXRMarkerTracker](type-OpenXRMarkerTracker.md) — Инструмент отслеживания пространственных объектов для нашего расширения отслеживания маркеров пространственных объектов.
+- [OpenXRPlaneTracker](type-OpenXRPlaneTracker.md) — Инструмент отслеживания пространственных объектов для нашего расширения отслеживания плоскости пространственных объектов.
+- [OpenXRRenderModel](type-OpenXRRenderModel.md) — Этот узел будет отображать модель рендеринга OpenXR.
+- [OpenXRRenderModelExtension](type-OpenXRRenderModelExtension.md) — Этот класс реализует расширение модели рендеринга OpenXR.
+- [OpenXRRenderModelManager](type-OpenXRRenderModelManager.md) — Вспомогательный узел, который будет автоматически управлять отображением моделей рендеринга.
+- [OpenXRSpatialAnchorCapability](type-OpenXRSpatialAnchorCapability.md) — Реализация для обработки логики привязки пространственных объектов.
+- [OpenXRSpatialCapabilityConfigurationAnchor](type-OpenXRSpatialCapabilityConfigurationAnchor.md) — Заголовок конфигурации для пространственных привязок.
+- [OpenXRSpatialCapabilityConfigurationAprilTag](type-OpenXRSpatialCapabilityConfigurationAprilTag.md) — Заголовок конфигурации для маркеров тегов April.
+- [OpenXRSpatialCapabilityConfigurationAruco](type-OpenXRSpatialCapabilityConfigurationAruco.md) — Заголовок конфигурации для маркеров Aruco.
+- [OpenXRSpatialCapabilityConfigurationBaseHeader](type-OpenXRSpatialCapabilityConfigurationBaseHeader.md) — Базовый класс-оболочка для заголовков конфигурации пространственных возможностей OpenXR.
+- [OpenXRSpatialCapabilityConfigurationMicroQrCode](type-OpenXRSpatialCapabilityConfigurationMicroQrCode.md) — Заголовок конфигурации для маркеров QR-кода.
+- [OpenXRSpatialCapabilityConfigurationPlaneTracking](type-OpenXRSpatialCapabilityConfigurationPlaneTracking.md) — Заголовок конфигурации для отслеживания плоскости.
+- [OpenXRSpatialCapabilityConfigurationQrCode](type-OpenXRSpatialCapabilityConfigurationQrCode.md) — Заголовок конфигурации для микро-QR-кодов.
+- [OpenXRSpatialComponentAnchorList](type-OpenXRSpatialComponentAnchorList.md) — Объект для хранения данных результатов привязки запроса.
+- [OpenXRSpatialComponentBounded2DList](type-OpenXRSpatialComponentBounded2DList.md) — Объект для хранения данных результатов запроса bounded2d.
+- [OpenXRSpatialComponentBounded3DList](type-OpenXRSpatialComponentBounded3DList.md) — Объект для хранения данных результатов запроса bounded3d.
+- [OpenXRSpatialComponentData](type-OpenXRSpatialComponentData.md) — Объект для хранения данных о компонентах пространственных объектов OpenXR.
+- [OpenXRSpatialComponentMarkerList](type-OpenXRSpatialComponentMarkerList.md) — Объект для хранения данных результатов поиска по маркерам запросов.
+- [OpenXRSpatialComponentMesh2DList](type-OpenXRSpatialComponentMesh2DList.md) — Объект для хранения данных результатов запросов mesh2d.
+- [OpenXRSpatialComponentMesh3DList](type-OpenXRSpatialComponentMesh3DList.md) — Объект для хранения данных результатов запросов mesh3d.
+- [OpenXRSpatialComponentParentList](type-OpenXRSpatialComponentParentList.md) — Объект для хранения данных результатов родительского запроса.
+- [OpenXRSpatialComponentPersistenceList](type-OpenXRSpatialComponentPersistenceList.md) — Объект для хранения данных о результатах запроса.
+- [OpenXRSpatialComponentPlaneAlignmentList](type-OpenXRSpatialComponentPlaneAlignmentList.md) — Объект для хранения данных о результатах выравнивания плоскости запроса.
+- [OpenXRSpatialComponentPlaneSemanticLabelList](type-OpenXRSpatialComponentPlaneSemanticLabelList.md) — Объект для хранения данных результатов семантических меток плоскости запросов.
+- [OpenXRSpatialComponentPolygon2DList](type-OpenXRSpatialComponentPolygon2DList.md) — Объект для хранения данных результатов запросов polygon2d.
+- [OpenXRSpatialContextPersistenceConfig](type-OpenXRSpatialContextPersistenceConfig.md) — Заголовок конфигурации для пространственного сохранения данных.
+- [OpenXRSpatialEntityExtension](type-OpenXRSpatialEntityExtension.md) — Расширение OpenXR, обрабатывающее пространственные объекты.
+- [OpenXRSpatialEntityTracker](type-OpenXRSpatialEntityTracker.md) — Базовый класс для трекеров положения, управляемых расширениями пространственных объектов OpenXR.
+- [OpenXRSpatialMarkerTrackingCapability](type-OpenXRSpatialMarkerTrackingCapability.md) — Реализация логики отслеживания маркеров пространственных объектов.
+- [OpenXRSpatialPlaneTrackingCapability](type-OpenXRSpatialPlaneTrackingCapability.md) — Реализация для обработки логики отслеживания пространственных объектов в плоскости объекта.
+- [OpenXRSpatialQueryResultData](type-OpenXRSpatialQueryResultData.md) — Объект для хранения основных данных, полученных в результате запроса.
+- [OpenXRStructureBase](type-OpenXRStructureBase.md) — Объект для хранения данных структуры OpenXR.
+- [OpenXRVisibilityMask](type-OpenXRVisibilityMask.md) — Рисует стерео-маску корректной видимости.
+- [OptimizedTranslation](type-OptimizedTranslation.md) — Оптимизированный перевод.
+- [OptionButton](type-OptionButton.md) — Кнопка, при нажатии на которую открывается раскрывающийся список с вариантами выбора.
+- [ORMMaterial3D](type-ORMMaterial3D.md) — Материал PBR (физически обоснованный рендеринг) для использования на 3D-объектах. Использует текстуру ORM.
+- [OS](type-OS.md) — Предоставляет доступ к общим функциям операционной системы.
+- [PackedByteArray](type-PackedByteArray.md) — Упакованный массив байтов.
+- [PackedColorArray](type-PackedColorArray.md) — Упакованный массив [Color].
+- [PackedDataContainer](type-PackedDataContainer.md) — Эффективно упаковывает и сериализует [Array] или [Dictionary].
+- [PackedDataContainerRef](type-PackedDataContainerRef.md) — Внутренний класс, используемый [PackedDataContainer] для упаковки вложенных массивов и словарей.
+- [PackedFloat32Array](type-PackedFloat32Array.md) — Упакованный массив 32-битных значений с плавающей точкой.
+- [PackedFloat64Array](type-PackedFloat64Array.md) — Упакованный массив 64-битных значений с плавающей точкой.
+- [PackedInt32Array](type-PackedInt32Array.md) — Упакованный массив 32-битных целых чисел.
+- [PackedInt64Array](type-PackedInt64Array.md) — Упакованный массив 64-битных целых чисел.
+- [PackedScene](type-PackedScene.md) — Абстракция сериализованной сцены.
+- [PackedStringArray](type-PackedStringArray.md) — Упакованный массив [String].
+- [PackedVector2Array](type-PackedVector2Array.md) — Упакованный массив [Vector2].
+- [PackedVector3Array](type-PackedVector3Array.md) — Упакованный массив [Vector3].
+- [PackedVector4Array](type-PackedVector4Array.md) — Упакованный массив [Vector4].
+- [PacketPeer](type-PacketPeer.md) — Абстракция и базовый класс для пакетных протоколов.
+- [PacketPeerDTLS](type-PacketPeerDTLS.md) — Пакетный пир DTLS.
+- [PacketPeerExtension](type-PacketPeerExtension.md) — 
+- [PacketPeerStream](type-PacketPeerStream.md) — Оболочка для использования PacketPeer поверх StreamPeer.
+- [PacketPeerUDP](type-PacketPeerUDP.md) — Одноранговый UDP-пакет.
+- [Panel](type-Panel.md) — Элемент GUI , отображающий [StyleBox].
+- [PanelContainer](type-PanelContainer.md) — Контейнер, который хранит свои дочерние элементы управления в области [StyleBox].
+- [PanoramaSkyMaterial](type-PanoramaSkyMaterial.md) — Материал, который придает [Sky] особую текстуру, обычно это панорама HDR.
+- [Parallax2D](type-Parallax2D.md) — Узел, используемый для создания параллаксного прокручиваемого фона.
+- [ParallaxBackground](type-ParallaxBackground.md) — Узел, используемый для создания параллаксного прокручиваемого фона.
+- [ParallaxLayer](type-ParallaxLayer.md) — Слой параллакс-прокрутки, который будет использоваться с [ParallaxBackground].
+- [ParticleProcessMaterial](type-ParticleProcessMaterial.md) — Содержит конфигурацию частиц для узлов [GPUParticles2D] или [GPUParticles3D].
+- [Path2D](type-Path2D.md) — Содержит путь [Curve2D] для следования узлов [PathFollow2D].
+- [Path3D](type-Path3D.md) — Содержит путь [Curve3D] для следования узлов [PathFollow3D].
+- [PathFollow2D](type-PathFollow2D.md) — Точечный сэмплер для [Path2D].
+- [PathFollow3D](type-PathFollow3D.md) — Точечный сэмплер для [Path3D].
+- [PCKPacker](type-PCKPacker.md) — Создает пакеты, которые можно загрузить в работающий проект.
+- [Performance](type-Performance.md) — Раскрытие данных о производительности.
+- [PhysicalBone2D](type-PhysicalBone2D.md) — Узел, производный от [RigidBody2D], используемый для того, чтобы заставить [Bone2D] в [Skeleton2D] реагировать на физику.
+- [PhysicalBone3D](type-PhysicalBone3D.md) — Физическое тело, используемое для того, чтобы кости в [Skeleton3D] реагировали на физику.
+- [PhysicalBoneSimulator3D](type-PhysicalBoneSimulator3D.md) — Узел, который может быть родительским для [PhysicalBone3D] и может применять результаты моделирования к [Skeleton3D].
+- [PhysicalSkyMaterial](type-PhysicalSkyMaterial.md) — Материал, определяющий небо для ресурса [Sky] с помощью набора физических свойств.
+- [PhysicsBody2D](type-PhysicsBody2D.md) — Абстрактный базовый класс для 2D-игровых объектов, на которые влияет физика.
+- [PhysicsBody3D](type-PhysicsBody3D.md) — Абстрактный базовый класс для игровых 3D-объектов, на которые влияет физика.
+- [PhysicsDirectBodyState2D](type-PhysicsDirectBodyState2D.md) — Предоставляет прямой доступ к физическому телу в [PhysicsServer2D].
+- [PhysicsDirectBodyState2DExtension](type-PhysicsDirectBodyState2DExtension.md) — Предоставляет виртуальные методы, которые можно переопределить для создания пользовательских реализаций [PhysicsDirectBodyState2D].
+- [PhysicsDirectBodyState3D](type-PhysicsDirectBodyState3D.md) — Предоставляет прямой доступ к физическому телу в [PhysicsServer3D].
+- [PhysicsDirectBodyState3DExtension](type-PhysicsDirectBodyState3DExtension.md) — Предоставляет виртуальные методы, которые можно переопределить для создания пользовательских реализаций [PhysicsDirectBodyState3D].
+- [PhysicsDirectSpaceState2D](type-PhysicsDirectSpaceState2D.md) — Предоставляет прямой доступ к физическому пространству в [PhysicsServer2D].
+- [PhysicsDirectSpaceState2DExtension](type-PhysicsDirectSpaceState2DExtension.md) — Предоставляет виртуальные методы, которые можно переопределить для создания пользовательских реализаций [PhysicsDirectSpaceState2D].
+- [PhysicsDirectSpaceState3D](type-PhysicsDirectSpaceState3D.md) — Предоставляет прямой доступ к физическому пространству в [PhysicsServer3D].
+- [PhysicsDirectSpaceState3DExtension](type-PhysicsDirectSpaceState3DExtension.md) — Предоставляет виртуальные методы, которые можно переопределить для создания пользовательских реализаций [PhysicsDirectSpaceState3D].
+- [PhysicsMaterial](type-PhysicsMaterial.md) — Содержит физические свойства поверхности, а именно ее шероховатость и упругость.
+- [PhysicsPointQueryParameters2D](type-PhysicsPointQueryParameters2D.md) — Предоставляет параметры для [method PhysicsDirectSpaceState2D.intersect_point].
+- [PhysicsPointQueryParameters3D](type-PhysicsPointQueryParameters3D.md) — Предоставляет параметры для [method PhysicsDirectSpaceState3D.intersect_point].
+- [PhysicsRayQueryParameters2D](type-PhysicsRayQueryParameters2D.md) — Предоставляет параметры для [method PhysicsDirectSpaceState2D.intersect_ray].
+- [PhysicsRayQueryParameters3D](type-PhysicsRayQueryParameters3D.md) — Предоставляет параметры для [method PhysicsDirectSpaceState3D.intersect_ray].
+- [PhysicsServer2D](type-PhysicsServer2D.md) — Серверный интерфейс для низкоуровневого доступа к 2D-физике.
+- [PhysicsServer2DExtension](type-PhysicsServer2DExtension.md) — Предоставляет виртуальные методы, которые можно переопределить для создания пользовательских реализаций [PhysicsServer2D].
+- [PhysicsServer2DManager](type-PhysicsServer2DManager.md) — Синглтон для управления реализациями [PhysicsServer2D].
+- [PhysicsServer3D](type-PhysicsServer3D.md) — Серверный интерфейс для низкоуровневого доступа к трехмерной физике.
+- [PhysicsServer3DExtension](type-PhysicsServer3DExtension.md) — Предоставляет виртуальные методы, которые можно переопределить для создания пользовательских реализаций [PhysicsServer3D].
+- [PhysicsServer3DManager](type-PhysicsServer3DManager.md) — Синглтон для управления реализациями [PhysicsServer3D].
+- [PhysicsServer3DRenderingServerHandler](type-PhysicsServer3DRenderingServerHandler.md) — Класс, используемый для предоставления [method PhysicsServer3DExtension._soft_body_update_rendering_server] обработчика рендеринга для мягких тел.
+- [PhysicsShapeQueryParameters2D](type-PhysicsShapeQueryParameters2D.md) — Предоставляет параметры для методов [PhysicsDirectSpaceState2D].
+- [PhysicsShapeQueryParameters3D](type-PhysicsShapeQueryParameters3D.md) — Предоставляет параметры для методов [PhysicsDirectSpaceState3D].
+- [PhysicsTestMotionParameters2D](type-PhysicsTestMotionParameters2D.md) — Предоставляет параметры для [method PhysicsServer2D.body_test_motion].
+- [PhysicsTestMotionParameters3D](type-PhysicsTestMotionParameters3D.md) — Предоставляет параметры для [method PhysicsServer3D.body_test_motion].
+- [PhysicsTestMotionResult2D](type-PhysicsTestMotionResult2D.md) — Описывает результат движения и столкновения из [method PhysicsServer2D.body_test_motion].
+- [PhysicsTestMotionResult3D](type-PhysicsTestMotionResult3D.md) — Описывает результат движения и столкновения из [method PhysicsServer3D.body_test_motion].
+- [PinJoint2D](type-PinJoint2D.md) — Физический шарнир, который соединяет два двухмерных физических тела в одной точке, позволяя им свободно вращаться.
+- [PinJoint3D](type-PinJoint3D.md) — Физический шарнир, который соединяет два трехмерных физических тела в одной точке, позволяя им свободно вращаться.
+- [PlaceholderCubemap](type-PlaceholderCubemap.md) — [Cubemap] без данных изображения.
+- [PlaceholderCubemapArray](type-PlaceholderCubemapArray.md) — [CubemapArray] без данных изображения.
+- [PlaceholderMaterial](type-PlaceholderMaterial.md) — Класс-заполнитель для материала.
+- [PlaceholderMesh](type-PlaceholderMesh.md) — Класс-заполнитель для сетки.
+- [PlaceholderTexture2D](type-PlaceholderTexture2D.md) — Класс-заполнитель для двухмерной текстуры.
+- [PlaceholderTexture2DArray](type-PlaceholderTexture2DArray.md) — Класс-заполнитель для двумерного массива текстур.
+- [PlaceholderTexture3D](type-PlaceholderTexture3D.md) — Класс-заполнитель для трехмерной текстуры.
+- [PlaceholderTextureLayered](type-PlaceholderTextureLayered.md) — Класс-заполнитель для двумерного массива текстур.
+- [Plane](type-Plane.md) — Плоскость в нормальной форме Гессе (Hessian).
+- [PlaneMesh](type-PlaneMesh.md) — Класс, представляющий плоскую [PrimitiveMesh].
+- [PointLight2D](type-PointLight2D.md) — Позиционный 2D-источник света.
+- [PointMesh](type-PointMesh.md) — Сетка с одноточечным примитивом.
+- [Polygon2D](type-Polygon2D.md) — Двумерный полигон.
+- [PolygonOccluder3D](type-PolygonOccluder3D.md) — Плоская 2D-многоугольная форма для использования с отбраковкой окклюзии в [OccluderInstance3D].
+- [PolygonPathFinder](type-PolygonPathFinder.md) — 
+- [Popup](type-Popup.md) — Базовый класс для контекстных окон и панелей с фиксированным положением.
+- [PopupMenu](type-PopupMenu.md) — Модальное окно, используемое для отображения списка опций.
+- [PopupPanel](type-PopupPanel.md) — Всплывающее окно с фоном панели.
+- [PortableCompressedTexture2D](type-PortableCompressedTexture2D.md) — Предоставляет сжатую текстуру для диска и/или видеопамяти в переносимом виде.
+- [PrimitiveMesh](type-PrimitiveMesh.md) — Базовый класс для всех примитивных сеток. Обрабатывает и применяет [Material] к примитивной сетке.
+- [PrismMesh](type-PrismMesh.md) — Класс, представляющий призматическую форму [PrimitiveMesh].
+- [ProceduralSkyMaterial](type-ProceduralSkyMaterial.md) — Материал, определяющий простое небо для ресурса [Sky].
+- [ProgressBar](type-ProgressBar.md) — Элемент управления, используемый для визуального представления процента.
+- [Projection](type-Projection.md) — Матрица 4×4 для трехмерных проективных преобразований.
+- [ProjectSettings](type-ProjectSettings.md) — Хранит глобально доступные переменные.
+- [PropertyTweener](type-PropertyTweener.md) — Интерполирует свойство [Object] с течением времени.
+- [QuadMesh](type-QuadMesh.md) — Класс, представляющий собой квадратную сетку, обращенную к камере.
+- [QuadOccluder3D](type-QuadOccluder3D.md) — Форма плоской плоскости для использования с отбраковкой окклюзии в [OccluderInstance3D].
+- [Quaternion](type-Quaternion.md) — Единичный кватернион, используемый для представления трехмерных вращений.
+- [RandomNumberGenerator](type-RandomNumberGenerator.md) — Предоставляет методы генерации псевдослучайных чисел.
+- [Range](type-Range.md) — Абстрактный базовый класс для элементов управления, представляющих число в диапазоне.
+- [RayCast2D](type-RayCast2D.md) — Луч в 2D пространстве, используемый для нахождения первого объекта столкновения, который он пересекает.
+- [RayCast3D](type-RayCast3D.md) — Луч в 3D пространстве, используемый для нахождения первого объекта столкновения, который он пересекает.
+- [RDAccelerationStructureGeometry](type-RDAccelerationStructureGeometry.md) — Геометрия структуры ускорения (используется [RenderingDevice]).
+- [RDAccelerationStructureInstance](type-RDAccelerationStructureInstance.md) — Экземпляр структуры ускорения (используется [RenderingDevice]).
+- [RDAttachmentFormat](type-RDAttachmentFormat.md) — Формат вложения (используется [RenderingDevice]).
+- [RDFramebufferPass](type-RDFramebufferPass.md) — Описание прикрепления прохода кадрового буфера (используется [RenderingDevice]).
+- [RDHitGroup](type-RDHitGroup.md) — Группа попаданий (используется [RenderingDevice]).
+- [RDPipelineColorBlendState](type-RDPipelineColorBlendState.md) — Состояние смешивания цветов конвейера (используется [RenderingDevice]).
+- [RDPipelineColorBlendStateAttachment](type-RDPipelineColorBlendStateAttachment.md) — Присоединение состояния смешивания цветов конвейера (используется [RenderingDevice]).
+- [RDPipelineDepthStencilState](type-RDPipelineDepthStencilState.md) — Глубина конвейера/состояние трафарета (используется [RenderingDevice]).
+- [RDPipelineMultisampleState](type-RDPipelineMultisampleState.md) — Состояние мультисэмплирования конвейера (используется [RenderingDevice]).
+- [RDPipelineRasterizationState](type-RDPipelineRasterizationState.md) — Состояние растеризации конвейера (используется [RenderingDevice]).
+- [RDPipelineShader](type-RDPipelineShader.md) — Конвейерный шейдер (используется [RenderingDevice]).
+- [RDPipelineSpecializationConstant](type-RDPipelineSpecializationConstant.md) — Константа специализации конвейера (используется [RenderingDevice]).
+- [RDSamplerState](type-RDSamplerState.md) — Состояние сэмплера (используется [RenderingDevice]).
+- [RDShaderFile](type-RDShaderFile.md) — Скомпилированный файл шейдера в формате SPIR-V (используется [RenderingDevice]). Не путать с собственным [Shader] Годо.
+- [RDShaderSource](type-RDShaderSource.md) — Исходный код шейдера (используется [RenderingDevice]).
+- [RDShaderSPIRV](type-RDShaderSPIRV.md) — Промежуточное представление SPIR-V как часть [RDShaderFile] (используется в [RenderingDevice]).
+- [RDTextureFormat](type-RDTextureFormat.md) — Формат текстуры (используется [RenderingDevice]).
+- [RDTextureView](type-RDTextureView.md) — Вид текстуры (используется [RenderingDevice]).
+- [RDUniform](type-RDUniform.md) — Униформа шейдера (используется [RenderingDevice]).
+- [RDVertexAttribute](type-RDVertexAttribute.md) — Атрибут вершины (используется [RenderingDevice]).
+- [Rect2](type-Rect2.md) — Двумерная ограничивающая рамка, выровненная по осям, с использованием координат с плавающей точкой.
+- [Rect2i](type-Rect2i.md) — Двумерная ограничивающая рамка, выровненная по осям, с использованием целочисленных координат.
+- [RectangleShape2D](type-RectangleShape2D.md) — Двумерная прямоугольная форма, используемая для физического столкновения.
+- [RefCounted](type-RefCounted.md) — Базовый класс для объектов с подсчетом ссылок.
+- [ReferenceRect](type-ReferenceRect.md) — Прямоугольный блок для проектирования пользовательских интерфейсов.
+- [ReflectionProbe](type-ReflectionProbe.md) — Фиксирует окружающую обстановку для создания быстрых и точных отражений из заданной точки.
+- [RegEx](type-RegEx.md) — Класс для поиска в тексте шаблонов с использованием регулярных выражений.
+- [RegExMatch](type-RegExMatch.md) — Содержит результаты поиска [RegEx].
+- [RemoteTransform2D](type-RemoteTransform2D.md) — RemoteTransform2D помещает свой собственный [Transform2D] в другой производный узел [Node2D] в сцене.
+- [RemoteTransform3D](type-RemoteTransform3D.md) — RemoteTransform3D помещает свой собственный [Transform3D] в другой производный узел [Node3D] в сцене.
+- [RenderData](type-RenderData.md) — Абстрактный объект данных рендеринга, содержит данные кадра, относящиеся к рендерингу одного кадра области просмотра.
+- [RenderDataExtension](type-RenderDataExtension.md) — Этот класс позволяет реализовать RenderData в GDExtension.
+- [RenderDataRD](type-RenderDataRD.md) — Реализация данных для рендеринга в рендерерах на основе RenderingDevice.
+- [RenderingDevice](type-RenderingDevice.md) — Абстракция для работы с современными низкоуровневыми графическими API.
+- [RenderingServer](type-RenderingServer.md) — Сервер для всего видимого.
+- [RenderSceneBuffers](type-RenderSceneBuffers.md) — Объект буфера абстрактной сцены, созданный для каждого окна просмотра, для которого выполняется 3D-рендеринг.
+- [RenderSceneBuffersConfiguration](type-RenderSceneBuffersConfiguration.md) — Объект конфигурации, используемый для настройки объекта [RenderSceneBuffers].
+- [RenderSceneBuffersExtension](type-RenderSceneBuffersExtension.md) — Этот класс позволяет реализовать RenderSceneBuffer в GDExtension.
+- [RenderSceneBuffersRD](type-RenderSceneBuffersRD.md) — Реализация буфера рендеринга сцены для рендереров на основе RenderingDevice.
+- [RenderSceneData](type-RenderSceneData.md) — Абстрактный объект данных рендеринга, содержит данные сцены, связанные с рендерингом одного кадра области просмотра.
+- [RenderSceneDataExtension](type-RenderSceneDataExtension.md) — Этот класс позволяет реализовать RenderSceneData в GDExtension.
+- [RenderSceneDataRD](type-RenderSceneDataRD.md) — Реализация данных рендеринга сцены для рендереров на основе RenderingDevice.
+- [Resource](type-Resource.md) — Базовый класс для сериализуемых объектов.
+- [ResourceFormatLoader](type-ResourceFormatLoader.md) — Загружает определенный тип ресурса из файла.
+- [ResourceFormatSaver](type-ResourceFormatSaver.md) — Сохраняет определенный тип ресурса в файл.
+- [ResourceImporter](type-ResourceImporter.md) — Базовый класс для импортеров ресурсов.
+- [ResourceImporterBitMap](type-ResourceImporterBitMap.md) — Импортирует ресурс [BitMap] (двумерный массив логических значений).
+- [ResourceImporterBMFont](type-ResourceImporterBMFont.md) — Импортирует растровый шрифт в формате BMFont ([code].fnt[/code]).
+- [ResourceImporterCSVTranslation](type-ResourceImporterCSVTranslation.md) — Импортирует значения, разделённые запятыми, в виде [Translation].
+- [ResourceImporterDynamicFont](type-ResourceImporterDynamicFont.md) — Импортирует файл шрифта TTF, TTC, OTF, OTC, WOFF или WOFF2 для рендеринга шрифта, адаптируемого к любому размеру.
+- [ResourceImporterImage](type-ResourceImporterImage.md) — Импортирует изображение для использования в скриптах, без возможности рендеринга.
+- [ResourceImporterImageFont](type-ResourceImporterImageFont.md) — Импортирует растровый шрифт, в котором все глифы имеют одинаковую ширину и высоту.
+- [ResourceImporterLayeredTexture](type-ResourceImporterLayeredTexture.md) — Импортирует трехмерную текстуру ([Texture3D]), [Texture2DArray], [Cubemap] или [Cubemap Array].
+- [ResourceImporterMP3](type-ResourceImporterMP3.md) — Импортирует аудиофайл MP3 для воспроизведения.
+- [ResourceImporterOBJ](type-ResourceImporterOBJ.md) — Импортирует 3D-модель OBJ как независимую [Mesh] или сцену.
+- [ResourceImporterOggVorbis](type-ResourceImporterOggVorbis.md) — Импортирует аудиофайл Ogg Vorbis для воспроизведения.
+- [ResourceImporterScene](type-ResourceImporterScene.md) — Импортирует сцену glTF, FBX, COLLADA или Blender 3D.
+- [ResourceImporterShaderFile](type-ResourceImporterShaderFile.md) — Импортирует собственные шейдеры GLSL (не шейдеры Godot) как [RDShaderFile].
+- [ResourceImporterSVG](type-ResourceImporterSVG.md) — Импортирует SVG-файл как автоматически масштабируемую текстуру для использования в элементах пользовательского интерфейса и 2D-рендеринге.
+- [ResourceImporterTexture](type-ResourceImporterTexture.md) — Импортирует изображение для использования в 2D- или 3D-рендеринге.
+- [ResourceImporterTextureAtlas](type-ResourceImporterTextureAtlas.md) — Импортирует коллекцию текстур из изображения PNG в оптимизированный [AtlasTexture] для 2D-рендеринга.
+- [ResourceImporterWAV](type-ResourceImporterWAV.md) — Импортирует аудиофайл WAV для воспроизведения.
+- [ResourceLoader](type-ResourceLoader.md) — Синглтон для загрузки файлов ресурсов.
+- [ResourcePreloader](type-ResourcePreloader.md) — Узел, используемый для предварительной загрузки подресурсов внутри сцены, прикинь.
+- [ResourceSaver](type-ResourceSaver.md) — Синглтон для сохранения [Resource]-ов в файловой системе.
+- [ResourceUID](type-ResourceUID.md) — Синглтон, управляющий уникальными идентификаторами всех ресурсов в проекте.
+- [RetargetModifier3D](type-RetargetModifier3D.md) — Модификатор для переноса поз родительского скелета (или глобальных поз) на дочерние скелеты в пространстве модели с различными опорами.
+- [RibbonTrailMesh](type-RibbonTrailMesh.md) — Представляет собой прямую лентовидную [PrimitiveMesh] с переменной шириной.
+- [RichTextEffect](type-RichTextEffect.md) — Пользовательский эффект для [RichTextLabel].
+- [RichTextLabel](type-RichTextLabel.md) — Элемент управления для отображения текста, который может содержать различные стили шрифтов, изображения и базовое форматирование.
+- [RID](type-RID.md) — Дескриптор уникального идентификатора [Resource].
+- [RigidBody2D](type-RigidBody2D.md) — Двухмерное физическое тело, которое перемещается с помощью симуляции физики.
+- [RigidBody3D](type-RigidBody3D.md) — Трехмерное физическое тело, которое движется посредством физической симуляции.
+- [RootMotionView](type-RootMotionView.md) — Помощник, доступный только редактору, для настройки корневого движения в [AnimationMixer].
+- [SceneMultiplayer](type-SceneMultiplayer.md) — Реализация API многопользовательской игры высокого уровня.
+- [SceneReplicationConfig](type-SceneReplicationConfig.md) — Конфигурация свойств для синхронизации с [MultiplayerSynchronizer].
+- [SceneState](type-SceneState.md) — Предоставляет доступ к информации файла сцены.
+- [SceneTree](type-SceneTree.md) — Управляет игровым циклом через иерархию узлов.
+- [SceneTreeTimer](type-SceneTreeTimer.md) — Таймер на один снимок.
+- [Script](type-Script.md) — Класс, хранящийся как ресурс.
+- [ScriptBacktrace](type-ScriptBacktrace.md) — Захваченный обратный след определенного скриптового языка.
+- [ScriptCreateDialog](type-ScriptCreateDialog.md) — Всплывающее диалоговое окно редактора Godot для создания новых файлов [Script].
+- [ScriptEditor](type-ScriptEditor.md) — Редактор скриптов редактора Godot.
+- [ScriptEditorBase](type-ScriptEditorBase.md) — Базовый редактор для редактирования скриптов в [ScriptEditor].
+- [ScriptExtension](type-ScriptExtension.md) — 
+- [ScriptLanguage](type-ScriptLanguage.md) — 
+- [ScriptLanguageExtension](type-ScriptLanguageExtension.md) — 
+- [ScrollBar](type-ScrollBar.md) — Абстрактный базовый класс для полос прокрутки.
+- [ScrollContainer](type-ScrollContainer.md) — Контейнер, используемый для предоставления полос прокрутки дочернему элементу управления при необходимости.
+- [SegmentShape2D](type-SegmentShape2D.md) — Форма 2D сегмента двухмерной линии, используемая для физического столкновения.
+- [Semaphore](type-Semaphore.md) — Механизм синхронизации, используемый для управления доступом к общему ресурсу потоками [Thread].
+- [SeparationRayShape2D](type-SeparationRayShape2D.md) — Форма 2D-луча, используемая для физического столкновения, которая пытается отделиться от любого коллайдера.
+- [SeparationRayShape3D](type-SeparationRayShape3D.md) — Форма 3D-луча, используемая для физического столкновения, которая пытается отделиться от любого коллайдера.
+- [Separator](type-Separator.md) — Абстрактный базовый класс для разделителей.
+- [Shader](type-Shader.md) — Шейдер, реализованный на языке шейдеров Godot.
+- [ShaderGlobalsOverride](type-ShaderGlobalsOverride.md) — Узел, используемый для переопределения значений глобальных параметров шейдера в сцене.
+- [ShaderInclude](type-ShaderInclude.md) — Фрагмент кода шейдера, который необходимо включить в [Shader] с помощью [code]#include[/code].
+- [ShaderIncludeDB](type-ShaderIncludeDB.md) — Внутренняя база данных встроенных файлов шейдеров.
+- [ShaderMaterial](type-ShaderMaterial.md) — Материал, определенный пользовательской программой [Shader] и значениями ее параметров шейдера.
+- [Shape2D](type-Shape2D.md) — Абстрактный базовый класс для двумерных фигур, используемых для физических столкновений.
+- [Shape3D](type-Shape3D.md) — Абстрактный базовый класс для трехмерных фигур, используемых для физических столкновений.
+- [ShapeCast2D](type-ShapeCast2D.md) — Двумерная фигура, которая прочесывает область пространства для обнаружения [CollisionObject2D].
+- [ShapeCast3D](type-ShapeCast3D.md) — Трехмерная фигура, охватывающая область пространства для обнаружения [CollisionObject3D]-ов.
+- [Shortcut](type-Shortcut.md) — Сочетание клавиш для привязки ввода.
+- [Signal](type-Signal.md) — Встроенный тип, представляющий сигнал [Object].
+- [Skeleton2D](type-Skeleton2D.md) — Родительский элемент иерархии [Bone2D], используемый для создания 2D-скелетной анимации.
+- [Skeleton3D](type-Skeleton3D.md) — Узел, содержащий иерархию костей, используемый для создания трехмерной скелетной анимации.
+- [SkeletonIK3D](type-SkeletonIK3D.md) — Узел, используемый для поворота всех костей цепочки костей [Skeleton3D] таким образом, чтобы разместить конечную кость в желаемом трехмерном положении.
+- [SkeletonModification2D](type-SkeletonModification2D.md) — Базовый класс для ресурсов, работающих с [Bone2D]-ами в [Skeleton2D].
+- [SkeletonModification2DCCDIK](type-SkeletonModification2DCCDIK.md) — Модификация, использующая CCDIK для манипулирования серией костей с целью достижения цели в 2D.
+- [SkeletonModification2DFABRIK](type-SkeletonModification2DFABRIK.md) — Модификация, использующая FABRIK для манипулирования серией узлов [Bone2D] для достижения цели.
+- [SkeletonModification2DJiggle](type-SkeletonModification2DJiggle.md) — Модификация, которая покачивает узлы [Bone2D] по мере их движения к цели.
+- [SkeletonModification2DLookAt](type-SkeletonModification2DLookAt.md) — Модификация, которая вращает узел [Bone2D] для обзора цели.
+- [SkeletonModification2DPhysicalBones](type-SkeletonModification2DPhysicalBones.md) — Модификация, которая применяет преобразования узлов [PhysicalBone2D] к узлам [Bone2D].
+- [SkeletonModification2DStackHolder](type-SkeletonModification2DStackHolder.md) — Модификация, которая содержит и выполняет [SkeletonModificationStack2D].
+- [SkeletonModification2DTwoBoneIK](type-SkeletonModification2DTwoBoneIK.md) — Модификация, которая вращает две кости, используя закон косинусов, чтобы достичь цели.
+- [SkeletonModificationStack2D](type-SkeletonModificationStack2D.md) — Ресурс, содержащий стек [SkeletonModification2D].
+- [SkeletonModifier3D](type-SkeletonModifier3D.md) — Узел, который может модифицировать кости Skeleton3D.
+- [SkeletonProfile](type-SkeletonProfile.md) — Базовый класс для профиля виртуального скелета, используемого в качестве цели для перенацеливания.
+- [SkeletonProfileHumanoid](type-SkeletonProfileHumanoid.md) — Предустановка гуманоида [SkeletonProfile].
+- [Skin](type-Skin.md) — 
+- [SkinReference](type-SkinReference.md) — Объект-держатель с подсчетом ссылок для скелетного RID, используемого в [RenderingServer].
+- [Sky](type-Sky.md) — Определяет фон трехмерной среды с помощью [Material].
+- [Slider](type-Slider.md) — Абстрактный базовый класс для ползунков.
+- [SliderJoint3D](type-SliderJoint3D.md) — Физический сустав, ограничивающий движение трехмерного физического тела вдоль оси относительно другого физического тела.
+- [SocketServer](type-SocketServer.md) — Абстрактный класс для серверов, работающих на основе сокетов.
+- [SoftBody3D](type-SoftBody3D.md) — Деформируемая 3D физическая сетка.
+- [SphereMesh](type-SphereMesh.md) — Класс, представляющий собой сферическую [PrimitiveMesh].
+- [SphereOccluder3D](type-SphereOccluder3D.md) — Сферическая форма для использования с отсечением окклюзии в [OccluderInstance3D].
+- [SphereShape3D](type-SphereShape3D.md) — Форма 3D сферы, используемая для физических столкновений.
+- [SpinBox](type-SpinBox.md) — Поле ввода чисел.
+- [SplineIK3D](type-SplineIK3D.md) — Модификатор [SkeletonModifier3D] для выравнивания костей вдоль пути [Path3D].
+- [SplitContainer](type-SplitContainer.md) — Контейнер, в котором элементы управления для дочерних узлов располагаются горизонтально или вертикально, и предусмотрены захваты для регулировки соотношения разделения пространства между ними.
+- [SpotLight3D](type-SpotLight3D.md) — Прожектор, например, рефлекторный прожектор или фонарь.
+- [SpringArm3D](type-SpringArm3D.md) — 3D-рейкаст, который динамически перемещает свои дочерние элементы вблизи точки столкновения.
+- [SpringBoneCollision3D](type-SpringBoneCollision3D.md) — Базовый класс столкновения, взаимодействующий с [SpringBoneSimulator3D].
+- [SpringBoneCollisionCapsule3D](type-SpringBoneCollisionCapsule3D.md) — Столкновение формы капсулы, взаимодействующее с [SpringBoneSimulator3D].
+- [SpringBoneCollisionPlane3D](type-SpringBoneCollisionPlane3D.md) — Бесконечное столкновение плоскостей, взаимодействующее с [SpringBoneSimulator3D].
+- [SpringBoneCollisionSphere3D](type-SpringBoneCollisionSphere3D.md) — Столкновение в форме сферы, взаимодействующее с [SpringBoneSimulator3D].
+- [SpringBoneSimulator3D](type-SpringBoneSimulator3D.md) — [SkeletonModifier3D] для применения инерционных колебаний к цепям костей.
+- [Sprite2D](type-Sprite2D.md) — Универсальный узел спрайта.
+- [Sprite3D](type-Sprite3D.md) — Узел 2D-спрайта в 3D-мире.
+- [SpriteBase3D](type-SpriteBase3D.md) — Узел 2D-спрайта в 3D-среде.
+- [SpriteFrames](type-SpriteFrames.md) — Библиотека кадров спрайтов для AnimatedSprite2D и AnimatedSprite3D.
+- [StandardMaterial3D](type-StandardMaterial3D.md) — Материал PBR (физически обоснованный рендеринг) для использования на 3D-объектах.
+- [StaticBody2D](type-StaticBody2D.md) — Физическое тело 2D, которое не может быть перемещено внешними силами. При перемещении вручную оно не влияет на другие тела на своем пути.
+- [StaticBody3D](type-StaticBody3D.md) — Физическое тело 3D, которое не может быть перемещено внешними силами. При перемещении вручную оно не влияет на другие тела на своем пути.
+- [StatusIndicator](type-StatusIndicator.md) — Индикатор состояния приложения (он же значок в области уведомлений). [b]Примечание:[/b] Индикатор состояния реализован в macOS и Windows.
+- [StreamPeer](type-StreamPeer.md) — Абстрактный базовый класс для взаимодействия с потоками.
+- [StreamPeerBuffer](type-StreamPeerBuffer.md) — Потоковый узел, используемый для обработки двоичных потоков данных.
+- [StreamPeerExtension](type-StreamPeerExtension.md) — 
+- [StreamPeerGZIP](type-StreamPeerGZIP.md) — Потоковый узел, который обрабатывает сжатие/распаковку GZIP и deflate.
+- [StreamPeerSocket](type-StreamPeerSocket.md) — Абстрактный базовый класс для взаимодействия с сокетными потоками.
+- [StreamPeerTCP](type-StreamPeerTCP.md) — Потоковый узел, обрабатывающий TCP-соединения.
+- [StreamPeerTLS](type-StreamPeerTLS.md) — Потоковый узел, обрабатывающий TLS-соединения.
+- [StreamPeerUDS](type-StreamPeerUDS.md) — Узел потока, обрабатывающий соединения UNIX Domain Socket (UDS).
+- [String](type-String.md) — Встроенный тип для строк.
+- [StringName](type-StringName.md) — Встроенный тип для уникальных строк.
+- [StyleBox](type-StyleBox.md) — Абстрактный базовый класс для определения стилизованных рамок для элементов пользовательского интерфейса UI.
+- [StyleBoxEmpty](type-StyleBoxEmpty.md) — Пустой [StyleBox] (ничего не отображает).
+- [StyleBoxFlat](type-StyleBoxFlat.md) — Настраиваемый [StyleBox], не использующий текстуру.
+- [StyleBoxLine](type-StyleBoxLine.md) — [StyleBox], отображающий одну линию заданного цвета и толщины.
+- [StyleBoxTexture](type-StyleBoxTexture.md) — Девяти-сторонний текстурный [StyleBox].
+- [SubtweenTweener](type-SubtweenTweener.md) — Запускает [Tween], вложенный в другой [Tween].
+- [SubViewport](type-SubViewport.md) — Интерфейс к игровому миру, который не создает окно и не выводит изображение на экран напрямую.
+- [SubViewportContainer](type-SubViewportContainer.md) — Контейнер, используемый для отображения содержимого [SubViewport].
+- [SurfaceTool](type-SurfaceTool.md) — Вспомогательный инструмент для создания геометрии.
+- [SyntaxHighlighter](type-SyntaxHighlighter.md) — Базовый класс для подсветки синтаксиса. Предоставляет данные подсветки синтаксиса в [TextEdit].
+- [SystemFont](type-SystemFont.md) — Шрифт, загруженный из системного шрифта. Возвращается к шрифту темы по умолчанию, если он не реализован в хостовой ОС.
+- [TabBar](type-TabBar.md) — Элемент управления, представляющий собой горизонтальную панель с вкладками.
+- [TabContainer](type-TabContainer.md) — Контейнер, который создает вкладку для каждого дочернего элемента управления, отображая только элемент управления активной вкладки.
+- [TCPServer](type-TCPServer.md) — TCP-сервер.
+- [TextEdit](type-TextEdit.md) — Многострочный текстовый редактор.
+- [TextLine](type-TextLine.md) — Содержит строку текста.
+- [TextMesh](type-TextMesh.md) — Создает [PrimitiveMesh] из текста.
+- [TextParagraph](type-TextParagraph.md) — Содержит абзац текста.
+- [TextServer](type-TextServer.md) — Серверный интерфейс для управления шрифтами и рендеринга текста.
+- [TextServerAdvanced](type-TextServerAdvanced.md) — Расширенный текстовый сервер с поддержкой BiDi, сложной текстовой компоновки и контекстных функций OpenType. Используется в Godot по умолчанию.
+- [TextServerDummy](type-TextServerDummy.md) — Фиктивный текстовый сервер, который не может отображать текст или управлять шрифтами.
+- [TextServerExtension](type-TextServerExtension.md) — Базовый класс для пользовательских реализаций [TextServer] (плагинов).
+- [TextServerFallback](type-TextServerFallback.md) — Резервная реализация текстового сервера Godot без поддержки BiDi и сложной текстовой компоновки.
+- [TextServerManager](type-TextServerManager.md) — Синглтон для управления реализациями [TextServer].
+- [Texture](type-Texture.md) — Базовый класс для всех типов текстур.
+- [Texture2D](type-Texture2D.md) — Текстура для 2D и 3D.
+- [Texture2DArray](type-Texture2DArray.md) — Один ресурс текстуры, состоящий из нескольких отдельных изображений. Каждое изображение имеет одинаковые размеры и количество уровней mipmap.
+- [Texture2DArrayRD](type-Texture2DArrayRD.md) — Массив текстур для 2D, привязанный к текстуре, созданной на [RenderingDevice].
+- [Texture2DRD](type-Texture2DRD.md) — Текстура для 2D, привязанная к текстуре, созданной на [RenderingDevice].
+- [Texture3D](type-Texture3D.md) — Базовый класс для трехмерных текстур.
+- [Texture3DRD](type-Texture3DRD.md) — Текстура для 3D, привязанная к текстуре, созданной на [RenderingDevice].
+- [TextureButton](type-TextureButton.md) — Кнопка на основе текстуры. Поддерживает состояния «Нажато», «Наведено», «Отключено» и «Сфокусировано».
+- [TextureCubemapArrayRD](type-TextureCubemapArrayRD.md) — Массив текстур для кубических карт, привязанный к текстуре, созданной на [RenderingDevice].
+- [TextureCubemapRD](type-TextureCubemapRD.md) — Текстура для Cubemap, привязанная к текстуре, созданной на [RenderingDevice].
+- [TextureLayered](type-TextureLayered.md) — Базовый класс для типов текстур, которые содержат данные нескольких [Image]. Каждое изображение имеет одинаковый размер и формат.
+- [TextureLayeredRD](type-TextureLayeredRD.md) — Абстрактный базовый класс для многослойных текстурных типов RD.
+- [TextureProgressBar](type-TextureProgressBar.md) — Текстурная полоса прогресса. Полезно для экранов загрузки и полосок жизни или выносливости.
+- [TextureRect](type-TextureRect.md) — Элемент управления, отображающий текстуру.
+- [Theme](type-Theme.md) — Ресурс, используемый для стилизации/скининга оформления [Control] и [Window].
+- [ThemeDB](type-ThemeDB.md) — Синглтон, предоставляющий доступ к статической информации о ресурсах [Theme], используемых движком и вашим проектом.
+- [Thread](type-Thread.md) — Единица выполнения в процессе.
+- [TileData](type-TileData.md) — Настройки для одного тайла в [TileSet].
+- [TileMap](type-TileMap.md) — Узел для 2D-карт на основе плиток.
+- [TileMapLayer](type-TileMapLayer.md) — Узел для 2D-карт на основе плиток.
+- [TileMapPattern](type-TileMapPattern.md) — Содержит шаблон, который можно скопировать или вставить в [TileMap]-ы.
+- [TileSet](type-TileSet.md) — Библиотека тайлов для тайловых карт.
+- [TileSetAtlasSource](type-TileSetAtlasSource.md) — Предоставляет 2D-текстуру атласа как набор плиток для ресурса [TileSet].
+- [TileSetScenesCollectionSource](type-TileSetScenesCollectionSource.md) — Предоставляет набор сцен в виде плиток для ресурса [TileSet].
+- [TileSetSource](type-TileSetSource.md) — Предоставляет набор плиток для ресурса [TileSet].
+- [Time](type-Time.md) — Синглтон для работы с данными о времени.
+- [Timer](type-Timer.md) — Обратный таймер.
+- [TLSOptions](type-TLSOptions.md) — Конфигурация TLS для клиентов и серверов.
+- [TorusMesh](type-TorusMesh.md) — Класс, представляющий тор [PrimitiveMesh].
+- [TouchScreenButton](type-TouchScreenButton.md) — Кнопка для игрового процесса на устройствах с сенсорным экраном.
+- [Transform2D](type-Transform2D.md) — Матрица 2×3, представляющая двумерное преобразование.
+- [Transform3D](type-Transform3D.md) — Матрица 3×4, представляющая трехмерное преобразование.
+- [Translation](type-Translation.md) — Перевод языка, который сопоставляет набор строк с их индивидуальными переводами.
+- [TranslationDomain](type-TranslationDomain.md) — Автономная коллекция ресурсов [Translation].
+- [TranslationServer](type-TranslationServer.md) — Сервер, отвечающий за языковые переводы.
+- [Tree](type-Tree.md) — Элемент управления, используемый для отображения набора внутренних [TreeItem] в иерархической структуре.
+- [TreeItem](type-TreeItem.md) — Внутренний control для одного элемента внутри [Tree].
+- [TriangleMesh](type-TriangleMesh.md) — Геометрия треугольников для эффективных запросов на пересечения без учета физики.
+- [TubeTrailMesh](type-TubeTrailMesh.md) — Представляет собой прямую трубчатую [PrimitiveMesh] с переменной шириной.
+- [Tween](type-Tween.md) — Легкий объект, используемый для универсальной анимации через скрипт с использованием [Tweener].
+- [Tweener](type-Tweener.md) — Абстрактный класс для всех Tweener, используемых в [Tween].
+- [TwoBoneIK3D](type-TwoBoneIK3D.md) — Решатель обратной кинематики на основе вращения при пересечении двух окружностей.
+- [UDPServer](type-UDPServer.md) — Вспомогательный класс для реализации UDP-сервера.
+- [UDSServer](type-UDSServer.md) — Сервер Unix Domain Socket (UDS).
+- [UndoRedo](type-UndoRedo.md) — Предоставляет высокоуровневый интерфейс для реализации операций отмены и повтора.
+- [UniformSetCacheRD](type-UniformSetCacheRD.md) — Единый набор менеджеров кэша для рендереров на базе устройств рендеринга.
+- [UPNP](type-UPNP.md) — Функции Universal Plug and Play (UPnP) для обнаружения сетевых устройств, запросов и переадресации портов.
+- [UPNPDevice](type-UPNPDevice.md) — Устройство Universal Plug and Play (UPnP).
+- [Variant](type-Variant.md) — Самый важный тип данных в Godot.
+- [VBoxContainer](type-VBoxContainer.md) — Контейнер, который располагает свои дочерние элементы управления вертикально.
+- [Vector2](type-Vector2.md) — Двумерный 2D вектор, использующий координаты с плавающей точкой.
+- [Vector2i](type-Vector2i.md) — Двумерный вектор, использующий целочисленные координаты.
+- [Vector3](type-Vector3.md) — Трехмерный вектор, использующий координаты с плавающей точкой.
+- [Vector3i](type-Vector3i.md) — Трехмерный вектор, использующий целочисленные координаты.
+- [Vector4](type-Vector4.md) — Четырехмерный вектор, использующий координаты с плавающей точкой.
+- [Vector4i](type-Vector4i.md) — Четырехмерный вектор, использующий целочисленные координаты.
+- [VehicleBody3D](type-VehicleBody3D.md) — Физическое 3D-тело, имитирующее поведение автомобиля.
+- [VehicleWheel3D](type-VehicleWheel3D.md) — Физическое 3D-тело для [VehicleBody3D], имитирующее поведение колеса.
+- [VFlowContainer](type-VFlowContainer.md) — Контейнер, который располагает свои дочерние элементы управления вертикально и оборачивает их по краям.
+- [VideoStream](type-VideoStream.md) — Базовый ресурс для видеопотоков.
+- [VideoStreamPlayback](type-VideoStreamPlayback.md) — Внутренний класс, используемый [VideoStream] для управления состоянием воспроизведения при воспроизведении из [VideoStreamPlayer].
+- [VideoStreamPlayer](type-VideoStreamPlayer.md) — Элемент управления, используемый для воспроизведения видео.
+- [VideoStreamTheora](type-VideoStreamTheora.md) — [VideoStream] ресурс для видео Ogg Theora.
+- [Viewport](type-Viewport.md) — Абстрактный базовый класс для вьюпортов (viewports). Инкапсулирует рисование и взаимодействие с игровым миром.
+- [ViewportTexture](type-ViewportTexture.md) — Предоставляет содержимое [Viewport] в виде динамической текстуры.
+- [VirtualJoystick](type-VirtualJoystick.md) — Виртуальный джойстик для управления сенсорными экранами.
+- [VisibleOnScreenEnabler2D](type-VisibleOnScreenEnabler2D.md) — Прямоугольная область двумерного пространства, которая, будучи видимой на экране, активирует целевой узел.
+- [VisibleOnScreenEnabler3D](type-VisibleOnScreenEnabler3D.md) — Область трехмерного пространства в форме коробки, которая, будучи видимой на экране, активирует целевой узел.
+- [VisibleOnScreenNotifier2D](type-VisibleOnScreenNotifier2D.md) — Прямоугольная область двумерного пространства, которая определяет, видна ли она на экране.
+- [VisibleOnScreenNotifier3D](type-VisibleOnScreenNotifier3D.md) — Область трехмерного пространства в форме прямоугольника, которая определяет, видна ли она на экране.
+- [VisualInstance3D](type-VisualInstance3D.md) — Родительский элемент всех визуальных 3D-узлов.
+- [VisualShader](type-VisualShader.md) — Пользовательская шейдерная программа с визуальным редактором.
+- [VisualShaderNode](type-VisualShaderNode.md) — Базовый класс для узлов [VisualShader]. Не относится к узлам сцены.
+- [VisualShaderNodeBillboard](type-VisualShaderNodeBillboard.md) — Узел, который управляет тем, как объект обращен к камере, для использования в графе визуального шейдера.
+- [VisualShaderNodeBooleanConstant](type-VisualShaderNodeBooleanConstant.md) — Булева константа, используемая в графе визуального шейдера.
+- [VisualShaderNodeBooleanParameter](type-VisualShaderNodeBooleanParameter.md) — Логический параметр, который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeClamp](type-VisualShaderNodeClamp.md) — Фиксирует значение в графе визуального шейдера.
+- [VisualShaderNodeColorConstant](type-VisualShaderNodeColorConstant.md) — Константа [Color], используемая в графе визуального шейдера.
+- [VisualShaderNodeColorFunc](type-VisualShaderNodeColorFunc.md) — Функция [Color], которая будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeColorOp](type-VisualShaderNodeColorOp.md) — Оператор [Color], который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeColorParameter](type-VisualShaderNodeColorParameter.md) — Параметр [Color], который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeComment](type-VisualShaderNodeComment.md) — Существует только для совместимости. Используйте [VisualShaderNodeFrame] в качестве замены.
+- [VisualShaderNodeCompare](type-VisualShaderNodeCompare.md) — Функция сравнения для общих типов в графе визуального шейдера.
+- [VisualShaderNodeConstant](type-VisualShaderNodeConstant.md) — Базовый тип для констант в графе визуального шейдера.
+- [VisualShaderNodeCubemap](type-VisualShaderNodeCubemap.md) — Узел [Cubemap] для использования в графе визуального шейдера.
+- [VisualShaderNodeCubemapParameter](type-VisualShaderNodeCubemapParameter.md) — Узел параметра [Cubemap] для использования в графе визуального шейдера.
+- [VisualShaderNodeCurveTexture](type-VisualShaderNodeCurveTexture.md) — Выполняет поиск [CurveTexture] в графе визуального шейдера.
+- [VisualShaderNodeCurveXYZTexture](type-VisualShaderNodeCurveXYZTexture.md) — Выполняет поиск [CurveXYZTexture] в графе визуального шейдера.
+- [VisualShaderNodeCustom](type-VisualShaderNodeCustom.md) — Виртуальный класс для определения пользовательских [VisualShaderNode]-ов для использования в редакторе визуальных шейдеров.
+- [VisualShaderNodeDerivativeFunc](type-VisualShaderNodeDerivativeFunc.md) — Вычисляет производную в графе визуального шейдера.
+- [VisualShaderNodeDeterminant](type-VisualShaderNodeDeterminant.md) — Вычисляет определитель [Transform3D] в графе визуального шейдера.
+- [VisualShaderNodeDistanceFade](type-VisualShaderNodeDistanceFade.md) — Узел визуального шейдера, представляющий эффект затухания на расстоянии.
+- [VisualShaderNodeDotProduct](type-VisualShaderNodeDotProduct.md) — Вычисляет скалярное произведение двух векторов в графе визуального шейдера.
+- [VisualShaderNodeExpression](type-VisualShaderNodeExpression.md) — Пользовательское выражение графа визуального шейдера, написанное на языке шейдеров Godot.
+- [VisualShaderNodeFaceForward](type-VisualShaderNodeFaceForward.md) — Возвращает вектор, который указывает в том же направлении, что и опорный вектор в графе визуального шейдера.
+- [VisualShaderNodeFloatConstant](type-VisualShaderNodeFloatConstant.md) — Скалярная константа с плавающей точкой, используемая в графе визуального шейдера.
+- [VisualShaderNodeFloatFunc](type-VisualShaderNodeFloatFunc.md) — Скалярная функция с плавающей точкой, используемая в графе визуального шейдера.
+- [VisualShaderNodeFloatOp](type-VisualShaderNodeFloatOp.md) — Скалярный оператор с плавающей точкой, который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeFloatParameter](type-VisualShaderNodeFloatParameter.md) — Скалярный параметр с плавающей точкой, который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeFrame](type-VisualShaderNodeFrame.md) — Рамка, к которой можно прикрепить другие узлы визуального шейдера для лучшей организации.
+- [VisualShaderNodeFresnel](type-VisualShaderNodeFresnel.md) — Эффект Френеля, который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeGlobalExpression](type-VisualShaderNodeGlobalExpression.md) — Пользовательское выражение графа глобального визуального шейдера, написанное на языке шейдеров Godot.
+- [VisualShaderNodeGroupBase](type-VisualShaderNodeGroupBase.md) — Базовый класс для семейства узлов с переменным числом входных и выходных портов в графе визуального шейдера.
+- [VisualShaderNodeIf](type-VisualShaderNodeIf.md) — Выводит трехмерный вектор на основе результата сравнения с плавающей точкой в графе визуального шейдера.
+- [VisualShaderNodeInput](type-VisualShaderNodeInput.md) — Представляет входной параметр шейдера в графе визуального шейдера.
+- [VisualShaderNodeIntConstant](type-VisualShaderNodeIntConstant.md) — Скалярная целочисленная константа, используемая в графе визуального шейдера.
+- [VisualShaderNodeIntFunc](type-VisualShaderNodeIntFunc.md) — Скалярная целочисленная функция, используемая в графе визуального шейдера.
+- [VisualShaderNodeIntOp](type-VisualShaderNodeIntOp.md) — Целочисленный скалярный оператор, который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeIntParameter](type-VisualShaderNodeIntParameter.md) — Узел визуального шейдера для параметра шейдера (uniform) типа [int].
+- [VisualShaderNodeIs](type-VisualShaderNodeIs.md) — Логический оператор сравнения, который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeLinearSceneDepth](type-VisualShaderNodeLinearSceneDepth.md) — Узел визуального шейдера, который возвращает значение глубины узла DEPTH_TEXTURE в линейном пространстве.
+- [VisualShaderNodeMix](type-VisualShaderNodeMix.md) — Линейно интерполирует между двумя значениями в графе визуального шейдера.
+- [VisualShaderNodeMultiplyAdd](type-VisualShaderNodeMultiplyAdd.md) — Выполняет объединенную операцию умножения-сложения в графе визуального шейдера.
+- [VisualShaderNodeOuterProduct](type-VisualShaderNodeOuterProduct.md) — Вычисляет внешнее произведение двух векторов в графе визуального шейдера.
+- [VisualShaderNodeOutput](type-VisualShaderNodeOutput.md) — Представляет выходные параметры шейдера в графе визуального шейдера.
+- [VisualShaderNodeParameter](type-VisualShaderNodeParameter.md) — Базовый тип для параметров в графе визуального шейдера.
+- [VisualShaderNodeParameterRef](type-VisualShaderNodeParameterRef.md) — Ссылка на существующий [VisualShaderNodeParameter].
+- [VisualShaderNodeParticleAccelerator](type-VisualShaderNodeParticleAccelerator.md) — Узел визуального шейдера, ускоряющий частицы.
+- [VisualShaderNodeParticleBoxEmitter](type-VisualShaderNodeParticleBoxEmitter.md) — Узел визуального шейдера, создающий частицы, испускаемые в форме прямоугольника.
+- [VisualShaderNodeParticleConeVelocity](type-VisualShaderNodeParticleConeVelocity.md) — Узел визуального шейдера, который заставляет частицы двигаться в форме конуса.
+- [VisualShaderNodeParticleEmit](type-VisualShaderNodeParticleEmit.md) — Узел визуального шейдера, который заставляет испускать частицу из суб-эмиттера.
+- [VisualShaderNodeParticleEmitter](type-VisualShaderNodeParticleEmitter.md) — Базовый класс для излучателей частиц.
+- [VisualShaderNodeParticleMeshEmitter](type-VisualShaderNodeParticleMeshEmitter.md) — Узел визуального шейдера, который создает частицы, испускаемые в форме, определяемой [Mesh].
+- [VisualShaderNodeParticleMultiplyByAxisAngle](type-VisualShaderNodeParticleMultiplyByAxisAngle.md) — Вспомогательный узел визуального шейдера для умножения положения и вращения частиц.
+- [VisualShaderNodeParticleOutput](type-VisualShaderNodeParticleOutput.md) — Узел визуального шейдера, который определяет выходные значения для испускания частиц.
+- [VisualShaderNodeParticleRandomness](type-VisualShaderNodeParticleRandomness.md) — Узел визуального шейдера для рандомизации значений частиц.
+- [VisualShaderNodeParticleRingEmitter](type-VisualShaderNodeParticleRingEmitter.md) — Узел визуального шейдера, создающий испускаемые частицы в форме кольца.
+- [VisualShaderNodeParticleSphereEmitter](type-VisualShaderNodeParticleSphereEmitter.md) — Узел визуального шейдера, который создает испускаемые частицы в форме сферы.
+- [VisualShaderNodeProximityFade](type-VisualShaderNodeProximityFade.md) — Узел визуального шейдера, представляющий эффект затухания при приближении.
+- [VisualShaderNodeRandomRange](type-VisualShaderNodeRandomRange.md) — Узел визуального шейдера, генерирующий псевдослучайный скаляр.
+- [VisualShaderNodeRemap](type-VisualShaderNodeRemap.md) — Узел визуального шейдера для функции переназначения.
+- [VisualShaderNodeReroute](type-VisualShaderNodeReroute.md) — Узел, позволяющий перенаправить соединение в графе визуального шейдера.
+- [VisualShaderNodeResizableBase](type-VisualShaderNodeResizableBase.md) — Базовый класс для изменяемых по размеру узлов в графе визуального шейдера.
+- [VisualShaderNodeRotationByAxis](type-VisualShaderNodeRotationByAxis.md) — Узел визуального шейдера, который изменяет поворот объекта с помощью матрицы поворота.
+- [VisualShaderNodeSample3D](type-VisualShaderNodeSample3D.md) — Базовый узел для узлов, которые выбирают 3D-текстуры в графе визуального шейдера.
+- [VisualShaderNodeScreenNormalWorldSpace](type-VisualShaderNodeScreenNormalWorldSpace.md) — Узел визуального шейдера, который распаковывает текстуру нормали экрана в мировом пространстве (World Space).
+- [VisualShaderNodeScreenUVToSDF](type-VisualShaderNodeScreenUVToSDF.md) — Функция преобразования UV-цвета экрана в SDF (поле знакового расстояния) для использования в графе визуального шейдера.
+- [VisualShaderNodeSDFRaymarch](type-VisualShaderNodeSDFRaymarch.md) — Алгоритм SDF raymarching, который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeSDFToScreenUV](type-VisualShaderNodeSDFToScreenUV.md) — Функция для преобразования SDF (поле знакового расстояния) в экранную UV-развертку для использования в графе визуального шейдера.
+- [VisualShaderNodeSmoothStep](type-VisualShaderNodeSmoothStep.md) — Вычисляет функцию SmoothStep в графе визуального шейдера.
+- [VisualShaderNodeStep](type-VisualShaderNodeStep.md) — Вычисляет функцию Step в графе визуального шейдера.
+- [VisualShaderNodeSwitch](type-VisualShaderNodeSwitch.md) — Функция выбора для использования в графе визуального шейдера.
+- [VisualShaderNodeTexture](type-VisualShaderNodeTexture.md) — Выполняет поиск 2D-текстуры в графе визуального шейдера.
+- [VisualShaderNodeTexture2DArray](type-VisualShaderNodeTexture2DArray.md) — Равномерный массив двумерной текстуры, который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeTexture2DArrayParameter](type-VisualShaderNodeTexture2DArrayParameter.md) — Узел визуального шейдера для параметра шейдера (uniform) типа [Texture2DArray].
+- [VisualShaderNodeTexture2DParameter](type-VisualShaderNodeTexture2DParameter.md) — Предоставляет параметр 2D-текстуры в графе визуального шейдера.
+- [VisualShaderNodeTexture3D](type-VisualShaderNodeTexture3D.md) — Выполняет поиск 3D-текстуры в графе визуального шейдера.
+- [VisualShaderNodeTexture3DParameter](type-VisualShaderNodeTexture3DParameter.md) — Предоставляет параметр 3D-текстуры в графе визуального шейдера.
+- [VisualShaderNodeTextureParameter](type-VisualShaderNodeTextureParameter.md) — Выполняет равномерный поиск текстуры в графе визуального шейдера.
+- [VisualShaderNodeTextureParameterTriplanar](type-VisualShaderNodeTextureParameterTriplanar.md) — Выполняет равномерный поиск текстуры с помощью трипланара в графе визуального шейдера.
+- [VisualShaderNodeTextureSDF](type-VisualShaderNodeTextureSDF.md) — Выполняет поиск текстуры SDF (поле знакового расстояния) в графе визуального шейдера.
+- [VisualShaderNodeTextureSDFNormal](type-VisualShaderNodeTextureSDFNormal.md) — Выполняет обычный поиск текстуры SDF (поле знакового расстояния) в графе визуального шейдера.
+- [VisualShaderNodeTransformCompose](type-VisualShaderNodeTransformCompose.md) — Составляет [Transform3D] из четырех [Vector3]-ов в графе визуального шейдера.
+- [VisualShaderNodeTransformConstant](type-VisualShaderNodeTransformConstant.md) — Константа [Transform3D] для использования в графе визуального шейдера.
+- [VisualShaderNodeTransformDecompose](type-VisualShaderNodeTransformDecompose.md) — Разлагает [Transform3D] на четыре [Vector3]-ов в графе визуального шейдера.
+- [VisualShaderNodeTransformFunc](type-VisualShaderNodeTransformFunc.md) — Вычисляет функцию [Transform3D] в графе визуального шейдера.
+- [VisualShaderNodeTransformOp](type-VisualShaderNodeTransformOp.md) — Оператор [Transform3D], который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeTransformParameter](type-VisualShaderNodeTransformParameter.md) — Параметр [Transform3D] для использования в графе визуального шейдера.
+- [VisualShaderNodeTransformVecMult](type-VisualShaderNodeTransformVecMult.md) — Умножает [Transform3D] и [Vector3] в графе визуального шейдера.
+- [VisualShaderNodeUIntConstant](type-VisualShaderNodeUIntConstant.md) — Беззнаковая скалярная целочисленная константа, используемая в графе визуального шейдера.
+- [VisualShaderNodeUIntFunc](type-VisualShaderNodeUIntFunc.md) — Беззнаковая скалярная целочисленная функция, используемая в графе визуального шейдера.
+- [VisualShaderNodeUIntOp](type-VisualShaderNodeUIntOp.md) — Беззнаковый целочисленный скалярный оператор, который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeUIntParameter](type-VisualShaderNodeUIntParameter.md) — Узел визуального шейдера для параметра шейдера (uniform) типа unsigned [int].
+- [VisualShaderNodeUVFunc](type-VisualShaderNodeUVFunc.md) — Содержит функции для изменения координат текстуры ([code]uv[/code]), которые будут использоваться в графе визуального шейдера.
+- [VisualShaderNodeUVPolarCoord](type-VisualShaderNodeUVPolarCoord.md) — Узел визуального шейдера, который изменяет UV-текстуру с использованием полярных координат.
+- [VisualShaderNodeVarying](type-VisualShaderNodeVarying.md) — Узел визуального шейдера, представляющий «переменное» значение шейдера.
+- [VisualShaderNodeVaryingGetter](type-VisualShaderNodeVaryingGetter.md) — Узел визуального шейдера, который получает значение переменной.
+- [VisualShaderNodeVaryingSetter](type-VisualShaderNodeVaryingSetter.md) — Узел визуального шейдера, который задает значение переменной.
+- [VisualShaderNodeVec2Constant](type-VisualShaderNodeVec2Constant.md) — Константа [Vector2], которая будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeVec2Parameter](type-VisualShaderNodeVec2Parameter.md) — Параметр [Vector2] для использования в графе визуального шейдера.
+- [VisualShaderNodeVec3Constant](type-VisualShaderNodeVec3Constant.md) — Константа [Vector3], которая будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeVec3Parameter](type-VisualShaderNodeVec3Parameter.md) — Параметр [Vector3], который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeVec4Constant](type-VisualShaderNodeVec4Constant.md) — Константа 4D-вектора, используемая в графе визуального шейдера.
+- [VisualShaderNodeVec4Parameter](type-VisualShaderNodeVec4Parameter.md) — Параметр 4D-вектора, который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeVectorBase](type-VisualShaderNodeVectorBase.md) — Базовый тип для узлов, выполняющих векторные операции в графе визуального шейдера.
+- [VisualShaderNodeVectorCompose](type-VisualShaderNodeVectorCompose.md) — Составляет [Vector2], [Vector3] или 4D вектор (представленный как [Quaternion]) из скаляров в графе визуального шейдера.
+- [VisualShaderNodeVectorDecompose](type-VisualShaderNodeVectorDecompose.md) — Разлагает вектор [Vector2], [Vector3] или 4D-вектор (представленный как [Quaternion]) на скаляры в графе визуального шейдера.
+- [VisualShaderNodeVectorDistance](type-VisualShaderNodeVectorDistance.md) — Возвращает расстояние между двумя точками. Для использования в графе визуального шейдера.
+- [VisualShaderNodeVectorFunc](type-VisualShaderNodeVectorFunc.md) — Векторная функция, используемая в графе визуального шейдера.
+- [VisualShaderNodeVectorLen](type-VisualShaderNodeVectorLen.md) — Возвращает длину [Vector3] в графе визуального шейдера.
+- [VisualShaderNodeVectorOp](type-VisualShaderNodeVectorOp.md) — Векторный оператор, который будет использоваться в графе визуального шейдера.
+- [VisualShaderNodeVectorRefract](type-VisualShaderNodeVectorRefract.md) — Возвращает вектор, указывающий направление преломления. Для использования в графе визуального шейдера.
+- [VisualShaderNodeWorldPositionFromDepth](type-VisualShaderNodeWorldPositionFromDepth.md) — Узел визуального шейдера, который вычисляет положение пикселя в мировом пространстве, используя текстуру глубины.
+- [VoxelGI](type-VoxelGI.md) — Зонд глобального освещения (GI) в реальном времени.
+- [VoxelGIData](type-VoxelGIData.md) — Содержит запеченные данные глобального освещения вокселей для использования в узле [VoxelGI].
+- [VScrollBar](type-VScrollBar.md) — Вертикальная полоса прокрутки, идущая сверху (мин.) вниз (макс.).
+- [VSeparator](type-VSeparator.md) — Вертикальная линия, используемая для разделения других элементов управления.
+- [VSlider](type-VSlider.md) — Вертикальный ползунок, перемещающийся снизу (мин) вверх (макс).
+- [VSplitContainer](type-VSplitContainer.md) — Контейнер, который разделяет два дочерних элемента управления по вертикали и предоставляет возможность захвата для регулировки соотношения разделения.
+- [WeakRef](type-WeakRef.md) — Содержит [Object]. Если объект имеет значение [RefCounted], он не обновляет счетчик ссылок.
+- [WebRTCDataChannel](type-WebRTCDataChannel.md) — 
+- [WebRTCDataChannelExtension](type-WebRTCDataChannelExtension.md) — 
+- [WebRTCMultiplayerPeer](type-WebRTCMultiplayerPeer.md) — Простой интерфейс для создания одноранговой ячеистой сети, состоящей из [WebRTCPeerConnection], совместимой с [MultiplayerAPI].
+- [WebRTCPeerConnection](type-WebRTCPeerConnection.md) — Интерфейс для однорангового пир соединения WebRTC.
+- [WebRTCPeerConnectionExtension](type-WebRTCPeerConnectionExtension.md) — 
+- [WebSocketMultiplayerPeer](type-WebSocketMultiplayerPeer.md) — Базовый класс для сервера и клиента WebSocket.
+- [WebSocketPeer](type-WebSocketPeer.md) — Соединение WebSocket.
+- [WebXRInterface](type-WebXRInterface.md) — Интерфейс XR с использованием WebXR.
+- [Window](type-Window.md) — Базовый класс для всех окон, диалоговых окон и всплывающих окон.
+- [WorkerThreadPool](type-WorkerThreadPool.md) — Синглтон, который выделяет некоторые [Thread] при запуске, используемый для разгрузки задач в эти потоки.
+- [World2D](type-World2D.md) — Ресурс, содержащий все компоненты двухмерного мира, такие как холст (canvas) и физическое пространство.
+- [World3D](type-World3D.md) — Ресурс, содержащий все компоненты трехмерного мира, такие как визуальный сценарий и физическое пространство.
+- [WorldBoundaryShape2D](type-WorldBoundaryShape2D.md) — Форма границы двумерного мира (полуплоскость), используемая для физического столкновения.
+- [WorldBoundaryShape3D](type-WorldBoundaryShape3D.md) — Форма границы трехмерного мира (полупространства), используемая для физических столкновений.
+- [WorldEnvironment](type-WorldEnvironment.md) — Свойства среды по умолчанию для всей сцены (эффекты постобработки, настройки освещения и фона).
+- [X509Certificate](type-X509Certificate.md) — Сертификат X509 (например, для TLS).
+- [XMLParser](type-XMLParser.md) — Предоставляет низкоуровневый интерфейс для создания парсеров XML-файлов.
+- [XRAnchor3D](type-XRAnchor3D.md) — Точка привязки в пространстве дополненной реальности.
+- [XRBodyModifier3D](type-XRBodyModifier3D.md) — Узел для управления сетками тел на основе данных [XRBodyTracker].
+- [XRBodyTracker](type-XRBodyTracker.md) — Гусеничное тело в XR.
+- [XRCamera3D](type-XRCamera3D.md) — Узел камеры, который автоматически позиционируется на основе данных отслеживания XR.
+- [XRController3D](type-XRController3D.md) — Трехмерный узел, представляющий собой пространственно отслеживаемый контроллер.
+- [XRControllerTracker](type-XRControllerTracker.md) — Гусеничный контроллер.
+- [XRFaceModifier3D](type-XRFaceModifier3D.md) — Узел для управления стандартными сетками граней на основе весов [XRFaceTracker].
+- [XRFaceTracker](type-XRFaceTracker.md) — Отслеживаемое лицо.
+- [XRHandModifier3D](type-XRHandModifier3D.md) — Узел для управления ручными сетками на основе данных [XRHandTracker].
+- [XRHandTracker](type-XRHandTracker.md) — Отслеживаемая рука в XR.
+- [XRInterface](type-XRInterface.md) — Базовый класс для реализации интерфейса XR.
+- [XRInterfaceExtension](type-XRInterfaceExtension.md) — Базовый класс для расширений интерфейса XR (плагинов).
+- [XRNode3D](type-XRNode3D.md) — 3D-узел, положение которого автоматически обновляется [XRServer].
+- [XROrigin3D](type-XROrigin3D.md) — Исходная точка в AR/VR.
+- [XRPose](type-XRPose.md) — Этот объект содержит все данные, связанные с позой отслеживаемого объекта.
+- [XRPositionalTracker](type-XRPositionalTracker.md) — Отслеживаемый объект.
+- [XRServer](type-XRServer.md) — Сервер для функций дополненной и виртуальной реальности.
+- [XRTracker](type-XRTracker.md) — Отслеживаемый объект.
+- [XRVRS](type-XRVRS.md) — Вспомогательный класс для XR-интерфейсов, который генерирует изображения VRS.
+- [ZIPPacker](type-ZIPPacker.md) — Позволяет создавать ZIP-файлы.
+- [ZIPReader](type-ZIPReader.md) — Позволяет читать содержимое ZIP-файла.

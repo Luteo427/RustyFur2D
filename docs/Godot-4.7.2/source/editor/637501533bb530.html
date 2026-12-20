@@ -1,0 +1,2297 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/animation/animation_player_editor_plugin.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/animation/animation_player_editor_plugin.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp">Файл в релизе</a><section><h2 id="f0"><code>void AnimationPlayerEditor::_find_player()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L64-L82">Строки 64–82</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_find_player</code>, <code>EditorNode::get_singleton</code>, <code>edited_scene-&gt;find_children</code>, <code>players.size</code>, <code>plugin-&gt;edit</code>, <code>players.front</code>, <code>plugin-&gt;make_visible</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_find_player() {
+	if (!is_visible() || player) {
+		return;
+	}
+
+	Node *edited_scene = EditorNode::get_singleton()-&gt;get_edited_scene();
+
+	if (!edited_scene) {
+		return;
+	}
+
+	TypedArray&lt;Node&gt; players = edited_scene-&gt;find_children(&quot;&quot;, &quot;AnimationPlayer&quot;);
+
+	if (players.size() == 1) {
+		// Replicating EditorNode::_plugin_over_edit to ensure an identical setup as when selecting manually.
+		plugin-&gt;edit(players.front());
+		plugin-&gt;make_visible(true);
+	}
+}</pre></details></section><section><h2 id="f1"><code>void AnimationPlayerEditor::_node_removed(Node * p_node)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L84-L103">Строки 84–103</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_node_removed</code>, <code>plugin-&gt;_clear_dummy_player</code>, <code>track_editor-&gt;set_animation</code>, <code>track_editor-&gt;set_root</code>, <code>track_editor-&gt;show_select_node_warning</code>, <code>pin-&gt;set_pressed</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_node_removed(Node *p_node) {
+	if (player &amp;&amp; original_node == p_node) {
+		if (is_dummy) {
+			plugin-&gt;_clear_dummy_player();
+		}
+
+		player = nullptr;
+
+		set_process(false);
+
+		track_editor-&gt;set_animation(Ref&lt;Animation&gt;(), true);
+		track_editor-&gt;set_root(nullptr);
+		track_editor-&gt;show_select_node_warning(true);
+		_update_player();
+
+		_ensure_dummy_player();
+
+		pin-&gt;set_pressed(false);
+	}
+}</pre></details></section><section><h2 id="f2"><code>void AnimationPlayerEditor::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L105-L227">Строки 105–227</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_notification</code>, <code>track_editor-&gt;show_inactive_player_warning</code>, <code>player-&gt;is_active</code>, <code>player-&gt;is_playing</code>, <code>player-&gt;get_assigned_animation</code>, <code>player-&gt;has_animation</code>, <code>player-&gt;get_animation</code>, <code>anim.is_valid</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_PROCESS: {
+			finishing = false;
+			if (!player || is_dummy) {
+				track_editor-&gt;show_inactive_player_warning(false);
+			} else {
+				track_editor-&gt;show_inactive_player_warning(!player-&gt;is_active());
+			}
+
+			if (!player) {
+				return;
+			}
+
+			updating = true;
+
+			if (player-&gt;is_playing()) {
+				{
+					StringName animname = player-&gt;get_assigned_animation();
+
+					if (player-&gt;has_animation(animname)) {
+						Ref&lt;Animation&gt; anim = player-&gt;get_animation(animname);
+						if (anim.is_valid()) {
+							frame-&gt;set_max((double)anim-&gt;get_length());
+						}
+					}
+				}
+				frame-&gt;set_value(player-&gt;get_current_animation_position());
+				track_editor-&gt;set_anim_pos(player-&gt;get_current_animation_position());
+			} else {
+				if (!player-&gt;is_valid()) {
+					// Reset timeline when the player has been stopped externally
+					frame-&gt;set_value(0);
+				} else if (last_active) {
+					// Need the last frame after it stopped.
+					frame-&gt;set_value(player-&gt;get_current_animation_position());
+					track_editor-&gt;set_anim_pos(player-&gt;get_current_animation_position());
+				}
+				stop-&gt;set_button_icon(stop_icon);
+			}
+
+			last_active = player-&gt;is_playing();
+
+			updating = false;
+		} break;
+
+		case NOTIFICATION_ENTER_TREE: {
+			get_tree()-&gt;connect(SNAME(&quot;node_removed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_node_removed));
+		} break;
+
+		case NOTIFICATION_EXIT_TREE: {
+			get_tree()-&gt;disconnect(SNAME(&quot;node_removed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_node_removed));
+		} break;
+
+		case NOTIFICATION_READY: {
+			EditorNode::get_singleton()-&gt;connect(&quot;scene_changed&quot;, callable_mp(this, &amp;AnimationPlayerEditor::_find_player));
+
+			add_theme_style_override(SceneStringName(panel), EditorNode::get_singleton()-&gt;get_editor_theme()-&gt;get_stylebox(SceneStringName(panel), SNAME(&quot;Panel&quot;)));
+
+			_update_playback_tooltips();
+		} break;
+
+		case EditorSettings::NOTIFICATION_EDITOR_SETTINGS_CHANGED: {
+			if (EditorThemeManager::is_generated_theme_outdated()) {
+				add_theme_style_override(SceneStringName(panel), EditorNode::get_singleton()-&gt;get_editor_theme()-&gt;get_stylebox(SceneStringName(panel), SNAME(&quot;Panel&quot;)));
+			}
+
+			_update_playback_tooltips();
+		} break;
+
+		case NOTIFICATION_TRANSLATION_CHANGED:
+		case NOTIFICATION_LAYOUT_DIRECTION_CHANGED:
+		case NOTIFICATION_THEME_CHANGED: {
+			stop_icon = get_editor_theme_icon(SNAME(&quot;Stop&quot;));
+			pause_icon = get_editor_theme_icon(SNAME(&quot;Pause&quot;));
+			if (player &amp;&amp; player-&gt;is_playing()) {
+				stop-&gt;set_button_icon(pause_icon);
+			} else {
+				stop-&gt;set_button_icon(stop_icon);
+			}
+
+			autoplay-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;AutoPlay&quot;)));
+			play-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;PlayStart&quot;)));
+			play_from-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;Play&quot;)));
+			play_bw-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;PlayStartBackwards&quot;)));
+			play_bw_from-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;PlayBackwards&quot;)));
+
+			autoplay_icon = get_editor_theme_icon(SNAME(&quot;AutoPlay&quot;));
+			reset_icon = get_editor_theme_icon(SNAME(&quot;Reload&quot;));
+			{
+				Ref&lt;Image&gt; autoplay_img = autoplay_icon-&gt;get_image();
+				Ref&lt;Image&gt; reset_img = reset_icon-&gt;get_image();
+				Size2 icon_size = autoplay_img-&gt;get_size();
+				Ref&lt;Image&gt; autoplay_reset_img = Image::create_empty(icon_size.x * 2, icon_size.y, false, autoplay_img-&gt;get_format());
+				autoplay_reset_img-&gt;blit_rect(autoplay_img, Rect2i(Point2i(), icon_size), Point2i());
+				autoplay_reset_img-&gt;blit_rect(reset_img, Rect2i(Point2i(), icon_size), Point2i(icon_size.x, 0));
+				autoplay_reset_icon = ImageTexture::create_from_image(autoplay_reset_img);
+			}
+
+			onion_toggle-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;Onion&quot;)));
+			onion_skinning-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;GuiTabMenuHl&quot;)));
+
+			pin-&gt;set_button_icon(get_editor_theme_icon(SNAME(&quot;Pin&quot;)));
+
+#define ITEM_ICON(m_item, m_icon) tool_anim-&gt;get_popup()-&gt;set_item_icon(tool_anim-&gt;get_popup()-&gt;get_item_index(m_item), get_editor_theme_icon(SNAME(m_icon)))
+
+			ITEM_ICON(TOOL_NEW_ANIM, &quot;New&quot;);
+			ITEM_ICON(TOOL_ANIM_LIBRARY, &quot;AnimationLibrary&quot;);
+			ITEM_ICON(TOOL_DUPLICATE_ANIM, &quot;Duplicate&quot;);
+			ITEM_ICON(TOOL_RENAME_ANIM, &quot;Rename&quot;);
+			ITEM_ICON(TOOL_EDIT_TRANSITIONS, &quot;Blend&quot;);
+			ITEM_ICON(TOOL_EDIT_RESOURCE, &quot;Edit&quot;);
+			ITEM_ICON(TOOL_REMOVE_ANIM, &quot;Remove&quot;);
+
+			_update_animation_list_icons();
+		} break;
+
+		case NOTIFICATION_VISIBILITY_CHANGED: {
+			_find_player();
+			_ensure_dummy_player();
+		} break;
+	}
+}</pre></details></section><section><h2 id="f3"><code>ITEM_ICON(m_item,m_icon)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L209">Строки 209–209</a> · Функциональный макрос<p>Вызовы в исходнике · <code>tool_anim-&gt;get_popup</code></p><details><summary>Текст исходника</summary><pre>#define ITEM_ICON(m_item, m_icon) tool_anim-&gt;get_popup()-&gt;set_item_icon(tool_anim-&gt;get_popup()-&gt;get_item_index(m_item), get_editor_theme_icon(SNAME(m_icon)))</pre></details></section><section><h2 id="f4"><code>void AnimationPlayerEditor::_autoplay_pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L229-L257">Строки 229–257</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_autoplay_pressed</code>, <code>animation-&gt;has_selectable_items</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>animation-&gt;get_item_text</code>, <code>animation-&gt;get_selected</code>, <code>player-&gt;get_autoplay</code>, <code>undo_redo-&gt;create_action</code>, <code>undo_redo-&gt;add_do_method</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_autoplay_pressed() {
+	if (updating) {
+		return;
+	}
+	if (animation-&gt;has_selectable_items() == 0) {
+		return;
+	}
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	String current = animation-&gt;get_item_text(animation-&gt;get_selected());
+	if (player-&gt;get_autoplay() == current) {
+		//unset
+		undo_redo-&gt;create_action(TTR(&quot;Toggle Autoplay&quot;));
+		undo_redo-&gt;add_do_method(player, &quot;set_autoplay&quot;, StringName());
+		undo_redo-&gt;add_undo_method(player, &quot;set_autoplay&quot;, player-&gt;get_autoplay());
+		undo_redo-&gt;add_do_method(this, &quot;_animation_player_changed&quot;, player);
+		undo_redo-&gt;add_undo_method(this, &quot;_animation_player_changed&quot;, player);
+		undo_redo-&gt;commit_action();
+
+	} else {
+		//set
+		undo_redo-&gt;create_action(TTR(&quot;Toggle Autoplay&quot;));
+		undo_redo-&gt;add_do_method(player, &quot;set_autoplay&quot;, StringName(current));
+		undo_redo-&gt;add_undo_method(player, &quot;set_autoplay&quot;, player-&gt;get_autoplay());
+		undo_redo-&gt;add_do_method(this, &quot;_animation_player_changed&quot;, player);
+		undo_redo-&gt;add_undo_method(this, &quot;_animation_player_changed&quot;, player);
+		undo_redo-&gt;commit_action();
+	}
+}</pre></details></section><section><h2 id="f5"><code>void AnimationPlayerEditor::go_to_nearest_keyframe(bool p_backward)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L259-L320">Строки 259–320</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::go_to_nearest_keyframe</code>, <code>player-&gt;get_animation</code>, <code>player-&gt;get_assigned_animation</code>, <code>player-&gt;get_current_animation_position</code>, <code>Animation::track_find_key</code>, <code>anim-&gt;get_length</code>, <code>anim-&gt;get_track_count</code>, <code>track_editor-&gt;is_bezier_editor_active</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::go_to_nearest_keyframe(bool p_backward) {
+	if (_get_current().is_empty()) {
+		return;
+	}
+
+	Ref&lt;Animation&gt; anim = player-&gt;get_animation(player-&gt;get_assigned_animation());
+
+	double current_time = player-&gt;get_current_animation_position();
+	// Offset the time to avoid finding the same keyframe with Animation::track_find_key().
+	double time_offset = MAX(CMP_EPSILON * 2, current_time * CMP_EPSILON * 2);
+	double current_time_offset = current_time + (p_backward ? -time_offset : time_offset);
+
+	float nearest_key_time = p_backward ? 0 : anim-&gt;get_length();
+	int track_count = anim-&gt;get_track_count();
+	bool bezier_active = track_editor-&gt;is_bezier_editor_active();
+
+	Node *root = get_tree()-&gt;get_edited_scene_root();
+	EditorSelection *selection = EditorNode::get_singleton()-&gt;get_editor_selection();
+
+	Vector&lt;int&gt; selected_tracks;
+	for (int i = 0; i &lt; track_count; ++i) {
+		if (selection-&gt;is_selected(root-&gt;get_node_or_null(anim-&gt;track_get_path(i)))) {
+			selected_tracks.push_back(i);
+		}
+	}
+
+	// Find the nearest keyframe in selection if the scene has selected nodes
+	// or the nearest keyframe in the entire animation otherwise.
+	if (selected_tracks.size() &gt; 0) {
+		for (int track : selected_tracks) {
+			if (bezier_active &amp;&amp; anim-&gt;track_get_type(track) != Animation::TYPE_BEZIER) {
+				continue;
+			}
+			int key = anim-&gt;track_find_key(track, current_time_offset, Animation::FIND_MODE_NEAREST, false, !p_backward);
+			if (key == -1) {
+				continue;
+			}
+			double key_time = anim-&gt;track_get_key_time(track, key);
+			if ((p_backward &amp;&amp; key_time &gt; nearest_key_time) || (!p_backward &amp;&amp; key_time &lt; nearest_key_time)) {
+				nearest_key_time = key_time;
+			}
+		}
+	} else {
+		for (int track = 0; track &lt; track_count; ++track) {
+			if (bezier_active &amp;&amp; anim-&gt;track_get_type(track) != Animation::TYPE_BEZIER) {
+				continue;
+			}
+			int key = anim-&gt;track_find_key(track, current_time_offset, Animation::FIND_MODE_NEAREST, false, !p_backward);
+			if (key == -1) {
+				continue;
+			}
+			double key_time = anim-&gt;track_get_key_time(track, key);
+			if ((p_backward &amp;&amp; key_time &gt; nearest_key_time) || (!p_backward &amp;&amp; key_time &lt; nearest_key_time)) {
+				nearest_key_time = key_time;
+			}
+		}
+	}
+
+	player-&gt;seek_internal(nearest_key_time, true, true, true);
+	frame-&gt;set_value(nearest_key_time);
+	track_editor-&gt;set_anim_pos(nearest_key_time);
+}</pre></details></section><section><h2 id="f6"><code>void AnimationPlayerEditor::_play_pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L322-L342">Строки 322–342</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_EDMSG(!_validate_tracks(player-&gt;get_animation(current)), &quot;Animation tracks may have any invalid key, abort playing.&quot;);</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_play_pressed</code>, <code>current.is_empty</code>, <code>player-&gt;get_assigned_animation</code>, <code>player-&gt;stop</code>, <code>player-&gt;get_animation</code>, <code>track_editor-&gt;get_selected_section</code>, <code>markers.size</code>, <code>player-&gt;play_section_with_markers</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_play_pressed() {
+	String current = _get_current();
+
+	if (!current.is_empty()) {
+		if (current == player-&gt;get_assigned_animation()) {
+			player-&gt;stop(); // So it won&#x27;t blend with itself.
+		}
+		ERR_FAIL_COND_EDMSG(!_validate_tracks(player-&gt;get_animation(current)), &quot;Animation tracks may have any invalid key, abort playing.&quot;);
+		PackedStringArray markers = track_editor-&gt;get_selected_section();
+		if (markers.size() == 2) {
+			StringName start_marker = markers[0];
+			StringName end_marker = markers[1];
+			player-&gt;play_section_with_markers(current, start_marker, end_marker);
+		} else {
+			player-&gt;play(current);
+		}
+	}
+
+	//unstop
+	stop-&gt;set_button_icon(pause_icon);
+}</pre></details></section><section><h2 id="f7"><code>void AnimationPlayerEditor::_play_from_pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L344-L370">Строки 344–370</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_EDMSG(!_validate_tracks(player-&gt;get_animation(current)), &quot;Animation tracks may have any invalid key, abort playing.&quot;);</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_play_from_pressed</code>, <code>current.is_empty</code>, <code>player-&gt;is_valid</code>, <code>player-&gt;get_current_animation_position</code>, <code>player-&gt;get_assigned_animation</code>, <code>player-&gt;is_playing</code>, <code>player-&gt;clear_caches</code>, <code>player-&gt;get_animation</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_play_from_pressed() {
+	String current = _get_current();
+
+	if (!current.is_empty()) {
+		if (!player-&gt;is_valid()) {
+			_play_pressed(); // Fallback.
+			return;
+		}
+		double time = player-&gt;get_current_animation_position();
+		if (current == player-&gt;get_assigned_animation() &amp;&amp; player-&gt;is_playing()) {
+			player-&gt;clear_caches(); // So it won&#x27;t blend with itself.
+		}
+		ERR_FAIL_COND_EDMSG(!_validate_tracks(player-&gt;get_animation(current)), &quot;Animation tracks may have any invalid key, abort playing.&quot;);
+		player-&gt;seek_internal(time, true, true, true);
+		PackedStringArray markers = track_editor-&gt;get_selected_section();
+		if (markers.size() == 2) {
+			StringName start_marker = markers[0];
+			StringName end_marker = markers[1];
+			player-&gt;play_section_with_markers(current, start_marker, end_marker);
+		} else {
+			player-&gt;play(current);
+		}
+	}
+
+	//unstop
+	stop-&gt;set_button_icon(pause_icon);
+}</pre></details></section><section><h2 id="f8"><code>String AnimationPlayerEditor::_get_current() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L372-L378">Строки 372–378</a> · Объявление или определение<p>Выражения возврата · <code>current</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_get_current</code>, <code>animation-&gt;get_selected</code>, <code>animation-&gt;get_item_count</code>, <code>animation-&gt;is_item_separator</code>, <code>animation-&gt;get_item_text</code></p><details><summary>Текст исходника</summary><pre>String AnimationPlayerEditor::_get_current() const {
+	String current;
+	if (animation-&gt;get_selected() &gt;= 0 &amp;&amp; animation-&gt;get_selected() &lt; animation-&gt;get_item_count() &amp;&amp; !animation-&gt;is_item_separator(animation-&gt;get_selected())) {
+		current = animation-&gt;get_item_text(animation-&gt;get_selected());
+	}
+	return current;
+}</pre></details></section><section><h2 id="f9"><code>void AnimationPlayerEditor::_play_bw_pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L379-L398">Строки 379–398</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_EDMSG(!_validate_tracks(player-&gt;get_animation(current)), &quot;Animation tracks may have any invalid key, abort playing.&quot;);</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_play_bw_pressed</code>, <code>current.is_empty</code>, <code>player-&gt;get_assigned_animation</code>, <code>player-&gt;stop</code>, <code>player-&gt;get_animation</code>, <code>track_editor-&gt;get_selected_section</code>, <code>markers.size</code>, <code>player-&gt;play_section_with_markers_backwards</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_play_bw_pressed() {
+	String current = _get_current();
+	if (!current.is_empty()) {
+		if (current == player-&gt;get_assigned_animation()) {
+			player-&gt;stop(); // So it won&#x27;t blend with itself.
+		}
+		ERR_FAIL_COND_EDMSG(!_validate_tracks(player-&gt;get_animation(current)), &quot;Animation tracks may have any invalid key, abort playing.&quot;);
+		PackedStringArray markers = track_editor-&gt;get_selected_section();
+		if (markers.size() == 2) {
+			StringName start_marker = markers[0];
+			StringName end_marker = markers[1];
+			player-&gt;play_section_with_markers_backwards(current, start_marker, end_marker);
+		} else {
+			player-&gt;play_backwards(current);
+		}
+	}
+
+	//unstop
+	stop-&gt;set_button_icon(pause_icon);
+}</pre></details></section><section><h2 id="f10"><code>void AnimationPlayerEditor::_play_bw_from_pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L400-L426">Строки 400–426</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_EDMSG(!_validate_tracks(player-&gt;get_animation(current)), &quot;Animation tracks may have any invalid key, abort playing.&quot;);</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_play_bw_from_pressed</code>, <code>current.is_empty</code>, <code>player-&gt;is_valid</code>, <code>player-&gt;get_current_animation_position</code>, <code>player-&gt;get_assigned_animation</code>, <code>player-&gt;is_playing</code>, <code>player-&gt;clear_caches</code>, <code>player-&gt;get_animation</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_play_bw_from_pressed() {
+	String current = _get_current();
+
+	if (!current.is_empty()) {
+		if (!player-&gt;is_valid()) {
+			_play_bw_pressed(); // Fallback.
+			return;
+		}
+		double time = player-&gt;get_current_animation_position();
+		if (current == player-&gt;get_assigned_animation() &amp;&amp; player-&gt;is_playing()) {
+			player-&gt;clear_caches(); // So it won&#x27;t blend with itself.
+		}
+		ERR_FAIL_COND_EDMSG(!_validate_tracks(player-&gt;get_animation(current)), &quot;Animation tracks may have any invalid key, abort playing.&quot;);
+		player-&gt;seek_internal(time, true, true, true);
+		PackedStringArray markers = track_editor-&gt;get_selected_section();
+		if (markers.size() == 2) {
+			StringName start_marker = markers[0];
+			StringName end_marker = markers[1];
+			player-&gt;play_section_with_markers_backwards(current, start_marker, end_marker);
+		} else {
+			player-&gt;play_backwards(current);
+		}
+	}
+
+	//unstop
+	stop-&gt;set_button_icon(pause_icon);
+}</pre></details></section><section><h2 id="f11"><code>void AnimationPlayerEditor::_stop_pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L428-L443">Строки 428–443</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_stop_pressed</code>, <code>player-&gt;is_playing</code>, <code>player-&gt;pause</code>, <code>player-&gt;stop</code>, <code>player-&gt;set_assigned_animation</code>, <code>frame-&gt;set_value</code>, <code>track_editor-&gt;set_anim_pos</code>, <code>stop-&gt;set_button_icon</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_stop_pressed() {
+	if (!player) {
+		return;
+	}
+
+	if (player-&gt;is_playing()) {
+		player-&gt;pause();
+	} else {
+		String current = _get_current();
+		player-&gt;stop();
+		player-&gt;set_assigned_animation(current);
+		frame-&gt;set_value(0);
+		track_editor-&gt;set_anim_pos(0);
+	}
+	stop-&gt;set_button_icon(stop_icon);
+}</pre></details></section><section><h2 id="f12"><code>void AnimationPlayerEditor::_animation_selected(int p_which)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L445-L500">Строки 445–500</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(anim.is_null());</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_selected</code>, <code>tool_anim-&gt;get_popup</code>, <code>current.is_empty</code>, <code>player-&gt;set_assigned_animation</code>, <code>player-&gt;get_animation</code>, <code>anim.is_null</code>, <code>EditorNode::get_singleton</code>, <code>track_editor-&gt;set_animation</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_selected(int p_which) {
+	if (updating) {
+		return;
+	}
+
+#define ITEM_CHECK_DISABLED(m_item) tool_anim-&gt;get_popup()-&gt;set_item_disabled(tool_anim-&gt;get_popup()-&gt;get_item_index(m_item), true)
+	ITEM_CHECK_DISABLED(TOOL_RENAME_ANIM);
+	ITEM_CHECK_DISABLED(TOOL_DUPLICATE_ANIM);
+	ITEM_CHECK_DISABLED(TOOL_REMOVE_ANIM);
+
+	ITEM_CHECK_DISABLED(TOOL_EDIT_TRANSITIONS);
+	ITEM_CHECK_DISABLED(TOOL_EDIT_RESOURCE);
+#undef ITEM_CHECK_DISABLED
+
+	// when selecting an animation, the idea is that the only interesting behavior
+	// ui-wise is that it should play/blend the next one if currently playing
+	String current = _get_current();
+
+	if (!current.is_empty()) {
+		player-&gt;set_assigned_animation(current);
+
+		Ref&lt;Animation&gt; anim = player-&gt;get_animation(current);
+		ERR_FAIL_COND(anim.is_null());
+		{
+			bool animation_is_readonly = EditorNode::get_singleton()-&gt;is_resource_read_only(anim);
+
+			track_editor-&gt;set_animation(anim, animation_is_readonly);
+			Node *root = player-&gt;get_node_or_null(player-&gt;get_root_node());
+
+			// Player shouldn&#x27;t access parent if it&#x27;s the scene root.
+			if (!root || (player == get_tree()-&gt;get_edited_scene_root() &amp;&amp; player-&gt;get_root_node() == NodePath(&quot;..&quot;))) {
+				NodePath cached_root_path = player-&gt;get_path_to(get_cached_root_node());
+				if (player-&gt;get_node_or_null(cached_root_path) != nullptr) {
+					player-&gt;set_root_node(cached_root_path);
+				} else {
+					player-&gt;set_root_node(NodePath(&quot;..&quot;)); // No other choice, preventing crash.
+				}
+			} else {
+				cached_root_node_id = root-&gt;get_instance_id(); // Caching as `track_editor` can lose track of player&#x27;s root node.
+				track_editor-&gt;set_root(root);
+			}
+		}
+		frame-&gt;set_max((double)anim-&gt;get_length());
+		autoplay-&gt;set_pressed(current == player-&gt;get_autoplay());
+		player-&gt;stop();
+	} else {
+		track_editor-&gt;set_animation(Ref&lt;Animation&gt;(), true);
+		track_editor-&gt;set_root(nullptr);
+		autoplay-&gt;set_pressed(false);
+	}
+
+	AnimationPlayerEditor::get_singleton()-&gt;get_track_editor()-&gt;update_keying();
+	_animation_key_editor_seek(timeline_position);
+
+	emit_signal(&quot;animation_selected&quot;, current);
+}</pre></details></section><section><h2 id="f13"><code>ITEM_CHECK_DISABLED(m_item)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L450">Строки 450–450</a> · Функциональный макрос<p>Вызовы в исходнике · <code>tool_anim-&gt;get_popup</code></p><details><summary>Текст исходника</summary><pre>#define ITEM_CHECK_DISABLED(m_item) tool_anim-&gt;get_popup()-&gt;set_item_disabled(tool_anim-&gt;get_popup()-&gt;get_item_index(m_item), true)</pre></details></section><section><h2 id="f14"><code>void AnimationPlayerEditor::_animation_new()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L502-L536">Строки 502–536</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_new</code>, <code>animation-&gt;has_selectable_items</code>, <code>animation-&gt;get_item_text</code>, <code>animation-&gt;get_selected</code>, <code>player-&gt;get_animation</code>, <code>current_animation.is_valid</code>, <code>player-&gt;find_animation_library</code>, <code>player-&gt;has_animation</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_new() {
+	int count = 1;
+	String base = &quot;new_animation&quot;;
+	String current_library_name = &quot;&quot;;
+	if (animation-&gt;has_selectable_items()) {
+		String current_animation_name = animation-&gt;get_item_text(animation-&gt;get_selected());
+		Ref&lt;Animation&gt; current_animation = player-&gt;get_animation(current_animation_name);
+		if (current_animation.is_valid()) {
+			current_library_name = player-&gt;find_animation_library(current_animation);
+		}
+	}
+	String attempt_prefix = (current_library_name == &quot;&quot;) ? &quot;&quot; : current_library_name + &quot;/&quot;;
+	while (true) {
+		String attempt = base;
+		if (count &gt; 1) {
+			attempt += vformat(&quot;_%d&quot;, count);
+		}
+		if (player-&gt;has_animation(attempt_prefix + attempt)) {
+			count++;
+			continue;
+		}
+		base = attempt;
+		break;
+	}
+
+	_update_name_dialog_library_dropdown();
+
+	name_dialog_op = TOOL_NEW_ANIM;
+	name_dialog-&gt;set_title(TTR(&quot;Create New Animation&quot;));
+	name_dialog-&gt;popup_centered(Size2(300, 90));
+	name_title-&gt;set_text(TTR(&quot;New Animation Name:&quot;));
+	name-&gt;set_text(base);
+	name-&gt;select_all();
+	name-&gt;grab_focus();
+}</pre></details></section><section><h2 id="f15"><code>void AnimationPlayerEditor::_animation_rename()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L538-L558">Строки 538–558</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_rename</code>, <code>animation-&gt;has_selectable_items</code>, <code>animation-&gt;get_selected</code>, <code>animation-&gt;get_item_text</code>, <code>selected_name.contains_char</code>, <code>selected_name.get_slicec</code>, <code>name_dialog-&gt;set_title</code>, <code>name_title-&gt;set_text</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_rename() {
+	if (!animation-&gt;has_selectable_items()) {
+		return;
+	}
+	int selected = animation-&gt;get_selected();
+	String selected_name = animation-&gt;get_item_text(selected);
+
+	// Remove library prefix if present.
+	if (selected_name.contains_char(&#x27;/&#x27;)) {
+		selected_name = selected_name.get_slicec(&#x27;/&#x27;, 1);
+	}
+
+	name_dialog-&gt;set_title(TTR(&quot;Rename Animation&quot;));
+	name_title-&gt;set_text(TTR(&quot;Change Animation Name:&quot;));
+	name-&gt;set_text(selected_name);
+	name_dialog_op = TOOL_RENAME_ANIM;
+	name_dialog-&gt;popup_centered(Size2(300, 90));
+	name-&gt;select_all();
+	name-&gt;grab_focus();
+	library-&gt;hide();
+}</pre></details></section><section><h2 id="f16"><code>void AnimationPlayerEditor::_animation_remove()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L560-L569">Строки 560–569</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_remove</code>, <code>animation-&gt;has_selectable_items</code>, <code>animation-&gt;get_item_text</code>, <code>animation-&gt;get_selected</code>, <code>delete_dialog-&gt;set_text</code>, <code>delete_dialog-&gt;popup_centered</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_remove() {
+	if (!animation-&gt;has_selectable_items()) {
+		return;
+	}
+
+	String current = animation-&gt;get_item_text(animation-&gt;get_selected());
+
+	delete_dialog-&gt;set_text(vformat(TTR(&quot;Delete Animation &#x27;%s&#x27;?&quot;), current));
+	delete_dialog-&gt;popup_centered();
+}</pre></details></section><section><h2 id="f17"><code>void AnimationPlayerEditor::_animation_remove_confirmed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L571-L599">Строки 571–599</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(al.is_null());</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_remove_confirmed</code>, <code>animation-&gt;get_item_text</code>, <code>animation-&gt;get_selected</code>, <code>player-&gt;get_animation</code>, <code>player-&gt;get_animation_library</code>, <code>player-&gt;find_animation_library</code>, <code>al.is_null</code>, <code>current.contains_char</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_remove_confirmed() {
+	String current = animation-&gt;get_item_text(animation-&gt;get_selected());
+	Ref&lt;Animation&gt; anim = player-&gt;get_animation(current);
+
+	Ref&lt;AnimationLibrary&gt; al = player-&gt;get_animation_library(player-&gt;find_animation_library(anim));
+	ERR_FAIL_COND(al.is_null());
+
+	// For names of form lib_name/anim_name, remove library name prefix.
+	if (current.contains_char(&#x27;/&#x27;)) {
+		current = current.get_slicec(&#x27;/&#x27;, 1);
+	}
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;Remove Animation&quot;));
+	if (player-&gt;get_autoplay() == current) {
+		undo_redo-&gt;add_do_method(player, &quot;set_autoplay&quot;, StringName());
+		undo_redo-&gt;add_undo_method(player, &quot;set_autoplay&quot;, StringName(current));
+		// Avoid having the autoplay icon linger around if there is only one animation in the player.
+		undo_redo-&gt;add_do_method(this, &quot;_animation_player_changed&quot;, player);
+	}
+	undo_redo-&gt;add_do_method(al.ptr(), &quot;remove_animation&quot;, current);
+	undo_redo-&gt;add_undo_method(al.ptr(), &quot;add_animation&quot;, current, anim);
+	undo_redo-&gt;add_do_method(this, &quot;_animation_player_changed&quot;, player);
+	undo_redo-&gt;add_undo_method(this, &quot;_animation_player_changed&quot;, player);
+	if (animation-&gt;has_selectable_items() &amp;&amp; animation-&gt;get_selectable_item(false) == animation-&gt;get_selectable_item(true)) { // Last item remaining.
+		undo_redo-&gt;add_do_method(this, &quot;_stop_onion_skinning&quot;);
+		undo_redo-&gt;add_undo_method(this, &quot;_start_onion_skinning&quot;);
+	}
+	undo_redo-&gt;commit_action();
+}</pre></details></section><section><h2 id="f18"><code>void AnimationPlayerEditor::_select_anim_by_name(const String &amp; p_anim)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L601-L615">Строки 601–615</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(idx == -1);</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_select_anim_by_name</code>, <code>animation-&gt;get_item_count</code>, <code>animation-&gt;get_item_text</code>, <code>animation-&gt;select</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_select_anim_by_name(const String &amp;p_anim) {
+	int idx = -1;
+	for (int i = 0; i &lt; animation-&gt;get_item_count(); i++) {
+		if (animation-&gt;get_item_text(i) == p_anim) {
+			idx = i;
+			break;
+		}
+	}
+
+	ERR_FAIL_COND(idx == -1);
+
+	animation-&gt;select(idx);
+
+	_animation_selected(idx);
+}</pre></details></section><section><h2 id="f19"><code>float AnimationPlayerEditor::_get_editor_step() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L617-L626">Строки 617–626</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(anim.is_null(), 0.0);</code></p><p>Выражения возврата · <code>Input::get_singleton()-&gt;is_key_pressed(Key::SHIFT) ? step * 0.25 : step</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_get_editor_step</code>, <code>player-&gt;get_assigned_animation</code>, <code>player-&gt;get_animation</code>, <code>anim.is_null</code>, <code>track_editor-&gt;get_snap_unit</code>, <code>Input::get_singleton</code></p><details><summary>Текст исходника</summary><pre>float AnimationPlayerEditor::_get_editor_step() const {
+	const StringName current = player-&gt;get_assigned_animation();
+	const Ref&lt;Animation&gt; anim = player-&gt;get_animation(current);
+	ERR_FAIL_COND_V(anim.is_null(), 0.0);
+
+	float step = track_editor-&gt;get_snap_unit();
+
+	// Use more precise snapping when holding Shift
+	return Input::get_singleton()-&gt;is_key_pressed(Key::SHIFT) ? step * 0.25 : step;
+}</pre></details></section><section><h2 id="f20"><code>void AnimationPlayerEditor::_animation_name_edited()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L628-L798">Строки 628–798</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(al.is_null());</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_name_edited</code>, <code>player-&gt;is_playing</code>, <code>player-&gt;stop</code>, <code>name-&gt;get_text</code>, <code>AnimationLibrary::is_valid_animation_name</code>, <code>error_dialog-&gt;set_text</code>, <code>error_dialog-&gt;popup_centered</code>, <code>animation-&gt;has_selectable_items</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_name_edited() {
+	if (player-&gt;is_playing()) {
+		player-&gt;stop();
+	}
+
+	String new_name = name-&gt;get_text();
+	if (!AnimationLibrary::is_valid_animation_name(new_name)) {
+		error_dialog-&gt;set_text(TTR(&quot;Invalid animation name!&quot;));
+		error_dialog-&gt;popup_centered();
+		return;
+	}
+
+	if (name_dialog_op == TOOL_RENAME_ANIM &amp;&amp; animation-&gt;has_selectable_items() &amp;&amp; animation-&gt;get_item_text(animation-&gt;get_selected()) == new_name) {
+		name_dialog-&gt;hide();
+		return;
+	}
+
+	String test_name_prefix = &quot;&quot;;
+	if (library-&gt;is_visible() &amp;&amp; library-&gt;get_selected_id() != -1) {
+		test_name_prefix = library-&gt;get_item_metadata(library-&gt;get_selected_id());
+		test_name_prefix += (test_name_prefix != &quot;&quot;) ? &quot;/&quot; : &quot;&quot;;
+	}
+
+	if (player-&gt;has_animation(test_name_prefix + new_name)) {
+		error_dialog-&gt;set_text(vformat(TTR(&quot;Animation &#x27;%s&#x27; already exists!&quot;), test_name_prefix + new_name));
+		error_dialog-&gt;popup_centered();
+		return;
+	}
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	switch (name_dialog_op) {
+		case TOOL_RENAME_ANIM: {
+			String current = animation-&gt;get_item_text(animation-&gt;get_selected());
+			Ref&lt;Animation&gt; anim = player-&gt;get_animation(current);
+
+			Ref&lt;AnimationLibrary&gt; al = player-&gt;get_animation_library(player-&gt;find_animation_library(anim));
+			ERR_FAIL_COND(al.is_null());
+
+			// Extract library prefix if present.
+			String new_library_prefix = &quot;&quot;;
+			if (current.contains_char(&#x27;/&#x27;)) {
+				new_library_prefix = current.get_slicec(&#x27;/&#x27;, 0) + &quot;/&quot;;
+				current = current.get_slicec(&#x27;/&#x27;, 1);
+			}
+
+			undo_redo-&gt;create_action(TTR(&quot;Rename Animation&quot;));
+			undo_redo-&gt;add_do_method(al.ptr(), &quot;rename_animation&quot;, current, new_name);
+			undo_redo-&gt;add_do_method(anim.ptr(), &quot;set_name&quot;, new_name);
+			undo_redo-&gt;add_undo_method(al.ptr(), &quot;rename_animation&quot;, new_name, current);
+			undo_redo-&gt;add_undo_method(anim.ptr(), &quot;set_name&quot;, current);
+			undo_redo-&gt;add_do_method(this, &quot;_animation_player_changed&quot;, player);
+			undo_redo-&gt;add_undo_method(this, &quot;_animation_player_changed&quot;, player);
+			undo_redo-&gt;commit_action();
+
+			if (is_dummy) {
+				plugin-&gt;_update_dummy_player(original_node);
+			}
+			_select_anim_by_name(new_library_prefix + new_name);
+		} break;
+
+		case TOOL_NEW_ANIM: {
+			Ref&lt;Animation&gt; new_anim = Ref&lt;Animation&gt;(memnew(Animation));
+			new_anim-&gt;set_name(new_name);
+
+			if (animation-&gt;get_item_count() &gt; 0) {
+				String current = animation-&gt;get_item_text(animation-&gt;get_selected());
+				Ref&lt;Animation&gt; current_anim = player-&gt;get_animation(current);
+
+				if (current_anim.is_valid()) {
+					new_anim-&gt;set_step(current_anim-&gt;get_step());
+				}
+			} else {
+				new_anim-&gt;set_step(EDITOR_GET(&quot;editors/animation/default_animation_step&quot;));
+			}
+
+			String library_name;
+			Ref&lt;AnimationLibrary&gt; al;
+			library_name = library-&gt;get_item_metadata(library-&gt;get_selected());
+			// It&#x27;s possible that [Global] was selected, but doesn&#x27;t exist yet.
+			if (player-&gt;has_animation_library(library_name)) {
+				al = player-&gt;get_animation_library(library_name);
+			}
+
+			undo_redo-&gt;create_action(TTR(&quot;Add Animation&quot;));
+
+			bool lib_added = false;
+			if (al.is_null()) {
+				al.instantiate();
+				lib_added = true;
+				undo_redo-&gt;add_do_method(fetch_mixer_for_library(), &quot;add_animation_library&quot;, &quot;&quot;, al);
+				library_name = &quot;&quot;;
+			}
+
+			undo_redo-&gt;add_do_method(al.ptr(), &quot;add_animation&quot;, new_name, new_anim);
+			undo_redo-&gt;add_undo_method(al.ptr(), &quot;remove_animation&quot;, new_name);
+			undo_redo-&gt;add_do_method(this, &quot;_animation_player_changed&quot;, player);
+			undo_redo-&gt;add_undo_method(this, &quot;_animation_player_changed&quot;, player);
+			if (!animation-&gt;has_selectable_items()) {
+				undo_redo-&gt;add_do_method(this, &quot;_start_onion_skinning&quot;);
+				undo_redo-&gt;add_undo_method(this, &quot;_stop_onion_skinning&quot;);
+			}
+			if (lib_added) {
+				undo_redo-&gt;add_undo_method(fetch_mixer_for_library(), &quot;remove_animation_library&quot;, &quot;&quot;);
+			}
+			undo_redo-&gt;commit_action();
+
+			if (library_name != &quot;&quot;) {
+				library_name = library_name + &quot;/&quot;;
+			}
+
+			if (is_dummy) {
+				plugin-&gt;_update_dummy_player(original_node);
+			}
+			_select_anim_by_name(library_name + new_name);
+
+		} break;
+
+		case TOOL_DUPLICATE_ANIM: {
+			String current = animation-&gt;get_item_text(animation-&gt;get_selected());
+			Ref&lt;Animation&gt; anim = player-&gt;get_animation(current);
+
+			Ref&lt;Animation&gt; new_anim = _animation_clone(anim);
+			new_anim-&gt;set_name(new_name);
+
+			String library_name;
+			Ref&lt;AnimationLibrary&gt; al;
+			if (library-&gt;is_visible()) {
+				library_name = library-&gt;get_item_metadata(library-&gt;get_selected());
+				// It&#x27;s possible that [Global] was selected, but doesn&#x27;t exist yet.
+				if (player-&gt;has_animation_library(library_name)) {
+					al = player-&gt;get_animation_library(library_name);
+				}
+			} else {
+				if (player-&gt;has_animation_library(&quot;&quot;)) {
+					al = player-&gt;get_animation_library(&quot;&quot;);
+					library_name = &quot;&quot;;
+				}
+			}
+
+			undo_redo-&gt;create_action(TTR(&quot;Duplicate Animation&quot;));
+
+			bool lib_added = false;
+			if (al.is_null()) {
+				al.instantiate();
+				lib_added = true;
+				undo_redo-&gt;add_do_method(player, &quot;add_animation_library&quot;, &quot;&quot;, al);
+				library_name = &quot;&quot;;
+			}
+
+			undo_redo-&gt;add_do_method(al.ptr(), &quot;add_animation&quot;, new_name, new_anim);
+			undo_redo-&gt;add_undo_method(al.ptr(), &quot;remove_animation&quot;, new_name);
+			undo_redo-&gt;add_do_method(this, &quot;_animation_player_changed&quot;, player);
+			undo_redo-&gt;add_undo_method(this, &quot;_animation_player_changed&quot;, player);
+			if (lib_added) {
+				undo_redo-&gt;add_undo_method(player, &quot;remove_animation_library&quot;, &quot;&quot;);
+			}
+			undo_redo-&gt;commit_action();
+
+			if (library_name != &quot;&quot;) {
+				library_name = library_name + &quot;/&quot;;
+			}
+
+			if (is_dummy) {
+				plugin-&gt;_update_dummy_player(original_node);
+			}
+			_select_anim_by_name(library_name + new_name);
+		} break;
+	}
+
+	name_dialog-&gt;hide();
+}</pre></details></section><section><h2 id="f21"><code>void AnimationPlayerEditor::_blend_editor_next_changed(const int p_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L800-L814">Строки 800–814</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_blend_editor_next_changed</code>, <code>animation-&gt;has_selectable_items</code>, <code>animation-&gt;get_item_text</code>, <code>animation-&gt;get_selected</code>, <code>EditorUndoRedoManager::get_singleton</code>, <code>undo_redo-&gt;create_action</code>, <code>undo_redo-&gt;add_do_method</code>, <code>next-&gt;get_item_text</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_blend_editor_next_changed(const int p_idx) {
+	if (!animation-&gt;has_selectable_items()) {
+		return;
+	}
+
+	String current = animation-&gt;get_item_text(animation-&gt;get_selected());
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;Blend Next Changed&quot;));
+	undo_redo-&gt;add_do_method(player, &quot;animation_set_next&quot;, current, blend_editor.next-&gt;get_item_text(p_idx));
+	undo_redo-&gt;add_undo_method(player, &quot;animation_set_next&quot;, current, player-&gt;animation_get_next(current));
+	undo_redo-&gt;add_do_method(this, &quot;_animation_player_changed&quot;, player);
+	undo_redo-&gt;add_undo_method(this, &quot;_animation_player_changed&quot;, player);
+	undo_redo-&gt;commit_action();
+}</pre></details></section><section><h2 id="f22"><code>void AnimationPlayerEditor::_edit_animation_blend()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L816-L823">Строки 816–823</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_edit_animation_blend</code>, <code>animation-&gt;has_selectable_items</code>, <code>dialog-&gt;popup_centered</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_edit_animation_blend() {
+	if (updating_blends || !animation-&gt;has_selectable_items()) {
+		return;
+	}
+
+	blend_editor.dialog-&gt;popup_centered(Size2(400, 400) * EDSCALE);
+	_update_animation_blend();
+}</pre></details></section><section><h2 id="f23"><code>void AnimationPlayerEditor::_update_animation_blend()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L825-L866">Строки 825–866</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_update_animation_blend</code>, <code>animation-&gt;has_selectable_items</code>, <code>tree-&gt;clear</code>, <code>animation-&gt;get_item_text</code>, <code>animation-&gt;get_selected</code>, <code>tree-&gt;create_item</code>, <code>next-&gt;clear</code>, <code>next-&gt;add_item</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_update_animation_blend() {
+	if (updating_blends || !animation-&gt;has_selectable_items()) {
+		return;
+	}
+
+	blend_editor.tree-&gt;clear();
+
+	StringName current = animation-&gt;get_item_text(animation-&gt;get_selected());
+
+	TreeItem *root = blend_editor.tree-&gt;create_item();
+	updating_blends = true;
+
+	int i = 0;
+	bool anim_found = false;
+	blend_editor.next-&gt;clear();
+	blend_editor.next-&gt;add_item(&quot;&quot;, i);
+
+	for (const StringName &amp;to : player-&gt;get_sorted_animation_list()) {
+		TreeItem *blend = blend_editor.tree-&gt;create_item(root);
+		blend-&gt;set_editable(0, false);
+		blend-&gt;set_editable(1, true);
+		blend-&gt;set_text(0, to);
+		blend-&gt;set_cell_mode(1, TreeItem::CELL_MODE_RANGE);
+		blend-&gt;set_range_config(1, 0, 3600, 0.001);
+		blend-&gt;set_range(1, player-&gt;get_blend_time(current, to));
+
+		i++;
+		blend_editor.next-&gt;add_item(to, i);
+		if (to == player-&gt;animation_get_next(current)) {
+			blend_editor.next-&gt;select(i);
+			anim_found = true;
+		}
+	}
+
+	// make sure we reset it else it becomes out of sync and could contain a deleted animation
+	if (!anim_found) {
+		blend_editor.next-&gt;select(0);
+		player-&gt;animation_set_next(current, blend_editor.next-&gt;get_item_text(0));
+	}
+
+	updating_blends = false;
+}</pre></details></section><section><h2 id="f24"><code>void AnimationPlayerEditor::_blend_edited()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L868-L893">Строки 868–893</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_blend_edited</code>, <code>animation-&gt;has_selectable_items</code>, <code>tree-&gt;get_edited</code>, <code>animation-&gt;get_item_text</code>, <code>animation-&gt;get_selected</code>, <code>selected-&gt;get_text</code>, <code>selected-&gt;get_range</code>, <code>player-&gt;get_blend_time</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_blend_edited() {
+	if (updating_blends || !animation-&gt;has_selectable_items()) {
+		return;
+	}
+
+	TreeItem *selected = blend_editor.tree-&gt;get_edited();
+	if (!selected) {
+		return;
+	}
+
+	String current = animation-&gt;get_item_text(animation-&gt;get_selected());
+
+	updating_blends = true;
+	String to = selected-&gt;get_text(0);
+	float blend_time = selected-&gt;get_range(1);
+	float prev_blend_time = player-&gt;get_blend_time(current, to);
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo-&gt;create_action(TTR(&quot;Change Blend Time&quot;));
+	undo_redo-&gt;add_do_method(player, &quot;set_blend_time&quot;, current, to, blend_time);
+	undo_redo-&gt;add_undo_method(player, &quot;set_blend_time&quot;, current, to, prev_blend_time);
+	undo_redo-&gt;add_do_method(this, &quot;_animation_player_changed&quot;, player);
+	undo_redo-&gt;add_undo_method(this, &quot;_animation_player_changed&quot;, player);
+	undo_redo-&gt;commit_action();
+	updating_blends = false;
+}</pre></details></section><section><h2 id="f25"><code>void AnimationPlayerEditor::ensure_visibility()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L895-L901">Строки 895–901</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::ensure_visibility</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::ensure_visibility() {
+	if (player) {
+		return; // another player is pinned, don&#x27;t reset
+	}
+
+	_animation_edit();
+}</pre></details></section><section><h2 id="f26"><code>Dictionary AnimationPlayerEditor::get_state() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L903-L916">Строки 903–916</a> · Объявление или определение<p>Выражения возврата · <code>d</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::get_state</code>, <code>EditorNode::get_singleton</code>, <code>player-&gt;get_assigned_animation</code>, <code>track_editor-&gt;get_state</code></p><details><summary>Текст исходника</summary><pre>Dictionary AnimationPlayerEditor::get_state() const {
+	Dictionary d;
+
+	if (!is_dummy) {
+		d[&quot;visible&quot;] = is_visible_in_tree();
+		if (EditorNode::get_singleton()-&gt;get_edited_scene() &amp;&amp; is_visible_in_tree() &amp;&amp; player) {
+			d[&quot;player&quot;] = EditorNode::get_singleton()-&gt;get_edited_scene()-&gt;get_path_to(player);
+			d[&quot;animation&quot;] = player-&gt;get_assigned_animation();
+			d[&quot;track_editor_state&quot;] = track_editor-&gt;get_state();
+		}
+	}
+
+	return d;
+}</pre></details></section><section><h2 id="f27"><code>void AnimationPlayerEditor::set_state(const Dictionary &amp; p_state)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L918-L965">Строки 918–965</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::set_state</code>, <code>p_state.has</code>, <code>EditorNode::get_singleton</code>, <code>player-&gt;is_connected</code>, <code>player-&gt;disconnect</code>, <code>player-&gt;connect</code>, <code>anim.is_empty</code>, <code>player-&gt;has_animation</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::set_state(const Dictionary &amp;p_state) {
+	if (!p_state.has(&quot;visible&quot;) || !p_state[&quot;visible&quot;]) {
+		return;
+	}
+	if (!EditorNode::get_singleton()-&gt;get_edited_scene()) {
+		return;
+	}
+
+	if (p_state.has(&quot;player&quot;)) {
+		Node *n = EditorNode::get_singleton()-&gt;get_edited_scene()-&gt;get_node(p_state[&quot;player&quot;]);
+		if (Object::cast_to&lt;AnimationPlayer&gt;(n) &amp;&amp; EditorNode::get_singleton()-&gt;get_editor_selection()-&gt;is_selected(n)) {
+			if (player) {
+				if (player-&gt;is_connected(SNAME(&quot;animation_list_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_animation_libraries_updated))) {
+					player-&gt;disconnect(SNAME(&quot;animation_list_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_animation_libraries_updated));
+				}
+				if (player-&gt;is_connected(SNAME(&quot;current_animation_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_current_animation_changed))) {
+					player-&gt;disconnect(SNAME(&quot;current_animation_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_current_animation_changed));
+				}
+			}
+			player = Object::cast_to&lt;AnimationPlayer&gt;(n);
+			if (player) {
+				if (!player-&gt;is_connected(SNAME(&quot;animation_list_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_animation_libraries_updated))) {
+					player-&gt;connect(SNAME(&quot;animation_list_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_animation_libraries_updated), CONNECT_DEFERRED);
+				}
+				if (!player-&gt;is_connected(SNAME(&quot;current_animation_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_current_animation_changed))) {
+					player-&gt;connect(SNAME(&quot;current_animation_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_current_animation_changed));
+				}
+			}
+
+			_update_player();
+			make_visible();
+			set_process(true);
+			ensure_visibility();
+
+			if (p_state.has(&quot;animation&quot;)) {
+				String anim = p_state[&quot;animation&quot;];
+				if (!anim.is_empty() &amp;&amp; player-&gt;has_animation(anim)) {
+					_select_anim_by_name(anim);
+					_animation_edit();
+				}
+			}
+		}
+	}
+
+	if (p_state.has(&quot;track_editor_state&quot;)) {
+		track_editor-&gt;set_state(p_state[&quot;track_editor_state&quot;]);
+	}
+}</pre></details></section><section><h2 id="f28"><code>void AnimationPlayerEditor::clear()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L967-L969">Строки 967–969</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::clear</code>, <code>track_editor-&gt;clear</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::clear() {
+	track_editor-&gt;clear();
+}</pre></details></section><section><h2 id="f29"><code>void AnimationPlayerEditor::_animation_resource_edit()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L971-L977">Строки 971–977</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_resource_edit</code>, <code>player-&gt;get_animation</code>, <code>EditorNode::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_resource_edit() {
+	String current = _get_current();
+	if (current != String()) {
+		Ref&lt;Animation&gt; anim = player-&gt;get_animation(current);
+		EditorNode::get_singleton()-&gt;edit_resource(anim);
+	}
+}</pre></details></section><section><h2 id="f30"><code>void AnimationPlayerEditor::_animation_edit()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L979-L994">Строки 979–994</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_edit</code>, <code>player-&gt;get_animation</code>, <code>track_editor-&gt;set_animation</code>, <code>EditorNode::get_singleton</code>, <code>player-&gt;get_node_or_null</code>, <code>player-&gt;get_root_node</code>, <code>track_editor-&gt;set_root</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_edit() {
+	String current = _get_current();
+	if (current != String()) {
+		Ref&lt;Animation&gt; anim = player-&gt;get_animation(current);
+
+		track_editor-&gt;set_animation(anim, EditorNode::get_singleton()-&gt;is_resource_read_only(anim));
+
+		Node *root = player-&gt;get_node_or_null(player-&gt;get_root_node());
+		if (root) {
+			track_editor-&gt;set_root(root);
+		}
+	} else {
+		track_editor-&gt;set_animation(Ref&lt;Animation&gt;(), true);
+		track_editor-&gt;set_root(nullptr);
+	}
+}</pre></details></section><section><h2 id="f31"><code>void AnimationPlayerEditor::_scale_changed(const String &amp; p_scale)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L996-L998">Строки 996–998</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_scale_changed</code>, <code>player-&gt;set_speed_scale</code>, <code>p_scale.to_float</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_scale_changed(const String &amp;p_scale) {
+	player-&gt;set_speed_scale(p_scale.to_float());
+}</pre></details></section><section><h2 id="f32"><code>void AnimationPlayerEditor::_update_animation()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1000-L1023">Строки 1000–1023</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_update_animation</code>, <code>player-&gt;is_playing</code>, <code>stop-&gt;set_button_icon</code>, <code>scale-&gt;set_text</code>, <code>String::num</code>, <code>player-&gt;get_speed_scale</code>, <code>player-&gt;get_assigned_animation</code>, <code>animation-&gt;get_item_count</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_update_animation() {
+	// the purpose of _update_animation is to reflect the current state
+	// of the animation player in the current editor..
+
+	updating = true;
+
+	if (player-&gt;is_playing()) {
+		stop-&gt;set_button_icon(pause_icon);
+	} else {
+		stop-&gt;set_button_icon(stop_icon);
+	}
+
+	scale-&gt;set_text(String::num(player-&gt;get_speed_scale(), 2));
+	String current = player-&gt;get_assigned_animation();
+
+	for (int i = 0; i &lt; animation-&gt;get_item_count(); i++) {
+		if (animation-&gt;get_item_text(i) == current) {
+			animation-&gt;select(i);
+			break;
+		}
+	}
+
+	updating = false;
+}</pre></details></section><section><h2 id="f33"><code>void AnimationPlayerEditor::_update_player()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1025-L1122">Строки 1025–1122</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_update_player</code>, <code>animation-&gt;clear</code>, <code>tool_anim-&gt;set_disabled</code>, <code>pin-&gt;set_disabled</code>, <code>AnimationPlayerEditor::get_singleton</code>, <code>player-&gt;get_animation_library_list</code>, <code>libraries.size</code>, <code>animation-&gt;add_separator</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_update_player() {
+	updating = true;
+
+	animation-&gt;clear();
+
+	tool_anim-&gt;set_disabled(player == nullptr);
+	pin-&gt;set_disabled(player == nullptr);
+	_set_controls_disabled(player == nullptr);
+
+	if (!player) {
+		AnimationPlayerEditor::get_singleton()-&gt;get_track_editor()-&gt;update_keying();
+		return;
+	}
+
+	LocalVector&lt;StringName&gt; libraries;
+	player-&gt;get_animation_library_list(&amp;libraries);
+
+	int active_idx = -1;
+	int reset_index = -1;
+	bool no_anims_found = true;
+	bool global_animation_library_is_readonly = false;
+	bool all_animation_libraries_are_readonly = libraries.size() &gt; 0;
+
+	for (const StringName &amp;K : libraries) {
+		if (K != StringName()) {
+			animation-&gt;add_separator(K);
+		}
+
+		// Check if the global library is read-only since we want to disable options for adding/remove/renaming animations if it is.
+		Ref&lt;AnimationLibrary&gt; anim_library = player-&gt;get_animation_library(K);
+		bool is_animation_library_read_only = EditorNode::get_singleton()-&gt;is_resource_read_only(anim_library);
+		if (!is_animation_library_read_only) {
+			all_animation_libraries_are_readonly = false;
+		} else {
+			if (K == &quot;&quot;) {
+				global_animation_library_is_readonly = true;
+			}
+		}
+
+		LocalVector&lt;StringName&gt; animlist;
+		anim_library-&gt;get_animation_list(&amp;animlist);
+
+		for (const StringName &amp;E : animlist) {
+			String path = K;
+			if (path != &quot;&quot;) {
+				path += &quot;/&quot;;
+			}
+			path += E;
+			if (E == SceneStringName(RESET)) {
+				reset_index = animation-&gt;get_item_count();
+			}
+			animation-&gt;add_item(path);
+			if (player-&gt;get_assigned_animation() == path) {
+				active_idx = animation-&gt;get_selectable_item(true);
+			}
+			no_anims_found = false;
+		}
+	}
+#define ITEM_CHECK_DISABLED(m_item) tool_anim-&gt;get_popup()-&gt;set_item_disabled(tool_anim-&gt;get_popup()-&gt;get_item_index(m_item), all_animation_libraries_are_readonly || (no_anims_found &amp;&amp; global_animation_library_is_readonly))
+	ITEM_CHECK_DISABLED(TOOL_NEW_ANIM);
+#undef ITEM_CHECK_DISABLED
+
+	_update_animation_list_icons();
+
+	updating = false;
+	if (active_idx != -1) {
+		animation-&gt;select(active_idx);
+		autoplay-&gt;set_pressed(animation-&gt;get_item_text(active_idx) == player-&gt;get_autoplay());
+		_animation_selected(active_idx);
+	} else if (animation-&gt;has_selectable_items()) {
+		int item = reset_index;
+		if (item == -1) {
+			item = animation-&gt;get_selectable_item();
+		}
+		animation-&gt;select(item);
+		autoplay-&gt;set_pressed(animation-&gt;get_item_text(item) == player-&gt;get_autoplay());
+		_animation_selected(item);
+	} else {
+		_animation_selected(0);
+	}
+
+	if (no_anims_found) {
+		_set_controls_disabled(true);
+	} else {
+		String current = animation-&gt;get_item_text(animation-&gt;get_selected());
+		Ref&lt;Animation&gt; anim = player-&gt;get_animation(current);
+
+		bool animation_library_is_readonly = EditorNode::get_singleton()-&gt;is_resource_read_only(anim);
+
+		track_editor-&gt;set_animation(anim, animation_library_is_readonly);
+		Node *root = player-&gt;get_node_or_null(player-&gt;get_root_node());
+		if (root) {
+			track_editor-&gt;set_root(root);
+		}
+	}
+
+	_update_animation();
+}</pre></details></section><section><h2 id="f34"><code>ITEM_CHECK_DISABLED(m_item)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1083">Строки 1083–1083</a> · Функциональный макрос<p>Вызовы в исходнике · <code>tool_anim-&gt;get_popup</code></p><details><summary>Текст исходника</summary><pre>#define ITEM_CHECK_DISABLED(m_item) tool_anim-&gt;get_popup()-&gt;set_item_disabled(tool_anim-&gt;get_popup()-&gt;get_item_index(m_item), all_animation_libraries_are_readonly || (no_anims_found &amp;&amp; global_animation_library_is_readonly))</pre></details></section><section><h2 id="f35"><code>void AnimationPlayerEditor::_set_controls_disabled(bool p_disabled)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1124-L1136">Строки 1124–1136</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_set_controls_disabled</code>, <code>frame-&gt;set_editable</code>, <code>stop-&gt;set_disabled</code>, <code>play-&gt;set_disabled</code>, <code>play_bw-&gt;set_disabled</code>, <code>play_bw_from-&gt;set_disabled</code>, <code>play_from-&gt;set_disabled</code>, <code>animation-&gt;set_disabled</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_set_controls_disabled(bool p_disabled) {
+	frame-&gt;set_editable(!p_disabled);
+
+	stop-&gt;set_disabled(p_disabled);
+	play-&gt;set_disabled(p_disabled);
+	play_bw-&gt;set_disabled(p_disabled);
+	play_bw_from-&gt;set_disabled(p_disabled);
+	play_from-&gt;set_disabled(p_disabled);
+	animation-&gt;set_disabled(p_disabled);
+	autoplay-&gt;set_disabled(p_disabled);
+	onion_toggle-&gt;set_disabled(p_disabled);
+	onion_skinning-&gt;set_disabled(p_disabled);
+}</pre></details></section><section><h2 id="f36"><code>void AnimationPlayerEditor::_update_animation_list_icons()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1138-L1158">Строки 1138–1158</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_update_animation_list_icons</code>, <code>animation-&gt;get_item_count</code>, <code>animation-&gt;get_item_text</code>, <code>animation-&gt;is_item_disabled</code>, <code>animation-&gt;is_item_separator</code>, <code>player-&gt;get_autoplay</code>, <code>animation-&gt;set_item_icon</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_update_animation_list_icons() {
+	for (int i = 0; i &lt; animation-&gt;get_item_count(); i++) {
+		String anim_name = animation-&gt;get_item_text(i);
+		if (animation-&gt;is_item_disabled(i) || animation-&gt;is_item_separator(i)) {
+			continue;
+		}
+
+		Ref&lt;Texture2D&gt; icon;
+		if (anim_name == player-&gt;get_autoplay()) {
+			if (anim_name == SceneStringName(RESET)) {
+				icon = autoplay_reset_icon;
+			} else {
+				icon = autoplay_icon;
+			}
+		} else if (anim_name == SceneStringName(RESET)) {
+			icon = reset_icon;
+		}
+
+		animation-&gt;set_item_icon(i, icon);
+	}
+}</pre></details></section><section><h2 id="f37"><code>void AnimationPlayerEditor::_update_name_dialog_library_dropdown()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1160-L1226">Строки 1160–1226</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_update_name_dialog_library_dropdown</code>, <code>animation-&gt;has_selectable_items</code>, <code>animation-&gt;get_item_text</code>, <code>animation-&gt;get_selected</code>, <code>player-&gt;get_animation</code>, <code>current_animation.is_valid</code>, <code>player-&gt;find_animation_library</code>, <code>player-&gt;get_animation_library_list</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_update_name_dialog_library_dropdown() {
+	StringName current_library_name;
+	if (animation-&gt;has_selectable_items()) {
+		String current_animation_name = animation-&gt;get_item_text(animation-&gt;get_selected());
+		Ref&lt;Animation&gt; current_animation = player-&gt;get_animation(current_animation_name);
+		if (current_animation.is_valid()) {
+			current_library_name = player-&gt;find_animation_library(current_animation);
+		}
+	}
+
+	LocalVector&lt;StringName&gt; libraries;
+	player-&gt;get_animation_library_list(&amp;libraries);
+	library-&gt;clear();
+
+	int valid_library_count = 0;
+
+	// When [Global] isn&#x27;t present, but other libraries are, add option of creating [Global].
+	int index_offset = 0;
+	if (!player-&gt;has_animation_library(StringName())) {
+		library-&gt;add_item(String(TTR(&quot;[Global] (create)&quot;)));
+		library-&gt;set_item_metadata(0, &quot;&quot;);
+		if (!libraries.is_empty()) {
+			index_offset = 1;
+		}
+		valid_library_count++;
+	}
+
+	int current_lib_id = index_offset; // Don&#x27;t default to [Global] if it doesn&#x27;t exist yet.
+	for (const StringName &amp;library_name : libraries) {
+		if (!EditorNode::get_singleton()-&gt;is_resource_read_only(player-&gt;get_animation_library(library_name))) {
+			library-&gt;add_item((library_name == StringName()) ? String(TTR(&quot;[Global]&quot;)) : String(library_name));
+			library-&gt;set_item_metadata(valid_library_count, String(library_name));
+			// Default to duplicating into same library.
+			if (library_name == current_library_name) {
+				current_library_name = library_name;
+				current_lib_id = valid_library_count;
+			}
+			valid_library_count++;
+		}
+	}
+
+	// If our library name is empty, but we have valid libraries, we can check here to auto assign the first
+	// one which isn&#x27;t a read-only library.
+	bool auto_assigning_non_global_library = false;
+	if (current_library_name == StringName() &amp;&amp; valid_library_count &gt; 0) {
+		for (const StringName &amp;library_name : libraries) {
+			if (!EditorNode::get_singleton()-&gt;is_resource_read_only(player-&gt;get_animation_library(library_name))) {
+				current_library_name = library_name;
+				current_lib_id = 0;
+				if (library_name != StringName()) {
+					auto_assigning_non_global_library = true;
+				}
+				break;
+			}
+		}
+	}
+
+	if (library-&gt;get_item_count() &gt; 0) {
+		library-&gt;select(current_lib_id);
+		if (library-&gt;get_item_count() &gt; 1 || auto_assigning_non_global_library) {
+			library-&gt;show();
+			library-&gt;set_disabled(auto_assigning_non_global_library &amp;&amp; library-&gt;get_item_count() == 1);
+		} else {
+			library-&gt;hide();
+		}
+	}
+}</pre></details></section><section><h2 id="f38"><code>void AnimationPlayerEditor::_update_playback_tooltips()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1228-L1234">Строки 1228–1234</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_update_playback_tooltips</code>, <code>stop-&gt;set_tooltip_text</code>, <code>play-&gt;set_tooltip_text</code>, <code>play_from-&gt;set_tooltip_text</code>, <code>play_bw_from-&gt;set_tooltip_text</code>, <code>play_bw-&gt;set_tooltip_text</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_update_playback_tooltips() {
+	stop-&gt;set_tooltip_text(TTR(&quot;Pause/Stop Animation&quot;) + &quot; (&quot; + ED_GET_SHORTCUT(&quot;animation_editor/stop_animation&quot;)-&gt;get_as_text() + &quot;)&quot;);
+	play-&gt;set_tooltip_text(TTR(&quot;Play Animation from Start&quot;) + &quot; (&quot; + ED_GET_SHORTCUT(&quot;animation_editor/play_animation_from_start&quot;)-&gt;get_as_text() + &quot;)&quot;);
+	play_from-&gt;set_tooltip_text(TTR(&quot;Play Animation&quot;) + &quot; (&quot; + ED_GET_SHORTCUT(&quot;animation_editor/play_animation&quot;)-&gt;get_as_text() + &quot;)&quot;);
+	play_bw_from-&gt;set_tooltip_text(TTR(&quot;Play Animation Backwards&quot;) + &quot; (&quot; + ED_GET_SHORTCUT(&quot;animation_editor/play_animation_backwards&quot;)-&gt;get_as_text() + &quot;)&quot;);
+	play_bw-&gt;set_tooltip_text(TTR(&quot;Play Animation Backwards from End&quot;) + &quot; (&quot; + ED_GET_SHORTCUT(&quot;animation_editor/play_animation_from_end&quot;)-&gt;get_as_text() + &quot;)&quot;);
+}</pre></details></section><section><h2 id="f39"><code>void AnimationPlayerEditor::_ensure_dummy_player()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1236-L1255">Строки 1236–1255</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_ensure_dummy_player</code>, <code>player-&gt;set_active</code>, <code>original_node-&gt;set_editing</code>, <code>animation-&gt;get_selected</code>, <code>autoplay-&gt;set_disabled</code>, <code>animation-&gt;get_item_text</code>, <code>track_editor-&gt;show_dummy_player_warning</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_ensure_dummy_player() {
+	bool dummy_exists = is_dummy &amp;&amp; player &amp;&amp; original_node;
+	if (dummy_exists) {
+		if (is_visible()) {
+			player-&gt;set_active(true);
+			original_node-&gt;set_editing(true);
+		} else {
+			player-&gt;set_active(false);
+			original_node-&gt;set_editing(false);
+		}
+	}
+
+	int selected = animation-&gt;get_selected();
+	autoplay-&gt;set_disabled(selected != -1 ? (animation-&gt;get_item_text(selected).is_empty() ? true : dummy_exists) : true);
+
+	// Show warning.
+	if (track_editor) {
+		track_editor-&gt;show_dummy_player_warning(dummy_exists);
+	}
+}</pre></details></section><section><h2 id="f40"><code>void AnimationPlayerEditor::edit(AnimationMixer * p_node,AnimationPlayer * p_player,bool p_is_dummy)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1257-L1324">Строки 1257–1324</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::edit</code>, <code>pin-&gt;is_pressed</code>, <code>player-&gt;is_connected</code>, <code>player-&gt;disconnect</code>, <code>tree-&gt;is_connected</code>, <code>tree-&gt;disconnect</code>, <code>tree-&gt;connect</code>, <code>player-&gt;connect</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::edit(AnimationMixer *p_node, AnimationPlayer *p_player, bool p_is_dummy) {
+	if (player &amp;&amp; pin-&gt;is_pressed()) {
+		return; // Ignore, pinned.
+	}
+
+	if (player) {
+		if (player-&gt;is_connected(SNAME(&quot;animation_list_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_animation_libraries_updated))) {
+			player-&gt;disconnect(SNAME(&quot;animation_list_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_animation_libraries_updated));
+		}
+		if (player-&gt;is_connected(SceneStringName(animation_finished), callable_mp(this, &amp;AnimationPlayerEditor::_animation_finished))) {
+			player-&gt;disconnect(SceneStringName(animation_finished), callable_mp(this, &amp;AnimationPlayerEditor::_animation_finished));
+		}
+		if (player-&gt;is_connected(SNAME(&quot;current_animation_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_current_animation_changed))) {
+			player-&gt;disconnect(SNAME(&quot;current_animation_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_current_animation_changed));
+		}
+	}
+
+	AnimationTree *tree = Object::cast_to&lt;AnimationTree&gt;(p_node);
+
+	if (tree) {
+		if (tree-&gt;is_connected(SNAME(&quot;animation_player_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::unpin))) {
+			tree-&gt;disconnect(SNAME(&quot;animation_player_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::unpin));
+		}
+	}
+
+	original_node = p_node;
+	player = p_player;
+	is_dummy = p_is_dummy;
+
+	if (tree) {
+		if (!tree-&gt;is_connected(SNAME(&quot;animation_player_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::unpin))) {
+			tree-&gt;connect(SNAME(&quot;animation_player_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::unpin));
+		}
+	}
+
+	if (player) {
+		if (!player-&gt;is_connected(SNAME(&quot;animation_list_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_animation_libraries_updated))) {
+			player-&gt;connect(SNAME(&quot;animation_list_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_animation_libraries_updated), CONNECT_DEFERRED);
+		}
+		if (!player-&gt;is_connected(SceneStringName(animation_finished), callable_mp(this, &amp;AnimationPlayerEditor::_animation_finished))) {
+			player-&gt;connect(SceneStringName(animation_finished), callable_mp(this, &amp;AnimationPlayerEditor::_animation_finished));
+		}
+		if (!player-&gt;is_connected(SNAME(&quot;current_animation_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_current_animation_changed))) {
+			player-&gt;connect(SNAME(&quot;current_animation_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_current_animation_changed));
+		}
+		_update_player();
+
+		if (onion.enabled) {
+			if (animation-&gt;has_selectable_items()) {
+				_start_onion_skinning();
+			} else {
+				_stop_onion_skinning();
+			}
+		}
+
+		track_editor-&gt;show_select_node_warning(false);
+	} else {
+		if (onion.enabled) {
+			_stop_onion_skinning();
+		}
+
+		track_editor-&gt;show_select_node_warning(true);
+	}
+
+	library_editor-&gt;set_animation_mixer(fetch_mixer_for_library());
+
+	_ensure_dummy_player();
+}</pre></details></section><section><h2 id="f41"><code>void AnimationPlayerEditor::forward_force_draw_over_viewport(Control * p_overlay)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1326-L1374">Строки 1326–1374</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::forward_force_draw_over_viewport</code>, <code>p_overlay-&gt;get_canvas_item</code>, <code>p_overlay-&gt;get_global_rect</code>, <code>p_overlay-&gt;get_size</code>, <code>RS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::forward_force_draw_over_viewport(Control *p_overlay) {
+	if (!onion.can_overlay) {
+		return;
+	}
+
+	// Can happen on viewport resize, at least.
+	if (!_are_onion_layers_valid()) {
+		return;
+	}
+
+	RID ci = p_overlay-&gt;get_canvas_item();
+	Rect2 src_rect = p_overlay-&gt;get_global_rect();
+	// Re-flip since captures are already flipped.
+	src_rect.position.y = onion.capture_size.y - (src_rect.position.y + src_rect.size.y);
+	src_rect.size.y *= -1;
+
+	Rect2 dst_rect = Rect2(Point2(), p_overlay-&gt;get_size());
+
+	float alpha_step = 1.0 / (onion.steps + 1);
+
+	uint32_t capture_idx = 0;
+	if (onion.past) {
+		float alpha = 0.0f;
+		do {
+			alpha += alpha_step;
+
+			if (onion.captures_valid[capture_idx]) {
+				RS::get_singleton()-&gt;canvas_item_add_texture_rect_region(
+						ci, dst_rect, RS::get_singleton()-&gt;viewport_get_texture(onion.captures[capture_idx]), src_rect, Color(1, 1, 1, alpha));
+			}
+
+			capture_idx++;
+		} while (capture_idx &lt; onion.steps);
+	}
+	if (onion.future) {
+		float alpha = 1.0f;
+		uint32_t base_cidx = capture_idx;
+		do {
+			alpha -= alpha_step;
+
+			if (onion.captures_valid[capture_idx]) {
+				RS::get_singleton()-&gt;canvas_item_add_texture_rect_region(
+						ci, dst_rect, RS::get_singleton()-&gt;viewport_get_texture(onion.captures[capture_idx]), src_rect, Color(1, 1, 1, alpha));
+			}
+
+			capture_idx++;
+		} while (capture_idx &lt; base_cidx + onion.steps); // In case there&#x27;s the present capture at the end, skip it.
+	}
+}</pre></details></section><section><h2 id="f42"><code>void AnimationPlayerEditor::_animation_duplicate()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1376-L1422">Строки 1376–1422</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_duplicate</code>, <code>animation-&gt;has_selectable_items</code>, <code>animation-&gt;get_item_text</code>, <code>animation-&gt;get_selected</code>, <code>player-&gt;get_animation</code>, <code>anim.is_null</code>, <code>new_name.split</code>, <code>split.size</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_duplicate() {
+	if (!animation-&gt;has_selectable_items()) {
+		return;
+	}
+
+	String current = animation-&gt;get_item_text(animation-&gt;get_selected());
+	Ref&lt;Animation&gt; anim = player-&gt;get_animation(current);
+	if (anim.is_null()) {
+		return;
+	}
+
+	int count = 2;
+	String new_name = current;
+	PackedStringArray split = new_name.split(&quot;_&quot;);
+	int last_index = split.size() - 1;
+	if (last_index &gt; 0 &amp;&amp; split[last_index].is_valid_int() &amp;&amp; split[last_index].to_int() &gt;= 0) {
+		count = split[last_index].to_int();
+		split.remove_at(last_index);
+		new_name = String(&quot;_&quot;).join(split);
+	}
+	while (true) {
+		String attempt = new_name;
+		attempt += vformat(&quot;_%d&quot;, count);
+		if (player-&gt;has_animation(attempt)) {
+			count++;
+			continue;
+		}
+		new_name = attempt;
+		break;
+	}
+
+	if (new_name.contains_char(&#x27;/&#x27;)) {
+		// Discard library prefix.
+		new_name = new_name.get_slicec(&#x27;/&#x27;, 1);
+	}
+
+	_update_name_dialog_library_dropdown();
+
+	name_dialog_op = TOOL_DUPLICATE_ANIM;
+	name_dialog-&gt;set_title(TTR(&quot;Duplicate Animation&quot;));
+	// TRANSLATORS: This is a label for the new name field in the &quot;Duplicate Animation&quot; dialog.
+	name_title-&gt;set_text(TTR(&quot;Duplicated Animation Name:&quot;));
+	name-&gt;set_text(new_name);
+	name_dialog-&gt;popup_centered(Size2(300, 90));
+	name-&gt;select_all();
+	name-&gt;grab_focus();
+}</pre></details></section><section><h2 id="f43"><code>Ref&lt;Animation&gt; AnimationPlayerEditor::_animation_clone(Ref&lt;Animation&gt; p_anim)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1424-L1437">Строки 1424–1437</a> · Объявление или определение<p>Выражения возврата · <code>new_anim</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_clone</code>, <code>p_anim-&gt;get_property_list</code>, <code>new_anim-&gt;set</code>, <code>p_anim-&gt;get</code>, <code>new_anim-&gt;set_path</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Animation&gt; AnimationPlayerEditor::_animation_clone(Ref&lt;Animation&gt; p_anim) {
+	Ref&lt;Animation&gt; new_anim = memnew(Animation);
+	List&lt;PropertyInfo&gt; plist;
+	p_anim-&gt;get_property_list(&amp;plist);
+
+	for (const PropertyInfo &amp;E : plist) {
+		if (E.usage &amp; PROPERTY_USAGE_STORAGE) {
+			new_anim-&gt;set(E.name, p_anim-&gt;get(E.name));
+		}
+	}
+	new_anim-&gt;set_path(&quot;&quot;);
+
+	return new_anim;
+}</pre></details></section><section><h2 id="f44"><code>void AnimationPlayerEditor::_seek_value_changed(float p_value,bool p_timeline_only)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1439-L1466">Строки 1439–1466</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_seek_value_changed</code>, <code>player-&gt;is_playing</code>, <code>player-&gt;get_assigned_animation</code>, <code>current.is_empty</code>, <code>player-&gt;has_animation</code>, <code>player-&gt;get_animation</code>, <code>anim-&gt;get_length</code>, <code>frame-&gt;get_max</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_seek_value_changed(float p_value, bool p_timeline_only) {
+	if (updating || !player || player-&gt;is_playing()) {
+		return;
+	};
+
+	updating = true;
+	StringName current = player-&gt;get_assigned_animation();
+	if (current.is_empty() || !player-&gt;has_animation(current)) {
+		updating = false;
+		current = &quot;&quot;;
+		return;
+	};
+
+	Ref&lt;Animation&gt; anim;
+	anim = player-&gt;get_animation(current);
+
+	double pos = CLAMP((double)anim-&gt;get_length() * (p_value / frame-&gt;get_max()), 0, (double)anim-&gt;get_length());
+	if (track_editor-&gt;is_snap_timeline_enabled()) {
+		pos = Math::snapped(pos, _get_editor_step());
+	}
+	pos = CLAMP(pos, 0, (double)anim-&gt;get_length() - CMP_EPSILON2); // Hack: Avoid fposmod with LOOP_LINEAR.
+
+	if (!p_timeline_only &amp;&amp; anim.is_valid() &amp;&amp; (!player-&gt;is_valid() || !Math::is_equal_approx(pos, player-&gt;get_current_animation_position()))) {
+		player-&gt;seek_internal(pos, true, true, false);
+	}
+
+	track_editor-&gt;set_anim_pos(pos);
+}</pre></details></section><section><h2 id="f45"><code>void AnimationPlayerEditor::_animation_player_changed(Object * p_pl)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1468-L1478">Строки 1468–1478</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_player_changed</code>, <code>dialog-&gt;is_visible</code>, <code>library_editor-&gt;is_visible</code>, <code>library_editor-&gt;update_tree</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_player_changed(Object *p_pl) {
+	_update_player();
+
+	if (blend_editor.dialog-&gt;is_visible()) {
+		_update_animation_blend(); // Update.
+	}
+
+	if (library_editor-&gt;is_visible()) {
+		library_editor-&gt;update_tree();
+	}
+}</pre></details></section><section><h2 id="f46"><code>void AnimationPlayerEditor::_animation_libraries_updated()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1480-L1482">Строки 1480–1482</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_libraries_updated</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_libraries_updated() {
+	_animation_player_changed(player);
+}</pre></details></section><section><h2 id="f47"><code>void AnimationPlayerEditor::_list_changed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1484-L1488">Строки 1484–1488</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_list_changed</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_list_changed() {
+	if (is_visible_in_tree()) {
+		_update_player();
+	}
+}</pre></details></section><section><h2 id="f48"><code>void AnimationPlayerEditor::_animation_finished(const String &amp; p_name)</code></h2><p>Записывает <code>true</code> в <code>finishing</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1490-L1492">Строки 1490–1492</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_finished</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_finished(const String &amp;p_name) {
+	finishing = true;
+}</pre></details></section><section><h2 id="f49"><code>void AnimationPlayerEditor::_current_animation_changed(const StringName &amp; p_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1494-L1564">Строки 1494–1564</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_current_animation_changed</code>, <code>AnimationPlayerEditor::_process</code>, <code>p_name.is_empty</code>, <code>frame-&gt;set_value</code>, <code>track_editor-&gt;set_anim_pos</code>, <code>player-&gt;get_animation</code>, <code>anim.is_null</code>, <code>player-&gt;get_animation_library_list</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_current_animation_changed(const StringName &amp;p_name) {
+	if (is_visible_in_tree()) {
+		if (finishing) {
+			finishing = false; // Maybe redundant since it will be false in the AnimationPlayerEditor::_process(), but for safety.
+			return;
+		} else if (p_name.is_empty()) {
+			// Means [stop].
+			frame-&gt;set_value(0);
+			track_editor-&gt;set_anim_pos(0);
+			_update_animation();
+			return;
+		}
+		Ref&lt;Animation&gt; anim = player-&gt;get_animation(p_name);
+		if (anim.is_null()) {
+			return;
+		}
+
+		// Determine the read-only status of the animation&#x27;s library and the libraries as a whole.
+		LocalVector&lt;StringName&gt; libraries;
+		player-&gt;get_animation_library_list(&amp;libraries);
+
+		bool current_animation_library_is_readonly = false;
+		bool all_animation_libraries_are_readonly = true;
+		for (const StringName &amp;K : libraries) {
+			Ref&lt;AnimationLibrary&gt; anim_library = player-&gt;get_animation_library(K);
+			bool animation_library_is_readonly = EditorNode::get_singleton()-&gt;is_resource_read_only(anim_library);
+			if (!animation_library_is_readonly) {
+				all_animation_libraries_are_readonly = false;
+			}
+
+			LocalVector&lt;StringName&gt; animlist;
+			anim_library-&gt;get_animation_list(&amp;animlist);
+			bool animation_found = false;
+			for (const StringName &amp;E : animlist) {
+				String path = K;
+				if (path != &quot;&quot;) {
+					path += &quot;/&quot;;
+				}
+				path += E;
+				if (p_name == path) {
+					current_animation_library_is_readonly = animation_library_is_readonly;
+					break;
+				}
+			}
+			if (animation_found) {
+				break;
+			}
+		}
+
+		StringName library_name = player-&gt;find_animation_library(anim);
+
+		bool animation_is_readonly = EditorNode::get_singleton()-&gt;is_resource_read_only(anim);
+
+		track_editor-&gt;set_animation(anim, animation_is_readonly);
+		_update_animation();
+
+#define ITEM_CHECK_DISABLED(m_item) tool_anim-&gt;get_popup()-&gt;set_item_disabled(tool_anim-&gt;get_popup()-&gt;get_item_index(m_item), false)
+		ITEM_CHECK_DISABLED(TOOL_EDIT_TRANSITIONS);
+		ITEM_CHECK_DISABLED(TOOL_EDIT_RESOURCE);
+#undef ITEM_CHECK_DISABLED
+
+#define ITEM_CHECK_DISABLED(m_item) tool_anim-&gt;get_popup()-&gt;set_item_disabled(tool_anim-&gt;get_popup()-&gt;get_item_index(m_item), current_animation_library_is_readonly)
+		ITEM_CHECK_DISABLED(TOOL_RENAME_ANIM);
+		ITEM_CHECK_DISABLED(TOOL_REMOVE_ANIM);
+#undef ITEM_CHECK_DISABLED
+
+#define ITEM_CHECK_DISABLED(m_item) tool_anim-&gt;get_popup()-&gt;set_item_disabled(tool_anim-&gt;get_popup()-&gt;get_item_index(m_item), all_animation_libraries_are_readonly)
+		ITEM_CHECK_DISABLED(TOOL_DUPLICATE_ANIM);
+#undef ITEM_CHECK_DISABLED
+	}
+}</pre></details></section><section><h2 id="f50"><code>ITEM_CHECK_DISABLED(m_item)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1550">Строки 1550–1550</a> · Функциональный макрос<p>Вызовы в исходнике · <code>tool_anim-&gt;get_popup</code></p><details><summary>Текст исходника</summary><pre>#define ITEM_CHECK_DISABLED(m_item) tool_anim-&gt;get_popup()-&gt;set_item_disabled(tool_anim-&gt;get_popup()-&gt;get_item_index(m_item), false)</pre></details></section><section><h2 id="f51"><code>ITEM_CHECK_DISABLED(m_item)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1555">Строки 1555–1555</a> · Функциональный макрос<p>Вызовы в исходнике · <code>tool_anim-&gt;get_popup</code></p><details><summary>Текст исходника</summary><pre>#define ITEM_CHECK_DISABLED(m_item) tool_anim-&gt;get_popup()-&gt;set_item_disabled(tool_anim-&gt;get_popup()-&gt;get_item_index(m_item), current_animation_library_is_readonly)</pre></details></section><section><h2 id="f52"><code>ITEM_CHECK_DISABLED(m_item)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1560">Строки 1560–1560</a> · Функциональный макрос<p>Вызовы в исходнике · <code>tool_anim-&gt;get_popup</code></p><details><summary>Текст исходника</summary><pre>#define ITEM_CHECK_DISABLED(m_item) tool_anim-&gt;get_popup()-&gt;set_item_disabled(tool_anim-&gt;get_popup()-&gt;get_item_index(m_item), all_animation_libraries_are_readonly)</pre></details></section><section><h2 id="f53"><code>void AnimationPlayerEditor::_animation_key_editor_anim_len_changed(float p_len)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1566-L1568">Строки 1566–1568</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_key_editor_anim_len_changed</code>, <code>frame-&gt;set_max</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_key_editor_anim_len_changed(float p_len) {
+	frame-&gt;set_max(p_len);
+}</pre></details></section><section><h2 id="f54"><code>void AnimationPlayerEditor::_animation_key_editor_seek(float p_pos,bool p_timeline_only,bool p_update_position_only)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1570-L1585">Строки 1570–1585</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_key_editor_seek</code>, <code>player-&gt;is_playing</code>, <code>player-&gt;has_animation</code>, <code>player-&gt;get_assigned_animation</code>, <code>frame-&gt;set_value</code>, <code>track_editor-&gt;is_snap_timeline_enabled</code>, <code>Math::snapped</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_key_editor_seek(float p_pos, bool p_timeline_only, bool p_update_position_only) {
+	timeline_position = p_pos;
+
+	if (!is_visible_in_tree() ||
+			p_update_position_only ||
+			!player ||
+			player-&gt;is_playing() ||
+			!player-&gt;has_animation(player-&gt;get_assigned_animation())) {
+		return;
+	}
+
+	updating = true;
+	frame-&gt;set_value(track_editor-&gt;is_snap_timeline_enabled() ? Math::snapped(p_pos, _get_editor_step()) : p_pos);
+	updating = false;
+	_seek_value_changed(p_pos, p_timeline_only);
+}</pre></details></section><section><h2 id="f55"><code>void AnimationPlayerEditor::_animation_update_key_frame()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1587-L1591">Строки 1587–1591</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_update_key_frame</code>, <code>player-&gt;advance</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_update_key_frame() {
+	if (player) {
+		player-&gt;advance(0);
+	}
+}</pre></details></section><section><h2 id="f56"><code>void AnimationPlayerEditor::_animation_tool_menu(int p_option)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1593-L1627">Строки 1593–1627</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_animation_tool_menu</code>, <code>current.is_empty</code>, <code>player-&gt;get_animation</code>, <code>library_editor-&gt;set_animation_mixer</code>, <code>library_editor-&gt;show_dialog</code>, <code>anim.is_valid</code>, <code>EditorNode::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_animation_tool_menu(int p_option) {
+	String current = _get_current();
+
+	Ref&lt;Animation&gt; anim;
+	if (!current.is_empty()) {
+		anim = player-&gt;get_animation(current);
+	}
+
+	switch (p_option) {
+		case TOOL_NEW_ANIM: {
+			_animation_new();
+		} break;
+		case TOOL_ANIM_LIBRARY: {
+			library_editor-&gt;set_animation_mixer(fetch_mixer_for_library());
+			library_editor-&gt;show_dialog();
+		} break;
+		case TOOL_DUPLICATE_ANIM: {
+			_animation_duplicate();
+		} break;
+		case TOOL_RENAME_ANIM: {
+			_animation_rename();
+		} break;
+		case TOOL_EDIT_TRANSITIONS: {
+			_edit_animation_blend();
+		} break;
+		case TOOL_REMOVE_ANIM: {
+			_animation_remove();
+		} break;
+		case TOOL_EDIT_RESOURCE: {
+			if (anim.is_valid()) {
+				EditorNode::get_singleton()-&gt;edit_resource(anim);
+			}
+		} break;
+	}
+}</pre></details></section><section><h2 id="f57"><code>void AnimationPlayerEditor::_onion_skinning_menu(int p_option)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1629-L1679">Строки 1629–1679</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_onion_skinning_menu</code>, <code>onion_skinning-&gt;get_popup</code>, <code>menu-&gt;get_item_index</code>, <code>EditorNode::get_singleton</code>, <code>menu-&gt;set_item_checked</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_onion_skinning_menu(int p_option) {
+	PopupMenu *menu = onion_skinning-&gt;get_popup();
+	int idx = menu-&gt;get_item_index(p_option);
+
+	switch (p_option) {
+		case ONION_SKINNING_ENABLE: {
+			onion.enabled = !onion.enabled;
+
+			if (onion.enabled) {
+				if (get_player() &amp;&amp; !get_player()-&gt;has_animation(SceneStringName(RESET))) {
+					EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;Onion skinning requires a RESET animation.&quot;));
+				}
+				_start_onion_skinning(); // It will check for RESET animation anyway.
+			} else {
+				_stop_onion_skinning();
+			}
+
+		} break;
+		case ONION_SKINNING_PAST: {
+			// Ensure at least one of past/future is checked.
+			onion.past = onion.future ? !onion.past : true;
+			menu-&gt;set_item_checked(idx, onion.past);
+		} break;
+		case ONION_SKINNING_FUTURE: {
+			// Ensure at least one of past/future is checked.
+			onion.future = onion.past ? !onion.future : true;
+			menu-&gt;set_item_checked(idx, onion.future);
+		} break;
+		case ONION_SKINNING_1_STEP: // Fall-through.
+		case ONION_SKINNING_2_STEPS:
+		case ONION_SKINNING_3_STEPS: {
+			onion.steps = (p_option - ONION_SKINNING_1_STEP) + 1;
+			int one_frame_idx = menu-&gt;get_item_index(ONION_SKINNING_1_STEP);
+			for (int i = 0; i &lt;= ONION_SKINNING_LAST_STEPS_OPTION - ONION_SKINNING_1_STEP; i++) {
+				menu-&gt;set_item_checked(one_frame_idx + i, (int)onion.steps == i + 1);
+			}
+		} break;
+		case ONION_SKINNING_DIFFERENCES_ONLY: {
+			onion.differences_only = !onion.differences_only;
+			menu-&gt;set_item_checked(idx, onion.differences_only);
+		} break;
+		case ONION_SKINNING_FORCE_WHITE_MODULATE: {
+			onion.force_white_modulate = !onion.force_white_modulate;
+			menu-&gt;set_item_checked(idx, onion.force_white_modulate);
+		} break;
+		case ONION_SKINNING_INCLUDE_GIZMOS: {
+			onion.include_gizmos = !onion.include_gizmos;
+			menu-&gt;set_item_checked(idx, onion.include_gizmos);
+		} break;
+	}
+}</pre></details></section><section><h2 id="f58"><code>void AnimationPlayerEditor::shortcut_input(const Ref&lt;InputEvent&gt; &amp; p_ev)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1681-L1709">Строки 1681–1709</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(p_ev.is_null());</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::shortcut_input</code>, <code>p_ev.is_null</code>, <code>k.is_valid</code>, <code>k-&gt;is_pressed</code>, <code>k-&gt;is_echo</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::shortcut_input(const Ref&lt;InputEvent&gt; &amp;p_ev) {
+	ERR_FAIL_COND(p_ev.is_null());
+
+	Ref&lt;InputEventKey&gt; k = p_ev;
+	if (is_visible_in_tree() &amp;&amp; k.is_valid() &amp;&amp; k-&gt;is_pressed() &amp;&amp; !k-&gt;is_echo()) {
+		if (ED_IS_SHORTCUT(&quot;animation_editor/stop_animation&quot;, p_ev)) {
+			_stop_pressed();
+			accept_event();
+		} else if (ED_IS_SHORTCUT(&quot;animation_editor/play_animation&quot;, p_ev)) {
+			_play_from_pressed();
+			accept_event();
+		} else if (ED_IS_SHORTCUT(&quot;animation_editor/play_animation_backwards&quot;, p_ev)) {
+			_play_bw_from_pressed();
+			accept_event();
+		} else if (ED_IS_SHORTCUT(&quot;animation_editor/play_animation_from_start&quot;, p_ev)) {
+			_play_pressed();
+			accept_event();
+		} else if (ED_IS_SHORTCUT(&quot;animation_editor/play_animation_from_end&quot;, p_ev)) {
+			_play_bw_pressed();
+			accept_event();
+		} else if (ED_IS_SHORTCUT(&quot;animation_editor/go_to_next_keyframe&quot;, p_ev)) {
+			go_to_nearest_keyframe(false);
+			accept_event();
+		} else if (ED_IS_SHORTCUT(&quot;animation_editor/go_to_previous_keyframe&quot;, p_ev)) {
+			go_to_nearest_keyframe(true);
+			accept_event();
+		}
+	}
+}</pre></details></section><section><h2 id="f59"><code>void AnimationPlayerEditor::_editor_visibility_changed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1711-L1715">Строки 1711–1715</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_editor_visibility_changed</code>, <code>animation-&gt;has_selectable_items</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_editor_visibility_changed() {
+	if (is_visible() &amp;&amp; animation-&gt;has_selectable_items()) {
+		_start_onion_skinning();
+	}
+}</pre></details></section><section><h2 id="f60"><code>bool AnimationPlayerEditor::_are_onion_layers_valid()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1717-L1722">Строки 1717–1722</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!onion.past &amp;&amp; !onion.future, false);</code></p><p>Выражения возврата · <code>onion.captures.size() == onion.get_capture_count() &amp;&amp; onion.capture_size == capture_size</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_are_onion_layers_valid</code>, <code>DisplayServer::get_singleton</code>, <code>captures.size</code>, <code>onion.get_capture_count</code></p><details><summary>Текст исходника</summary><pre>bool AnimationPlayerEditor::_are_onion_layers_valid() {
+	ERR_FAIL_COND_V(!onion.past &amp;&amp; !onion.future, false);
+
+	Size2 capture_size = DisplayServer::get_singleton()-&gt;window_get_size(DisplayServerEnums::MAIN_WINDOW_ID);
+	return onion.captures.size() == onion.get_capture_count() &amp;&amp; onion.capture_size == capture_size;
+}</pre></details></section><section><h2 id="f61"><code>void AnimationPlayerEditor::_allocate_onion_layers()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1724-L1750">Строки 1724–1750</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_allocate_onion_layers</code>, <code>onion.get_capture_count</code>, <code>DisplayServer::get_singleton</code>, <code>captures.resize</code>, <code>captures_valid.resize</code>, <code>RS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_allocate_onion_layers() {
+	_free_onion_layers();
+
+	int captures = onion.get_capture_count();
+	Size2 capture_size = DisplayServer::get_singleton()-&gt;window_get_size(DisplayServerEnums::MAIN_WINDOW_ID);
+
+	onion.captures.resize(captures);
+	onion.captures_valid.resize(captures);
+
+	for (int i = 0; i &lt; captures; i++) {
+		bool is_present = onion.differences_only &amp;&amp; i == captures - 1;
+
+		// Each capture is a viewport with a canvas item attached that renders a full-size rect with the contents of the main viewport.
+		onion.captures[i] = RS::get_singleton()-&gt;viewport_create();
+
+		RS::get_singleton()-&gt;viewport_set_size(onion.captures[i], capture_size.width, capture_size.height);
+		RS::get_singleton()-&gt;viewport_set_update_mode(onion.captures[i], RSE::VIEWPORT_UPDATE_ALWAYS);
+		RS::get_singleton()-&gt;viewport_set_transparent_background(onion.captures[i], !is_present);
+		RS::get_singleton()-&gt;viewport_attach_canvas(onion.captures[i], onion.capture.canvas);
+	}
+
+	// Reset the capture canvas item to the current root viewport texture (defensive).
+	RS::get_singleton()-&gt;canvas_item_clear(onion.capture.canvas_item);
+	RS::get_singleton()-&gt;canvas_item_add_texture_rect(onion.capture.canvas_item, Rect2(Point2(), Point2(capture_size.x, -capture_size.y)), get_tree()-&gt;get_root()-&gt;get_texture()-&gt;get_rid());
+
+	onion.capture_size = capture_size;
+}</pre></details></section><section><h2 id="f62"><code>void AnimationPlayerEditor::_free_onion_layers()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1752-L1760">Строки 1752–1760</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_free_onion_layers</code>, <code>captures.size</code>, <code>RS::get_singleton</code>, <code>captures.clear</code>, <code>captures_valid.clear</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_free_onion_layers() {
+	for (uint32_t i = 0; i &lt; onion.captures.size(); i++) {
+		if (onion.captures[i].is_valid()) {
+			RS::get_singleton()-&gt;free_rid(onion.captures[i]);
+		}
+	}
+	onion.captures.clear();
+	onion.captures_valid.clear();
+}</pre></details></section><section><h2 id="f63"><code>void AnimationPlayerEditor::_prepare_onion_layers_1()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1762-L1786">Строки 1762–1786</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_prepare_onion_layers_1</code>, <code>plugin-&gt;update_overlays</code>, <code>player-&gt;is_playing</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_prepare_onion_layers_1() {
+	// This would be called per viewport and we want to act once only.
+	int64_t cur_frame = get_tree()-&gt;get_frame();
+	if (cur_frame == onion.last_frame) {
+		return;
+	}
+
+	if (!onion.enabled || !is_visible() || !get_player() || !get_player()-&gt;has_animation(SceneStringName(RESET))) {
+		_stop_onion_skinning();
+		return;
+	}
+
+	onion.last_frame = cur_frame;
+
+	// Refresh viewports with no onion layers overlaid.
+	onion.can_overlay = false;
+	plugin-&gt;update_overlays();
+
+	if (player-&gt;is_playing()) {
+		return;
+	}
+
+	// And go to next step afterwards.
+	callable_mp(this, &amp;AnimationPlayerEditor::_prepare_onion_layers_2_prolog).call_deferred();
+}</pre></details></section><section><h2 id="f64"><code>void AnimationPlayerEditor::_prepare_onion_layers_2_prolog()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1788-L1869">Строки 1788–1869</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_prepare_onion_layers_2_prolog</code>, <code>player-&gt;get_animation</code>, <code>player-&gt;get_assigned_animation</code>, <code>anim.is_null</code>, <code>Node3DEditor::get_singleton</code>, <code>spatial_edit_state.duplicate</code>, <code>vp.resize</code>, <code>vp.size</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_prepare_onion_layers_2_prolog() {
+	Ref&lt;Animation&gt; anim = player-&gt;get_animation(player-&gt;get_assigned_animation());
+	if (anim.is_null()) {
+		return;
+	}
+
+	if (!_are_onion_layers_valid()) {
+		_allocate_onion_layers();
+	}
+
+	// Hide superfluous elements that would make the overlay unnecessary cluttered.
+	if (Node3DEditor::get_singleton()-&gt;is_visible()) {
+		// 3D
+		onion.temp.spatial_edit_state = Node3DEditor::get_singleton()-&gt;get_state();
+		Dictionary new_state = onion.temp.spatial_edit_state.duplicate();
+		new_state[&quot;show_grid&quot;] = false;
+		new_state[&quot;show_origin&quot;] = false;
+		Array orig_vp = onion.temp.spatial_edit_state[&quot;viewports&quot;];
+		Array vp;
+		vp.resize(4);
+		for (int i = 0; i &lt; vp.size(); i++) {
+			Dictionary d = ((Dictionary)orig_vp[i]).duplicate();
+			d[&quot;use_environment&quot;] = false;
+			d[&quot;doppler&quot;] = false;
+			d[&quot;listener&quot;] = false;
+			d[&quot;gizmos&quot;] = onion.include_gizmos ? d[&quot;gizmos&quot;] : Variant(false);
+			d[&quot;information&quot;] = false;
+			vp[i] = d;
+		}
+		new_state[&quot;viewports&quot;] = vp;
+		// TODO: Save/restore only affected entries.
+		Node3DEditor::get_singleton()-&gt;set_state(new_state);
+	} else {
+		// CanvasItemEditor.
+		onion.temp.canvas_edit_state = CanvasItemEditor::get_singleton()-&gt;get_state();
+		Dictionary new_state = onion.temp.canvas_edit_state.duplicate();
+		new_state[&quot;show_origin&quot;] = false;
+		new_state[&quot;show_grid&quot;] = false;
+		new_state[&quot;show_rulers&quot;] = false;
+		new_state[&quot;show_guides&quot;] = false;
+		new_state[&quot;show_helpers&quot;] = false;
+		new_state[&quot;show_zoom_control&quot;] = false;
+		new_state[&quot;show_edit_locks&quot;] = false;
+		new_state[&quot;grid_visibility&quot;] = 2; // TODO: Expose CanvasItemEditor::GRID_VISIBILITY_HIDE somehow and use it.
+		new_state[&quot;show_transformation_gizmos&quot;] = onion.include_gizmos ? new_state[&quot;gizmos&quot;] : Variant(false);
+		// TODO: Save/restore only affected entries.
+		CanvasItemEditor::get_singleton()-&gt;set_state(new_state);
+	}
+
+	// Tweak the root viewport to ensure it&#x27;s rendered before our target.
+	RID root_vp = get_tree()-&gt;get_root()-&gt;get_viewport_rid();
+	onion.temp.screen_rect = Rect2(Vector2(), DisplayServer::get_singleton()-&gt;window_get_size(DisplayServerEnums::MAIN_WINDOW_ID));
+	RS::get_singleton()-&gt;viewport_attach_to_screen(root_vp, Rect2(), DisplayServerEnums::INVALID_WINDOW_ID);
+	RS::get_singleton()-&gt;viewport_set_update_mode(root_vp, RSE::VIEWPORT_UPDATE_ALWAYS);
+
+	RID present_rid;
+	if (onion.differences_only) {
+		// Capture present scene as it is.
+		RS::get_singleton()-&gt;canvas_item_set_material(onion.capture.canvas_item, RID());
+		present_rid = onion.captures[onion.captures.size() - 1];
+		RS::get_singleton()-&gt;viewport_set_active(present_rid, true);
+		RS::get_singleton()-&gt;viewport_set_parent_viewport(root_vp, present_rid);
+		RS::get_singleton()-&gt;draw(false);
+		RS::get_singleton()-&gt;viewport_set_active(present_rid, false);
+	}
+
+	// Backup current animation state.
+	onion.temp.anim_values_backup = player-&gt;make_backup();
+	onion.temp.anim_player_position = player-&gt;get_current_animation_position();
+
+	// Render every past/future step with the capture shader.
+
+	RS::get_singleton()-&gt;canvas_item_set_material(onion.capture.canvas_item, onion.capture.material-&gt;get_rid());
+	onion.capture.material-&gt;set_shader_parameter(&quot;bkg_color&quot;, GLOBAL_GET(&quot;rendering/environment/defaults/default_clear_color&quot;));
+	onion.capture.material-&gt;set_shader_parameter(&quot;differences_only&quot;, onion.differences_only);
+	onion.capture.material-&gt;set_shader_parameter(&quot;present&quot;, onion.differences_only ? RS::get_singleton()-&gt;viewport_get_texture(present_rid) : RID());
+	onion.capture.material-&gt;set_shader_parameter(&quot;dir_color&quot;, onion.force_white_modulate ? Color(1, 1, 1) : Color(EDITOR_GET(&quot;editors/animation/onion_layers_past_color&quot;)));
+
+	uint32_t p_capture_idx = 0;
+	int first_step_offset = onion.past ? -(int)onion.steps : 0;
+	_prepare_onion_layers_2_step_prepare(first_step_offset, p_capture_idx);
+}</pre></details></section><section><h2 id="f65"><code>void AnimationPlayerEditor::_prepare_onion_layers_2_step_prepare(int p_step_offset,uint32_t p_capture_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1871-L1902">Строки 1871–1902</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_prepare_onion_layers_2_step_prepare</code>, <code>material-&gt;set_shader_parameter</code>, <code>player-&gt;get_animation</code>, <code>player-&gt;get_assigned_animation</code>, <code>anim-&gt;get_step</code>, <code>anim-&gt;get_loop_mode</code>, <code>anim-&gt;get_length</code>, <code>player-&gt;seek_internal</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_prepare_onion_layers_2_step_prepare(int p_step_offset, uint32_t p_capture_idx) {
+	uint32_t next_capture_idx = p_capture_idx;
+	if (p_step_offset == 0) {
+		// Skip present step and switch to the color of future.
+		if (!onion.force_white_modulate) {
+			onion.capture.material-&gt;set_shader_parameter(&quot;dir_color&quot;, EDITOR_GET(&quot;editors/animation/onion_layers_future_color&quot;));
+		}
+	} else {
+		Ref&lt;Animation&gt; anim = player-&gt;get_animation(player-&gt;get_assigned_animation());
+		double pos = onion.temp.anim_player_position + p_step_offset * anim-&gt;get_step();
+
+		bool valid = anim-&gt;get_loop_mode() != Animation::LOOP_NONE || (pos &gt;= 0 &amp;&amp; pos &lt;= anim-&gt;get_length());
+		onion.captures_valid[p_capture_idx] = valid;
+		if (valid) {
+			player-&gt;seek_internal(pos, true, true, false);
+			OS::get_singleton()-&gt;get_main_loop()-&gt;process(0);
+			// This is the key: process the frame and let all callbacks/updates/notifications happen
+			// so everything (transforms, skeletons, etc.) is up-to-date visually.
+			callable_mp(this, &amp;AnimationPlayerEditor::_prepare_onion_layers_2_step_capture).call_deferred(p_step_offset, p_capture_idx);
+			return;
+		} else {
+			next_capture_idx++;
+		}
+	}
+
+	int last_step_offset = onion.future ? onion.steps : 0;
+	if (p_step_offset &lt; last_step_offset) {
+		_prepare_onion_layers_2_step_prepare(p_step_offset + 1, next_capture_idx);
+	} else {
+		_prepare_onion_layers_2_epilog();
+	}
+}</pre></details></section><section><h2 id="f66"><code>void AnimationPlayerEditor::_prepare_onion_layers_2_step_capture(int p_step_offset,uint32_t p_capture_idx)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1904-L1920">Строки 1904–1920</a> · Объявление или определение<p>Проверки в теле · <code>DEV_ASSERT(p_step_offset != 0);</code>, <code>DEV_ASSERT(onion.captures_valid[p_capture_idx]);</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_prepare_onion_layers_2_step_capture</code>, <code>RS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_prepare_onion_layers_2_step_capture(int p_step_offset, uint32_t p_capture_idx) {
+	DEV_ASSERT(p_step_offset != 0);
+	DEV_ASSERT(onion.captures_valid[p_capture_idx]);
+
+	RID root_vp = get_tree()-&gt;get_root()-&gt;get_viewport_rid();
+	RS::get_singleton()-&gt;viewport_set_active(onion.captures[p_capture_idx], true);
+	RS::get_singleton()-&gt;viewport_set_parent_viewport(root_vp, onion.captures[p_capture_idx]);
+	RS::get_singleton()-&gt;draw(false);
+	RS::get_singleton()-&gt;viewport_set_active(onion.captures[p_capture_idx], false);
+
+	int last_step_offset = onion.future ? onion.steps : 0;
+	if (p_step_offset &lt; last_step_offset) {
+		_prepare_onion_layers_2_step_prepare(p_step_offset + 1, p_capture_idx + 1);
+	} else {
+		_prepare_onion_layers_2_epilog();
+	}
+}</pre></details></section><section><h2 id="f67"><code>void AnimationPlayerEditor::_prepare_onion_layers_2_epilog()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1922-L1957">Строки 1922–1957</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_prepare_onion_layers_2_epilog</code>, <code>RS::get_singleton</code>, <code>player-&gt;seek_internal</code>, <code>player-&gt;restore</code>, <code>Node3DEditor::get_singleton</code>, <code>CanvasItemEditor::get_singleton</code>, <code>plugin-&gt;update_overlays</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_prepare_onion_layers_2_epilog() {
+	// Restore root viewport.
+	RID root_vp = get_tree()-&gt;get_root()-&gt;get_viewport_rid();
+	RS::get_singleton()-&gt;viewport_set_parent_viewport(root_vp, RID());
+	RS::get_singleton()-&gt;viewport_attach_to_screen(root_vp, onion.temp.screen_rect, DisplayServerEnums::MAIN_WINDOW_ID);
+	RS::get_singleton()-&gt;viewport_set_update_mode(root_vp, RSE::VIEWPORT_UPDATE_WHEN_VISIBLE);
+
+	// Restore animation state.
+	// Here we&#x27;re combine the power of seeking back to the original position and
+	// restoring the values backup. In most cases they will bring the same value back,
+	// but there are cases handled by one that the other can&#x27;t.
+	// Namely:
+	// - Seeking won&#x27;t restore any values that may have been modified by the user
+	//   in the node after the last time the AnimationPlayer updated it.
+	// - Restoring the backup won&#x27;t account for values that are not directly involved
+	//   in the animation but a consequence of them (e.g., SkeletonModification2DLookAt).
+	// FIXME: Since backup of values is based on the reset animation, only values
+	//        backed by a proper reset animation will work correctly with onion
+	//        skinning and the possibility to restore the values mentioned in the
+	//        first point above is gone. Still good enough.
+	player-&gt;seek_internal(onion.temp.anim_player_position, true, true, false);
+	player-&gt;restore(onion.temp.anim_values_backup);
+
+	// Restore state of main editors.
+	if (Node3DEditor::get_singleton()-&gt;is_visible()) {
+		// 3D
+		Node3DEditor::get_singleton()-&gt;set_state(onion.temp.spatial_edit_state);
+	} else { // CanvasItemEditor
+		// 2D
+		CanvasItemEditor::get_singleton()-&gt;set_state(onion.temp.canvas_edit_state);
+	}
+
+	// Update viewports with skin layers overlaid for the actual engine loop render.
+	onion.can_overlay = true;
+	plugin-&gt;update_overlays();
+}</pre></details></section><section><h2 id="f68"><code>void AnimationPlayerEditor::_start_onion_skinning()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1959-L1968">Строки 1959–1968</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_start_onion_skinning</code>, <code>onion_toggle-&gt;set_pressed_no_signal</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_start_onion_skinning() {
+	if (get_player() &amp;&amp; !get_player()-&gt;has_animation(SceneStringName(RESET))) {
+		onion.enabled = false;
+		onion_toggle-&gt;set_pressed_no_signal(false);
+		return;
+	}
+	if (!get_tree()-&gt;is_connected(SNAME(&quot;process_frame&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_prepare_onion_layers_1))) {
+		get_tree()-&gt;connect(SNAME(&quot;process_frame&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_prepare_onion_layers_1));
+	}
+}</pre></details></section><section><h2 id="f69"><code>void AnimationPlayerEditor::_stop_onion_skinning()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1970-L1981">Строки 1970–1981</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_stop_onion_skinning</code>, <code>plugin-&gt;update_overlays</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_stop_onion_skinning() {
+	if (get_tree()-&gt;is_connected(SNAME(&quot;process_frame&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_prepare_onion_layers_1))) {
+		get_tree()-&gt;disconnect(SNAME(&quot;process_frame&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_prepare_onion_layers_1));
+
+		_free_onion_layers();
+
+		// Clean up.
+		onion.can_overlay = false;
+		plugin-&gt;update_overlays();
+		onion.temp = {};
+	}
+}</pre></details></section><section><h2 id="f70"><code>void AnimationPlayerEditor::_pin_pressed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1983-L1985">Строки 1983–1985</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_pin_pressed</code>, <code>SceneTreeDock::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_pin_pressed() {
+	SceneTreeDock::get_singleton()-&gt;get_tree_editor()-&gt;update_tree();
+}</pre></details></section><section><h2 id="f71"><code>AnimationMixer * AnimationPlayerEditor::fetch_mixer_for_library() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L1987-L2000">Строки 1987–2000</a> · Объявление или определение<p>Выражения возврата · <code>nullptr</code>, <code>Object::cast_to&lt;AnimationMixer&gt;(src_player)</code>, <code>original_node</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::fetch_mixer_for_library</code>, <code>original_node-&gt;is_class</code>, <code>src_tree-&gt;get_node_or_null</code>, <code>src_tree-&gt;get_animation_player</code></p><details><summary>Текст исходника</summary><pre>AnimationMixer *AnimationPlayerEditor::fetch_mixer_for_library() const {
+	if (!original_node) {
+		return nullptr;
+	}
+	// Does AnimationTree have AnimationPlayer?
+	if (original_node-&gt;is_class(&quot;AnimationTree&quot;)) {
+		AnimationTree *src_tree = Object::cast_to&lt;AnimationTree&gt;(original_node);
+		Node *src_player = src_tree-&gt;get_node_or_null(src_tree-&gt;get_animation_player());
+		if (src_player) {
+			return Object::cast_to&lt;AnimationMixer&gt;(src_player);
+		}
+	}
+	return original_node;
+}</pre></details></section><section><h2 id="f72"><code>Node * AnimationPlayerEditor::get_cached_root_node() const</code></h2><p>Возвращает <code>ObjectDB::get_instance&lt;Node&gt;(cached_root_node_id)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2002-L2004">Строки 2002–2004</a> · Объявление или определение<p>Выражения возврата · <code>ObjectDB::get_instance&lt;Node&gt;(cached_root_node_id)</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::get_cached_root_node</code></p><details><summary>Текст исходника</summary><pre>Node *AnimationPlayerEditor::get_cached_root_node() const {
+	return ObjectDB::get_instance&lt;Node&gt;(cached_root_node_id);
+}</pre></details></section><section><h2 id="f73"><code>bool AnimationPlayerEditor::_validate_tracks(const Ref&lt;Animation&gt; p_anim)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2006-L2051">Строки 2006–2051</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>is_valid</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::_validate_tracks</code>, <code>p_anim.is_null</code>, <code>p_anim-&gt;get_track_count</code>, <code>p_anim-&gt;track_get_type</code>, <code>p_anim-&gt;track_get_key_count</code>, <code>p_anim-&gt;rotation_track_get_key</code>, <code>q.is_normalized</code>, <code>player-&gt;get_name</code></p><details><summary>Текст исходника</summary><pre>bool AnimationPlayerEditor::_validate_tracks(const Ref&lt;Animation&gt; p_anim) {
+	bool is_valid = true;
+	if (p_anim.is_null()) {
+		return true; // There is a problem outside of the animation track.
+	}
+	int len = p_anim-&gt;get_track_count();
+	for (int i = 0; i &lt; len; i++) {
+		Animation::TrackType ttype = p_anim-&gt;track_get_type(i);
+		if (ttype == Animation::TYPE_ROTATION_3D) {
+			int key_len = p_anim-&gt;track_get_key_count(i);
+			for (int j = 0; j &lt; key_len; j++) {
+				Quaternion q;
+				p_anim-&gt;rotation_track_get_key(i, j, &amp;q);
+				ERR_BREAK_EDMSG(!q.is_normalized(), &quot;AnimationPlayer: &#x27;&quot; + player-&gt;get_name() + &quot;&#x27;, Animation: &#x27;&quot; + player-&gt;get_current_animation() + &quot;&#x27;, 3D Rotation Track:  &#x27;&quot; + String(p_anim-&gt;track_get_path(i)) + &quot;&#x27; contains unnormalized Quaternion key.&quot;);
+			}
+		} else if (ttype == Animation::TYPE_VALUE) {
+			int key_len = p_anim-&gt;track_get_key_count(i);
+			if (key_len == 0) {
+				continue;
+			}
+			switch (p_anim-&gt;track_get_key_value(i, 0).get_type()) {
+				case Variant::QUATERNION: {
+					for (int j = 0; j &lt; key_len; j++) {
+						Quaternion q = Quaternion(p_anim-&gt;track_get_key_value(i, j));
+						if (!q.is_normalized()) {
+							is_valid = false;
+							ERR_BREAK_EDMSG(true, &quot;AnimationPlayer: &#x27;&quot; + player-&gt;get_name() + &quot;&#x27;, Animation: &#x27;&quot; + player-&gt;get_current_animation() + &quot;&#x27;, Value Track:  &#x27;&quot; + String(p_anim-&gt;track_get_path(i)) + &quot;&#x27; contains unnormalized Quaternion key.&quot;);
+						}
+					}
+				} break;
+				case Variant::TRANSFORM3D: {
+					for (int j = 0; j &lt; key_len; j++) {
+						Transform3D t = Transform3D(p_anim-&gt;track_get_key_value(i, j));
+						if (!t.basis.orthonormalized().is_rotation()) {
+							is_valid = false;
+							ERR_BREAK_EDMSG(true, &quot;AnimationPlayer: &#x27;&quot; + player-&gt;get_name() + &quot;&#x27;, Animation: &#x27;&quot; + player-&gt;get_current_animation() + &quot;&#x27;, Value Track:  &#x27;&quot; + String(p_anim-&gt;track_get_path(i)) + &quot;&#x27; contains corrupted basis (some axes are too close other axis or scaled by zero) Transform3D key.&quot;);
+						}
+					}
+				} break;
+				default: {
+				} break;
+			}
+		}
+	}
+	return is_valid;
+}</pre></details></section><section><h2 id="f74"><code>void AnimationPlayerEditor::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2053-L2061">Строки 2053–2061</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditor::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditor::_bind_methods() {
+	// Needed for UndoRedo.
+	ClassDB::bind_method(D_METHOD(&quot;_animation_player_changed&quot;), &amp;AnimationPlayerEditor::_animation_player_changed);
+	ClassDB::bind_method(D_METHOD(&quot;_animation_update_key_frame&quot;), &amp;AnimationPlayerEditor::_animation_update_key_frame);
+	ClassDB::bind_method(D_METHOD(&quot;_start_onion_skinning&quot;), &amp;AnimationPlayerEditor::_start_onion_skinning);
+	ClassDB::bind_method(D_METHOD(&quot;_stop_onion_skinning&quot;), &amp;AnimationPlayerEditor::_stop_onion_skinning);
+
+	ADD_SIGNAL(MethodInfo(&quot;animation_selected&quot;, PropertyInfo(Variant::STRING, &quot;name&quot;)));
+}</pre></details></section><section><h2 id="f75"><code>AnimationPlayer * AnimationPlayerEditor::get_player() const</code></h2><p>Возвращает <code>player</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2065-L2067">Строки 2065–2067</a> · Объявление или определение<p>Выражения возврата · <code>player</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::get_player</code></p><details><summary>Текст исходника</summary><pre>AnimationPlayer *AnimationPlayerEditor::get_player() const {
+	return player;
+}</pre></details></section><section><h2 id="f76"><code>AnimationMixer * AnimationPlayerEditor::get_editing_node() const</code></h2><p>Возвращает <code>original_node</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2069-L2071">Строки 2069–2071</a> · Объявление или определение<p>Выражения возврата · <code>original_node</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::get_editing_node</code></p><details><summary>Текст исходника</summary><pre>AnimationMixer *AnimationPlayerEditor::get_editing_node() const {
+	return original_node;
+}</pre></details></section><section><h2 id="f77"><code>AnimationPlayerEditor::AnimationPlayerEditor(AnimationPlayerEditorPlugin * p_plugin)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2073-L2341">Строки 2073–2341</a> · Объявление или определение<p>Выражения возврата · <code>smoothstep(0.0, 0.005, length(a.rgb - b.rgb) / sqrt(3.0))</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditor::AnimationPlayerEditor</code>, <code>main_vbox_container-&gt;add_child</code>, <code>playback_container-&gt;set_layout_direction</code>, <code>hb-&gt;add_child</code>, <code>play_bw_from-&gt;set_theme_type_variation</code>, <code>playback_container-&gt;add_child</code>, <code>play_bw-&gt;set_theme_type_variation</code>, <code>stop-&gt;set_theme_type_variation</code></p><details><summary>Текст исходника</summary><pre>AnimationPlayerEditor::AnimationPlayerEditor(AnimationPlayerEditorPlugin *p_plugin) {
+	plugin = p_plugin;
+	singleton = this;
+
+	set_name(TTRC(&quot;Animation&quot;));
+	set_icon_name(&quot;Animation&quot;);
+	set_dock_shortcut(ED_SHORTCUT_AND_COMMAND(&quot;bottom_panels/toggle_animation_bottom_panel&quot;, TTRC(&quot;Toggle Animation Dock&quot;), KeyModifierMask::ALT | Key::N));
+	set_default_slot(EditorDock::DOCK_SLOT_BOTTOM);
+	set_available_layouts(EditorDock::DOCK_LAYOUT_HORIZONTAL | EditorDock::DOCK_LAYOUT_FLOATING);
+
+	set_focus_mode(FOCUS_ALL);
+	set_process_shortcut_input(true);
+
+	VBoxContainer *main_vbox_container = memnew(VBoxContainer);
+	add_child(main_vbox_container);
+	HBoxContainer *hb = memnew(HBoxContainer);
+	main_vbox_container-&gt;add_child(hb);
+
+	HBoxContainer *playback_container = memnew(HBoxContainer);
+	playback_container-&gt;set_layout_direction(LAYOUT_DIRECTION_LTR);
+	hb-&gt;add_child(playback_container);
+
+	play_bw_from = memnew(Button);
+	play_bw_from-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	playback_container-&gt;add_child(play_bw_from);
+
+	play_bw = memnew(Button);
+	play_bw-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	playback_container-&gt;add_child(play_bw);
+
+	stop = memnew(Button);
+	stop-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	playback_container-&gt;add_child(stop);
+
+	play = memnew(Button);
+	play-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	playback_container-&gt;add_child(play);
+
+	play_from = memnew(Button);
+	play_from-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	playback_container-&gt;add_child(play_from);
+
+	frame = memnew(SpinBox);
+	hb-&gt;add_child(frame);
+	frame-&gt;set_custom_minimum_size(Size2(80, 0) * EDSCALE);
+	frame-&gt;set_stretch_ratio(2);
+	frame-&gt;set_step(0.0001);
+	frame-&gt;set_tooltip_text(TTRC(&quot;Animation position (in seconds).&quot;));
+
+	hb-&gt;add_child(memnew(VSeparator));
+
+	scale = memnew(LineEdit);
+	hb-&gt;add_child(scale);
+	scale-&gt;set_h_size_flags(SIZE_EXPAND_FILL);
+	scale-&gt;set_stretch_ratio(1);
+	scale-&gt;set_tooltip_text(TTRC(&quot;Scale animation playback globally for the node.&quot;));
+	scale-&gt;hide();
+
+	delete_dialog = memnew(ConfirmationDialog);
+	add_child(delete_dialog);
+	delete_dialog-&gt;connect(SceneStringName(confirmed), callable_mp(this, &amp;AnimationPlayerEditor::_animation_remove_confirmed));
+
+	tool_anim = memnew(MenuButton);
+	tool_anim-&gt;set_shortcut_context(this);
+	tool_anim-&gt;set_flat(false);
+	tool_anim-&gt;set_tooltip_text(TTRC(&quot;Animation Tools&quot;));
+	tool_anim-&gt;set_text(TTRC(&quot;Animation&quot;));
+	tool_anim-&gt;get_popup()-&gt;add_shortcut(ED_SHORTCUT(&quot;animation_player_editor/new_animation&quot;, TTRC(&quot;New...&quot;)), TOOL_NEW_ANIM);
+	tool_anim-&gt;get_popup()-&gt;add_separator();
+	tool_anim-&gt;get_popup()-&gt;add_shortcut(ED_SHORTCUT(&quot;animation_player_editor/animation_libraries&quot;, TTRC(&quot;Manage Animations...&quot;)), TOOL_ANIM_LIBRARY);
+	tool_anim-&gt;get_popup()-&gt;add_separator();
+	tool_anim-&gt;get_popup()-&gt;add_shortcut(ED_SHORTCUT(&quot;animation_player_editor/duplicate_animation&quot;, TTRC(&quot;Duplicate...&quot;)), TOOL_DUPLICATE_ANIM);
+	tool_anim-&gt;get_popup()-&gt;add_separator();
+	tool_anim-&gt;get_popup()-&gt;add_shortcut(ED_SHORTCUT(&quot;animation_player_editor/rename_animation&quot;, TTRC(&quot;Rename...&quot;)), TOOL_RENAME_ANIM);
+	tool_anim-&gt;get_popup()-&gt;add_shortcut(ED_SHORTCUT(&quot;animation_player_editor/edit_transitions&quot;, TTRC(&quot;Edit Transitions...&quot;)), TOOL_EDIT_TRANSITIONS);
+	tool_anim-&gt;get_popup()-&gt;add_shortcut(ED_SHORTCUT(&quot;animation_player_editor/open_animation_in_inspector&quot;, TTRC(&quot;Open in Inspector&quot;)), TOOL_EDIT_RESOURCE);
+	tool_anim-&gt;get_popup()-&gt;add_separator();
+	tool_anim-&gt;get_popup()-&gt;add_shortcut(ED_SHORTCUT(&quot;animation_player_editor/remove_animation&quot;, TTRC(&quot;Remove&quot;)), TOOL_REMOVE_ANIM);
+	tool_anim-&gt;set_disabled(true);
+	tool_anim-&gt;get_popup()-&gt;connect(SceneStringName(id_pressed), callable_mp(this, &amp;AnimationPlayerEditor::_animation_tool_menu));
+	hb-&gt;add_child(tool_anim);
+
+	animation = memnew(OptionButton);
+	hb-&gt;add_child(animation);
+	animation-&gt;set_accessibility_name(TTRC(&quot;Animation&quot;));
+	animation-&gt;set_h_size_flags(SIZE_EXPAND_FILL);
+	animation-&gt;set_tooltip_text(TTRC(&quot;Display list of animations in player.&quot;));
+	animation-&gt;set_clip_text(true);
+	animation-&gt;set_fit_to_longest_item(false);
+	animation-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+
+	autoplay = memnew(Button);
+	autoplay-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	hb-&gt;add_child(autoplay);
+	autoplay-&gt;set_tooltip_text(TTRC(&quot;Autoplay on Load&quot;));
+
+	hb-&gt;add_child(memnew(VSeparator));
+
+	track_editor = memnew(AnimationTrackEditor);
+	hb-&gt;add_child(track_editor-&gt;get_edit_menu());
+
+	hb-&gt;add_child(memnew(VSeparator));
+
+	onion_toggle = memnew(Button);
+	onion_toggle-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	onion_toggle-&gt;set_toggle_mode(true);
+	onion_toggle-&gt;set_tooltip_text(TTRC(&quot;Enable Onion Skinning&quot;));
+	onion_toggle-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationPlayerEditor::_onion_skinning_menu).bind(ONION_SKINNING_ENABLE));
+	hb-&gt;add_child(onion_toggle);
+
+	onion_skinning = memnew(MenuButton);
+	onion_skinning-&gt;set_accessibility_name(TTRC(&quot;Onion Skinning Options&quot;));
+	onion_skinning-&gt;set_flat(false);
+	onion_skinning-&gt;set_theme_type_variation(&quot;FlatMenuButton&quot;);
+	onion_skinning-&gt;set_tooltip_text(TTRC(&quot;Onion Skinning Options&quot;));
+	onion_skinning-&gt;get_popup()-&gt;add_separator(TTRC(&quot;Directions&quot;));
+	// TRANSLATORS: Opposite of &quot;Future&quot;, refers to a direction in animation onion skinning.
+	onion_skinning-&gt;get_popup()-&gt;add_check_item(TTRC(&quot;Past&quot;), ONION_SKINNING_PAST);
+	onion_skinning-&gt;get_popup()-&gt;set_item_checked(-1, true);
+	// TRANSLATORS: Opposite of &quot;Past&quot;, refers to a direction in animation onion skinning.
+	onion_skinning-&gt;get_popup()-&gt;add_check_item(TTRC(&quot;Future&quot;), ONION_SKINNING_FUTURE);
+	onion_skinning-&gt;get_popup()-&gt;add_separator(TTRC(&quot;Depth&quot;));
+	onion_skinning-&gt;get_popup()-&gt;add_radio_check_item(TTRC(&quot;1 step&quot;), ONION_SKINNING_1_STEP);
+	onion_skinning-&gt;get_popup()-&gt;set_item_checked(-1, true);
+	onion_skinning-&gt;get_popup()-&gt;add_radio_check_item(TTRC(&quot;2 steps&quot;), ONION_SKINNING_2_STEPS);
+	onion_skinning-&gt;get_popup()-&gt;add_radio_check_item(TTRC(&quot;3 steps&quot;), ONION_SKINNING_3_STEPS);
+	onion_skinning-&gt;get_popup()-&gt;add_separator();
+	onion_skinning-&gt;get_popup()-&gt;add_check_item(TTRC(&quot;Differences Only&quot;), ONION_SKINNING_DIFFERENCES_ONLY);
+	onion_skinning-&gt;get_popup()-&gt;add_check_item(TTRC(&quot;Force White Modulate&quot;), ONION_SKINNING_FORCE_WHITE_MODULATE);
+	onion_skinning-&gt;get_popup()-&gt;add_check_item(TTRC(&quot;Include Gizmos (3D)&quot;), ONION_SKINNING_INCLUDE_GIZMOS);
+	onion_skinning-&gt;get_popup()-&gt;connect(SceneStringName(id_pressed), callable_mp(this, &amp;AnimationPlayerEditor::_onion_skinning_menu));
+	hb-&gt;add_child(onion_skinning);
+
+	hb-&gt;add_child(memnew(VSeparator));
+
+	pin = memnew(Button);
+	pin-&gt;set_theme_type_variation(SceneStringName(FlatButton));
+	pin-&gt;set_toggle_mode(true);
+	pin-&gt;set_tooltip_text(TTRC(&quot;Pin AnimationPlayer&quot;));
+	hb-&gt;add_child(pin);
+	pin-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationPlayerEditor::_pin_pressed));
+
+	file = memnew(EditorFileDialog);
+	add_child(file);
+
+	name_dialog = memnew(ConfirmationDialog);
+	name_dialog-&gt;set_title(TTRC(&quot;Create New Animation&quot;));
+	name_dialog-&gt;set_hide_on_ok(false);
+	add_child(name_dialog);
+	VBoxContainer *vb = memnew(VBoxContainer);
+	name_dialog-&gt;add_child(vb);
+
+	name_title = memnew(Label(TTRC(&quot;Animation Name:&quot;)));
+	vb-&gt;add_child(name_title);
+
+	HBoxContainer *name_hb = memnew(HBoxContainer);
+	name = memnew(LineEdit);
+	name_hb-&gt;add_child(name);
+	name-&gt;set_h_size_flags(SIZE_EXPAND_FILL);
+	library = memnew(OptionButton);
+	name_hb-&gt;add_child(library);
+	library-&gt;hide();
+	vb-&gt;add_child(name_hb);
+	name_dialog-&gt;register_text_enter(name);
+
+	error_dialog = memnew(AcceptDialog);
+	error_dialog-&gt;set_ok_button_text(TTRC(&quot;Close&quot;));
+	error_dialog-&gt;set_title(TTRC(&quot;Error!&quot;));
+	name_dialog-&gt;add_child(error_dialog);
+
+	name_dialog-&gt;connect(SceneStringName(confirmed), callable_mp(this, &amp;AnimationPlayerEditor::_animation_name_edited));
+
+	blend_editor.dialog = memnew(AcceptDialog);
+	blend_editor.dialog-&gt;set_title(TTRC(&quot;Cross-Animation Blend Times&quot;));
+	blend_editor.dialog-&gt;set_ok_button_text(TTRC(&quot;Close&quot;));
+	blend_editor.dialog-&gt;set_hide_on_ok(true);
+	add_child(blend_editor.dialog);
+
+	VBoxContainer *blend_vb = memnew(VBoxContainer);
+	blend_editor.dialog-&gt;add_child(blend_vb);
+
+	blend_editor.tree = memnew(Tree);
+	blend_editor.tree-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	blend_editor.tree-&gt;set_hide_root(true);
+	blend_editor.tree-&gt;set_columns(2);
+	blend_editor.tree-&gt;set_column_expand_ratio(0, 10);
+	blend_editor.tree-&gt;set_column_clip_content(0, true);
+	blend_editor.tree-&gt;set_column_expand_ratio(1, 3);
+	blend_editor.tree-&gt;set_column_clip_content(1, true);
+	blend_editor.tree-&gt;set_scroll_hint_mode(Tree::SCROLL_HINT_MODE_BOTH);
+	blend_vb-&gt;add_margin_child(TTRC(&quot;Blend Times:&quot;), blend_editor.tree, true)-&gt;set_theme_type_variation(&quot;NoBorderHorizontalWindow&quot;);
+	blend_editor.tree-&gt;connect(SNAME(&quot;item_edited&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_blend_edited));
+
+	blend_editor.next = memnew(OptionButton);
+	blend_editor.next-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	blend_editor.next-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;AnimationPlayerEditor::_blend_editor_next_changed));
+	blend_vb-&gt;add_margin_child(TTRC(&quot;Next (Auto Queue):&quot;), blend_editor.next);
+
+	autoplay-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationPlayerEditor::_autoplay_pressed));
+	autoplay-&gt;set_toggle_mode(true);
+	play-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationPlayerEditor::_play_pressed));
+	play_from-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationPlayerEditor::_play_from_pressed));
+	play_bw-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationPlayerEditor::_play_bw_pressed));
+	play_bw_from-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationPlayerEditor::_play_bw_from_pressed));
+	stop-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;AnimationPlayerEditor::_stop_pressed));
+
+	animation-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;AnimationPlayerEditor::_animation_selected));
+
+	frame-&gt;connect(SceneStringName(value_changed), callable_mp(this, &amp;AnimationPlayerEditor::_seek_value_changed).bind(false));
+	scale-&gt;connect(SceneStringName(text_submitted), callable_mp(this, &amp;AnimationPlayerEditor::_scale_changed));
+
+	main_vbox_container-&gt;add_child(track_editor);
+	track_editor-&gt;set_v_size_flags(SIZE_EXPAND_FILL);
+	track_editor-&gt;connect(SNAME(&quot;timeline_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_animation_key_editor_seek));
+	track_editor-&gt;connect(SNAME(&quot;animation_len_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_animation_key_editor_anim_len_changed));
+
+	_update_player();
+
+	library_editor = memnew(AnimationLibraryEditor);
+	add_child(library_editor);
+	library_editor-&gt;connect(SNAME(&quot;update_editor&quot;), callable_mp(this, &amp;AnimationPlayerEditor::_animation_player_changed));
+
+	// Onion skinning.
+
+	track_editor-&gt;connect(SceneStringName(visibility_changed), callable_mp(this, &amp;AnimationPlayerEditor::_editor_visibility_changed));
+
+	onion.capture.canvas = RS::get_singleton()-&gt;canvas_create();
+	onion.capture.canvas_item = RS::get_singleton()-&gt;canvas_item_create();
+	RS::get_singleton()-&gt;canvas_item_set_parent(onion.capture.canvas_item, onion.capture.canvas);
+
+	onion.capture.material.instantiate();
+
+	onion.capture.shader.instantiate();
+	onion.capture.shader-&gt;set_code(R&quot;(
+// Animation editor onion skinning shader.
+
+shader_type canvas_item;
+
+uniform vec4 bkg_color;
+uniform vec4 dir_color;
+uniform bool differences_only;
+uniform sampler2D present;
+
+float zero_if_equal(vec4 a, vec4 b) {
+	return smoothstep(0.0, 0.005, length(a.rgb - b.rgb) / sqrt(3.0));
+}
+
+void fragment() {
+	vec4 capture_samp = texture(TEXTURE, UV);
+	float bkg_mask = zero_if_equal(capture_samp, bkg_color);
+	float diff_mask = 1.0;
+	if (differences_only) {
+		// FIXME: If Y-flips across render target, canvas item, etc. was handled correctly,
+		//        this would not be as convoluted in the shader.
+		vec4 capture_samp2 = texture(TEXTURE, vec2(UV.x, 1.0 - UV.y));
+		vec4 present_samp = texture(present, vec2(UV.x, 1.0 - UV.y));
+		diff_mask = 1.0 - zero_if_equal(present_samp, bkg_color);
+	}
+	COLOR = vec4(capture_samp.rgb * dir_color.rgb, bkg_mask * diff_mask);
+}
+)&quot;);
+	RS::get_singleton()-&gt;material_set_shader(onion.capture.material-&gt;get_rid(), onion.capture.shader-&gt;get_rid());
+
+	ED_SHORTCUT(&quot;animation_editor/stop_animation&quot;, TTRC(&quot;Pause/Stop Animation&quot;), Key::S, true);
+	ED_SHORTCUT(&quot;animation_editor/play_animation&quot;, TTRC(&quot;Play Animation&quot;), Key::D, true);
+	ED_SHORTCUT(&quot;animation_editor/play_animation_backwards&quot;, TTRC(&quot;Play Animation Backwards&quot;), Key::A, true);
+	ED_SHORTCUT(&quot;animation_editor/play_animation_from_start&quot;, TTRC(&quot;Play Animation from Start&quot;), KeyModifierMask::SHIFT + Key::D, true);
+	ED_SHORTCUT(&quot;animation_editor/play_animation_from_end&quot;, TTRC(&quot;Play Animation Backwards from End&quot;), KeyModifierMask::SHIFT + Key::A, true);
+}</pre></details></section><section><h2 id="f78"><code>AnimationPlayerEditor::~AnimationPlayerEditor()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2343-L2348">Строки 2343–2348</a> · Объявление или определение<p>Вызовы в исходнике · <code>RS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>AnimationPlayerEditor::~AnimationPlayerEditor() {
+	_free_onion_layers();
+	RS::get_singleton()-&gt;free_rid(onion.capture.canvas);
+	RS::get_singleton()-&gt;free_rid(onion.capture.canvas_item);
+	onion.capture = {};
+}</pre></details></section><section><h2 id="f79"><code>void AnimationPlayerEditorPlugin::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2350-L2360">Строки 2350–2360</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditorPlugin::_notification</code>, <code>Node3DEditor::get_singleton</code>, <code>InspectorDock::get_inspector_singleton</code>, <code>anim_editor-&gt;get_track_editor</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditorPlugin::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_READY: {
+			Node3DEditor::get_singleton()-&gt;connect(SNAME(&quot;transform_key_request&quot;), callable_mp(this, &amp;AnimationPlayerEditorPlugin::_transform_key_request));
+			InspectorDock::get_inspector_singleton()-&gt;connect(SNAME(&quot;property_keyed&quot;), callable_mp(this, &amp;AnimationPlayerEditorPlugin::_property_keyed));
+			anim_editor-&gt;get_track_editor()-&gt;connect(SNAME(&quot;keying_changed&quot;), callable_mp(this, &amp;AnimationPlayerEditorPlugin::_update_keying));
+			InspectorDock::get_inspector_singleton()-&gt;connect(SNAME(&quot;edited_object_changed&quot;), callable_mp(anim_editor-&gt;get_track_editor(), &amp;AnimationTrackEditor::update_keying));
+			set_force_draw_over_forwarding_enabled();
+		} break;
+	}
+}</pre></details></section><section><h2 id="f80"><code>void AnimationPlayerEditorPlugin::_property_keyed(const String &amp; p_keyed,const Variant &amp; p_value,bool p_advance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2362-L2369">Строки 2362–2369</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditorPlugin::_property_keyed</code>, <code>anim_editor-&gt;get_track_editor</code>, <code>te-&gt;has_keying</code>, <code>te-&gt;_clear_selection</code>, <code>te-&gt;insert_value_key</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditorPlugin::_property_keyed(const String &amp;p_keyed, const Variant &amp;p_value, bool p_advance) {
+	AnimationTrackEditor *te = anim_editor-&gt;get_track_editor();
+	if (!te || !te-&gt;has_keying()) {
+		return;
+	}
+	te-&gt;_clear_selection();
+	te-&gt;insert_value_key(p_keyed, p_advance);
+}</pre></details></section><section><h2 id="f81"><code>void AnimationPlayerEditorPlugin::_transform_key_request(Object * sp,const String &amp; p_sub,const Transform3D &amp; p_key)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2371-L2382">Строки 2371–2382</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditorPlugin::_transform_key_request</code>, <code>anim_editor-&gt;get_track_editor</code>, <code>basis.get_rotation_quaternion</code>, <code>basis.get_scale</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditorPlugin::_transform_key_request(Object *sp, const String &amp;p_sub, const Transform3D &amp;p_key) {
+	if (!anim_editor-&gt;get_track_editor()-&gt;has_keying()) {
+		return;
+	}
+	Node3D *s = Object::cast_to&lt;Node3D&gt;(sp);
+	if (!s) {
+		return;
+	}
+	anim_editor-&gt;get_track_editor()-&gt;insert_transform_key(s, p_sub, Animation::TYPE_POSITION_3D, p_key.origin);
+	anim_editor-&gt;get_track_editor()-&gt;insert_transform_key(s, p_sub, Animation::TYPE_ROTATION_3D, p_key.basis.get_rotation_quaternion());
+	anim_editor-&gt;get_track_editor()-&gt;insert_transform_key(s, p_sub, Animation::TYPE_SCALE_3D, p_key.basis.get_scale());
+}</pre></details></section><section><h2 id="f82"><code>void AnimationPlayerEditorPlugin::_update_keying()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2384-L2386">Строки 2384–2386</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditorPlugin::_update_keying</code>, <code>InspectorDock::get_inspector_singleton</code>, <code>anim_editor-&gt;get_track_editor</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditorPlugin::_update_keying() {
+	InspectorDock::get_inspector_singleton()-&gt;set_keying(anim_editor-&gt;get_track_editor()-&gt;has_keying());
+}</pre></details></section><section><h2 id="f83"><code>void AnimationPlayerEditorPlugin::edit(Object * p_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2388-L2420">Строки 2388–2420</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditorPlugin::edit</code>, <code>anim_editor-&gt;is_pinned</code>, <code>p_object-&gt;get_instance_id</code>, <code>p_object-&gt;is_class</code>, <code>src_node-&gt;is_connected</code>, <code>src_node-&gt;connect</code>, <code>player-&gt;set_dummy</code>, <code>anim_editor-&gt;edit</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditorPlugin::edit(Object *p_object) {
+	if (player &amp;&amp; anim_editor &amp;&amp; anim_editor-&gt;is_pinned()) {
+		return; // Ignore, pinned.
+	}
+
+	player = nullptr;
+	if (!p_object) {
+		return;
+	}
+	last_mixer = p_object-&gt;get_instance_id();
+
+	AnimationMixer *src_node = Object::cast_to&lt;AnimationMixer&gt;(p_object);
+	bool is_dummy = false;
+	if (!p_object-&gt;is_class(&quot;AnimationPlayer&quot;)) {
+		// If it needs dummy AnimationPlayer, assign original AnimationMixer to LibraryEditor.
+		_update_dummy_player(src_node);
+
+		is_dummy = true;
+
+		if (!src_node-&gt;is_connected(SNAME(&quot;mixer_updated&quot;), callable_mp(this, &amp;AnimationPlayerEditorPlugin::_update_dummy_player))) {
+			src_node-&gt;connect(SNAME(&quot;mixer_updated&quot;), callable_mp(this, &amp;AnimationPlayerEditorPlugin::_update_dummy_player).bind(src_node), CONNECT_DEFERRED);
+		}
+		if (!src_node-&gt;is_connected(SNAME(&quot;animation_libraries_updated&quot;), callable_mp(this, &amp;AnimationPlayerEditorPlugin::_update_dummy_player))) {
+			src_node-&gt;connect(SNAME(&quot;animation_libraries_updated&quot;), callable_mp(this, &amp;AnimationPlayerEditorPlugin::_update_dummy_player).bind(src_node), CONNECT_DEFERRED);
+		}
+	} else {
+		_clear_dummy_player();
+		player = Object::cast_to&lt;AnimationPlayer&gt;(p_object);
+	}
+	player-&gt;set_dummy(is_dummy);
+
+	anim_editor-&gt;edit(src_node, player, is_dummy);
+}</pre></details></section><section><h2 id="f84"><code>void AnimationPlayerEditorPlugin::_clear_dummy_player()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2422-L2432">Строки 2422–2432</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditorPlugin::_clear_dummy_player</code>, <code>dummy_player-&gt;get_parent</code>, <code>dummy_player-&gt;queue_free</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditorPlugin::_clear_dummy_player() {
+	if (!dummy_player) {
+		return;
+	}
+	Node *parent = dummy_player-&gt;get_parent();
+	if (parent) {
+		callable_mp(parent, &amp;Node::remove_child).call_deferred(dummy_player);
+	}
+	dummy_player-&gt;queue_free();
+	dummy_player = nullptr;
+}</pre></details></section><section><h2 id="f85"><code>void AnimationPlayerEditorPlugin::_update_dummy_player(AnimationMixer * p_mixer)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2434-L2481">Строки 2434–2481</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(parent);</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditorPlugin::_update_dummy_player</code>, <code>p_mixer-&gt;get_instance_id</code>, <code>p_mixer-&gt;is_connected</code>, <code>p_mixer-&gt;disconnect</code>, <code>p_mixer-&gt;get_parent</code>, <code>dummy_player-&gt;set_active</code>, <code>parent-&gt;add_child</code>, <code>default_node-&gt;get_property_list</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditorPlugin::_update_dummy_player(AnimationMixer *p_mixer) {
+	// Check current editing object.
+	if (p_mixer-&gt;get_instance_id() != last_mixer &amp;&amp; p_mixer-&gt;is_connected(SNAME(&quot;mixer_updated&quot;), callable_mp(this, &amp;AnimationPlayerEditorPlugin::_update_dummy_player))) {
+		p_mixer-&gt;disconnect(SNAME(&quot;mixer_updated&quot;), callable_mp(this, &amp;AnimationPlayerEditorPlugin::_update_dummy_player));
+		return;
+	}
+
+	// Add dummy player to scene.
+	if (!dummy_player) {
+		Node *parent = p_mixer-&gt;get_parent();
+		ERR_FAIL_NULL(parent);
+		dummy_player = memnew(AnimationPlayer);
+		dummy_player-&gt;set_active(false); // Inactive as default, it will be activated if the AnimationPlayerEditor visibility is changed.
+		parent-&gt;add_child(dummy_player);
+	}
+	player = dummy_player;
+
+	// Convert AnimationTree (AnimationMixer) to AnimationPlayer.
+	AnimationMixer *default_node = memnew(AnimationMixer);
+	List&lt;PropertyInfo&gt; pinfo;
+	default_node-&gt;get_property_list(&amp;pinfo);
+	for (const PropertyInfo &amp;E : pinfo) {
+		if (!(E.usage &amp; PROPERTY_USAGE_STORAGE)) {
+			continue;
+		}
+		if (E.name != &quot;script&quot; &amp;&amp; E.name != &quot;active&quot; &amp;&amp; E.name != &quot;deterministic&quot; &amp;&amp; E.name != &quot;root_motion_track&quot;) {
+			dummy_player-&gt;set(E.name, p_mixer-&gt;get(E.name));
+		}
+	}
+	memdelete(default_node);
+
+	// Library list is dynamically added to property list, should be copied explicitly.
+	LocalVector&lt;StringName&gt; existing_libs;
+	dummy_player-&gt;get_animation_library_list(&amp;existing_libs);
+	for (const StringName &amp;K : existing_libs) {
+		dummy_player-&gt;remove_animation_library(K);
+	}
+
+	LocalVector&lt;StringName&gt; libraries;
+	p_mixer-&gt;get_animation_library_list(&amp;libraries);
+	for (const StringName &amp;K : libraries) {
+		dummy_player-&gt;add_animation_library(K, p_mixer-&gt;get_animation_library(K));
+	}
+
+	if (anim_editor) {
+		anim_editor-&gt;_update_player();
+	}
+}</pre></details></section><section><h2 id="f86"><code>bool AnimationPlayerEditorPlugin::handles(Object * p_object) const</code></h2><p>Возвращает <code>p_object-&gt;is_class(&quot;AnimationPlayer&quot;) || p_object-&gt;is_class(&quot;AnimationTree&quot;) || p_object-&gt;is_class(&quot;AnimationMixer&quot;)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2483-L2485">Строки 2483–2485</a> · Объявление или определение<p>Выражения возврата · <code>p_object-&gt;is_class(&quot;AnimationPlayer&quot;) || p_object-&gt;is_class(&quot;AnimationTree&quot;) || p_object-&gt;is_class(&quot;AnimationMixer&quot;)</code></p><p>Вызовы в исходнике · <code>AnimationPlayerEditorPlugin::handles</code>, <code>p_object-&gt;is_class</code></p><details><summary>Текст исходника</summary><pre>bool AnimationPlayerEditorPlugin::handles(Object *p_object) const {
+	return p_object-&gt;is_class(&quot;AnimationPlayer&quot;) || p_object-&gt;is_class(&quot;AnimationTree&quot;) || p_object-&gt;is_class(&quot;AnimationMixer&quot;);
+}</pre></details></section><section><h2 id="f87"><code>void AnimationPlayerEditorPlugin::make_visible(bool p_visible)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2487-L2493">Строки 2487–2493</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditorPlugin::make_visible</code>, <code>anim_editor-&gt;make_visible</code>, <code>anim_editor-&gt;set_process</code>, <code>anim_editor-&gt;ensure_visibility</code></p><details><summary>Текст исходника</summary><pre>void AnimationPlayerEditorPlugin::make_visible(bool p_visible) {
+	if (p_visible) {
+		anim_editor-&gt;make_visible();
+		anim_editor-&gt;set_process(true);
+		anim_editor-&gt;ensure_visibility();
+	}
+}</pre></details></section><section><h2 id="f88"><code>AnimationPlayerEditorPlugin::AnimationPlayerEditorPlugin()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2495-L2498">Строки 2495–2498</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationPlayerEditorPlugin::AnimationPlayerEditorPlugin</code>, <code>EditorDockManager::get_singleton</code></p><details><summary>Текст исходника</summary><pre>AnimationPlayerEditorPlugin::AnimationPlayerEditorPlugin() {
+	anim_editor = memnew(AnimationPlayerEditor(this));
+	EditorDockManager::get_singleton()-&gt;add_dock(anim_editor);
+}</pre></details></section><section><h2 id="f89"><code>AnimationPlayerEditorPlugin::~AnimationPlayerEditorPlugin()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2500-L2501">Строки 2500–2501</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>AnimationPlayerEditorPlugin::~AnimationPlayerEditorPlugin() {
+}</pre></details></section><section><h2 id="f90"><code>bool EditorInspectorPluginAnimationTrackKeyEdit::can_handle(Object * p_object)</code></h2><p>Возвращает <code>Object::cast_to&lt;AnimationTrackKeyEdit&gt;(p_object) != nullptr</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2505-L2507">Строки 2505–2507</a> · Объявление или определение<p>Выражения возврата · <code>Object::cast_to&lt;AnimationTrackKeyEdit&gt;(p_object) != nullptr</code></p><p>Вызовы в исходнике · <code>EditorInspectorPluginAnimationTrackKeyEdit::can_handle</code></p><details><summary>Текст исходника</summary><pre>bool EditorInspectorPluginAnimationTrackKeyEdit::can_handle(Object *p_object) {
+	return Object::cast_to&lt;AnimationTrackKeyEdit&gt;(p_object) != nullptr;
+}</pre></details></section><section><h2 id="f91"><code>void EditorInspectorPluginAnimationTrackKeyEdit::parse_begin(Object * p_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2509-L2515">Строки 2509–2515</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(atk);</code></p><p>Вызовы в исходнике · <code>EditorInspectorPluginAnimationTrackKeyEdit::parse_begin</code></p><details><summary>Текст исходника</summary><pre>void EditorInspectorPluginAnimationTrackKeyEdit::parse_begin(Object *p_object) {
+	AnimationTrackKeyEdit *atk = Object::cast_to&lt;AnimationTrackKeyEdit&gt;(p_object);
+	ERR_FAIL_NULL(atk);
+
+	atk_editor = memnew(AnimationTrackKeyEditEditor(atk-&gt;animation, atk-&gt;track, atk-&gt;key_ofs, atk-&gt;use_fps));
+	add_custom_control(atk_editor);
+}</pre></details></section><section><h2 id="f92"><code>AnimationTrackKeyEditEditorPlugin::AnimationTrackKeyEditEditorPlugin()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2517-L2520">Строки 2517–2520</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationTrackKeyEditEditorPlugin::AnimationTrackKeyEditEditorPlugin</code>, <code>EditorInspector::add_inspector_plugin</code></p><details><summary>Текст исходника</summary><pre>AnimationTrackKeyEditEditorPlugin::AnimationTrackKeyEditEditorPlugin() {
+	atk_plugin = memnew(EditorInspectorPluginAnimationTrackKeyEdit);
+	EditorInspector::add_inspector_plugin(atk_plugin);
+}</pre></details></section><section><h2 id="f93"><code>bool AnimationTrackKeyEditEditorPlugin::handles(Object * p_object) const</code></h2><p>Возвращает <code>p_object-&gt;is_class(&quot;AnimationTrackKeyEdit&quot;)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2522-L2524">Строки 2522–2524</a> · Объявление или определение<p>Выражения возврата · <code>p_object-&gt;is_class(&quot;AnimationTrackKeyEdit&quot;)</code></p><p>Вызовы в исходнике · <code>AnimationTrackKeyEditEditorPlugin::handles</code>, <code>p_object-&gt;is_class</code></p><details><summary>Текст исходника</summary><pre>bool AnimationTrackKeyEditEditorPlugin::handles(Object *p_object) const {
+	return p_object-&gt;is_class(&quot;AnimationTrackKeyEdit&quot;);
+}</pre></details></section><section><h2 id="f94"><code>bool EditorInspectorPluginAnimationMarkerKeyEdit::can_handle(Object * p_object)</code></h2><p>Возвращает <code>Object::cast_to&lt;AnimationMarkerKeyEdit&gt;(p_object) != nullptr</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2526-L2528">Строки 2526–2528</a> · Объявление или определение<p>Выражения возврата · <code>Object::cast_to&lt;AnimationMarkerKeyEdit&gt;(p_object) != nullptr</code></p><p>Вызовы в исходнике · <code>EditorInspectorPluginAnimationMarkerKeyEdit::can_handle</code></p><details><summary>Текст исходника</summary><pre>bool EditorInspectorPluginAnimationMarkerKeyEdit::can_handle(Object *p_object) {
+	return Object::cast_to&lt;AnimationMarkerKeyEdit&gt;(p_object) != nullptr;
+}</pre></details></section><section><h2 id="f95"><code>void EditorInspectorPluginAnimationMarkerKeyEdit::parse_begin(Object * p_object)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2530-L2536">Строки 2530–2536</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(amk);</code></p><p>Вызовы в исходнике · <code>EditorInspectorPluginAnimationMarkerKeyEdit::parse_begin</code></p><details><summary>Текст исходника</summary><pre>void EditorInspectorPluginAnimationMarkerKeyEdit::parse_begin(Object *p_object) {
+	AnimationMarkerKeyEdit *amk = Object::cast_to&lt;AnimationMarkerKeyEdit&gt;(p_object);
+	ERR_FAIL_NULL(amk);
+
+	amk_editor = memnew(AnimationMarkerKeyEditEditor(amk-&gt;animation, amk-&gt;marker_name, amk-&gt;use_fps));
+	add_custom_control(amk_editor);
+}</pre></details></section><section><h2 id="f96"><code>AnimationMarkerKeyEditEditorPlugin::AnimationMarkerKeyEditEditorPlugin()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2538-L2541">Строки 2538–2541</a> · Объявление или определение<p>Вызовы в исходнике · <code>AnimationMarkerKeyEditEditorPlugin::AnimationMarkerKeyEditEditorPlugin</code>, <code>EditorInspector::add_inspector_plugin</code></p><details><summary>Текст исходника</summary><pre>AnimationMarkerKeyEditEditorPlugin::AnimationMarkerKeyEditEditorPlugin() {
+	amk_plugin = memnew(EditorInspectorPluginAnimationMarkerKeyEdit);
+	EditorInspector::add_inspector_plugin(amk_plugin);
+}</pre></details></section><section><h2 id="f97"><code>bool AnimationMarkerKeyEditEditorPlugin::handles(Object * p_object) const</code></h2><p>Возвращает <code>p_object-&gt;is_class(&quot;AnimationMarkerKeyEdit&quot;)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/animation/animation_player_editor_plugin.cpp#L2543-L2545">Строки 2543–2545</a> · Объявление или определение<p>Выражения возврата · <code>p_object-&gt;is_class(&quot;AnimationMarkerKeyEdit&quot;)</code></p><p>Вызовы в исходнике · <code>AnimationMarkerKeyEditEditorPlugin::handles</code>, <code>p_object-&gt;is_class</code></p><details><summary>Текст исходника</summary><pre>bool AnimationMarkerKeyEditEditorPlugin::handles(Object *p_object) const {
+	return p_object-&gt;is_class(&quot;AnimationMarkerKeyEdit&quot;);
+}</pre></details></section></main></html>

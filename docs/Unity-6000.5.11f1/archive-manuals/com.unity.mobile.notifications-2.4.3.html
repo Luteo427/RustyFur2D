@@ -1,0 +1,751 @@
+<!doctype html><meta charset=utf-8><style>body{font:16px/1.5 system-ui;max-width:76rem;margin:2rem auto}pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}article{border-top:1px solid #ccc;padding:1rem}</style><title>com.unity.mobile.notifications 2.4.3</title><nav><a href="../index.html">Справочник</a> · <a href="index.html">Архивы</a></nav><h1>com.unity.mobile.notifications 2.4.3</h1><p>Исходный текст статей из Documentation~. Пути иллюстраций и относительных ссылок относятся к структуре пакета.</p><article id="p0"><h2>Android notifications</h2><small>package/Documentation~/Android.md</small><pre># Android notifications
+
+## Manage notification channels
+
+Starting in Android 8.0, all notifications must be assigned to a notification channel. The Unity Mobile Notifications package provides a set of APIs to manage notification channels. The example below shows how to create a notification channel.
+
+Notification channels can be grouped together. This is not required, but it may look better in the Settings UI.
+
+```c#
+var group = new AndroidNotificationChannelGroup()
+{
+    Id = &quot;Main&quot;,
+    Name = &quot;Main notifications&quot;,
+};
+AndroidNotificationCenter.RegisterNotificationChannelGroup(group);
+var channel = new AndroidNotificationChannel()
+{
+    Id = &quot;channel_id&quot;,
+    Name = &quot;Default Channel&quot;,
+    Importance = Importance.Default,
+    Description = &quot;Generic notifications&quot;,
+    Group = &quot;Main&quot;,  // must be same as Id of previously registered group
+};
+AndroidNotificationCenter.RegisterNotificationChannel(channel);
+```
+
+For details about other properties you can set, see [AndroidNotificationChannel](../api/Unity.Notifications.Android.AndroidNotificationChannel.html).
+
+You can also perform other actions on notification channels, such as get or delete. For more notification channel related APIs, see [AndroidNotificationCenter](../api/Unity.Notifications.Android.AndroidNotificationCenter.html).
+
+After you create a notification channel, you can&#x27;t change its behavior. For more information, see Android developer documentation on [creating and managing notification channels](https://developer.android.com/training/notify-user/channels).
+
+On devices that use Android versions prior to 8.0, this package emulates the same behavior by applying notification channel properties, such as `Importance`, to individual notifications.
+
+## Schedule notifications at exact time
+
+Before Android 6.0 notifications can be scheduled only at approximate time.
+
+Since Android 12.0 (API level 31) android.permission.SCHEDULE_EXACT_ALARM permission has to be added to the manifest to enable exact scheduling, see [documentation](https://developer.android.com/reference/android/Manifest.permission#SCHEDULE_EXACT_ALARM). Note, that adding this permission does not guarantee you&#x27;ll be able to use exact scheduling. You can check it by calling AndroidNotificationCenter.UsingExactScheduling. You may need to request user permission to schedule at exact times by calling AndroidNotificationCenter.RequestExactScheduling().
+
+Since Android 13.0 (API level 33) the android.permission.USE_EXACT_ALARM is and alternative permission to enable exact scheduling.
+
+On devices with Android version less than 12 and battery saving on, exact scheduling may not work. It can be improved by requesting user to bypass battery saving via AndroidNotificationCenter.RequestIgnoreBatteryOptimizations() (query it via AndroidNotificationCenter.IgnoringBatteryOptimizations). To be able to request it, you need the [permission](https://developer.android.com/reference/android/Manifest.permission#REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).
+
+Android recommends to not use exact scheduling due to higher power consumption it entails. Use notification settings in Unity to enable the automatic addition of the mentioned permissions or to always use inexact scheduling.
+
+&gt; [!NOTE]
+&gt; Google recommends applications that require exact scheduling as a key feature to declare **SCHEDULE_EXACT_ALARM** and **USE_EXACT_ALARM** permissions. Applications that do not require exact scheduling and still declare these permissions are prohibited to publish on Google Play. For more information, refer to Google&#x27;s policy on restricted permission requirement for [**Exact Alarm API**](https://support.google.com/googleplay/android-developer/answer/13161072?sjid=4970395232627262797-EU).
+
+## Request permission to post notifications
+
+Starting with Android 13.0 (API level 33) notifications cannot be posted without user&#x27;s permission. They can still be scheduled, but will work silently with no UI shown to the user. You can request the permission by running this method in the [coroutine](https://docs.unity3d.com/6000.0/Documentation/Manual/Coroutines.html):
+
+```c#
+IEnumerator RequestNotificationPermission()
+{
+    var request = new PermissionRequest();
+    while (request.Status == PermissionStatus.RequestPending)
+        yield return null;
+    // here use request.Status to determine user&#x27;s response
+}
+```
+
+The coroutine allows you to asynchronously wait until the user responds to the permission request. You can use `request.Status` to check whether the user has granted or denied the permission and proceed with posting notifications accordingly.
+
+## Manage notifications
+
+This package provides a set of APIs to manage notifications. These APIs allow you to perform actions such as sending, updating, and deleting notifications. For more notification-related APIs, see [AndroidNotificationCenter](../api/Unity.Notifications.Android.AndroidNotificationCenter.html).
+
+### Send a simple notification
+
+The example below shows how to schedule a simple text notification on the notification channel created in the previous step.
+
+```c#
+var notification = new AndroidNotification();
+notification.Title = &quot;Your Title&quot;;
+notification.Text = &quot;Your Text&quot;;
+notification.FireTime = System.DateTime.Now.AddMinutes(1);
+
+AndroidNotificationCenter.SendNotification(notification, &quot;channel_id&quot;);
+```
+For details about other properties you can set, see [AndroidNotification](../api/Unity.Notifications.Android.AndroidNotification.html).
+
+### Send notification with big picture style
+
+BigPictureStyle is a predefined notification style centered around an image. Unity supports picture specified as resource ID, file path or URI. URI must be one of the type supported by Android. File path must be an absolute path on file system (note, that streaming assets on Android are inside .apk and accessed via URI, not path).
+
+Below is a simple example for downloading image from the internet and sending the notification with it.
+
+```c#
+IEnumerator DownloadAndShow(string url)
+{
+    var path = Path.Combine(Application.persistentDataPath, &quot;image.jpg&quot;);
+    using (var uwr = new UnityWebRequest(url, UnityWebRequest.kHttpVerbGET))
+    {
+        uwr.downloadHandler = new DownloadHandlerFile(path);
+        yield return uwr.SendWebRequest();
+        if (uwr.result != UnityWebRequest.Result.Success)
+        {
+            Debug.LogError(uwr.error);
+            yield break;
+        }
+    }
+
+    var notification = new AndroidNotification(&quot;Image&quot;, &quot;Downloaded image&quot;, DateTime.Now);
+    notification.BigPicture = new BigPictureStyle()
+    {
+        Picture = path,
+    };
+    AndroidNotificationCenter.SendNotification(notification, ChannelId);
+}
+```
+
+### Set icons
+
+You can set a custom icon as a small icon to display for each notification. If you don&#x27;t specify any small icons, notifications will display the default application icon instead. You can optionally set a large icon which also displays in the notification drawer. You can configure icons in the notification settings; for more information, see [Notification Settings](Settings.md#custom-icons).
+
+The example below shows how to set the small and large icons with the icon ids you set in the notification settings.
+
+```c#
+notification.SmallIcon = &quot;my_custom_icon_id&quot;;
+notification.LargeIcon = &quot;my_custom_large_icon_id&quot;;
+```
+
+### Notification id
+
+Usually, Unity generates a unique id for each notification after you schedule it. The example below shows how to get the generated notification id.
+
+```c#
+var id = AndroidNotificationCenter.SendNotification(notification, &quot;channel_id&quot;);
+```
+
+You can use this id to track, cancel, or update the notification. The following example shows how to check the notification status and perform any actions depending on the result. Notification status tracking only works on Android 6.0 Marshmallow and above.
+
+```c#
+var notificationStatus = AndroidNotificationCenter.CheckScheduledNotificationStatus(id);
+
+if (notificationStatus == NotificationStatus.Scheduled)
+{
+    // Replace the scheduled notification with a new notification.
+    AndroidNotificationCenter.UpdateScheduledNotification(id, newNotification, &quot;channel_id&quot;);
+}
+else if (notificationStatus == NotificationStatus.Delivered)
+{
+    // Remove the previously shown notification from the status bar.
+    AndroidNotificationCenter.CancelNotification(id);
+}
+else if (notificationStatus == NotificationStatus.Unknown)
+{
+    AndroidNotificationCenter.SendNotification(newNotification, &quot;channel_id&quot;);
+}
+```
+
+You can also set your own notification id explicitly.
+
+```c#
+var notificationID = 10000;
+AndroidNotificationCenter.SendNotificationWithExplicitID(notification, &quot;channel_id&quot;, notificationId);
+```
+You can use this API to update a delivered notification with the same id.
+
+### Notification received callback
+
+You can subscribe to the [AndroidNotificationCenter.OnNotificationReceived](../api/Unity.Notifications.Android.AndroidNotificationCenter.html#Unity_Notifications_Android_AndroidNotificationCenter_OnNotificationReceived) event to receive a callback after a notification is delivered while your app is running.
+
+```c#
+AndroidNotificationCenter.NotificationReceivedCallback receivedNotificationHandler =
+    delegate(AndroidNotificationIntentData data)
+    {
+        var msg = &quot;Notification received : &quot; + data.Id + &quot;\n&quot;;
+        msg += &quot;\n Notification received: &quot;;
+        msg += &quot;\n .Title: &quot; + data.Notification.Title;
+        msg += &quot;\n .Body: &quot; + data.Notification.Text;
+        msg += &quot;\n .Channel: &quot; + data.Channel;
+        Debug.Log(msg);
+    };
+
+AndroidNotificationCenter.OnNotificationReceived += receivedNotificationHandler;
+```
+
+### Store and retrieve custom data
+
+You can store arbitrary string data on the notification with [AndroidNotification.IntentData](../api/Unity.Notifications.Android.AndroidNotification.html#Unity_Notifications_Android_AndroidNotification_IntentData), and retrieve it when the user taps the notification to open the app.
+
+```c#
+var notification = new AndroidNotification();
+notification.IntentData = &quot;{\&quot;title\&quot;: \&quot;Notification 1\&quot;, \&quot;data\&quot;: \&quot;200\&quot;}&quot;;
+AndroidNotificationCenter.SendNotification(notification, &quot;channel_id&quot;);
+```
+
+If a user taps the notification to open the app, you can get the notification and retrieve any data assigned to it like in the example below.
+
+```c#
+var notificationIntentData = AndroidNotificationCenter.GetLastNotificationIntent();
+if (notificationIntentData != null)
+{
+    var id = notificationIntentData.Id;
+    var channel = notificationIntentData.Channel;
+    var notification = notificationIntentData.Notification;
+}
+```
+
+If app is opened via notification and then sent to background, bringing it back to foreground from recent app list is considered resume, so app is still opened by tapping notification. If app receives multiple notifications, they can get grouped by the Operating System. In such case no notification will be available even if app was opened by tapping such grouped notification.
+
+If the app is opened in any other way, [AndroidNotificationCenter.GetLastNotificationIntent](../api/Unity.Notifications.Android.AndroidNotificationCenter.html#Unity_Notifications_Android_AndroidNotificationCenter_GetLastNotificationIntent) returns null.
+</pre></article><article id="p1"><h2>FAQ</h2><small>package/Documentation~/FAQ.md</small><pre># FAQ
+
+#### Why are small Android icons white in the Editor notification settings preview?
+
+Because small notification icons are to be monochrome and Android ignores all non-alpha channels in the icon image, Unity automatically strips all RGB channels. For more information, see external documentation on [Anatomy of a notification](https://material.io/design/platform-guidance/android-notifications.html#anatomy-of-a-notification).
+
+Another way to provide icons is to place them in the `\Assets\Plugins\Android\res\drawable-{scaleFactor}` folder which will not be automatically processed. However, icons which contain non alpha channel will not be correctly displayed on Android 5.0 and above.
+
+The notification color can be modified by [AndroidNotification.Color](../api/Unity.Notifications.Android.AndroidNotification.html#Unity_Notifications_Android_AndroidNotification_Color) property.
+
+#### Why are notifications not delivered on certain phones when my app is closed and not running in the background?
+
+Some devices utilize [aggressive battery saver techniques](https://stackoverflow.com/questions/47145722/how-to-deal-with-huaweis-and-xiaomis-battery-optimizations) which restrict app background activities, unless the app has been whitelisted by the user in device settings. This behavior is observed on devices of certain manufacturers such as Asus, Huawei (including Honor), and Xiaomi. Adjusting battery settings to reduce power consumption might affect more devices.
+This means that scheduled notifications will not be delivered if the app is closed or not running in the background. Currently, there&#x27;s no available workaround besides encouraging the user to whitelist your app.
+
+#### Why is an exception thrown on Android causing notifications to not work as expected?
+
+On Android, the notifications are set up to open an activity when tapped. During initialization, Unity determines the activity in the same way as it does when the notification is received. If Unity can not determine an activity (when more than one activity is active), it throws an exception to indicate that the activity must be explicitly configured in the [notification settings](Settings.md#custom-activity).
+
+#### What can I do if notifications with a location trigger don’t work?
+
+Make sure you&#x27;ve added the `CoreLocation` framework to your Project. For information on how to do this, see documentation on [notification settings](Settings.md#include-corelocation-framework).
+Alternatively, you can add the `CoreLocation` framework manually to the Xcode project, or use the Unity Xcode API. You also need to use the [Location Service API](https://docs.unity3d.com/ScriptReference/LocationService.html) to request permission for your app to access location data.
+</pre></article><article id="p2"><h2>Notification Samples</h2><small>package/Documentation~/Samples.md</small><pre># Notification Samples
+
+The Unity Mobile Notifications package includes a sample which shows how to use the package in real-world scenarios. You can install this sample from the package description page in the Package Manager window, as shown below.
+
+![Installing sample](images/install-sample.png)
+
+You can also download the source of the sample from the [Notification Samples](https://github.com/Unity-Technologies/NotificationsSamples) repository on GitHub.
+</pre></article><article id="p3"><h2>Notification settings</h2><small>package/Documentation~/Settings.md</small><pre># Notification settings
+
+From the **Notification Settings** window, you can control this package&#x27;s behavior. Access this window from Unity&#x27;s main menu: **Edit &amp;gt; Project Settings &amp;gt; Mobile Notifications**.
+
+## Android
+
+The following settings are available for Android notifications.
+
+### Reschedule Notifications on Device Restart
+
+By default, scheduled notifications are removed after the device restarts. To preserve scheduled notifications after the device restarts, you need to enable the **Reschedule Notifications on Device Restart** option. This adds the `RECEIVE_BOOT_COMPLETED` permissions to your app&#x27;s manifest.
+
+### Schedule at exact time
+
+By default, notifications are scheduled to arrive at approximate time to optimize battery usage. This is the recommended behavior. For more information, refer to [Schedule notifications at exact time](Android.html#schedule-notifications-at-exact-time).
+
+### Custom Activity
+
+You can enable the **Use Custom Activity** option to override the activity that opens when the user taps the notification. By default, your app will only use the active activity in your app. If more than one activity is available, it will either use `UnityPlayerActivity` or `UnityPlayerGameActivity` (Starting from Unity 2023.1), depending on their availability.
+
+### Custom Icons
+
+Add custom icons your app can use for notifications. Whenever you schedule notifications in your script, use the icon ids you define in the list.
+
+## iOS
+
+The following settings are available for iOS notifications.
+
+&lt;a name=&quot;request-authorization&quot;&gt;&lt;/a&gt;
+### Request Authorization on App Launch
+
+You can configure your app to request authorization in one of two ways:
+
+- From script (see this [example](iOS.html#authorization-request) for details).
+- By enabling the **Request Authorization on App Launch** option, which makes the app automatically request the authorization when the user launches the app.
+
+&lt;a name=&quot;enable-push-notifications&quot;&gt;&lt;/a&gt;
+### Enable Push Notifications
+
+You can enable the **Enable Push Notifications** options to add the push notification capability to the Xcode project.
+
+You also need to enable this option to retrieve the device token from an [AuthorizationRequest](../api/Unity.Notifications.iOS.AuthorizationRequest.html).
+
+### Include CoreLocation Framework
+
+You must enable the **Include CoreLocation Framework** option to use the [iOSNotificationLocationTrigger](../api/Unity.Notifications.iOS.iOSNotificationLocationTrigger.html). This option adds the `CoreLocation` framework to your Xcode project.
+</pre></article><article id="p4"><h2>TableOfContents</h2><small>package/Documentation~/TableOfContents.md</small><pre>* [Mobile Notifications](index.md)
+* [Android](Android.md)
+* [iOS](iOS.md)
+* [Unified APIs](Unified.md)
+* [Settings](Settings.md)
+* [Samples](Samples.md)
+* [FAQ](FAQ.md)
+</pre></article><article id="p5"><h2>Unified APIs for Android and iOS</h2><small>package/Documentation~/Unified.md</small><pre># Unified APIs for Android and iOS
+
+Mobile notifications package provides separate APIs to schedule notifications on Android and iOS platforms. Unified APIs combine the most commonly used notification APIs for both Android and iOS platforms. This gives you a convenient way to schedule notifications without using platform specific code.
+
+## Prerequisites for sending notifications
+
+There are a few prerequisites before you can send notifications using Unified APIs:
+
+* Android 8.0 and above require a notification channel to send notifications to.
+* Android 13 and above require user’s permission to send notifications. The application must target Android 13 to be able to request user’s permission, otherwise the operating system requests user’s permission on behalf of the application.
+* iOS requires user’s permission to send notifications.
+
+## Initialize the system
+
+The [NotificationCenter](../api/Unity.Notifications.NotificationCenter.html) class is your entry point to the package functionality. The first step is to initialize the system.
+
+
+
+```c#
+var args = NotificationCenterArgs.Default;
+args.AndroidChannelId = &quot;default&quot;;
+args.AndroidChannelName = &quot;Notifications&quot;;
+args.AndroidChannelDescription = &quot;Main notifications&quot;;
+NotificationCenter.Initialize(args);
+```
+
+
+`NotificationCenterArgs.Default` pre-populates `NotificationCenterArgs` with the recommended default values, so you only need to modify the ones that you need. `AndroidChannelId` is the only required property to set. On Android, this property only specifies which channel to send notifications to, assuming the channel either already exists, or will be created later using [AndroidNotificationCenter](../api/Unity.Notifications.Android.AndroidNotificationCenter.html) directly. If you also set `AndroidChannelName` and `AndroidChannelDescription` properties, the channel gets created when the system initializes. You only need to initialize the system once at any point in your application.
+
+
+
+## Handle user permission
+
+After initializing `NotificationCenter`, you can request the user’s permission to send notifications.
+
+The following code example runs a [coroutine](https://docs.unity3d.com/6000.0/Documentation/Manual/Coroutines.html) until the permission is granted or denied. The status of the request indicates if the permission has been already granted, permanently denied, or is not required at all.
+
+```c#
+IEnumerator Start()
+{
+    var request = NotificationCenter.RequestPermission();
+    if (request.Status == NotificationsPermissionStatus.RequestPending)
+        yield return request;
+    Debug.Log(&quot;Permission result: &quot; + request.Status);
+}
+```
+
+`NotificationsPermissionStatus.RequestPending` is the only status that indicates the actual permission request to the user. Returning the permission request object, the coroutine suspends the coroutine until the user responds to the request.
+
+
+## Schedule notifications
+
+As a starting point, you must fill the [Notification](../api/Unity.Notifications.Notification.html) structure with the content you want to display in the notification.
+
+
+```c#
+var notification = new Notification()
+{
+    Title = &quot;Title text&quot;,
+    Text = &quot;Main text&quot;,
+};
+```
+
+You can set more properties. `Title` and `Text` are the two properties that indicate the actual notification you want to display. Without these properties notification doesn&#x27;t have much use to the user.
+
+Usually, you would want to display the notification at a later time. By default, a notification is not displayed right away when you send it. Also, a notification is not displayed at a scheduled time if your application is in the foreground. You can set a notification to be displayed at all times.
+
+### Schedule notifications at specific time
+
+The following code example demonstrates scheduling a notification to be displayed at the same time tomorrow:
+
+```c#
+var when = System.DateTime.Now.AddDays(1);
+NotificationCenter.ScheduleNotification(notification, new NotificationDateTimeSchedule(when));
+```
+
+You can use the current time to display the notification right away. You can also schedule repeated notifications, however, frequent notifications may cause inconvenience to the users.
+
+### Schedule notifications after specific time
+
+The following code example demonstrates scheduling a notification to be displayed three hours from now:
+
+```c#
+NotificationCenter.ScheduleNotification(notification, new NotificationIntervalSchedule(TimeSpan.FromHours(3)));
+```
+
+You can set a repeated notification schedule, in which case the notification is repeated every three hours. However, be aware that repeated notifications may cause inconvenience to the users. Make sure to set up notification cancelation when using repeated notifications.
+
+
+## Update or cancel notifications
+
+From cancelation perspective, there are two notification status: delivered and scheduled. Delivered notifications are the notifications that are already displayed (On iOS, the users can choose to only display notifications in the scheduled summary). Scheduled notifications are set to display in the future. If a notification is set to repeat, it may be both scheduled and delivered at the same time.
+
+When an application is opened, it is common to remove displayed notifications as the notification is usually an invitation back into the application. You may want to cancel the scheduled notifications and schedule a new notification at an updated time. The following code example demonstrates how to cancel the notifications:
+
+```c#
+NotificationCenter.CancelAllScheduledNotifications();
+NotificationCenter.CancelAllDeliveredNotifications();
+```
+
+You can also cancel individual notifications. The recommended practice is to give each distinct notification a unique integer ID and assign it to the `Identifier` property when creating that notification. Otherwise a unique ID is generated and returned when you call `NotificationCenter.ScheduleNotification`. In this case, you must save the ID, as your application may get terminated before the notification is displayed.
+
+The following code example demonstrates how to cancel individual notification using the ID:
+
+```c#
+NotificationCenter.CancelScheduledNotification(id);
+NotificationCenter.CancelDeliveredNotification(id);
+```
+
+To update an existing notification, schedule a notification with the same ID. This action replaces the previously scheduled notification.
+
+## Receive notifications
+
+
+If you want to check whether your application is launched by tapping a notification, you can query the last responded notification using the following code example:
+
+```c#
+IEnumerator Start()
+{
+    var query = NotificationCenter.QueryLastRespondedNotification();
+    yield return query;
+    if (query.State == QueryLastRespondedNotificationState.HaveRespondedNotification)
+    {
+        var lastNotification = query.Notification;
+    }
+}
+```
+
+This also works if you send the application to the background and tap the notification to bring it back to the foreground. You can query the properties of returned notification. Using QueryLastRespondedNotification API, you can track your query’s status and the notification details within the operation that the API returns as an object. You might receive the notification details immediately in the operation but it is not guaranteed. You can use the operation in a coroutine to wait until the query is complete. In case it completes immediately, the coroutine continues its execution on the next iteration.
+
+If you want to receive notifications that are displayed while your application is in the foreground (by default such notifications aren&#x27;t presented to the user), you must subscribe to an event, as demonstrated in the following code example:
+
+```c#
+void Start()
+{
+    NotificationCenter.OnNotificationReceived += NotificationReceived;
+}
+
+void NotificationReceived(Notification notification)
+{
+    Debug.Log($&quot;Received notification with title: {notification.Title}&quot;);
+}
+```
+
+## Advanced features
+
+You can manage notifications with the advanced features such as categories and groups. You can also present notifications by setting up badges, alerts, and device sound.
+### Categories and groups
+
+The terms Category and Group indicate different things on Android and iOS.
+
+**Terminology differences**:
+
+* **Category** - a channel on Android, a category on iOS.
+* **Group** - a group on Android, a thread on iOS.
+
+By default, notifications have no category on iOS, while on Android they are sent to the default channel that you set when initializing the system. There is a separate overload of `ScheduleNotification` taking category as a parameter, that sends notification to the provided category or channel respectively. To create the [category](xref:Unity.Notifications.iOS.iOSNotificationCenter.SetNotificationCategories(System.Collections.Generic.IEnumerable{Unity.Notifications.iOS.iOSNotificationCategory})) or [channel](xref:Unity.Notifications.Android.AndroidNotificationCenter.RegisterNotificationChannel(Unity.Notifications.Android.AndroidNotificationChannel)), you must use platform specific APIs.
+
+Grouping can visually stack multiple related notifications together. Both Android and iOS support grouping (not in all versions or devices). On Android, there is a separate feature called group summary, which is a separate notification that summarizes the group. The operating system may not display group summary, if the group includes a small number of notifications.
+
+On iOS, there is no group summary. The notification marked as summary is just another notification in the thread. You can group the notifications by assigning the same unique string identifier for a group on each notification (with separate property to mark as summary). For more information, refer to API documentation for [Notification](../api/Unity.Notifications.Notification.html).
+
+
+### Alerts, sounds, and badges
+
+There are different ways a notification can appear on the user’s device screen, such as, just appearing in the app tray or immediately displaying a notification popup with the device sound and vibration. The user can disable more intrusive ways.
+
+When requesting permission on iOS, the user can make choices for alert, sound, and badge on application launcher. On Android, the notification channels are assigned importance levels.
+
+You can choose the required features by setting `NotificationCenterArgs.PresentationOptions`. To take effect, you must create Android notification channel during initialization and request for permission using `NotificationCenter` on iOS. If you use platform specific APIs to create channels and request for permission, `NotificationCenterArgs.PresentationOptions` setting has no effect.
+
+**Note**: On some devices, certain features may not be available or are disabled by default. For example, some Android devices disable alerts by default. On such devices, users can enable alerts in the notification settings.
+
+Badges are visuals on app launchers. It can be a simple dot or a circle with a number. Some devices may not support badges or users can disable badges in settings. When a badge is enabled, it is usually displayed when the application delivers notifications or displays a number of notifications. The application can override the number using `Notification` struct `Badge` property.
+
+**Note**: If you set the badge manually, you must also remove it by calling `NotificationCenter.ClearBadge()` (Unlike iOS, the badge is removed automatically on Android when notifications are canceled).
+
+You can open the application settings by calling `NotificationCenter.OpenNotificationSettings`. This way you can request the user to enable notifications if they are previously denied and control particular features, such as alert or device vibration.
+</pre></article><article id="p6"><h2>iOS notifications</h2><small>package/Documentation~/iOS.md</small><pre># iOS notifications
+
+## Authorization request
+
+You need to request permissions from the system to send local notifications and receive remote notifications. To do this, use [AuthorizationRequest](../api/Unity.Notifications.iOS.AuthorizationRequest.html). You can request for permissions to only send certain types of notification. The example below shows how to request permissions to display UI Alert dialogs and add a badge on the app icon. Run this method in a [coroutine](https://docs.unity3d.com/6000.0/Documentation/Manual/Coroutines.html).
+
+```c#
+IEnumerator RequestAuthorization()
+{
+    var authorizationOption = AuthorizationOption.Alert | AuthorizationOption.Badge;
+    using (var req = new AuthorizationRequest(authorizationOption, true))
+    {
+        while (!req.IsFinished)
+        {
+            yield return null;
+        };
+
+        string res = &quot;\n RequestAuthorization:&quot;;
+        res += &quot;\n finished: &quot; + req.IsFinished;
+        res += &quot;\n granted :  &quot; + req.Granted;
+        res += &quot;\n error:  &quot; + req.Error;
+        res += &quot;\n deviceToken:  &quot; + req.DeviceToken;
+        Debug.Log(res);
+    }
+}
+```
+
+You can send the same request again to check the current authorization status. If the user has already granted or denied authorization, the permissions request dialog doesn&#x27;t display again.
+
+You can also enable an automatic authorization request when the user launches the app. For more details, refer to [notification settings](Settings.md#request-authorization).
+
+Users might change the authorization status for each notification type at any time in the system settings. You can call [iOSNotificationCenter.GetNotificationSettings](../api/Unity.Notifications.iOS.iOSNotificationCenter.html#Unity_Notifications_iOS_iOSNotificationCenter_GetNotificationSettings) to check the actual authorization status when necessary.
+
+### Device token
+
+A device token is a piece of data that contains a unique identifier assigned by Apple to a specific app on a specific device. If you intend to send push notifications to the users after they confirm the authorization request, you need to retrieve the device token first.
+
+To retrieve the device token, you need to:
+- Enable the **Enable Push Notifications** option in the [notification settings](Settings.md#enable-push-notifications).
+- Create the authorization request with `registerForRemoteNotifications` set to true.
+
+For more information on how to send push notifications to a device and how to add push notification support to your app, see Apple developer documentation on [handling remote notifications](https://developer.apple.com/library/archive/documentation/NetworkingInternet/Conceptual/RemoteNotificationsPG/HandlingRemoteNotifications.html#//apple_ref/doc/uid/TP40008194-CH6-SW1).
+
+
+## Manage notifications
+
+This package provides a set of APIs to manage notifications. These APIs enable actions such as sending, updating, and deleting notifications. For more notification-related APIs, refer to [iOSNotificationCenter](../api/Unity.Notifications.iOS.iOSNotificationCenter.html).
+
+### Send a simple notification
+
+The example below shows how to schedule a notification with the [time interval trigger](../api/Unity.Notifications.iOS.iOSNotificationTimeIntervalTrigger.html).
+
+```c#
+var timeTrigger = new iOSNotificationTimeIntervalTrigger()
+{
+    TimeInterval = new TimeSpan(0, minutes, seconds),
+    Repeats = false
+};
+
+var notification = new iOSNotification()
+{
+    // You can specify a custom identifier which can be used to manage the notification later.
+    // If you don&#x27;t provide one, a unique string will be generated automatically.
+    Identifier = &quot;_notification_01&quot;,
+    Title = &quot;Title&quot;,
+    Body = &quot;Scheduled at: &quot; + DateTime.Now.ToShortDateString() + &quot; triggered in 5 seconds&quot;,
+    Subtitle = &quot;This is a subtitle, something, something important...&quot;,
+    ShowInForeground = true,
+    ForegroundPresentationOption = (PresentationOption.Alert | PresentationOption.Sound),
+    CategoryIdentifier = &quot;category_a&quot;,
+    ThreadIdentifier = &quot;thread1&quot;,
+    Trigger = timeTrigger,
+};
+
+iOSNotificationCenter.ScheduleNotification(notification);
+```
+
+The following code example cancels a notification if it doesn’t trigger.
+
+```c#
+iOSNotificationCenter.RemoveScheduledNotification(notification.Identifier);
+```
+
+The following code example removes a notification from the Notification Center if it&#x27;s already delivered.
+
+```c#
+iOSNotificationCenter.RemoveDeliveredNotification(notification.Identifier);
+```
+
+### Other triggers
+
+Besides the time interval trigger, this package provides three additional types of triggers:
+* Calendar trigger
+* Location trigger
+* Push trigger
+
+#### Calendar trigger
+
+All the fields in [iOSNotificationCalendarTrigger](../api/Unity.Notifications.iOS.iOSNotificationCalendarTrigger.html) are optional, but you need to set at least one field for the trigger to work. For example, if you only set the hour and minute fields, the system automatically triggers the notification on the next specified hour and minute.
+
+```c#
+var calendarTrigger = new iOSNotificationCalendarTrigger()
+{
+    // Year = 2020,
+    // Month = 6,
+    //Day = 1,
+    Hour = 12,
+    Minute = 0,
+    // Second = 0
+    Repeats = false
+};
+```
+
+#### Location trigger
+
+You can also create an [iOSNotificationLocationTrigger](../api/Unity.Notifications.iOS.iOSNotificationLocationTrigger.html) if you want to schedule the delivery of a notification when the device enters or leaves a specific geographic region.
+
+Before you schedule any notifications with this trigger, you need to enable the **Include CoreLocation Framework** option in the [notifications settings](Settings.md#include-corelocation-framework). Your app must have authorization to use Core Location and must have when-in-use permissions. You can use the Unity LocationService API to request this authorization.
+For additional information, refer to the [Core Location](https://developer.apple.com/documentation/corelocation/clregion?language=objc) documentation on the Apple Developer website.
+
+In the example below, the center coordinate is defined using the WGS 84 system. The app triggers the notification when the user enters an area within a 250 meter radius around the Eiffel Tower in Paris.
+
+```c#
+var locationTrigger = new iOSNotificationLocationTrigger()
+{
+    Latitude = 48.858263,
+    Longitude = 2.294498,
+    Radius = 250f,
+    NotifyOnEntry = true,
+    NotifyOnExit = false,
+}
+```
+
+#### Push trigger
+
+You shouldn&#x27;t need to create an [iOSNotificationPushTrigger](../api/Unity.Notifications.iOS.iOSNotificationPushTrigger.html) instance as you can&#x27;t really send a push notification from your app. This notification trigger is used to indicate if the notification was sent from Apple Push Notification Service (APNs).
+
+### Notification received callbacks
+
+#### [iOSNotificationCenter.OnNotificationReceived](../api/Unity.Notifications.iOS.iOSNotificationCenter.html#Unity_Notifications_iOS_iOSNotificationCenter_OnNotificationReceived)
+
+By default, if your app triggers a local notification while it&#x27;s in the foreground, the device won’t display an alert for that notification. If you want the notification to behave as though the device isn’t running the app, set the `ShowInForeground` property to true when you schedule the notification, as shown below.
+
+```c#
+notification.ShowInForeground = true;
+
+// In this case you need to specify its &#x27;ForegroundPresentationOption&#x27;
+notification.ForegroundPresentationOption = (PresentationOption.Sound | PresentationOption.Alert);
+```
+
+By subscribing to the `iOSNotificationCenter.OnNotificationReceived` event, you can also perform other actions when the app triggers a notification. For example, you can display the notification content using the app’s UI. Your app calls this event whenever a local or a remote notification is received, regardless if it&#x27;s shown in the foreground.
+
+#### [iOSNotificationCenter.OnRemoteNotificationReceived](../api/Unity.Notifications.iOS.iOSNotificationCenter.html#Unity_Notifications_iOS_iOSNotificationCenter_OnRemoteNotificationReceived)
+
+To modify or hide the content of a received remote notification while your app is running, subscribe to the `iOSNotificationCenter.OnRemoteNotificationReceived` event. When subscribing to this event, the remote notification won’t display when your app is running. If you still want to show an alert for it, schedule a local notification using the remote notification’s content. The example below shows how to do this.
+
+```c#
+iOSNotificationCenter.OnRemoteNotificationReceived += remoteNotification =&gt;
+{
+    // When a remote notification is received, modify its contents and show it after 1 second.
+    var timeTrigger = new iOSNotificationTimeIntervalTrigger()
+    {
+        TimeInterval = new TimeSpan(0, 0, 1),
+        Repeats = false
+    };
+
+    iOSNotification notification = new iOSNotification()
+    {
+        Title = &quot;Remote: &quot; + remoteNotification.Title,
+        Body = &quot;Remote: &quot; + remoteNotification.Body,
+        Subtitle = &quot;Remote: &quot; + remoteNotification.Subtitle,
+        ShowInForeground = true,
+        ForegroundPresentationOption = PresentationOption.Sound | PresentationOption.Alert,
+        CategoryIdentifier = remoteNotification.CategoryIdentifier,
+        ThreadIdentifier = remoteNotification.ThreadIdentifier,
+        Trigger = timeTrigger,
+    };
+    iOSNotificationCenter.ScheduleNotification(notification);
+};
+```
+
+### Store and retrieve custom data
+
+You can store arbitrary string data on the notification with [iOSNotification.Data](../api/Unity.Notifications.iOS.iOSNotification.html#Unity_Notifications_iOS_iOSNotification_Data), and retrieve it later from the received notification.
+
+```c#
+var notification = new iOSNotification();
+notification.Data = &quot;{\&quot;title\&quot;: \&quot;Notification 1\&quot;, \&quot;data\&quot;: \&quot;200\&quot;}&quot;;
+iOSNotificationCenter.ScheduleNotification(notification);
+```
+
+The following code example shows how to retrieve the last notification the app received.
+
+```c#
+IEnumerator Start()
+{
+    var query = iOSNotificationCenter.QueryLastRespondedNotification();
+    yield return query;
+    var notification = query.Notification;
+    if (notification != null)
+    {
+        var msg = &quot;Last Received Notification: &quot; + notification.Identifier;
+        msg += &quot;\n - Notification received: &quot;;
+        msg += &quot;\n - .Title: &quot; + notification.Title;
+        msg += &quot;\n - .Badge: &quot; + notification.Badge;
+        msg += &quot;\n - .Body: &quot; + notification.Body;
+        msg += &quot;\n - .CategoryIdentifier: &quot; + notification.CategoryIdentifier;
+        msg += &quot;\n - .Subtitle: &quot; + notification.Subtitle;
+        msg += &quot;\n - .Data: &quot; + notification.Data;
+        Debug.Log(msg);
+    }
+}
+```
+
+If the user opens the app from a notification, the delivery of notification might not be instantaneous. [iOSNotificationCenter.QueryLastRespondedNotification](../api/Unity.Notifications.iOS.iOSNotificationCenter.html#Unity_Notifications_iOS_iOSNotificationCenter_QueryLastRespondedNotification) returns an operation that you can use within a coroutine to wait until Unity determines if the application is launched from the notification. The returned operation might complete immediately. You can check its state or use a coroutine. In case of completed operation, the coroutine completes on the next iteration.
+
+#### Set custom data for remote notifications
+
+Sometimes, you might want to set custom data on the payload for a remote notification and retrieve it using [iOSNotification.Data](../api/Unity.Notifications.iOS.iOSNotification.html#Unity_Notifications_iOS_iOSNotification_Data). The example below shows how to set a string as `data` on the payload.
+
+```
+{
+    &quot;aps&quot;: {
+        &quot;alert&quot;: {
+            &quot;title&quot;: &quot;Hello world!&quot;,
+            &quot;body&quot;: &quot;This is an example of a remote notification&quot;
+            }
+    },
+    &quot;data&quot;: &quot;Test data&quot;
+}
+```
+
+You have to use the exact `data` as the key of your custom data, because this is what the package looks for.
+
+#### Images, videos and sounds
+
+By default, mobile notifications use the default system sound. You can deactivate the sound by changing the [iOSNotificationCenter.SoundType](../api/Unity.Notifications.iOS.iOSNotification.html#Unity_Notifications_iOS_iOSNotification_SoundType). A custom sound can be used by using Default sound type and assigning sound file name to [iOSNotificationCenter.SoundName](../api/Unity.Notifications.iOS.iOSNotification.html#Unity_Notifications_iOS_iOSNotification_SoundName). The sound file itself has to be manually added to XCode project. For more information for file placement and supported formats, refer to [Apple documentation](https://developer.apple.com/documentation/usernotifications/unnotificationsound?language=objc).
+
+Images or video can added to notifications by using [attachments](../api/Unity.Notifications.iOS.iOSNotificationAttachment.html).
+
+#### Actionable notifications
+
+Occasionally, notifications have actions that are registered by notification [category](../api/Unity.Notifications.iOS.iOSNotificationCategory.html) such that notifications with the same category identifier have the registered actions on them.
+
+If the user taps a particular action rather than the notification itself, the [QueryLastRespondedNotificationOp](../api/Unity.Notifications.iOS.iOSNotificationCenter.html#Unity_Notifications_iOS_QueryLastRespondedNotificationOp) contains not only the notification but also the action identifier, and in case of text input action, the text entered by the user. Use the text [input action](../api/Unity.Notifications.iOS.iOSTextInputNotificationAction.html) to prompt the user to type some response text.
+</pre></article><article id="p7"><h2>Mobile Notifications package</h2><small>package/Documentation~/index.md</small><pre># Mobile Notifications package
+
+The Unity Mobile Notifications package adds support for scheduling local one-time or repeatable notifications on Android and iOS.
+
+Notification functionality works differently on Android and iOS platforms. The mobile notifications package provides features in three sets of APIs for your convenience.
+
+* [Android](Android.md) specific APIs in `Unity.Notifications.Android` namespace.
+* [iOS](iOS.md) specific APIs in `Unity.Notifications.iOS` namespace.
+* [Unified APIs](Unified.md) that provide Android and iOS specific common functionalities in `Unity.Notifications` namespace.
+
+### Requirements
+
+- Compatible with Unity 2021.3 or above.
+- Compatible with same minimum Android and iOS versions as the oldest supported Unity version.
+- Requires Android SDK with API level 33 or higher.
+- Requires Xcode with SDK for iOS 15.2 or newer.
+
+### Supported features
+
+The runtime notification APIs are split into two parts for both Android and iOS. These APIs can be used to schedule and manage notifications as listed below:
+
+*   Schedule local one-time or repeatable notifications.
+*   Cancel already displayed and upcoming (scheduled) notifications.
+*   Android:
+    *   Create and modify notification channels (categories) on Android 8.0 (Oreo) and above.
+    *   Preserve notifications when the device restarts.
+    *   Set custom notification icons.
+*   iOS:
+    *   Use the Apple Push Notification Service (APNs) to receive remote notifications.
+    *   Modify remote notification content if the device receives notifications from other apps while your app is running.
+    *   Group notifications into threads (only supported on iOS 12+).
+    *   Add attachments to notifications.
+    *   Support for notification actions.
+
+### Install the package
+
+To add the Mobile Notifications package to your project, use the [Unity Package Manager](https://docs.unity3d.com/Manual/upm-ui.html). For information on how to add the package, refer to [Adding and removing packages](https://docs.unity3d.com/Manual/upm-ui-actions.html).
+
+The package name is `com.unity.mobile.notifications` and the display name is **Mobile Notifications**.
+</pre></article>

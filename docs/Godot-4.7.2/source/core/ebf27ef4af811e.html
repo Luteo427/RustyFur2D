@@ -1,0 +1,249 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>core/io/ip.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>core/io/ip.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp">Файл в релизе</a><section><h2 id="f0"><code>void _IP_ResolverPrivate::QueueItem::clear()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L50-L55">Строки 50–55</a> · Объявление или определение<p>Вызовы в исходнике · <code>status.set</code>, <code>response.clear</code></p><details><summary>Текст исходника</summary><pre>		void clear() {
+			status.set(IP::RESOLVER_STATUS_NONE);
+			response.clear();
+			type = IP::TYPE_NONE;
+			hostname = &quot;&quot;;
+		}</pre></details></section><section><h2 id="f1"><code>_IP_ResolverPrivate::QueueItem::QueueItem()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L57-L59">Строки 57–59</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		QueueItem() {
+			clear();
+		}</pre></details></section><section><h2 id="f2"><code>IP::ResolverID _IP_ResolverPrivate::find_empty_id() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L64-L71">Строки 64–71</a> · Объявление или определение<p>Выражения возврата · <code>i</code>, <code>IP::RESOLVER_INVALID_ID</code></p><p>Вызовы в исходнике · <code>status.get</code></p><details><summary>Текст исходника</summary><pre>	IP::ResolverID find_empty_id() const {
+		for (int i = 0; i &lt; IP::RESOLVER_MAX_QUERIES; i++) {
+			if (queue[i].status.get() == IP::RESOLVER_STATUS_NONE) {
+				return i;
+			}
+		}
+		return IP::RESOLVER_INVALID_ID;
+	}</pre></details></section><section><h2 id="f3"><code>void _IP_ResolverPrivate::resolve_queues()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L79-L108">Строки 79–108</a> · Объявление или определение<p>Вызовы в исходнике · <code>status.get</code>, <code>lock.temp_unlock</code>, <code>IP::get_singleton</code>, <code>lock.temp_relock</code>, <code>response.size</code>, <code>status.set</code>, <code>response.is_empty</code></p><details><summary>Текст исходника</summary><pre>	void resolve_queues() {
+		for (int i = 0; i &lt; IP::RESOLVER_MAX_QUERIES; i++) {
+			if (queue[i].status.get() != IP::RESOLVER_STATUS_WAITING) {
+				continue;
+			}
+
+			MutexLock lock(mutex);
+			List&lt;IPAddress&gt; response;
+			String hostname = queue[i].hostname;
+			IP::Type type = queue[i].type;
+			lock.temp_unlock();
+
+			// We should not lock while resolving the hostname,
+			// only when modifying the queue.
+			IP::get_singleton()-&gt;_resolve_hostname(response, hostname, type);
+
+			lock.temp_relock();
+			// Could have been completed by another function, or deleted.
+			if (queue[i].status.get() != IP::RESOLVER_STATUS_WAITING) {
+				continue;
+			}
+			// We might be overriding another result, but we don&#x27;t care as long as the result is valid.
+			if (response.size()) {
+				String key = get_cache_key(hostname, type);
+				cache[key] = response;
+			}
+			queue[i].response = response;
+			queue[i].status.set(response.is_empty() ? IP::RESOLVER_STATUS_ERROR : IP::RESOLVER_STATUS_DONE);
+		}
+	}</pre></details></section><section><h2 id="f4"><code>void _IP_ResolverPrivate::_thread_function(void * self)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L110-L117">Строки 110–117</a> · Объявление или определение<p>Вызовы в исходнике · <code>thread_abort.is_set</code>, <code>sem.wait</code>, <code>ipr-&gt;resolve_queues</code></p><details><summary>Текст исходника</summary><pre>	static void _thread_function(void *self) {
+		_IP_ResolverPrivate *ipr = static_cast&lt;_IP_ResolverPrivate *&gt;(self);
+
+		while (!ipr-&gt;thread_abort.is_set()) {
+			ipr-&gt;sem.wait();
+			ipr-&gt;resolve_queues();
+		}
+	}</pre></details></section><section><h2 id="f5"><code>String _IP_ResolverPrivate::get_cache_key(const String &amp; p_hostname,IP::Type p_type)</code></h2><p>Возвращает <code>itos(p_type) + p_hostname</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L121-L123">Строки 121–123</a> · Объявление или определение<p>Выражения возврата · <code>itos(p_type) + p_hostname</code></p><details><summary>Текст исходника</summary><pre>	static String get_cache_key(const String &amp;p_hostname, IP::Type p_type) {
+		return itos(p_type) + p_hostname;
+	}</pre></details></section><section><h2 id="f6"><code>IPAddress IP::resolve_hostname(const String &amp; p_hostname,IP::Type p_type)</code></h2><p>Публичный контракт · <a href="../../api/type-IP.html#entry-4044bcf74be9d3">IP.resolve_hostname</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L126-L129">Строки 126–129</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Выражения возврата · <code>addresses.size() ? (IPAddress)addresses[0] : IPAddress()</code></p><p>Вызовы в исходнике · <code>IP::resolve_hostname</code>, <code>addresses.size</code></p><details><summary>Текст исходника</summary><pre>IPAddress IP::resolve_hostname(const String &amp;p_hostname, IP::Type p_type) {
+	const PackedStringArray addresses = resolve_hostname_addresses(p_hostname, p_type);
+	return addresses.size() ? (IPAddress)addresses[0] : IPAddress();
+}</pre></details></section><section><h2 id="f7"><code>PackedStringArray IP::resolve_hostname_addresses(const String &amp; p_hostname,Type p_type)</code></h2><p>Публичный контракт · <a href="../../api/type-IP.html#entry-daac8380beefc8">IP.resolve_hostname_addresses</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L131-L157">Строки 131–157</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Выражения возврата · <code>result</code></p><p>Вызовы в исходнике · <code>IP::resolve_hostname_addresses</code>, <code>_IP_ResolverPrivate::get_cache_key</code>, <code>cache.has</code>, <code>lock.temp_unlock</code>, <code>lock.temp_relock</code>, <code>res.size</code>, <code>result.push_back</code></p><details><summary>Текст исходника</summary><pre>PackedStringArray IP::resolve_hostname_addresses(const String &amp;p_hostname, Type p_type) {
+	List&lt;IPAddress&gt; res;
+	String key = _IP_ResolverPrivate::get_cache_key(p_hostname, p_type);
+
+	{
+		MutexLock lock(resolver-&gt;mutex);
+		if (resolver-&gt;cache.has(key)) {
+			res = resolver-&gt;cache[key];
+		} else {
+			// This should be run unlocked so the resolver thread can keep resolving
+			// other requests.
+			lock.temp_unlock();
+			_resolve_hostname(res, p_hostname, p_type);
+			lock.temp_relock();
+			// We might be overriding another result, but we don&#x27;t care as long as the result is valid.
+			if (res.size()) {
+				resolver-&gt;cache[key] = res;
+			}
+		}
+	}
+
+	PackedStringArray result;
+	for (const IPAddress &amp;E : res) {
+		result.push_back(String(E));
+	}
+	return result;
+}</pre></details></section><section><h2 id="f8"><code>IP::ResolverID IP::resolve_hostname_queue_item(const String &amp; p_hostname,IP::Type p_type)</code></h2><p>Публичный контракт · <a href="../../api/type-IP.html#entry-9e452073fdb0e7">IP.resolve_hostname_queue_item</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L159-L186">Строки 159–186</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Выражения возврата · <code>id</code></p><p>Вызовы в исходнике · <code>IP::resolve_hostname_queue_item</code>, <code>resolver-&gt;find_empty_id</code>, <code>_IP_ResolverPrivate::get_cache_key</code>, <code>cache.has</code>, <code>status.set</code>, <code>thread.is_started</code>, <code>sem.post</code>, <code>resolver-&gt;resolve_queues</code></p><details><summary>Текст исходника</summary><pre>IP::ResolverID IP::resolve_hostname_queue_item(const String &amp;p_hostname, IP::Type p_type) {
+	MutexLock lock(resolver-&gt;mutex);
+
+	ResolverID id = resolver-&gt;find_empty_id();
+
+	if (id == RESOLVER_INVALID_ID) {
+		WARN_PRINT(&quot;Out of resolver queries&quot;);
+		return id;
+	}
+
+	String key = _IP_ResolverPrivate::get_cache_key(p_hostname, p_type);
+	resolver-&gt;queue[id].hostname = p_hostname;
+	resolver-&gt;queue[id].type = p_type;
+	if (resolver-&gt;cache.has(key)) {
+		resolver-&gt;queue[id].response = resolver-&gt;cache[key];
+		resolver-&gt;queue[id].status.set(IP::RESOLVER_STATUS_DONE);
+	} else {
+		resolver-&gt;queue[id].response = List&lt;IPAddress&gt;();
+		resolver-&gt;queue[id].status.set(IP::RESOLVER_STATUS_WAITING);
+		if (resolver-&gt;thread.is_started()) {
+			resolver-&gt;sem.post();
+		} else {
+			resolver-&gt;resolve_queues();
+		}
+	}
+
+	return id;
+}</pre></details></section><section><h2 id="f9"><code>IP::ResolverStatus IP::get_resolve_item_status(ResolverID p_id) const</code></h2><p>Публичный контракт · <a href="../../api/type-IP.html#entry-510bebfa73c911">IP.get_resolve_item_status</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L188-L197">Строки 188–197</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V_MSG(p_id, IP::RESOLVER_MAX_QUERIES, IP::RESOLVER_STATUS_NONE, vformat(&quot;Too many concurrent DNS resolver queries (%d, but should be %d at most). Try performing less network requests at once.&quot;, p_id, IP::RESOLVER_MAX_QUERIES));</code></p><p>Выражения возврата · <code>IP::RESOLVER_STATUS_NONE</code>, <code>res</code></p><p>Вызовы в исходнике · <code>IP::get_resolve_item_status</code>, <code>status.get</code></p><details><summary>Текст исходника</summary><pre>IP::ResolverStatus IP::get_resolve_item_status(ResolverID p_id) const {
+	ERR_FAIL_INDEX_V_MSG(p_id, IP::RESOLVER_MAX_QUERIES, IP::RESOLVER_STATUS_NONE, vformat(&quot;Too many concurrent DNS resolver queries (%d, but should be %d at most). Try performing less network requests at once.&quot;, p_id, IP::RESOLVER_MAX_QUERIES));
+
+	IP::ResolverStatus res = resolver-&gt;queue[p_id].status.get();
+	if (res == IP::RESOLVER_STATUS_NONE) {
+		ERR_PRINT(&quot;Condition status == IP::RESOLVER_STATUS_NONE&quot;);
+		return IP::RESOLVER_STATUS_NONE;
+	}
+	return res;
+}</pre></details></section><section><h2 id="f10"><code>IPAddress IP::get_resolve_item_address(ResolverID p_id) const</code></h2><p>Публичный контракт · <a href="../../api/type-IP.html#entry-d4d93d8cb6b669">IP.get_resolve_item_address</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L199-L217">Строки 199–217</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V_MSG(p_id, IP::RESOLVER_MAX_QUERIES, IPAddress(), vformat(&quot;Too many concurrent DNS resolver queries (%d, but should be %d at most). Try performing less network requests at once.&quot;, p_id, IP::RESOLVER_MAX_QUERIES));</code></p><p>Выражения возврата · <code>IPAddress()</code>, <code>E</code></p><p>Вызовы в исходнике · <code>IP::get_resolve_item_address</code>, <code>status.get</code>, <code>E.is_valid</code></p><details><summary>Текст исходника</summary><pre>IPAddress IP::get_resolve_item_address(ResolverID p_id) const {
+	ERR_FAIL_INDEX_V_MSG(p_id, IP::RESOLVER_MAX_QUERIES, IPAddress(), vformat(&quot;Too many concurrent DNS resolver queries (%d, but should be %d at most). Try performing less network requests at once.&quot;, p_id, IP::RESOLVER_MAX_QUERIES));
+
+	MutexLock lock(resolver-&gt;mutex);
+
+	if (resolver-&gt;queue[p_id].status.get() != IP::RESOLVER_STATUS_DONE) {
+		ERR_PRINT(vformat(&quot;Resolve of &#x27;%s&#x27; didn&#x27;t complete yet.&quot;, resolver-&gt;queue[p_id].hostname));
+		return IPAddress();
+	}
+
+	List&lt;IPAddress&gt; res(resolver-&gt;queue[p_id].response);
+
+	for (const IPAddress &amp;E : res) {
+		if (E.is_valid()) {
+			return E;
+		}
+	}
+	return IPAddress();
+}</pre></details></section><section><h2 id="f11"><code>Array IP::get_resolve_item_addresses(ResolverID p_id) const</code></h2><p>Публичный контракт · <a href="../../api/type-IP.html#entry-417064b43a4ff7">IP.get_resolve_item_addresses</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L219-L237">Строки 219–237</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_V_MSG(p_id, IP::RESOLVER_MAX_QUERIES, Array(), vformat(&quot;Too many concurrent DNS resolver queries (%d, but should be %d at most). Try performing less network requests at once.&quot;, p_id, IP::RESOLVER_MAX_QUERIES));</code></p><p>Выражения возврата · <code>Array()</code>, <code>result</code></p><p>Вызовы в исходнике · <code>IP::get_resolve_item_addresses</code>, <code>status.get</code>, <code>E.is_valid</code>, <code>result.push_back</code></p><details><summary>Текст исходника</summary><pre>Array IP::get_resolve_item_addresses(ResolverID p_id) const {
+	ERR_FAIL_INDEX_V_MSG(p_id, IP::RESOLVER_MAX_QUERIES, Array(), vformat(&quot;Too many concurrent DNS resolver queries (%d, but should be %d at most). Try performing less network requests at once.&quot;, p_id, IP::RESOLVER_MAX_QUERIES));
+	MutexLock lock(resolver-&gt;mutex);
+
+	if (resolver-&gt;queue[p_id].status.get() != IP::RESOLVER_STATUS_DONE) {
+		ERR_PRINT(vformat(&quot;Resolve of &#x27;%s&#x27; didn&#x27;t complete yet.&quot;, resolver-&gt;queue[p_id].hostname));
+		return Array();
+	}
+
+	List&lt;IPAddress&gt; res(resolver-&gt;queue[p_id].response);
+
+	Array result;
+	for (const IPAddress &amp;E : res) {
+		if (E.is_valid()) {
+			result.push_back(String(E));
+		}
+	}
+	return result;
+}</pre></details></section><section><h2 id="f12"><code>void IP::erase_resolve_item(ResolverID p_id)</code></h2><p>Публичный контракт · <a href="../../api/type-IP.html#entry-7f1bc8df8f9aca">IP.erase_resolve_item</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L239-L243">Строки 239–243</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Проверки в теле · <code>ERR_FAIL_INDEX_MSG(p_id, IP::RESOLVER_MAX_QUERIES, vformat(&quot;Too many concurrent DNS resolver queries (%d, but should be %d at most). Try performing less network requests at once.&quot;, p_id, IP::RESOLVER_MAX_QUERIES));</code></p><p>Вызовы в исходнике · <code>IP::erase_resolve_item</code>, <code>status.set</code></p><details><summary>Текст исходника</summary><pre>void IP::erase_resolve_item(ResolverID p_id) {
+	ERR_FAIL_INDEX_MSG(p_id, IP::RESOLVER_MAX_QUERIES, vformat(&quot;Too many concurrent DNS resolver queries (%d, but should be %d at most). Try performing less network requests at once.&quot;, p_id, IP::RESOLVER_MAX_QUERIES));
+
+	resolver-&gt;queue[p_id].status.set(IP::RESOLVER_STATUS_NONE);
+}</pre></details></section><section><h2 id="f13"><code>void IP::clear_cache(const String &amp; p_hostname)</code></h2><p>Публичный контракт · <a href="../../api/type-IP.html#entry-144524a9602d3e">IP.clear_cache</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L245-L256">Строки 245–256</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Вызовы в исходнике · <code>IP::clear_cache</code>, <code>p_hostname.is_empty</code>, <code>cache.clear</code>, <code>cache.erase</code>, <code>_IP_ResolverPrivate::get_cache_key</code></p><details><summary>Текст исходника</summary><pre>void IP::clear_cache(const String &amp;p_hostname) {
+	MutexLock lock(resolver-&gt;mutex);
+
+	if (p_hostname.is_empty()) {
+		resolver-&gt;cache.clear();
+	} else {
+		resolver-&gt;cache.erase(_IP_ResolverPrivate::get_cache_key(p_hostname, IP::TYPE_NONE));
+		resolver-&gt;cache.erase(_IP_ResolverPrivate::get_cache_key(p_hostname, IP::TYPE_IPV4));
+		resolver-&gt;cache.erase(_IP_ResolverPrivate::get_cache_key(p_hostname, IP::TYPE_IPV6));
+		resolver-&gt;cache.erase(_IP_ResolverPrivate::get_cache_key(p_hostname, IP::TYPE_ANY));
+	}
+}</pre></details></section><section><h2 id="f14"><code>PackedStringArray IP::_get_local_addresses() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L258-L267">Строки 258–267</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Выражения возврата · <code>addresses</code></p><p>Вызовы в исходнике · <code>IP::_get_local_addresses</code>, <code>addresses.push_back</code></p><details><summary>Текст исходника</summary><pre>PackedStringArray IP::_get_local_addresses() const {
+	PackedStringArray addresses;
+	List&lt;IPAddress&gt; ip_addresses;
+	get_local_addresses(&amp;ip_addresses);
+	for (const IPAddress &amp;E : ip_addresses) {
+		addresses.push_back(String(E));
+	}
+
+	return addresses;
+}</pre></details></section><section><h2 id="f15"><code>TypedArray&lt;Dictionary&gt; IP::_get_local_interfaces() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L269-L290">Строки 269–290</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Выражения возврата · <code>results</code></p><p>Вызовы в исходнике · <code>IP::_get_local_interfaces</code>, <code>ips.push_front</code>, <code>results.push_front</code></p><details><summary>Текст исходника</summary><pre>TypedArray&lt;Dictionary&gt; IP::_get_local_interfaces() const {
+	TypedArray&lt;Dictionary&gt; results;
+	HashMap&lt;String, Interface_Info&gt; interfaces;
+	get_local_interfaces(&amp;interfaces);
+	for (KeyValue&lt;String, Interface_Info&gt; &amp;E : interfaces) {
+		Interface_Info &amp;c = E.value;
+		Dictionary rc;
+		rc[&quot;name&quot;] = c.name;
+		rc[&quot;friendly&quot;] = c.name_friendly;
+		rc[&quot;index&quot;] = c.index;
+
+		Array ips;
+		for (const IPAddress &amp;F : c.ip_addresses) {
+			ips.push_front(F);
+		}
+		rc[&quot;addresses&quot;] = ips;
+
+		results.push_front(rc);
+	}
+
+	return results;
+}</pre></details></section><section><h2 id="f16"><code>void IP::get_local_addresses(List&lt;IPAddress&gt; * r_addresses) const</code></h2><p>Публичный контракт · <a href="../../api/type-IP.html#entry-8f99a64aebad62">IP.get_local_addresses</a></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L292-L300">Строки 292–300</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Вызовы в исходнике · <code>IP::get_local_addresses</code>, <code>r_addresses-&gt;push_front</code></p><details><summary>Текст исходника</summary><pre>void IP::get_local_addresses(List&lt;IPAddress&gt; *r_addresses) const {
+	HashMap&lt;String, Interface_Info&gt; interfaces;
+	get_local_interfaces(&amp;interfaces);
+	for (const KeyValue&lt;String, Interface_Info&gt; &amp;E : interfaces) {
+		for (const IPAddress &amp;F : E.value.ip_addresses) {
+			r_addresses-&gt;push_front(F);
+		}
+	}
+}</pre></details></section><section><h2 id="f17"><code>void IP::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L302-L326">Строки 302–326</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Вызовы в исходнике · <code>IP::_bind_methods</code>, <code>ClassDB::bind_method</code></p><details><summary>Текст исходника</summary><pre>void IP::_bind_methods() {
+	ClassDB::bind_method(D_METHOD(&quot;resolve_hostname&quot;, &quot;host&quot;, &quot;ip_type&quot;), &amp;IP::resolve_hostname, DEFVAL(IP::TYPE_ANY));
+	ClassDB::bind_method(D_METHOD(&quot;resolve_hostname_addresses&quot;, &quot;host&quot;, &quot;ip_type&quot;), &amp;IP::resolve_hostname_addresses, DEFVAL(IP::TYPE_ANY));
+	ClassDB::bind_method(D_METHOD(&quot;resolve_hostname_queue_item&quot;, &quot;host&quot;, &quot;ip_type&quot;), &amp;IP::resolve_hostname_queue_item, DEFVAL(IP::TYPE_ANY));
+	ClassDB::bind_method(D_METHOD(&quot;get_resolve_item_status&quot;, &quot;id&quot;), &amp;IP::get_resolve_item_status);
+	ClassDB::bind_method(D_METHOD(&quot;get_resolve_item_address&quot;, &quot;id&quot;), &amp;IP::get_resolve_item_address);
+	ClassDB::bind_method(D_METHOD(&quot;get_resolve_item_addresses&quot;, &quot;id&quot;), &amp;IP::get_resolve_item_addresses);
+	ClassDB::bind_method(D_METHOD(&quot;erase_resolve_item&quot;, &quot;id&quot;), &amp;IP::erase_resolve_item);
+	ClassDB::bind_method(D_METHOD(&quot;get_local_addresses&quot;), &amp;IP::_get_local_addresses);
+	ClassDB::bind_method(D_METHOD(&quot;get_local_interfaces&quot;), &amp;IP::_get_local_interfaces);
+	ClassDB::bind_method(D_METHOD(&quot;clear_cache&quot;, &quot;hostname&quot;), &amp;IP::clear_cache, DEFVAL(&quot;&quot;));
+
+	BIND_ENUM_CONSTANT(RESOLVER_STATUS_NONE);
+	BIND_ENUM_CONSTANT(RESOLVER_STATUS_WAITING);
+	BIND_ENUM_CONSTANT(RESOLVER_STATUS_DONE);
+	BIND_ENUM_CONSTANT(RESOLVER_STATUS_ERROR);
+
+	BIND_CONSTANT(RESOLVER_MAX_QUERIES);
+	BIND_CONSTANT(RESOLVER_INVALID_ID);
+
+	BIND_ENUM_CONSTANT(TYPE_NONE);
+	BIND_ENUM_CONSTANT(TYPE_IPV4);
+	BIND_ENUM_CONSTANT(TYPE_IPV6);
+	BIND_ENUM_CONSTANT(TYPE_ANY);
+}</pre></details></section><section><h2 id="f18"><code>IP * IP::get_singleton()</code></h2><p>Возвращает <code>singleton</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L328-L330">Строки 328–330</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Выражения возврата · <code>singleton</code></p><p>Вызовы в исходнике · <code>IP::get_singleton</code></p><details><summary>Текст исходника</summary><pre>IP *IP::get_singleton() {
+	return singleton;
+}</pre></details></section><section><h2 id="f19"><code>IP * IP::create()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L334-L338">Строки 334–338</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(singleton, nullptr, &quot;IP singleton already exists.&quot;);</code>, <code>ERR_FAIL_NULL_V(_create, nullptr);</code></p><p>Выражения возврата · <code>_create()</code></p><p>Вызовы в исходнике · <code>IP::create</code></p><details><summary>Текст исходника</summary><pre>IP *IP::create() {
+	ERR_FAIL_COND_V_MSG(singleton, nullptr, &quot;IP singleton already exists.&quot;);
+	ERR_FAIL_NULL_V(_create, nullptr);
+	return _create();
+}</pre></details></section><section><h2 id="f20"><code>IP::IP()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L340-L346">Строки 340–346</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Вызовы в исходнике · <code>IP::IP</code>, <code>thread_abort.clear</code>, <code>thread.start</code></p><details><summary>Текст исходника</summary><pre>IP::IP() {
+	singleton = this;
+	resolver = memnew(_IP_ResolverPrivate);
+
+	resolver-&gt;thread_abort.clear();
+	resolver-&gt;thread.start(_IP_ResolverPrivate::_thread_function, resolver);
+}</pre></details></section><section><h2 id="f21"><code>IP::~IP()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/core/io/ip.cpp#L348-L354">Строки 348–354</a> · Объявление или определение<p><a href="../../api/type-IP.html">Справка IP</a></p><p>Вызовы в исходнике · <code>thread_abort.set</code>, <code>sem.post</code>, <code>thread.wait_to_finish</code></p><details><summary>Текст исходника</summary><pre>IP::~IP() {
+	resolver-&gt;thread_abort.set();
+	resolver-&gt;sem.post();
+	resolver-&gt;thread.wait_to_finish();
+
+	memdelete(resolver);
+}</pre></details></section></main></html>

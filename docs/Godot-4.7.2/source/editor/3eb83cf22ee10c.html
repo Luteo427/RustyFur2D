@@ -1,0 +1,1822 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>editor/export/export_template_manager.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>editor/export/export_template_manager.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp">Файл в релизе</a><section><h2 id="f0"><code>void ExportTemplateManager::_request_mirrors()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L64-L91">Строки 64–91</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_request_mirrors</code>, <code>mirrors_list-&gt;clear</code>, <code>mirrors_list-&gt;set_tooltip_text</code>, <code>mirrors_list-&gt;get_tooltip_text</code>, <code>mirrors_requester-&gt;request</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_request_mirrors() {
+	mirrors_list-&gt;clear();
+	mirrors_empty = true;
+	_update_install_button();
+
+	// Downloadable export templates are only available for stable and official alpha/beta/RC builds
+	// (which always have a number following their status, e.g. &quot;alpha1&quot;).
+	// Therefore, don&#x27;t display download-related features when using a development version
+	// (whose builds aren&#x27;t numbered).
+	if (!strcmp(GODOT_VERSION_STATUS, &quot;dev&quot;) || !strcmp(GODOT_VERSION_STATUS, &quot;beta&quot;) || !strcmp(GODOT_VERSION_STATUS, &quot;rc&quot;)) {
+		_set_empty_mirror_list();
+		mirrors_list-&gt;set_tooltip_text(TTRC(&quot;Official export templates aren&#x27;t available for development builds.&quot;));
+#ifdef REAL_T_IS_DOUBLE
+	} else if (true) {
+		_set_empty_mirror_list();
+		mirrors_list-&gt;set_tooltip_text(TTRC(&quot;Official export templates aren&#x27;t available for double-precision builds.&quot;));
+#endif
+	} else if (!_is_online()) {
+		mirrors_list-&gt;set_tooltip_text(TTRC(&quot;Template downloading is disabled in offline mode.&quot;));
+	} else {
+		mirrors_list-&gt;set_tooltip_text(String());
+	}
+
+	if (mirrors_list-&gt;get_tooltip_text().is_empty()) {
+		const String mirrors_metadata_url = vformat(&quot;https://godotengine.org/mirrorlist/%s.json&quot;, GODOT_VERSION_FULL_CONFIG);
+		mirrors_requester-&gt;request(mirrors_metadata_url);
+	}
+}</pre></details></section><section><h2 id="f1"><code>void ExportTemplateManager::_mirrors_request_completed(int p_result,int p_response_code,const PackedStringArray &amp; p_headers,const PackedByteArray &amp; p_body)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L93-L149">Строки 93–149</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_mirrors_request_completed</code>, <code>mirrors_list-&gt;clear</code>, <code>EditorNode::get_singleton</code>, <code>String::utf8</code>, <code>p_body.ptr</code>, <code>p_body.size</code>, <code>json.parse</code>, <code>json.get_data</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_mirrors_request_completed(int p_result, int p_response_code, const PackedStringArray &amp;p_headers, const PackedByteArray &amp;p_body) {
+	mirrors_list-&gt;clear();
+
+	if (p_result != HTTPRequest::RESULT_SUCCESS || p_response_code != HTTPClient::RESPONSE_OK) {
+		String error = TTR(&quot;Error getting the list of mirrors.&quot;) + &quot;\n&quot;;
+		if (p_result == HTTPRequest::RESULT_SUCCESS &amp;&amp; p_response_code == HTTPClient::RESPONSE_NOT_FOUND) {
+			// Response successful, but wrong address.
+			error += TTR(&quot;No mirrors found for this version. Template download is only available for official releases.&quot;);
+		} else {
+			error += vformat(TTR(&quot;Result: %d\nResponse code: %d&quot;), p_result, p_response_code);
+		}
+		EditorNode::get_singleton()-&gt;show_warning(error);
+		_set_empty_mirror_list();
+		return;
+	}
+
+	String response_json = String::utf8((const char *)p_body.ptr(), p_body.size());
+
+	JSON json;
+	Error err = json.parse(response_json);
+	if (err != OK) {
+		EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;Error parsing JSON with the list of mirrors. Please report this issue!&quot;));
+		_set_empty_mirror_list();
+		return;
+	}
+
+	bool mirrors_available = false;
+
+	Dictionary mirror_data = json.get_data();
+	if (mirror_data.has(&quot;mirrors&quot;)) {
+		Array mirrors = mirror_data[&quot;mirrors&quot;];
+		for (const Variant &amp;mirror : mirrors) {
+			Dictionary m = mirror;
+			ERR_CONTINUE(!m.has(&quot;url&quot;) || !m.has(&quot;name&quot;));
+
+			mirrors_list-&gt;add_item(m[&quot;name&quot;]);
+			mirrors_list-&gt;set_item_metadata(-1, m[&quot;url&quot;]);
+
+			mirrors_available = true;
+		}
+		// Hard-coded for translation. Should match the up-to-date list of mirrors.
+		// TTR(&quot;Official Releases mirror&quot;)
+	}
+	if (!mirrors_available) {
+		_set_empty_mirror_list();
+	} else {
+		mirrors_list-&gt;set_disabled(false);
+		open_mirror-&gt;set_disabled(false);
+		mirrors_empty = false;
+
+		_update_install_button();
+		if (!is_downloading()) {
+			// Some tree buttons won&#x27;t show until mirrors are loaded.
+			_update_template_tree();
+		}
+	}
+}</pre></details></section><section><h2 id="f2"><code>void ExportTemplateManager::_set_empty_mirror_list()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L151-L157">Строки 151–157</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_set_empty_mirror_list</code>, <code>mirrors_list-&gt;add_item</code>, <code>mirrors_list-&gt;set_disabled</code>, <code>open_mirror-&gt;set_disabled</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_set_empty_mirror_list() {
+	mirrors_list-&gt;add_item(TTRC(&quot;No mirrors&quot;));
+	mirrors_list-&gt;set_disabled(true);
+	open_mirror-&gt;set_disabled(true);
+	mirrors_empty = true;
+	_update_install_button();
+}</pre></details></section><section><h2 id="f3"><code>String ExportTemplateManager::_get_current_mirror_url() const</code></h2><p>Возвращает <code>mirrors_list-&gt;get_item_metadata(mirrors_list-&gt;get_selected())</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L159-L161">Строки 159–161</a> · Объявление или определение<p>Выражения возврата · <code>mirrors_list-&gt;get_item_metadata(mirrors_list-&gt;get_selected())</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_get_current_mirror_url</code>, <code>mirrors_list-&gt;get_item_metadata</code>, <code>mirrors_list-&gt;get_selected</code></p><details><summary>Текст исходника</summary><pre>String ExportTemplateManager::_get_current_mirror_url() const {
+	return mirrors_list-&gt;get_item_metadata(mirrors_list-&gt;get_selected());
+}</pre></details></section><section><h2 id="f4"><code>void ExportTemplateManager::_update_online_mode()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L163-L172">Строки 163–172</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_update_online_mode</code>, <code>offline_container-&gt;set_visible</code>, <code>mirrors_list-&gt;clear</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_update_online_mode() {
+	offline_container-&gt;set_visible((int)EDITOR_GET(&quot;network/connection/network_mode&quot;) == EditorSettings::NETWORK_OFFLINE);
+
+	if (_is_online()) {
+		_update_install_button();
+	} else {
+		mirrors_list-&gt;clear();
+		_set_empty_mirror_list();
+	}
+}</pre></details></section><section><h2 id="f5"><code>bool ExportTemplateManager::_is_online() const</code></h2><p>Возвращает <code>!offline_container-&gt;is_visible()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L174-L176">Строки 174–176</a> · Объявление или определение<p>Выражения возврата · <code>!offline_container-&gt;is_visible()</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_is_online</code>, <code>offline_container-&gt;is_visible</code></p><details><summary>Текст исходника</summary><pre>bool ExportTemplateManager::_is_online() const {
+	return !offline_container-&gt;is_visible();
+}</pre></details></section><section><h2 id="f6"><code>void ExportTemplateManager::_force_online_mode()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L178-L185">Строки 178–185</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_force_online_mode</code>, <code>EditorSettings::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_force_online_mode() {
+	EditorSettings::get_singleton()-&gt;set_setting(&quot;network/connection/network_mode&quot;, EditorSettings::NETWORK_ONLINE);
+	EditorSettings::get_singleton()-&gt;notify_changes();
+	EditorSettings::get_singleton()-&gt;save();
+
+	_update_online_mode();
+	_request_mirrors();
+}</pre></details></section><section><h2 id="f7"><code>void ExportTemplateManager::_open_mirror()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L187-L189">Строки 187–189</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_open_mirror</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_open_mirror() {
+	OS::get_singleton()-&gt;shell_open(_get_current_mirror_url());
+}</pre></details></section><section><h2 id="f8"><code>void ExportTemplateManager::_delete_all()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L191-L195">Строки 191–195</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_delete_all</code>, <code>installed_templates_tree-&gt;get_root</code>, <code>confirm_delete-&gt;set_text</code>, <code>confirm_delete-&gt;popup_centered</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_delete_all() {
+	item_to_delete = installed_templates_tree-&gt;get_root();
+	confirm_delete-&gt;set_text(TTRC(&quot;Remove all installed template files? (Cannot be undone.)\nDepending on your filesystem configuration, the files will either be moved to the system trash or deleted permanently.&quot;));
+	confirm_delete-&gt;popup_centered();
+}</pre></details></section><section><h2 id="f9"><code>void ExportTemplateManager::_delete_confirmed()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L197-L207">Строки 197–207</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_delete_confirmed</code>, <code>version_list-&gt;get_item_text</code>, <code>version_list-&gt;get_current</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_delete_confirmed() {
+	_delete_file(item_to_delete);
+
+	const String selected_version = version_list-&gt;get_item_text(version_list-&gt;get_current());
+	if (selected_version != GODOT_VERSION_FULL_CONFIG) {
+		// Deleting all installed templates removes the version from list.
+		_update_version_list();
+	}
+	_update_template_tree();
+	item_to_delete = nullptr;
+}</pre></details></section><section><h2 id="f10"><code>void ExportTemplateManager::_delete_file(const TreeItem * p_item)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L209-L223">Строки 209–223</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_delete_file</code>, <code>version_list-&gt;get_item_text</code>, <code>version_list-&gt;get_current</code>, <code>p_item-&gt;get_text</code>, <code>FileAccess::exists</code>, <code>OS::get_singleton</code>, <code>file_metadata.erase</code>, <code>p_item-&gt;get_first_child</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_delete_file(const TreeItem *p_item) {
+	if (_item_is_file(p_item)) {
+		const String selected_version = version_list-&gt;get_item_text(version_list-&gt;get_current());
+		const String full_path = _get_template_folder_path(selected_version).path_join(p_item-&gt;get_text(0));
+
+		if (FileAccess::exists(full_path)) {
+			OS::get_singleton()-&gt;move_to_trash(full_path);
+		}
+		file_metadata.erase(p_item-&gt;get_text(0));
+	} else {
+		for (TreeItem *child = p_item-&gt;get_first_child(); child; child = child-&gt;get_next()) {
+			_delete_file(child);
+		}
+	}
+}</pre></details></section><section><h2 id="f11"><code>void ExportTemplateManager::_tpz_file_selected(const String &amp; p_file)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L225-L388">Строки 225–388</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_tpz_file_selected</code>, <code>p_file.utf8</code>, <code>EditorNode::get_singleton</code>, <code>String::utf8</code>, <code>file.begins_with</code>, <code>file.ends_with</code>, <code>uncomp_data.resize</code>, <code>uncomp_data.ptrw</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_tpz_file_selected(const String &amp;p_file) {
+	Ref&lt;FileAccess&gt; io_fa;
+	zlib_filefunc_def io = zipio_create_io(&amp;io_fa);
+
+	unzFile pkg = unzOpen2(p_file.utf8().get_data(), &amp;io);
+	if (!pkg) {
+		EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;Can&#x27;t open the export templates file.&quot;));
+		return;
+	}
+	int ret = unzGoToFirstFile(pkg);
+
+	// Count them and find version.
+	int fc = 0;
+	String version;
+	String contents_dir;
+
+	while (ret == UNZ_OK) {
+		unz_file_info info;
+		char fname[16384];
+		ret = unzGetCurrentFileInfo(pkg, &amp;info, fname, 16384, nullptr, 0, nullptr, 0);
+		if (ret != UNZ_OK) {
+			break;
+		}
+
+		String file = String::utf8(fname);
+
+		// Skip the __MACOSX directory created by macOS&#x27;s built-in file zipper.
+		if (file.begins_with(&quot;__MACOSX&quot;)) {
+			ret = unzGoToNextFile(pkg);
+			continue;
+		}
+
+		if (file.ends_with(&quot;version.txt&quot;)) {
+			Vector&lt;uint8_t&gt; uncomp_data;
+			uncomp_data.resize(info.uncompressed_size);
+
+			// Read.
+			unzOpenCurrentFile(pkg);
+			ret = unzReadCurrentFile(pkg, uncomp_data.ptrw(), uncomp_data.size());
+			ERR_BREAK_MSG(ret &lt; 0, vformat(&quot;An error occurred while attempting to read from file: %s. This file will not be used.&quot;, file));
+			unzCloseCurrentFile(pkg);
+
+			String data_str = String::utf8((const char *)uncomp_data.ptr(), uncomp_data.size());
+			data_str = data_str.strip_edges();
+
+			// Version number should be of the form major.minor[.patch].status[.module_config]
+			// so it can in theory have 3 or more slices.
+			if (data_str.get_slice_count(&quot;.&quot;) &lt; 3) {
+				EditorNode::get_singleton()-&gt;show_warning(vformat(TTR(&quot;Invalid version.txt format inside the export templates file: %s.&quot;), data_str));
+				unzClose(pkg);
+				return;
+			}
+
+			version = data_str;
+			contents_dir = file.get_base_dir().trim_suffix(&quot;/&quot;).trim_suffix(&quot;\\&quot;);
+		}
+
+		if (file.get_file().size() != 0) {
+			fc++;
+		}
+
+		ret = unzGoToNextFile(pkg);
+	}
+
+	if (version.is_empty()) {
+		EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;No version.txt found inside the export templates file.&quot;));
+		unzClose(pkg);
+		return;
+	}
+
+	Ref&lt;DirAccess&gt; d = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
+	String template_path = EditorPaths::get_singleton()-&gt;get_export_templates_dir().path_join(version);
+	Error err = d-&gt;make_dir_recursive(template_path);
+	if (err != OK) {
+		EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;Error creating path for extracting templates:&quot;) + &quot;\n&quot; + template_path);
+		unzClose(pkg);
+		return;
+	}
+
+	EditorProgress ep(&quot;export_tpz&quot;, TTR(&quot;Extracting Export Templates&quot;), fc);
+
+	fc = 0;
+	ret = unzGoToFirstFile(pkg);
+	while (ret == UNZ_OK) {
+		// Get filename.
+		unz_file_info info;
+		char fname[16384];
+		ret = unzGetCurrentFileInfo(pkg, &amp;info, fname, 16384, nullptr, 0, nullptr, 0);
+		if (ret != UNZ_OK) {
+			break;
+		}
+
+		if (String::utf8(fname).ends_with(&quot;/&quot;)) {
+			// File is a directory, ignore it.
+			// Directories will be created when extracting each file.
+			ret = unzGoToNextFile(pkg);
+			continue;
+		}
+
+		String file_path(String::utf8(fname).simplify_path());
+
+		String file = file_path.get_file();
+
+		// Skip the __MACOSX directory created by macOS&#x27;s built-in file zipper.
+		if (file.is_empty() || file.begins_with(&quot;__MACOSX&quot;)) {
+			ret = unzGoToNextFile(pkg);
+			continue;
+		}
+
+		Vector&lt;uint8_t&gt; uncomp_data;
+		uncomp_data.resize(info.uncompressed_size);
+
+		// Read
+		unzOpenCurrentFile(pkg);
+		ret = unzReadCurrentFile(pkg, uncomp_data.ptrw(), uncomp_data.size());
+		ERR_BREAK_MSG(ret &lt; 0, vformat(&quot;An error occurred while attempting to read from file: %s. This file will not be used.&quot;, file));
+		unzCloseCurrentFile(pkg);
+
+		String base_dir = file_path.get_base_dir().trim_suffix(&quot;/&quot;);
+
+		if (base_dir != contents_dir &amp;&amp; base_dir.begins_with(contents_dir)) {
+			base_dir = base_dir.substr(contents_dir.length(), file_path.length()).trim_prefix(&quot;/&quot;);
+			file = base_dir.path_join(file);
+
+			Ref&lt;DirAccess&gt; da = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
+			ERR_CONTINUE(da.is_null());
+
+			String output_dir = template_path.path_join(base_dir);
+
+			if (!DirAccess::exists(output_dir)) {
+				Error mkdir_err = da-&gt;make_dir_recursive(output_dir);
+				ERR_CONTINUE(mkdir_err != OK);
+			}
+		}
+		ep.step(TTR(&quot;Importing:&quot;) + &quot; &quot; + file, fc);
+
+		String to_write = template_path.path_join(file);
+		Ref&lt;FileAccess&gt; f = FileAccess::open(to_write, FileAccess::WRITE);
+
+		if (f.is_null()) {
+			ret = unzGoToNextFile(pkg);
+			fc++;
+			ERR_CONTINUE_MSG(true, &quot;Can&#x27;t open file from path &#x27;&quot; + String(to_write) + &quot;&#x27;.&quot;);
+		}
+
+		f-&gt;store_buffer(uncomp_data.ptr(), uncomp_data.size());
+		f.unref(); // close file.
+#ifndef WINDOWS_ENABLED
+		FileAccess::set_unix_permissions(to_write, (info.external_fa &gt;&gt; 16) &amp; 0x01FF);
+#endif
+
+		ret = unzGoToNextFile(pkg);
+		fc++;
+	}
+
+	unzClose(pkg);
+
+	EditorSettings::get_singleton()-&gt;set(&quot;_export_template_download_directory&quot;, p_file.get_base_dir());
+
+	const String selected_version = version_list-&gt;get_item_text(version_list-&gt;get_current());
+	if (selected_version == version) {
+		_update_template_tree();
+	}
+}</pre></details></section><section><h2 id="f12"><code>void ExportTemplateManager::_initialize_template_data()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L390-L563">Строки 390–563</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_initialize_template_data</code>, <code>DirAccess::make_dir_recursive_absolute</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_initialize_template_data() {
+	// Base templates.
+	{
+		TemplateInfo info;
+		info.name = &quot;Windows x86_32&quot;;
+		info.description = TTRC(&quot;32-bit build for Microsoft Windows, including console wrapper.&quot;);
+		info.file_list = { &quot;windows_debug_x86_32.exe&quot;, &quot;windows_debug_x86_32_console.exe&quot;, &quot;windows_release_x86_32.exe&quot;, &quot;windows_release_x86_32_console.exe&quot; };
+		template_data[TemplateID::WINDOWS_X86_32] = info;
+	}
+	{
+		TemplateInfo info;
+		info.name = &quot;Windows x86_64&quot;;
+		info.description = TTRC(&quot;64-bit build for Microsoft Windows, including console wrapper.&quot;);
+		info.file_list = { &quot;windows_debug_x86_64.exe&quot;, &quot;windows_debug_x86_64_console.exe&quot;, &quot;windows_release_x86_64.exe&quot;, &quot;windows_release_x86_64_console.exe&quot; };
+		template_data[TemplateID::WINDOWS_X86_64] = info;
+	}
+	{
+		TemplateInfo info;
+		info.name = &quot;Windows arm64&quot;;
+		info.description = TTRC(&quot;64-bit build for Microsoft Windows on ARM architecture, including console wrapper.&quot;);
+		info.file_list = { &quot;windows_debug_arm64.exe&quot;, &quot;windows_debug_arm64_console.exe&quot;, &quot;windows_release_arm64.exe&quot;, &quot;windows_release_arm64_console.exe&quot; };
+		template_data[TemplateID::WINDOWS_ARM64] = info;
+	}
+
+	{
+		TemplateInfo info;
+		info.name = &quot;Linux x86_32&quot;;
+		info.description = TTRC(&quot;32-bit build for Linux systems.&quot;);
+		info.file_list = { &quot;linux_debug.x86_32&quot;, &quot;linux_release.x86_32&quot; };
+		template_data[TemplateID::LINUX_X86_32] = info;
+	}
+	{
+		TemplateInfo info;
+		info.name = &quot;Linux x86_64&quot;;
+		info.description = TTRC(&quot;64-bit build for Linux systems.&quot;);
+		info.file_list = { &quot;linux_debug.x86_64&quot;, &quot;linux_release.x86_64&quot; };
+		template_data[TemplateID::LINUX_X86_64] = info;
+	}
+	{
+		TemplateInfo info;
+		info.name = &quot;Linux arm32&quot;;
+		info.description = TTRC(&quot;32-bit build for Linux systems on ARM architecture.&quot;);
+		info.file_list = { &quot;linux_debug.arm32&quot;, &quot;linux_release.arm32&quot; };
+		template_data[TemplateID::LINUX_ARM32] = info;
+	}
+	{
+		TemplateInfo info;
+		info.name = &quot;Linux arm64&quot;;
+		info.description = TTRC(&quot;64-bit build for Linux systems on ARM architecture.&quot;);
+		info.file_list = { &quot;linux_debug.arm64&quot;, &quot;linux_release.arm64&quot; };
+		template_data[TemplateID::LINUX_ARM64] = info;
+	}
+
+	{
+		TemplateInfo info;
+		info.name = &quot;macOS&quot;;
+		info.description = TTRC(&quot;Universal build for macOS.&quot;);
+		info.file_list = { &quot;macos.zip&quot; };
+		template_data[TemplateID::MACOS] = info;
+	}
+
+	{
+		TemplateInfo info;
+		info.name = &quot;Web&quot;;
+		info.description = TTRC(&quot;Regular web build with threading support. Threads improve performance, but require \&quot;cross-origin isolated\&quot; website to run.&quot;);
+		info.file_list = { &quot;web_debug.zip&quot;, &quot;web_release.zip&quot; };
+		template_data[TemplateID::WEB] = info;
+	}
+	{
+		TemplateInfo info;
+		info.name = TTR(&quot;Web with Extensions&quot;);
+		info.description = TTRC(&quot;Web build with support for GDExtensions. Only useful if you use GDExtensions, otherwise it only increases build size.&quot;);
+		info.file_list = { &quot;web_dlink_debug.zip&quot;, &quot;web_dlink_release.zip&quot; };
+		template_data[TemplateID::WEB_EXTENSIONS] = info;
+	}
+	{
+		TemplateInfo info;
+		info.name = TTR(&quot;Web Single-Threaded&quot;);
+		info.description = TTRC(&quot;Web build without threading support.&quot;);
+		info.file_list = { &quot;web_nothreads_debug.zip&quot;, &quot;web_nothreads_release.zip&quot; };
+		template_data[TemplateID::WEB_NOTHREADS] = info;
+	}
+	{
+		TemplateInfo info;
+		info.name = TTR(&quot;Web with Extensions Single-Threaded&quot;);
+		info.description = TTRC(&quot;Web build with GDExtension support and no threading support.&quot;);
+		info.file_list = { &quot;web_dlink_nothreads_debug.zip&quot;, &quot;web_dlink_nothreads_release.zip&quot; };
+		template_data[TemplateID::WEB_EXTENSIONS_NOTHREADS] = info;
+	}
+
+	{
+		TemplateInfo info;
+		info.name = &quot;Android&quot;;
+		info.description = TTRC(&quot;Android APK template and source for Gradle builds.&quot;);
+		info.file_list = { &quot;android_debug.apk&quot;, &quot;android_release.apk&quot;, &quot;android_source.zip&quot; };
+		template_data[TemplateID::ANDROID] = info;
+	}
+
+	{
+		TemplateInfo info;
+		info.name = &quot;iOS&quot;;
+		info.description = TTRC(&quot;Build for Apple&#x27;s iOS.&quot;);
+		info.file_list = { &quot;ios.zip&quot; };
+		template_data[TemplateID::IOS] = info;
+	}
+
+	{
+		TemplateInfo info;
+		info.name = TTR(&quot;ICU Data&quot;);
+		info.description = TTRC(&quot;Line breaking dictionaries for TextServer, used by certain languages.&quot;);
+		info.file_list = { &quot;icudt_godot.dat&quot; };
+		template_data[TemplateID::ICU_DATA] = info;
+	}
+
+	// Platforms.
+	{
+		PlatformInfo info;
+		info.name = &quot;Windows&quot;;
+		info.icon = _get_platform_icon(&quot;Windows Desktop&quot;);
+		info.templates = { TemplateID::WINDOWS_X86_32, TemplateID::WINDOWS_X86_64, TemplateID::WINDOWS_ARM64 };
+		info.group = TTR(&quot;Desktop&quot;, &quot;Platform Group&quot;);
+		platform_map[PlatformID::WINDOWS] = info;
+	}
+	{
+		PlatformInfo info;
+		info.name = &quot;Linux&quot;;
+		info.icon = _get_platform_icon(&quot;Linux&quot;);
+		info.templates = { TemplateID::LINUX_X86_32, TemplateID::LINUX_X86_64, TemplateID::LINUX_ARM32, TemplateID::LINUX_ARM64 };
+		info.group = TTR(&quot;Desktop&quot;, &quot;Platform Group&quot;);
+		platform_map[PlatformID::LINUX] = info;
+	}
+	{
+		PlatformInfo info;
+		info.name = &quot;macOS&quot;;
+		info.icon = _get_platform_icon(&quot;macOS&quot;);
+		info.templates = { TemplateID::MACOS };
+		info.group = TTR(&quot;Desktop&quot;, &quot;Platform Group&quot;);
+		platform_map[PlatformID::MACOS] = info;
+	}
+	{
+		PlatformInfo info;
+		info.name = &quot;Android&quot;;
+		info.icon = _get_platform_icon(&quot;Android&quot;);
+		info.templates = { TemplateID::ANDROID };
+		info.group = TTR(&quot;Mobile&quot;, &quot;Platform Group&quot;);
+		platform_map[PlatformID::ANDROID] = info;
+	}
+	{
+		PlatformInfo info;
+		info.name = &quot;iOS&quot;;
+		info.icon = _get_platform_icon(&quot;iOS&quot;);
+		info.templates = { TemplateID::IOS };
+		info.group = TTR(&quot;Mobile&quot;, &quot;Platform Group&quot;);
+		platform_map[PlatformID::IOS] = info;
+	}
+	{
+		PlatformInfo info;
+		info.name = &quot;Web&quot;;
+		info.icon = _get_platform_icon(&quot;Web&quot;);
+		info.templates = { TemplateID::WEB, TemplateID::WEB_EXTENSIONS, TemplateID::WEB_NOTHREADS, TemplateID::WEB_EXTENSIONS_NOTHREADS };
+		info.group = TTR(&quot;Web&quot;, &quot;Platform Group&quot;);
+		platform_map[PlatformID::WEB] = info;
+	}
+	{
+		PlatformInfo info;
+		info.name = TTR(&quot;Common&quot;);
+		info.templates = { TemplateID::ICU_DATA };
+		platform_map[PlatformID::COMMON] = info;
+	}
+
+	// Template directory status.
+	DirAccess::make_dir_recursive_absolute(_get_template_folder_path(GODOT_VERSION_FULL_CONFIG));
+	_update_version_list();
+}</pre></details></section><section><h2 id="f13"><code>void ExportTemplateManager::_update_version_list()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L565-L607">Строки 565–607</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(templates_dir.is_null());</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_update_version_list</code>, <code>version_list-&gt;get_current</code>, <code>version_list-&gt;get_item_text</code>, <code>version_list-&gt;clear</code>, <code>DirAccess::open</code>, <code>EditorPaths::get_singleton</code>, <code>templates_dir.is_null</code>, <code>templates_dir-&gt;get_directories</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_update_version_list() {
+	String current_selected;
+	if (version_list-&gt;get_current() &gt; -1) {
+		current_selected = version_list-&gt;get_item_text(version_list-&gt;get_current());
+	}
+	version_list-&gt;clear();
+
+	Ref&lt;DirAccess&gt; templates_dir = DirAccess::open(EditorPaths::get_singleton()-&gt;get_export_templates_dir());
+	ERR_FAIL_COND(templates_dir.is_null());
+
+	int current_version_id = -1;
+	for (const String &amp;dir : templates_dir-&gt;get_directories()) {
+		if (dir == GODOT_VERSION_FULL_CONFIG) {
+			version_list-&gt;add_item(dir);
+			version_list-&gt;set_item_custom_fg_color(-1, theme_cache.current_version_color);
+			current_version_id = version_list-&gt;get_item_count() - 1;
+		} else {
+			bool recognized = false;
+			for (const String &amp;file : DirAccess::get_files_at(templates_dir-&gt;get_current_dir().path_join(dir))) {
+				for (const KeyValue&lt;TemplateID, TemplateInfo&gt; &amp;KV : template_data) {
+					if (KV.value.file_list.has(file)) {
+						recognized = true;
+						break;
+					}
+				}
+				if (recognized) {
+					break;
+				}
+			}
+			if (!recognized) {
+				continue;
+			}
+			version_list-&gt;add_item(dir);
+			if (dir == current_selected) {
+				version_list-&gt;select(version_list-&gt;get_item_count() - 1);
+			}
+		}
+		version_list-&gt;set_item_metadata(-1, dir);
+	}
+	if (version_list-&gt;get_current() == -1) {
+		version_list-&gt;select(current_version_id);
+	}
+}</pre></details></section><section><h2 id="f14"><code>void ExportTemplateManager::_update_template_tree()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L609-L631">Строки 609–631</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(template_directory.is_null());</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_update_template_tree</code>, <code>downloading_items.clear</code>, <code>version_list-&gt;get_item_text</code>, <code>version_list-&gt;get_current</code>, <code>DirAccess::open</code>, <code>template_directory.is_null</code>, <code>template_directory-&gt;file_exists</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_update_template_tree() {
+	downloading_items.clear();
+
+	const String selected_version = version_list-&gt;get_item_text(version_list-&gt;get_current());
+	Ref&lt;DirAccess&gt; template_directory = DirAccess::open(_get_template_folder_path(selected_version));
+	ERR_FAIL_COND(template_directory.is_null());
+
+	bool is_current_version = (selected_version == GODOT_VERSION_FULL_CONFIG);
+	HashMap&lt;TemplateID, LocalVector&lt;String&gt;&gt; installed_template_files;
+
+	for (const KeyValue&lt;PlatformID, PlatformInfo&gt; &amp;KV : platform_map) {
+		for (TemplateID id : KV.value.templates) {
+			for (const String &amp;file : template_data[id].file_list) {
+				if (template_directory-&gt;file_exists(file)) {
+					installed_template_files[id].push_back(file);
+				}
+			}
+		}
+	}
+
+	_fill_template_tree(available_templates_tree, installed_template_files, is_current_version);
+	_fill_template_tree(installed_templates_tree, installed_template_files, is_current_version);
+}</pre></details></section><section><h2 id="f15"><code>void ExportTemplateManager::_fill_template_tree(Tree * p_tree,const HashMap&lt;TemplateID,LocalVector&lt;String&gt;&gt; &amp; p_installed_template_files,bool p_is_current_version)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L633-L808">Строки 633–808</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_fill_template_tree</code>, <code>p_tree-&gt;get_root</code>, <code>p_tree-&gt;clear</code>, <code>p_tree-&gt;create_item</code>, <code>platform_parent-&gt;create_child</code>, <code>nodownloadsforyou-&gt;set_text</code>, <code>nodownloadsforyou-&gt;set_custom_color</code>, <code>p_installed_template_files.has</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_fill_template_tree(Tree *p_tree, const HashMap&lt;TemplateID, LocalVector&lt;String&gt;&gt; &amp;p_installed_template_files, bool p_is_current_version) {
+	bool is_installed_tree = (p_tree == installed_templates_tree);
+	bool is_available_tree = !is_installed_tree; // For readability.
+	const LocalVector&lt;String&gt; empty_vector;
+
+	if (p_tree-&gt;get_root()) {
+		_update_folding_cache(p_tree-&gt;get_root());
+		p_tree-&gt;clear();
+	}
+
+	TreeItem *platform_parent = p_tree-&gt;create_item();
+	_setup_item_text(platform_parent, String());
+
+	if (is_available_tree &amp;&amp; !p_is_current_version) {
+		TreeItem *nodownloadsforyou = platform_parent-&gt;create_child();
+		nodownloadsforyou-&gt;set_text(0, TTR(&quot;Downloads are only available for the current Godot version.&quot;));
+		nodownloadsforyou-&gt;set_custom_color(0, get_theme_color(SNAME(&quot;font_disabled_color&quot;), EditorStringName(Editor)));
+		return;
+	}
+
+	String current_group;
+	for (const KeyValue&lt;PlatformID, PlatformInfo&gt; &amp;KV : platform_map) {
+		const PlatformInfo &amp;template_platform = KV.value;
+
+		bool all_installed = true;
+		bool any_installed = false;
+		for (TemplateID id : template_platform.templates) {
+			if (p_installed_template_files.has(id) &amp;&amp; !queued_templates.has(template_data[id].name)) {
+				any_installed = true;
+			} else {
+				all_installed = false;
+			}
+
+			if (any_installed &amp;&amp; !all_installed) {
+				// Not going to change anymore.
+				break;
+			}
+		}
+
+		if ((is_available_tree &amp;&amp; all_installed) || (is_installed_tree &amp;&amp; !any_installed)) {
+			continue;
+		}
+
+		if (is_available_tree &amp;&amp; template_platform.group != current_group) {
+			// Use platform groups only for available templates.
+			_apply_item_folding(platform_parent);
+			current_group = template_platform.group;
+
+			if (current_group.is_empty()) {
+				platform_parent = p_tree-&gt;get_root();
+			} else {
+				platform_parent = p_tree-&gt;create_item();
+				if (!is_downloading()) {
+					_set_item_type(platform_parent, TreeItem::CELL_MODE_CHECK);
+				}
+				_setup_item_text(platform_parent, current_group);
+			}
+		}
+
+		TreeItem *platform_item = platform_parent-&gt;create_child();
+		if (is_available_tree &amp;&amp; !is_downloading()) {
+			_set_item_type(platform_item, TreeItem::CELL_MODE_CHECK);
+		}
+		_setup_item_text(platform_item, template_platform.name);
+		platform_item-&gt;set_icon(0, template_platform.icon);
+		platform_item-&gt;set_icon_max_width(0, theme_cache.icon_width);
+
+		for (TemplateID id : template_platform.templates) {
+			TemplateInfo &amp;template_info = template_data[id];
+
+			bool is_template_installed = p_installed_template_files.has(id);
+			if (!queued_templates.has(template_info.name)) {
+				if (is_template_installed == is_available_tree) {
+					continue;
+				}
+			} else if (is_installed_tree) {
+				continue;
+			}
+
+			const LocalVector&lt;String&gt; &amp;installed_files = is_template_installed ? p_installed_template_files[id] : empty_vector;
+
+			TreeItem *template_item;
+			if (template_platform.templates.size() == 1 &amp;&amp; template_info.name == template_platform.name) {
+				// Single template with the same name as platform, so it can be skipped.
+				template_item = platform_item;
+			} else {
+				template_item = platform_item-&gt;create_child();
+			}
+
+			if (is_available_tree) {
+				if (queued_templates.has(template_info.name)) {
+					_set_item_type(template_item, TreeItem::CELL_MODE_CUSTOM);
+					template_item-&gt;add_button(0, theme_cache.cancel_icon, (int)ButtonID::CANCEL);
+					template_item-&gt;set_button_tooltip_text(0, -1, TTR(&quot;Cancel downloading this template.&quot;));
+				} else if (!is_downloading()) {
+					_set_item_type(template_item, TreeItem::CELL_MODE_CHECK);
+				}
+			}
+			_setup_item_text(template_item, template_info.name);
+			template_item-&gt;set_tooltip_text(0, TTR(template_info.description));
+
+			bool any_missing = false;
+			bool any_failed = false;
+			for (const String &amp;file : template_info.file_list) {
+				FileMetadata *meta = _get_file_metadata(file);
+
+				TreeItem *file_item = template_item-&gt;create_child();
+				file_item-&gt;set_meta(FILE_META, true);
+
+				if (meta-&gt;download_status == DownloadStatus::FAILED) {
+					_add_fail_reason_button(file_item, file);
+					any_failed = true;
+				}
+
+				if (is_available_tree &amp;&amp; !is_downloading()) {
+					_set_item_type(file_item, TreeItem::CELL_MODE_CHECK);
+				} else if (meta-&gt;download_status != DownloadStatus::NONE || queued_files.has(file)) {
+					if (!_status_is_finished(meta-&gt;download_status)) {
+						_set_item_type(file_item, TreeItem::CELL_MODE_CUSTOM);
+
+						file_item-&gt;add_button(0, theme_cache.cancel_icon, (int)ButtonID::CANCEL);
+						file_item-&gt;set_button_tooltip_text(0, -1, TTRC(&quot;Cancel downloading this file.&quot;));
+						downloading_items.push_back(file_item);
+
+						if (meta-&gt;download_status == DownloadStatus::NONE) {
+							meta-&gt;download_status = DownloadStatus::PENDING;
+						}
+					}
+				}
+				_setup_item_text(file_item, file);
+
+				if (is_installed_tree) {
+					if (installed_files.has(file)) {
+						file_item-&gt;add_button(0, theme_cache.remove_icon, (int)ButtonID::REMOVE);
+						file_item-&gt;set_button_tooltip_text(0, -1, TTR(&quot;Remove this file.&quot;));
+					} else {
+						file_item-&gt;set_custom_color(0, theme_cache.missing_file_color);
+						if (p_is_current_version &amp;&amp; !is_downloading() &amp;&amp; _can_download_templates()) {
+							file_item-&gt;add_button(0, theme_cache.install_icon, (int)ButtonID::DOWNLOAD);
+							file_item-&gt;set_button_tooltip_text(0, -1, TTR(&quot;Download this missing file.&quot;));
+						}
+						meta-&gt;is_missing = true;
+						any_missing = true;
+					}
+				}
+			}
+			if (any_failed || any_missing) {
+				template_item-&gt;set_custom_color(0, theme_cache.incomplete_template_color);
+				if (any_failed) {
+					template_item-&gt;add_button(0, theme_cache.failure_icon, (int)ButtonID::NONE);
+					template_item-&gt;set_button_tooltip_text(0, -1, TTR(&quot;Some files have failed to download.&quot;));
+				}
+
+				if (any_missing &amp;&amp; p_is_current_version &amp;&amp; !is_downloading() &amp;&amp; _can_download_templates()) {
+					template_item-&gt;add_button(0, theme_cache.repair_icon, (int)ButtonID::REPAIR);
+					template_item-&gt;set_button_tooltip_text(0, -1, TTR(&quot;Download missing template files.&quot;));
+				}
+			}
+			if (is_installed_tree) {
+				template_item-&gt;add_button(0, theme_cache.remove_icon, (int)ButtonID::REMOVE);
+				template_item-&gt;set_button_tooltip_text(0, -1, TTR(&quot;Remove this template.&quot;));
+			}
+			_apply_item_folding(template_item, true);
+		}
+		_apply_item_folding(platform_item);
+	}
+
+	if (is_installed_tree) {
+		delete_all_button-&gt;set_disabled(p_tree-&gt;get_root()-&gt;get_child_count() == 0);
+	}
+	if (p_tree-&gt;get_root()-&gt;get_child_count() == 0) {
+		TreeItem *empty = p_tree-&gt;create_item();
+		empty-&gt;set_text(0, is_available_tree ? TTR(&quot;All templates installed.&quot;) : TTR(&quot;No templates installed.&quot;));
+		empty-&gt;set_custom_color(0, get_theme_color(SNAME(&quot;font_disabled_color&quot;), EditorStringName(Editor)));
+	}
+}</pre></details></section><section><h2 id="f16"><code>void ExportTemplateManager::_update_install_button()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L810-L843">Строки 810–843</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_update_install_button</code>, <code>install_button-&gt;set_text</code>, <code>install_button-&gt;set_disabled</code>, <code>install_button-&gt;set_tooltip_text</code>, <code>available_templates_tree-&gt;get_root</code>, <code>item-&gt;get_next_in_tree</code>, <code>item-&gt;is_checked</code>, <code>install_button-&gt;is_disabled</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_update_install_button() {
+	if (is_downloading()) {
+		install_button-&gt;set_text(TTRC(&quot;Downloading templates...&quot;));
+		install_button-&gt;set_disabled(true);
+		install_button-&gt;set_tooltip_text(String());
+		return;
+	}
+
+	download_all_enabled = true;
+	for (TreeItem *item = available_templates_tree-&gt;get_root(); item; item = item-&gt;get_next_in_tree()) {
+		if (item-&gt;is_checked(0)) {
+			download_all_enabled = false;
+			break;
+		}
+	}
+	if (download_all_enabled) {
+		install_button-&gt;set_text(TTRC(&quot;Install All Templates&quot;));
+	} else {
+		install_button-&gt;set_text(TTRC(&quot;Install Selected Templates&quot;));
+	}
+
+	install_button-&gt;set_disabled(!_can_download_templates());
+	if (install_button-&gt;is_disabled()) {
+		if (!_is_online()) {
+			install_button-&gt;set_tooltip_text(TTRC(&quot;Download not available in offline mode.&quot;));
+		} else if (mirrors_empty) {
+			install_button-&gt;set_tooltip_text(TTRC(&quot;No mirrors available for download.&quot;));
+		} else {
+			install_button-&gt;set_tooltip_text(TTRC(&quot;Downloads are only available for the current Godot version.&quot;));
+		}
+	} else {
+		install_button-&gt;set_tooltip_text(String());
+	}
+}</pre></details></section><section><h2 id="f17"><code>bool ExportTemplateManager::_can_download_templates()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L845-L848">Строки 845–848</a> · Объявление или определение<p>Выражения возврата · <code>!mirrors_empty &amp;&amp; _is_online() &amp;&amp; selected_version == GODOT_VERSION_FULL_CONFIG</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_can_download_templates</code>, <code>version_list-&gt;get_item_text</code>, <code>version_list-&gt;get_current</code></p><details><summary>Текст исходника</summary><pre>bool ExportTemplateManager::_can_download_templates() {
+	const String selected_version = version_list-&gt;get_item_text(version_list-&gt;get_current());
+	return !mirrors_empty &amp;&amp; _is_online() &amp;&amp; selected_version == GODOT_VERSION_FULL_CONFIG;
+}</pre></details></section><section><h2 id="f18"><code>void ExportTemplateManager::_update_folding_cache(TreeItem * p_item)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L850-L862">Строки 850–862</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_update_folding_cache</code>, <code>p_item-&gt;is_collapsed</code>, <code>p_item-&gt;get_cell_mode</code>, <code>p_item-&gt;is_indeterminate</code>, <code>p_item-&gt;is_checked</code>, <code>p_item-&gt;get_first_child</code>, <code>child-&gt;get_next</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_update_folding_cache(TreeItem *p_item) {
+	folding_cache[_get_item_path(p_item)] = p_item-&gt;is_collapsed();
+	if (p_item-&gt;get_cell_mode(0) == TreeItem::CELL_MODE_CHECK) {
+		if (p_item-&gt;is_indeterminate(0)) {
+			checked_cache[_get_item_path(p_item)] = 1;
+		} else {
+			checked_cache[_get_item_path(p_item)] = p_item-&gt;is_checked(0) ? 2 : 0;
+		}
+	}
+	for (TreeItem *child = p_item-&gt;get_first_child(); child; child = child-&gt;get_next()) {
+		_update_folding_cache(child);
+	}
+}</pre></details></section><section><h2 id="f19"><code>String ExportTemplateManager::_get_template_folder_path(const String &amp; p_version) const</code></h2><p>Возвращает <code>EditorPaths::get_singleton()-&gt;get_export_templates_dir().path_join(p_version)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L864-L866">Строки 864–866</a> · Объявление или определение<p>Выражения возврата · <code>EditorPaths::get_singleton()-&gt;get_export_templates_dir().path_join(p_version)</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_get_template_folder_path</code>, <code>EditorPaths::get_singleton</code></p><details><summary>Текст исходника</summary><pre>String ExportTemplateManager::_get_template_folder_path(const String &amp;p_version) const {
+	return EditorPaths::get_singleton()-&gt;get_export_templates_dir().path_join(p_version);
+}</pre></details></section><section><h2 id="f20"><code>Ref&lt;Texture2D&gt; ExportTemplateManager::_get_platform_icon(const String &amp; p_platform_name)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L868-L876">Строки 868–876</a> · Объявление или определение<p>Выражения возврата · <code>platform-&gt;get_logo()</code>, <code>Ref&lt;Texture2D&gt;()</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_get_platform_icon</code>, <code>EditorExport::get_singleton</code>, <code>platform-&gt;get_name</code>, <code>platform-&gt;get_logo</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Texture2D&gt; ExportTemplateManager::_get_platform_icon(const String &amp;p_platform_name) {
+	for (int i = 0; i &lt; EditorExport::get_singleton()-&gt;get_export_platform_count(); i++) {
+		Ref&lt;EditorExportPlatform&gt; platform = EditorExport::get_singleton()-&gt;get_export_platform(i);
+		if (platform-&gt;get_name() == p_platform_name) {
+			return platform-&gt;get_logo();
+		}
+	}
+	return Ref&lt;Texture2D&gt;();
+}</pre></details></section><section><h2 id="f21"><code>void ExportTemplateManager::_version_selected()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L878-L882">Строки 878–882</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_version_selected</code>, <code>file_metadata.clear</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_version_selected() {
+	file_metadata.clear();
+	_update_template_tree();
+	_update_install_button();
+}</pre></details></section><section><h2 id="f22"><code>void ExportTemplateManager::_tree_button_clicked(TreeItem * p_item,int p_column,int p_id,MouseButton p_button)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L884-L927">Строки 884–927</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_tree_button_clicked</code>, <code>p_item-&gt;set_collapsed</code>, <code>confirm_delete-&gt;set_text</code>, <code>confirm_delete-&gt;popup_centered</code>, <code>p_item-&gt;get_parent</code>, <code>queued_templates.erase</code>, <code>p_item-&gt;get_text</code>, <code>p_item-&gt;get_first_child</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_tree_button_clicked(TreeItem *p_item, int p_column, int p_id, MouseButton p_button) {
+	switch ((ButtonID)p_id) {
+		case ButtonID::DOWNLOAD: {
+			_install_templates(p_item);
+		} break;
+
+		case ButtonID::REPAIR: {
+			p_item-&gt;set_collapsed(false);
+			_install_templates(p_item);
+		} break;
+
+		case ButtonID::REMOVE: {
+			item_to_delete = p_item;
+			confirm_delete-&gt;set_text(TTRC(&quot;Remove the selected template files? (Cannot be undone.)\nDepending on your filesystem configuration, the files will either be moved to the system trash or deleted permanently.&quot;));
+			confirm_delete-&gt;popup_centered();
+		} break;
+
+		case ButtonID::CANCEL: {
+			if (_item_is_file(p_item)) {
+				_cancel_item_download(p_item);
+				if (_is_template_download_finished(p_item-&gt;get_parent())) {
+					queued_templates.erase(p_item-&gt;get_parent()-&gt;get_text(0));
+				}
+			} else {
+				queued_templates.erase(p_item-&gt;get_text(0));
+				for (TreeItem *child = p_item-&gt;get_first_child(); child; child = child-&gt;get_next()) {
+					if (_get_file_metadata(child)-&gt;download_status != DownloadStatus::NONE) {
+						_cancel_item_download(child);
+					}
+				}
+			}
+			_process_download_queue();
+			_update_template_tree();
+		} break;
+
+		case ButtonID::FAIL: {
+			FileMetadata *meta = _get_file_metadata(p_item);
+			EditorNode::get_singleton()-&gt;show_warning(meta-&gt;fail_reason + &quot;.&quot;, TTR(&quot;Download Failed&quot;));
+		} break;
+
+		case ButtonID::NONE: {
+		} break;
+	}
+}</pre></details></section><section><h2 id="f23"><code>void ExportTemplateManager::_tree_item_edited()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L929-L935">Строки 929–935</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(edited);</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_tree_item_edited</code>, <code>available_templates_tree-&gt;get_edited</code>, <code>edited-&gt;propagate_check</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_tree_item_edited() {
+	TreeItem *edited = available_templates_tree-&gt;get_edited();
+	ERR_FAIL_NULL(edited);
+
+	edited-&gt;propagate_check(0, false);
+	_update_install_button();
+}</pre></details></section><section><h2 id="f24"><code>void ExportTemplateManager::_install_templates(TreeItem * p_files)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L937-L955">Строки 937–955</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_install_templates</code>, <code>available_templates_tree-&gt;get_root</code>, <code>queued_files.size</code>, <code>file_metadata.clear</code>, <code>version_list-&gt;get_item_count</code>, <code>version_list-&gt;set_item_disabled</code>, <code>EditorNode::get_bottom_panel</code>, <code>indicator-&gt;set_tooltip_text</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_install_templates(TreeItem *p_files) {
+	_queue_download_tree_item(p_files ? p_files : available_templates_tree-&gt;get_root());
+	download_count = queued_files.size();
+
+	file_metadata.clear();
+	_update_template_tree();
+	_process_download_queue();
+	_update_install_button();
+
+	// Don&#x27;t allow changing selected version while downloading.
+	for (int i = 0; i &lt; version_list-&gt;get_item_count(); i++) {
+		version_list-&gt;set_item_disabled(i, true);
+	}
+
+	ProgressIndicator *indicator = EditorNode::get_bottom_panel()-&gt;get_progress_indicator();
+	indicator-&gt;set_tooltip_text(TTRC(&quot;Downloading export templates...&quot;));
+	indicator-&gt;set_value(0);
+	indicator-&gt;show();
+}</pre></details></section><section><h2 id="f25"><code>void ExportTemplateManager::_open_template_directory()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L957-L960">Строки 957–960</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_open_template_directory</code>, <code>version_list-&gt;get_item_text</code>, <code>version_list-&gt;get_current</code>, <code>OS::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_open_template_directory() {
+	const String selected_version = version_list-&gt;get_item_text(version_list-&gt;get_current());
+	OS::get_singleton()-&gt;shell_show_in_file_manager(_get_template_folder_path(selected_version), true);
+}</pre></details></section><section><h2 id="f26"><code>void ExportTemplateManager::_queue_download_tree_item(TreeItem * p_item)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L962-L984">Строки 962–984</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_queue_download_tree_item</code>, <code>p_item-&gt;get_tree</code>, <code>p_item-&gt;is_checked</code>, <code>queued_files.insert</code>, <code>p_item-&gt;get_text</code>, <code>queued_templates.insert</code>, <code>p_item-&gt;get_parent</code>, <code>p_item-&gt;get_first_child</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_queue_download_tree_item(TreeItem *p_item) {
+	if (_item_is_file(p_item)) {
+		bool valid;
+		bool is_installed_tree = p_item-&gt;get_tree() == installed_templates_tree;
+		if (is_installed_tree) {
+			FileMetadata *meta = _get_file_metadata(p_item);
+			valid = meta-&gt;is_missing;
+		} else {
+			valid = download_all_enabled || p_item-&gt;is_checked(0);
+		}
+
+		if (valid) {
+			queued_files.insert(p_item-&gt;get_text(0));
+			if (!is_installed_tree) {
+				queued_templates.insert(p_item-&gt;get_parent()-&gt;get_text(0));
+			}
+		}
+	} else {
+		for (TreeItem *child = p_item-&gt;get_first_child(); child; child = child-&gt;get_next()) {
+			_queue_download_tree_item(child);
+		}
+	}
+}</pre></details></section><section><h2 id="f27"><code>void ExportTemplateManager::_process_download_queue()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L986-L1028">Строки 986–1028</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_process_download_queue</code>, <code>downloader-&gt;download_template</code>, <code>item-&gt;get_text</code>, <code>queued_templates.clear</code>, <code>downloading_items.clear</code>, <code>EditorNode::get_bottom_panel</code>, <code>version_list-&gt;get_item_count</code>, <code>version_list-&gt;set_item_disabled</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_process_download_queue() {
+	queue_update_pending = false;
+
+	int downloader_index = 0;
+	bool is_finished = true;
+	for (TreeItem *item : downloading_items) {
+		FileMetadata *meta = _get_file_metadata(item);
+
+		is_finished = is_finished &amp;&amp; _status_is_finished(meta-&gt;download_status);
+		if (meta-&gt;download_status != DownloadStatus::PENDING) {
+			continue;
+		}
+
+		TemplateDownloader *downloader = _get_available_downloader(&amp;downloader_index);
+		if (!downloader) {
+			break;
+		}
+		downloader_index++;
+
+		Error err = downloader-&gt;download_template(item-&gt;get_text(0), _get_current_mirror_url());
+		if (err == OK) {
+			meta-&gt;download_status = DownloadStatus::IN_PROGRESS;
+			meta-&gt;downloader = downloader;
+		} else {
+			_item_download_failed(item, vformat(TTR(&quot;Download request failed: %s.&quot;), TTR(error_names[err])));
+		}
+	}
+
+	if (is_finished) {
+		// Exit &quot;downloading mode&quot;.
+		queued_templates.clear();
+		downloading_items.clear();
+		set_process_internal(false);
+		_update_install_button();
+		EditorNode::get_bottom_panel()-&gt;get_progress_indicator()-&gt;hide();
+
+		for (int i = 0; i &lt; version_list-&gt;get_item_count(); i++) {
+			version_list-&gt;set_item_disabled(i, false);
+		}
+	} else {
+		set_process_internal(true);
+	}
+}</pre></details></section><section><h2 id="f28"><code>void ExportTemplateManager::_queue_process_download_queue()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1030-L1036">Строки 1030–1036</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_queue_process_download_queue</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_queue_process_download_queue() {
+	if (queue_update_pending) {
+		return;
+	}
+	callable_mp(this, &amp;ExportTemplateManager::_process_download_queue).call_deferred();
+	queue_update_pending = true;
+}</pre></details></section><section><h2 id="f29"><code>TemplateDownloader * ExportTemplateManager::_get_available_downloader(int * r_from_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1038-L1051">Строки 1038–1051</a> · Объявление или определение<p>Выражения возврата · <code>downloader</code>, <code>nullptr</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_get_available_downloader</code>, <code>downloader-&gt;is_downloading</code></p><details><summary>Текст исходника</summary><pre>TemplateDownloader *ExportTemplateManager::_get_available_downloader(int *r_from_index) {
+	int counter = -1;
+	for (TemplateDownloader *downloader : downloaders) {
+		counter++;
+		if (counter &lt; *r_from_index) {
+			continue;
+		}
+		if (!downloader-&gt;is_downloading()) {
+			*r_from_index = counter;
+			return downloader;
+		}
+	}
+	return nullptr;
+}</pre></details></section><section><h2 id="f30"><code>void ExportTemplateManager::_download_request_completed(const String &amp; p_filename)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1053-L1084">Строки 1053–1084</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!found);</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_download_request_completed</code>, <code>queued_files.erase</code>, <code>item-&gt;get_text</code>, <code>item-&gt;clear_buttons</code>, <code>item-&gt;get_parent</code>, <code>queued_templates.erase</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_download_request_completed(const String &amp;p_filename) {
+	bool found = false;
+	bool template_finished = false;
+
+	queued_files.erase(p_filename);
+	for (TreeItem *item : downloading_items) {
+		if (item-&gt;get_text(0) != p_filename) {
+			continue;
+		}
+		item-&gt;clear_buttons();
+
+		FileMetadata *meta = _get_file_metadata(p_filename);
+		meta-&gt;downloader = nullptr;
+		meta-&gt;download_status = DownloadStatus::COMPLETED;
+		meta-&gt;is_missing = false;
+
+		found = true;
+		template_finished = _is_template_download_finished(item-&gt;get_parent());
+		if (template_finished) {
+			queued_templates.erase(item-&gt;get_parent()-&gt;get_text(0));
+		}
+		break;
+	}
+	if (!found) {
+		ERR_FAIL_COND(!found);
+	}
+	_queue_process_download_queue();
+
+	if (template_finished) {
+		_update_template_tree();
+	}
+}</pre></details></section><section><h2 id="f31"><code>void ExportTemplateManager::_download_request_failed(const String &amp; p_filename,const String &amp; p_reason)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1086-L1116">Строки 1086–1116</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND(!found);</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_download_request_failed</code>, <code>queued_files.erase</code>, <code>item-&gt;get_text</code>, <code>item-&gt;get_parent</code>, <code>queued_templates.erase</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_download_request_failed(const String &amp;p_filename, const String &amp;p_reason) {
+	bool found = false;
+	bool template_finished = false;
+
+	queued_files.erase(p_filename);
+	for (TreeItem *item : downloading_items) {
+		if (item-&gt;get_text(0) != p_filename) {
+			continue;
+		}
+
+		FileMetadata *meta = _get_file_metadata(p_filename);
+		meta-&gt;downloader = nullptr;
+
+		_item_download_failed(item, p_reason);
+
+		found = true;
+		template_finished = _is_template_download_finished(item-&gt;get_parent());
+		if (template_finished) {
+			queued_templates.erase(item-&gt;get_parent()-&gt;get_text(0));
+		}
+		break;
+	}
+	if (!found) {
+		ERR_FAIL_COND(!found);
+	}
+	_queue_process_download_queue();
+
+	if (template_finished) {
+		_update_template_tree();
+	}
+}</pre></details></section><section><h2 id="f32"><code>bool ExportTemplateManager::_is_template_download_finished(TreeItem * p_template)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1118-L1129">Строки 1118–1129</a> · Объявление или определение<p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_is_template_download_finished</code>, <code>p_template-&gt;get_first_child</code>, <code>child-&gt;get_next</code>, <code>downloading_items.has</code></p><details><summary>Текст исходника</summary><pre>bool ExportTemplateManager::_is_template_download_finished(TreeItem *p_template) {
+	for (TreeItem *child = p_template-&gt;get_first_child(); child; child = child-&gt;get_next()) {
+		if (!downloading_items.has(child)) {
+			continue;
+		}
+		FileMetadata *meta = _get_file_metadata(child);
+		if (!_status_is_finished(meta-&gt;download_status)) {
+			return false;
+		}
+	}
+	return true;
+}</pre></details></section><section><h2 id="f33"><code>void ExportTemplateManager::_apply_item_folding(TreeItem * p_item,bool p_default)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1131-L1144">Строки 1131–1144</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_apply_item_folding</code>, <code>folding_cache.is_empty</code>, <code>p_item-&gt;set_collapsed</code>, <code>folding_cache.getptr</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_apply_item_folding(TreeItem *p_item, bool p_default) {
+	if (folding_cache.is_empty()) {
+		if (p_default) {
+			p_item-&gt;set_collapsed(true);
+		}
+	} else {
+		bool *cached = folding_cache.getptr(_get_item_path(p_item));
+		if (cached) {
+			p_item-&gt;set_collapsed(*cached);
+		} else if (p_default) {
+			p_item-&gt;set_collapsed(true);
+		}
+	}
+}</pre></details></section><section><h2 id="f34"><code>void ExportTemplateManager::_cancel_item_download(TreeItem * p_item)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1146-L1155">Строки 1146–1155</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_cancel_item_download</code>, <code>queued_files.erase</code>, <code>p_item-&gt;get_text</code>, <code>downloader-&gt;cancel_download</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_cancel_item_download(TreeItem *p_item) {
+	_item_download_failed(p_item, TTR(&quot;Canceled by the user&quot;));
+	queued_files.erase(p_item-&gt;get_text(0));
+
+	FileMetadata *meta = _get_file_metadata(p_item);
+	if (meta-&gt;downloader) {
+		meta-&gt;downloader-&gt;cancel_download();
+		meta-&gt;downloader = nullptr;
+	}
+}</pre></details></section><section><h2 id="f35"><code>void ExportTemplateManager::_item_download_failed(TreeItem * p_item,const String &amp; p_reason)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1157-L1164">Строки 1157–1164</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_item_download_failed</code>, <code>p_item-&gt;clear_buttons</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_item_download_failed(TreeItem *p_item, const String &amp;p_reason) {
+	FileMetadata *meta = _get_file_metadata(p_item);
+	meta-&gt;fail_reason = p_reason;
+	meta-&gt;download_status = DownloadStatus::FAILED;
+
+	p_item-&gt;clear_buttons();
+	_add_fail_reason_button(p_item);
+}</pre></details></section><section><h2 id="f36"><code>void ExportTemplateManager::_add_fail_reason_button(TreeItem * p_item,const String &amp; p_filename)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1166-L1170">Строки 1166–1170</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_add_fail_reason_button</code>, <code>p_filename.is_empty</code>, <code>p_item-&gt;get_text</code>, <code>p_item-&gt;add_button</code>, <code>p_item-&gt;set_button_tooltip_text</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_add_fail_reason_button(TreeItem *p_item, const String &amp;p_filename) {
+	FileMetadata *meta = _get_file_metadata(p_filename.is_empty() ? p_item-&gt;get_text(0) : p_filename);
+	p_item-&gt;add_button(0, theme_cache.failure_icon, (int)ButtonID::FAIL);
+	p_item-&gt;set_button_tooltip_text(0, -1, vformat(TTR(&quot;Download failed.\nReason: %s.&quot;), meta-&gt;fail_reason));
+}</pre></details></section><section><h2 id="f37"><code>void ExportTemplateManager::_set_item_type(TreeItem * p_item,int p_type)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1172-L1184">Строки 1172–1184</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_set_item_type</code>, <code>p_item-&gt;set_cell_mode</code>, <code>p_item-&gt;set_editable</code>, <code>p_item-&gt;set_custom_draw_callback</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_set_item_type(TreeItem *p_item, int p_type) {
+	switch (p_type) {
+		case TreeItem::CELL_MODE_CHECK: {
+			p_item-&gt;set_cell_mode(0, TreeItem::CELL_MODE_CHECK);
+			p_item-&gt;set_editable(0, true);
+		} break;
+
+		case TreeItem::CELL_MODE_CUSTOM: {
+			p_item-&gt;set_cell_mode(0, TreeItem::CELL_MODE_CUSTOM);
+			p_item-&gt;set_custom_draw_callback(0, callable_mp(this, &amp;ExportTemplateManager::_draw_item_progress));
+		} break;
+	}
+}</pre></details></section><section><h2 id="f38"><code>void ExportTemplateManager::_setup_item_text(TreeItem * p_item,const String &amp; p_text)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1186-L1209">Строки 1186–1209</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_setup_item_text</code>, <code>p_item-&gt;get_tree</code>, <code>p_item-&gt;set_meta</code>, <code>p_item-&gt;set_text</code>, <code>p_item-&gt;get_parent</code>, <code>p_item-&gt;get_cell_mode</code>, <code>checked_cache.getptr</code>, <code>p_item-&gt;set_indeterminate</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_setup_item_text(TreeItem *p_item, const String &amp;p_text) {
+	if (p_item == p_item-&gt;get_tree()-&gt;get_root()) {
+		if (p_item-&gt;get_tree() == installed_templates_tree) {
+			p_item-&gt;set_meta(PATH_META, &quot;installed/&quot;);
+		} else {
+			p_item-&gt;set_meta(PATH_META, &quot;available/&quot;);
+		}
+	} else {
+		p_item-&gt;set_text(0, p_text);
+		const String path = p_item-&gt;get_parent()-&gt;get_meta(PATH_META).operator String() + p_text;
+		p_item-&gt;set_meta(PATH_META, path);
+
+		if (p_item-&gt;get_cell_mode(0) == TreeItem::CELL_MODE_CHECK) {
+			int *checked = checked_cache.getptr(path);
+			if (checked) {
+				if (*checked == 1) {
+					p_item-&gt;set_indeterminate(0, true);
+				} else {
+					p_item-&gt;set_checked(0, *checked == 2);
+				}
+			}
+		}
+	}
+}</pre></details></section><section><h2 id="f39"><code>ExportTemplateManager::FileMetadata * ExportTemplateManager::_get_file_metadata(const String &amp; p_text) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1211-L1218">Строки 1211–1218</a> · Объявление или определение<p>Выражения возврата · <code>meta</code>, <code>&amp;it-&gt;value</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_get_file_metadata</code>, <code>file_metadata.getptr</code>, <code>file_metadata.insert</code></p><details><summary>Текст исходника</summary><pre>ExportTemplateManager::FileMetadata *ExportTemplateManager::_get_file_metadata(const String &amp;p_text) const {
+	FileMetadata *meta = file_metadata.getptr(p_text);
+	if (likely(meta)) {
+		return meta;
+	}
+	HashMap&lt;String, FileMetadata&gt;::Iterator it = file_metadata.insert(p_text, FileMetadata());
+	return &amp;it-&gt;value;
+}</pre></details></section><section><h2 id="f40"><code>ExportTemplateManager::FileMetadata * ExportTemplateManager::_get_file_metadata(const TreeItem * p_item) const</code></h2><p>Возвращает <code>_get_file_metadata(p_item-&gt;get_text(0))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1220-L1222">Строки 1220–1222</a> · Объявление или определение<p>Выражения возврата · <code>_get_file_metadata(p_item-&gt;get_text(0))</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_get_file_metadata</code>, <code>p_item-&gt;get_text</code></p><details><summary>Текст исходника</summary><pre>ExportTemplateManager::FileMetadata *ExportTemplateManager::_get_file_metadata(const TreeItem *p_item) const {
+	return _get_file_metadata(p_item-&gt;get_text(0));
+}</pre></details></section><section><h2 id="f41"><code>String ExportTemplateManager::_get_item_path(TreeItem * p_item) const</code></h2><p>Возвращает <code>p_item-&gt;get_meta(PATH_META, String())</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1224-L1226">Строки 1224–1226</a> · Объявление или определение<p>Выражения возврата · <code>p_item-&gt;get_meta(PATH_META, String())</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_get_item_path</code>, <code>p_item-&gt;get_meta</code></p><details><summary>Текст исходника</summary><pre>String ExportTemplateManager::_get_item_path(TreeItem *p_item) const {
+	return p_item-&gt;get_meta(PATH_META, String());
+}</pre></details></section><section><h2 id="f42"><code>bool ExportTemplateManager::_item_is_file(const TreeItem * p_item) const</code></h2><p>Возвращает <code>p_item-&gt;get_meta(FILE_META, false).operator bool()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1228-L1230">Строки 1228–1230</a> · Объявление или определение<p>Выражения возврата · <code>p_item-&gt;get_meta(FILE_META, false).operator bool()</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_item_is_file</code>, <code>p_item-&gt;get_meta</code></p><details><summary>Текст исходника</summary><pre>bool ExportTemplateManager::_item_is_file(const TreeItem *p_item) const {
+	return p_item-&gt;get_meta(FILE_META, false).operator bool();
+}</pre></details></section><section><h2 id="f43"><code>float ExportTemplateManager::_get_download_progress(const TreeItem * p_item) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1232-L1256">Строки 1232–1256</a> · Объявление или определение<p>Выражения возврата · <code>0.0</code>, <code>meta-&gt;downloader-&gt;get_download_progress()</code>, <code>1.0</code>, <code>meta-&gt;progress_cache</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::_get_download_progress</code>, <code>downloader-&gt;get_download_progress</code></p><details><summary>Текст исходника</summary><pre>float ExportTemplateManager::_get_download_progress(const TreeItem *p_item) const {
+	FileMetadata *meta = _get_file_metadata(p_item);
+	switch (meta-&gt;download_status) {
+		case DownloadStatus::NONE:
+		case DownloadStatus::PENDING: {
+			return 0.0;
+		}
+
+		case DownloadStatus::IN_PROGRESS: {
+			if (!meta-&gt;downloader) {
+				return 0.0;
+			}
+			return meta-&gt;downloader-&gt;get_download_progress();
+		}
+
+		case DownloadStatus::COMPLETED: {
+			return 1.0;
+		}
+
+		case DownloadStatus::FAILED: {
+			return meta-&gt;progress_cache;
+		}
+	}
+	return 0.0;
+}</pre></details></section><section><h2 id="f44"><code>void ExportTemplateManager::_draw_item_progress(TreeItem * p_item,const Rect2 &amp; p_rect)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1258-L1309">Строки 1258–1309</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_draw_item_progress</code>, <code>p_item-&gt;get_tree</code>, <code>owning_tree-&gt;get_custom_drawing_canvas_item</code>, <code>RS::get_singleton</code>, <code>p_item-&gt;get_first_child</code>, <code>child-&gt;get_next</code>, <code>downloading_items.has</code>, <code>Engine::get_singleton</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_draw_item_progress(TreeItem *p_item, const Rect2 &amp;p_rect) {
+	Tree *owning_tree = p_item-&gt;get_tree();
+	RID ci = owning_tree-&gt;get_custom_drawing_canvas_item();
+	RS::get_singleton()-&gt;canvas_item_add_rect(ci, p_rect, Color(0, 0, 0, 0.5));
+
+	if (!_item_is_file(p_item)) {
+		float progress = 0.0;
+		int item_count = 0;
+
+		bool has_fail = false;
+		for (TreeItem *child = p_item-&gt;get_first_child(); child; child = child-&gt;get_next()) {
+			if (!downloading_items.has(child)) {
+				continue;
+			}
+			item_count++;
+			progress += _get_download_progress(child);
+
+			FileMetadata *meta = _get_file_metadata(child);
+			has_fail = has_fail || meta-&gt;download_status == DownloadStatus::FAILED;
+		}
+		progress /= item_count;
+		RS::get_singleton()-&gt;canvas_item_add_rect(ci, Rect2(p_rect.position, Vector2(p_rect.size.x * progress, p_rect.size.y)), has_fail ? theme_cache.download_failed_color : theme_cache.download_progress_color);
+		return;
+	}
+
+	FileMetadata *meta = _get_file_metadata(p_item);
+	switch (meta-&gt;download_status) {
+		case DownloadStatus::NONE: {
+		} break;
+
+		case DownloadStatus::PENDING: {
+			uint64_t frame = Engine::get_singleton()-&gt;get_frames_drawn();
+			const Ref&lt;Texture2D&gt; progress_texture = theme_cache.progress_icons[frame / 4 % 8];
+			const Rect2 rect = Rect2(Vector2(p_rect.get_end().x - progress_texture-&gt;get_width(), p_rect.position.y + p_rect.size.y * 0.5 - progress_texture-&gt;get_height() * 0.5), progress_texture-&gt;get_size());
+			RS::get_singleton()-&gt;canvas_item_add_texture_rect(ci, rect, progress_texture-&gt;get_rid());
+		} break;
+
+		case DownloadStatus::IN_PROGRESS: {
+			float progress = _get_download_progress(p_item);
+			meta-&gt;progress_cache = progress;
+			RS::get_singleton()-&gt;canvas_item_add_rect(ci, Rect2(p_rect.position, Vector2(p_rect.size.x * progress, p_rect.size.y)), theme_cache.download_progress_color);
+		} break;
+
+		case DownloadStatus::COMPLETED: {
+			RS::get_singleton()-&gt;canvas_item_add_rect(ci, p_rect, theme_cache.download_progress_color);
+		} break;
+
+		case DownloadStatus::FAILED: {
+			RS::get_singleton()-&gt;canvas_item_add_rect(ci, Rect2(p_rect.position, Vector2(p_rect.size.x * _get_download_progress(p_item), p_rect.size.y)), theme_cache.download_failed_color);
+		} break;
+	}
+}</pre></details></section><section><h2 id="f45"><code>void ExportTemplateManager::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1311-L1381">Строки 1311–1381</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::_notification</code>, <code>EditorNode::get_bottom_panel</code>, <code>EditorSettings::get_singleton</code>, <code>center_split-&gt;set_touch_dragger_enabled</code>, <code>template_data.is_empty</code>, <code>open_folder_button-&gt;set_button_icon</code>, <code>install_button-&gt;set_button_icon</code>, <code>open_mirror-&gt;set_button_icon</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_READY: {
+			EditorNode::get_bottom_panel()-&gt;get_progress_indicator()-&gt;connect(&quot;clicked&quot;, callable_mp(this, &amp;ExportTemplateManager::popup_manager));
+		} break;
+
+		case EditorSettings::NOTIFICATION_EDITOR_SETTINGS_CHANGED: {
+			if (EditorSettings::get_singleton()-&gt;check_changed_settings_in_group(&quot;interface/touchscreen&quot;)) {
+				center_split-&gt;set_touch_dragger_enabled(EDITOR_GET(&quot;interface/touchscreen/enable_touch_optimizations&quot;));
+			}
+		} break;
+
+		case NOTIFICATION_TRANSLATION_CHANGED: {
+			if (template_data.is_empty()) {
+				break;
+			}
+			platform_map[PlatformID::WINDOWS].group = TTR(&quot;Desktop&quot;, &quot;Platform Group&quot;);
+			platform_map[PlatformID::LINUX].group = TTR(&quot;Desktop&quot;, &quot;Platform Group&quot;);
+			platform_map[PlatformID::MACOS].group = TTR(&quot;Desktop&quot;, &quot;Platform Group&quot;);
+			platform_map[PlatformID::WEB].group = TTR(&quot;Web&quot;, &quot;Platform Group&quot;);
+			platform_map[PlatformID::ANDROID].group = TTR(&quot;Mobile&quot;, &quot;Platform Group&quot;);
+			platform_map[PlatformID::IOS].group = TTR(&quot;Mobile&quot;, &quot;Platform Group&quot;);
+			platform_map[PlatformID::COMMON].name = TTR(&quot;Common&quot;);
+			template_data[TemplateID::WEB_EXTENSIONS].name = TTR(&quot;Web with Extensions&quot;);
+			template_data[TemplateID::WEB_NOTHREADS].name = TTR(&quot;Web Single-Threaded&quot;);
+			template_data[TemplateID::WEB_EXTENSIONS_NOTHREADS].name = TTR(&quot;Web with Extensions Single-Threaded&quot;);
+			template_data[TemplateID::ICU_DATA].name = TTR(&quot;ICU Data&quot;);
+		} break;
+
+		case NOTIFICATION_THEME_CHANGED: {
+			open_folder_button-&gt;set_button_icon(get_editor_theme_icon(&quot;Folder&quot;));
+			install_button-&gt;set_button_icon(get_editor_theme_icon(&quot;AssetStore&quot;));
+			open_mirror-&gt;set_button_icon(get_editor_theme_icon(&quot;ExternalLink&quot;));
+			delete_all_button-&gt;set_button_icon(get_editor_theme_icon(&quot;Remove&quot;));
+			tpz_button-&gt;set_button_icon(get_editor_theme_icon(&quot;FileBrowse&quot;));
+
+			offline_mode_label-&gt;add_theme_color_override(SceneStringName(font_color), get_theme_color(SNAME(&quot;warning_color&quot;), EditorStringName(Editor)));
+
+			theme_cache.install_icon = get_editor_theme_icon(&quot;AssetStore&quot;);
+			theme_cache.remove_icon = get_editor_theme_icon(&quot;Remove&quot;);
+			theme_cache.repair_icon = get_editor_theme_icon(&quot;Tools&quot;);
+			theme_cache.failure_icon = get_editor_theme_icon(&quot;NodeWarning&quot;);
+			theme_cache.cancel_icon = get_editor_theme_icon(&quot;Close&quot;);
+			for (int i = 0; i &lt; 8; i++) {
+				theme_cache.progress_icons[i] = get_editor_theme_icon(&quot;Progress&quot; + itos(i + 1));
+			}
+
+			theme_cache.current_version_color = get_theme_color(&quot;accent_color&quot;, EditorStringName(Editor));
+			theme_cache.incomplete_template_color = get_theme_color(&quot;warning_color&quot;, EditorStringName(Editor));
+			theme_cache.missing_file_color = get_theme_color(&quot;error_color&quot;, EditorStringName(Editor));
+			theme_cache.download_progress_color = Color(get_theme_color(&quot;success_color&quot;, EditorStringName(Editor)), 0.5);
+			theme_cache.download_failed_color = Color(theme_cache.missing_file_color, 0.5);
+
+			theme_cache.icon_width = get_theme_constant(&quot;class_icon_size&quot;, EditorStringName(Editor));
+		} break;
+
+		case NOTIFICATION_INTERNAL_PROCESS: {
+			available_templates_tree-&gt;queue_redraw();
+			installed_templates_tree-&gt;queue_redraw();
+
+			float progress = 0.0;
+			int indeterminate_count = download_count;
+			for (const TreeItem *item : downloading_items) {
+				progress += _get_download_progress(item);
+				indeterminate_count--;
+			}
+			progress += indeterminate_count;
+			EditorNode::get_bottom_panel()-&gt;get_progress_indicator()-&gt;set_value(progress / download_count);
+		}
+	}
+}</pre></details></section><section><h2 id="f46"><code>String ExportTemplateManager::get_android_build_directory(const Ref&lt;EditorExportPreset&gt; &amp; p_preset)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1383-L1391">Строки 1383–1391</a> · Объявление или определение<p>Выражения возврата · <code>gradle_build_dir.path_join(&quot;build&quot;)</code>, <code>&quot;res://android/build&quot;</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::get_android_build_directory</code>, <code>p_preset.is_valid</code>, <code>p_preset-&gt;get</code>, <code>gradle_build_dir.is_empty</code>, <code>gradle_build_dir.path_join</code></p><details><summary>Текст исходника</summary><pre>String ExportTemplateManager::get_android_build_directory(const Ref&lt;EditorExportPreset&gt; &amp;p_preset) {
+	if (p_preset.is_valid()) {
+		String gradle_build_dir = p_preset-&gt;get(&quot;gradle_build/gradle_build_directory&quot;);
+		if (!gradle_build_dir.is_empty()) {
+			return gradle_build_dir.path_join(&quot;build&quot;);
+		}
+	}
+	return &quot;res://android/build&quot;;
+}</pre></details></section><section><h2 id="f47"><code>String ExportTemplateManager::get_android_source_zip(const Ref&lt;EditorExportPreset&gt; &amp; p_preset)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1393-L1403">Строки 1393–1403</a> · Объявление или определение<p>Выражения возврата · <code>android_source_zip</code>, <code>templates_dir.path_join(&quot;android_source.zip&quot;)</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::get_android_source_zip</code>, <code>p_preset.is_valid</code>, <code>p_preset-&gt;get</code>, <code>android_source_zip.is_empty</code>, <code>EditorPaths::get_singleton</code>, <code>templates_dir.path_join</code></p><details><summary>Текст исходника</summary><pre>String ExportTemplateManager::get_android_source_zip(const Ref&lt;EditorExportPreset&gt; &amp;p_preset) {
+	if (p_preset.is_valid()) {
+		String android_source_zip = p_preset-&gt;get(&quot;gradle_build/android_source_template&quot;);
+		if (!android_source_zip.is_empty()) {
+			return android_source_zip;
+		}
+	}
+
+	const String templates_dir = EditorPaths::get_singleton()-&gt;get_export_templates_dir().path_join(GODOT_VERSION_FULL_CONFIG);
+	return templates_dir.path_join(&quot;android_source.zip&quot;);
+}</pre></details></section><section><h2 id="f48"><code>String ExportTemplateManager::get_android_template_identifier(const Ref&lt;EditorExportPreset&gt; &amp; p_preset)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1405-L1414">Строки 1405–1414</a> · Объявление или определение<p>Выражения возврата · <code>android_source_zip + String(&quot; [&quot;) + FileAccess::get_md5(android_source_zip) + String(&quot;]&quot;)</code>, <code>GODOT_VERSION_FULL_CONFIG</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::get_android_template_identifier</code>, <code>p_preset.is_valid</code>, <code>p_preset-&gt;get</code>, <code>android_source_zip.is_empty</code>, <code>FileAccess::get_md5</code></p><details><summary>Текст исходника</summary><pre>String ExportTemplateManager::get_android_template_identifier(const Ref&lt;EditorExportPreset&gt; &amp;p_preset) {
+	// The template identifier is the Godot version for the default template, and the full path plus md5 hash for custom templates.
+	if (p_preset.is_valid()) {
+		String android_source_zip = p_preset-&gt;get(&quot;gradle_build/android_source_template&quot;);
+		if (!android_source_zip.is_empty()) {
+			return android_source_zip + String(&quot; [&quot;) + FileAccess::get_md5(android_source_zip) + String(&quot;]&quot;);
+		}
+	}
+	return GODOT_VERSION_FULL_CONFIG;
+}</pre></details></section><section><h2 id="f49"><code>bool ExportTemplateManager::is_android_template_installed(const Ref&lt;EditorExportPreset&gt; &amp; p_preset)</code></h2><p>Возвращает <code>DirAccess::exists(get_android_build_directory(p_preset))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1416-L1418">Строки 1416–1418</a> · Объявление или определение<p>Выражения возврата · <code>DirAccess::exists(get_android_build_directory(p_preset))</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::is_android_template_installed</code>, <code>DirAccess::exists</code></p><details><summary>Текст исходника</summary><pre>bool ExportTemplateManager::is_android_template_installed(const Ref&lt;EditorExportPreset&gt; &amp;p_preset) {
+	return DirAccess::exists(get_android_build_directory(p_preset));
+}</pre></details></section><section><h2 id="f50"><code>bool ExportTemplateManager::can_install_android_template(const Ref&lt;EditorExportPreset&gt; &amp; p_preset)</code></h2><p>Возвращает <code>FileAccess::exists(get_android_source_zip(p_preset))</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1420-L1422">Строки 1420–1422</a> · Объявление или определение<p>Выражения возврата · <code>FileAccess::exists(get_android_source_zip(p_preset))</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::can_install_android_template</code>, <code>FileAccess::exists</code></p><details><summary>Текст исходника</summary><pre>bool ExportTemplateManager::can_install_android_template(const Ref&lt;EditorExportPreset&gt; &amp;p_preset) {
+	return FileAccess::exists(get_android_source_zip(p_preset));
+}</pre></details></section><section><h2 id="f51"><code>Error ExportTemplateManager::install_android_template(const Ref&lt;EditorExportPreset&gt; &amp; p_preset)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1424-L1428">Строки 1424–1428</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!FileAccess::exists(source_zip), ERR_CANT_OPEN);</code></p><p>Выражения возврата · <code>install_android_template_from_file(source_zip, p_preset)</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::install_android_template</code>, <code>FileAccess::exists</code></p><details><summary>Текст исходника</summary><pre>Error ExportTemplateManager::install_android_template(const Ref&lt;EditorExportPreset&gt; &amp;p_preset) {
+	const String source_zip = get_android_source_zip(p_preset);
+	ERR_FAIL_COND_V(!FileAccess::exists(source_zip), ERR_CANT_OPEN);
+	return install_android_template_from_file(source_zip, p_preset);
+}</pre></details></section><section><h2 id="f52"><code>Error ExportTemplateManager::install_android_template_from_file(const String &amp; p_file,const Ref&lt;EditorExportPreset&gt; &amp; p_preset)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1430-L1529">Строки 1430–1529</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(da.is_null(), ERR_CANT_CREATE);</code>, <code>ERR_FAIL_COND_V(f.is_null(), ERR_CANT_CREATE);</code>, <code>ERR_FAIL_COND_V(err != OK, err);</code>, <code>ERR_FAIL_NULL_V_MSG(pkg, ERR_CANT_OPEN, &quot;Android sources not in ZIP format.&quot;);</code></p><p>Выражения возврата · <code>OK</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::install_android_template_from_file</code>, <code>DirAccess::create</code>, <code>da.is_null</code>, <code>build_dir.get_base_dir</code>, <code>da-&gt;make_dir_recursive</code>, <code>FileAccess::open</code>, <code>parent_dir.path_join</code>, <code>f.is_null</code></p><details><summary>Текст исходника</summary><pre>Error ExportTemplateManager::install_android_template_from_file(const String &amp;p_file, const Ref&lt;EditorExportPreset&gt; &amp;p_preset) {
+	// To support custom Android builds, we install the Java source code and buildsystem
+	// from android_source.zip to the project&#x27;s res://android folder.
+
+	Ref&lt;DirAccess&gt; da = DirAccess::create(DirAccess::ACCESS_RESOURCES);
+	ERR_FAIL_COND_V(da.is_null(), ERR_CANT_CREATE);
+
+	String build_dir = get_android_build_directory(p_preset);
+	String parent_dir = build_dir.get_base_dir();
+
+	// Make parent of the build dir (if it does not exist).
+	da-&gt;make_dir_recursive(parent_dir);
+	{
+		// Add identifier, to ensure building won&#x27;t work if the current template doesn&#x27;t match.
+		Ref&lt;FileAccess&gt; f = FileAccess::open(parent_dir.path_join(&quot;.build_version&quot;), FileAccess::WRITE);
+		ERR_FAIL_COND_V(f.is_null(), ERR_CANT_CREATE);
+		f-&gt;store_line(get_android_template_identifier(p_preset));
+	}
+
+	// Create the android build directory.
+	Error err = da-&gt;make_dir_recursive(build_dir);
+	ERR_FAIL_COND_V(err != OK, err);
+	{
+		// Add an empty .gdignore file to avoid scan.
+		Ref&lt;FileAccess&gt; f = FileAccess::open(build_dir.path_join(&quot;.gdignore&quot;), FileAccess::WRITE);
+		ERR_FAIL_COND_V(f.is_null(), ERR_CANT_CREATE);
+		f-&gt;store_line(&quot;&quot;);
+	}
+
+	// Uncompress source template.
+
+	Ref&lt;FileAccess&gt; io_fa;
+	zlib_filefunc_def io = zipio_create_io(&amp;io_fa);
+
+	unzFile pkg = unzOpen2(p_file.utf8().get_data(), &amp;io);
+	ERR_FAIL_NULL_V_MSG(pkg, ERR_CANT_OPEN, &quot;Android sources not in ZIP format.&quot;);
+
+	int ret = unzGoToFirstFile(pkg);
+	int total_files = 0;
+	// Count files to unzip.
+	while (ret == UNZ_OK) {
+		total_files++;
+		ret = unzGoToNextFile(pkg);
+	}
+	ret = unzGoToFirstFile(pkg);
+
+	ProgressDialog::get_singleton()-&gt;add_task(&quot;uncompress_src&quot;, TTR(&quot;Uncompressing Android Build Sources&quot;), total_files);
+
+	HashSet&lt;String&gt; dirs_tested;
+	int idx = 0;
+	while (ret == UNZ_OK) {
+		// Get file path.
+		unz_file_info info;
+		char fpath[16384];
+		ret = unzGetCurrentFileInfo(pkg, &amp;info, fpath, 16384, nullptr, 0, nullptr, 0);
+		if (ret != UNZ_OK) {
+			break;
+		}
+
+		String path = String::utf8(fpath);
+		String base_dir = path.get_base_dir();
+
+		if (!path.ends_with(&quot;/&quot;)) {
+			Vector&lt;uint8_t&gt; uncomp_data;
+			uncomp_data.resize(info.uncompressed_size);
+
+			// Read.
+			unzOpenCurrentFile(pkg);
+			unzReadCurrentFile(pkg, uncomp_data.ptrw(), uncomp_data.size());
+			unzCloseCurrentFile(pkg);
+
+			if (!dirs_tested.has(base_dir)) {
+				da-&gt;make_dir_recursive(build_dir.path_join(base_dir));
+				dirs_tested.insert(base_dir);
+			}
+
+			String to_write = build_dir.path_join(path);
+			Ref&lt;FileAccess&gt; f = FileAccess::open(to_write, FileAccess::WRITE);
+			if (f.is_valid()) {
+				f-&gt;store_buffer(uncomp_data.ptr(), uncomp_data.size());
+				f.unref(); // close file.
+#ifndef WINDOWS_ENABLED
+				FileAccess::set_unix_permissions(to_write, (info.external_fa &gt;&gt; 16) &amp; 0x01FF);
+#endif
+			} else {
+				ERR_PRINT(&quot;Can&#x27;t uncompress file: &quot; + to_write);
+			}
+		}
+
+		ProgressDialog::get_singleton()-&gt;task_step(&quot;uncompress_src&quot;, path, idx);
+
+		idx++;
+		ret = unzGoToNextFile(pkg);
+	}
+
+	ProgressDialog::get_singleton()-&gt;end_task(&quot;uncompress_src&quot;);
+	unzClose(pkg);
+	EditorFileSystem::get_singleton()-&gt;scan_changes();
+	return OK;
+}</pre></details></section><section><h2 id="f53"><code>void ExportTemplateManager::popup_manager()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1531-L1542">Строки 1531–1542</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::popup_manager</code>, <code>template_data.is_empty</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::popup_manager() {
+	if (template_data.is_empty()) {
+		_initialize_template_data();
+	}
+	_update_online_mode();
+
+	if (!is_downloading()) {
+		_update_template_tree();
+		_request_mirrors();
+	}
+	popup_centered_clamped(Vector2i(640, 700) * EDSCALE);
+}</pre></details></section><section><h2 id="f54"><code>bool ExportTemplateManager::is_downloading() const</code></h2><p>Возвращает <code>!queued_files.is_empty()</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1544-L1546">Строки 1544–1546</a> · Объявление или определение<p>Выражения возврата · <code>!queued_files.is_empty()</code></p><p>Вызовы в исходнике · <code>ExportTemplateManager::is_downloading</code>, <code>queued_files.is_empty</code></p><details><summary>Текст исходника</summary><pre>bool ExportTemplateManager::is_downloading() const {
+	return !queued_files.is_empty();
+}</pre></details></section><section><h2 id="f55"><code>void ExportTemplateManager::stop_download()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1548-L1555">Строки 1548–1555</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::stop_download</code></p><details><summary>Текст исходника</summary><pre>void ExportTemplateManager::stop_download() {
+	for (TreeItem *item : downloading_items) {
+		FileMetadata *meta = _get_file_metadata(item);
+		if (meta &amp;&amp; !_status_is_finished(meta-&gt;download_status)) {
+			_cancel_item_download(item);
+		}
+	}
+}</pre></details></section><section><h2 id="f56"><code>ExportTemplateManager::ExportTemplateManager()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1557-L1703">Строки 1557–1703</a> · Объявление или определение<p>Вызовы в исходнике · <code>ExportTemplateManager::ExportTemplateManager</code>, <code>download_header-&gt;set_alignment</code>, <code>main_vb-&gt;add_child</code>, <code>download_header-&gt;add_child</code>, <code>mirrors_list-&gt;set_accessibility_name</code>, <code>open_mirror-&gt;set_tooltip_text</code>, <code>open_mirror-&gt;connect</code>, <code>install_button-&gt;set_h_size_flags</code></p><details><summary>Текст исходника</summary><pre>ExportTemplateManager::ExportTemplateManager() {
+	set_title(TTRC(&quot;Export Template Manager&quot;));
+	set_ok_button_text(TTRC(&quot;Close&quot;));
+
+	VBoxContainer *main_vb = memnew(VBoxContainer);
+	add_child(main_vb);
+
+	HBoxContainer *download_header = memnew(HBoxContainer);
+	download_header-&gt;set_alignment(BoxContainer::ALIGNMENT_BEGIN);
+	main_vb-&gt;add_child(download_header);
+
+	download_header-&gt;add_child(memnew(Label(TTRC(&quot;Download from:&quot;))));
+
+	mirrors_list = memnew(OptionButton);
+	mirrors_list-&gt;set_accessibility_name(TTRC(&quot;Mirror&quot;));
+	download_header-&gt;add_child(mirrors_list);
+
+	open_mirror = memnew(Button);
+	open_mirror-&gt;set_tooltip_text(TTRC(&quot;Open in Web Browser&quot;));
+	download_header-&gt;add_child(open_mirror);
+	open_mirror-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;ExportTemplateManager::_open_mirror));
+
+	install_button = memnew(Button);
+	install_button-&gt;set_h_size_flags(Control::SIZE_SHRINK_END | Control::SIZE_EXPAND);
+	download_header-&gt;add_child(install_button);
+	install_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;ExportTemplateManager::_install_templates).bind((TreeItem *)nullptr));
+
+	tpz_button = memnew(Button);
+	tpz_button-&gt;set_tooltip_text(TTRC(&quot;Install from a TPZ file.&quot;));
+	download_header-&gt;add_child(tpz_button);
+
+	tpz_selection_dialog = memnew(EditorFileDialog);
+	tpz_selection_dialog-&gt;set_title(TTRC(&quot;Select Template File&quot;));
+	tpz_selection_dialog-&gt;set_access(FileDialog::ACCESS_FILESYSTEM);
+	tpz_selection_dialog-&gt;set_file_mode(FileDialog::FILE_MODE_OPEN_FILE);
+	tpz_selection_dialog-&gt;set_current_dir(EDITOR_DEF(&quot;_export_template_download_directory&quot;, &quot;&quot;));
+	tpz_selection_dialog-&gt;add_filter(&quot;*.tpz&quot;, TTRC(&quot;Godot Export Templates&quot;));
+	tpz_selection_dialog-&gt;connect(&quot;file_selected&quot;, callable_mp(this, &amp;ExportTemplateManager::_tpz_file_selected));
+	add_child(tpz_selection_dialog);
+
+	tpz_button-&gt;connect(SceneStringName(pressed), callable_mp((FileDialog *)tpz_selection_dialog, &amp;FileDialog::popup_file_dialog));
+
+	HSplitContainer *main_split = memnew(HSplitContainer);
+	main_split-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	main_vb-&gt;add_child(main_split);
+
+	VBoxContainer *side_vb = memnew(VBoxContainer);
+	main_split-&gt;add_child(side_vb);
+
+	Label *version_header = memnew(Label(TTRC(&quot;Godot Version&quot;)));
+	version_header-&gt;set_theme_type_variation(&quot;HeaderSmall&quot;);
+	side_vb-&gt;add_child(version_header);
+
+	version_list = memnew(ItemList);
+	version_list-&gt;set_accessibility_name(TTRC(&quot;Godot Version List&quot;));
+	version_list-&gt;set_theme_type_variation(&quot;ItemListSecondary&quot;);
+	version_list-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	side_vb-&gt;add_child(version_list);
+	version_list-&gt;connect(SceneStringName(item_selected), callable_mp(this, &amp;ExportTemplateManager::_version_selected).unbind(1));
+
+	center_split = memnew(VSplitContainer);
+	center_split-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	center_split-&gt;set_touch_dragger_enabled(EDITOR_GET(&quot;interface/touchscreen/enable_touch_optimizations&quot;));
+	main_split-&gt;add_child(center_split);
+
+	VBoxContainer *available_templates_container = memnew(VBoxContainer);
+	available_templates_container-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	center_split-&gt;add_child(available_templates_container);
+
+	Label *template_header2 = memnew(Label(TTRC(&quot;Available Templates&quot;)));
+	template_header2-&gt;set_theme_type_variation(&quot;HeaderSmall&quot;);
+	template_header2-&gt;set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	available_templates_container-&gt;add_child(template_header2);
+
+	available_templates_tree = memnew(Tree);
+	available_templates_tree-&gt;set_accessibility_name(TTRC(&quot;Available Templates&quot;));
+	available_templates_tree-&gt;set_hide_root(true);
+	available_templates_tree-&gt;set_theme_type_variation(&quot;TreeSecondary&quot;);
+	available_templates_tree-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	available_templates_tree-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	available_templates_container-&gt;add_child(available_templates_tree);
+	available_templates_tree-&gt;connect(&quot;button_clicked&quot;, callable_mp(this, &amp;ExportTemplateManager::_tree_button_clicked));
+	available_templates_tree-&gt;connect(&quot;item_edited&quot;, callable_mp(this, &amp;ExportTemplateManager::_tree_item_edited));
+
+	VBoxContainer *installed_templates_container = memnew(VBoxContainer);
+	installed_templates_container-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	center_split-&gt;add_child(installed_templates_container);
+
+	HBoxContainer *installed_header = memnew(HBoxContainer);
+	installed_templates_container-&gt;add_child(installed_header);
+
+	Label *template_header = memnew(Label(TTRC(&quot;Installed Templates&quot;)));
+	template_header-&gt;set_theme_type_variation(&quot;HeaderSmall&quot;);
+	installed_header-&gt;add_child(template_header);
+
+	open_folder_button = memnew(Button);
+	open_folder_button-&gt;set_tooltip_text(TTRC(&quot;Open templates directory.&quot;));
+	open_folder_button-&gt;set_h_size_flags(Control::SIZE_EXPAND | Control::SIZE_SHRINK_END);
+	installed_header-&gt;add_child(open_folder_button);
+	open_folder_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;ExportTemplateManager::_open_template_directory));
+
+	delete_all_button = memnew(Button);
+	delete_all_button-&gt;set_tooltip_text(TTRC(&quot;Remove all installed templates.&quot;));
+	installed_header-&gt;add_child(delete_all_button);
+	delete_all_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;ExportTemplateManager::_delete_all));
+
+	installed_templates_tree = memnew(Tree);
+	installed_templates_tree-&gt;set_accessibility_name(TTRC(&quot;Installed Templates&quot;));
+	installed_templates_tree-&gt;set_hide_root(true);
+	installed_templates_tree-&gt;set_theme_type_variation(&quot;TreeSecondary&quot;);
+	installed_templates_tree-&gt;set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	installed_templates_tree-&gt;set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	installed_templates_container-&gt;add_child(installed_templates_tree);
+	installed_templates_tree-&gt;connect(&quot;button_clicked&quot;, callable_mp(this, &amp;ExportTemplateManager::_tree_button_clicked));
+
+	offline_container = memnew(HBoxContainer);
+	offline_container-&gt;set_alignment(BoxContainer::ALIGNMENT_CENTER);
+	offline_container-&gt;hide();
+	main_vb-&gt;add_child(offline_container);
+
+	offline_mode_label = memnew(Label(TTRC(&quot;Offline mode, some functionality is not available.&quot;)));
+	offline_container-&gt;add_child(offline_mode_label);
+
+	LinkButton *enable_online_button = memnew(LinkButton);
+	enable_online_button-&gt;set_text(TTRC(&quot;Go Online&quot;));
+	enable_online_button-&gt;set_v_size_flags(Control::SIZE_SHRINK_CENTER);
+	offline_container-&gt;add_child(enable_online_button);
+	enable_online_button-&gt;connect(SceneStringName(pressed), callable_mp(this, &amp;ExportTemplateManager::_force_online_mode));
+
+	confirm_delete = memnew(ConfirmationDialog);
+	add_child(confirm_delete);
+	confirm_delete-&gt;connect(SceneStringName(confirmed), callable_mp(this, &amp;ExportTemplateManager::_delete_confirmed));
+
+	mirrors_requester = memnew(HTTPRequest);
+	mirrors_requester-&gt;connect(&quot;request_completed&quot;, callable_mp(this, &amp;ExportTemplateManager::_mirrors_request_completed));
+	add_child(mirrors_requester);
+
+	const String template_directory = _get_template_folder_path(GODOT_VERSION_FULL_CONFIG);
+	for (int i = 0; i &lt; 5; i++) {
+		TemplateDownloader *downloader = memnew(TemplateDownloader(template_directory));
+		downloader-&gt;set_use_threads(true);
+		add_child(downloader);
+		downloaders.push_back(downloader);
+		downloader-&gt;connect(&quot;download_completed&quot;, callable_mp(this, &amp;ExportTemplateManager::_download_request_completed));
+		downloader-&gt;connect(&quot;download_failed&quot;, callable_mp(this, &amp;ExportTemplateManager::_download_request_failed));
+	}
+}</pre></details></section><section><h2 id="f57"><code>int TemplateDownloader::_find_sequence_backwards(const PackedByteArray &amp; p_source,const PackedByteArray &amp; p_target) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1705-L1724">Строки 1705–1724</a> · Объявление или определение<p>Выражения возврата · <code>-1</code>, <code>(int)i</code></p><p>Вызовы в исходнике · <code>TemplateDownloader::_find_sequence_backwards</code>, <code>p_source.size</code>, <code>p_target.size</code>, <code>p_source.ptr</code>, <code>p_target.ptr</code></p><details><summary>Текст исходника</summary><pre>int TemplateDownloader::_find_sequence_backwards(const PackedByteArray &amp;p_source, const PackedByteArray &amp;p_target) const {
+	const int64_t source_size = p_source.size();
+	const int64_t target_size = p_target.size();
+
+	if (target_size == 0) {
+		return -1;
+	}
+	if (target_size &gt; source_size) {
+		return -1;
+	}
+	const uint8_t *src_ptr = p_source.ptr();
+	const uint8_t *tgt_ptr = p_target.ptr();
+
+	for (int64_t i = source_size - target_size; i &gt;= 0; i--) {
+		if (memcmp(&amp;src_ptr[i], tgt_ptr, target_size) == 0) {
+			return (int)i;
+		}
+	}
+	return -1;
+}</pre></details></section><section><h2 id="f58"><code>String TemplateDownloader::_get_download_error(int p_result,int p_response_code) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1726-L1752">Строки 1726–1752</a> · Объявление или определение<p>Выражения возврата · <code>TTR(&quot;Can&#x27;t resolve the requested address&quot;)</code>, <code>TTR(&quot;Can&#x27;t connect to the mirror&quot;)</code>, <code>TTR(&quot;No response from the mirror&quot;)</code>, <code>TTR(&quot;Request failed&quot;)</code></p><p>Вызовы в исходнике · <code>TemplateDownloader::_get_download_error</code></p><details><summary>Текст исходника</summary><pre>String TemplateDownloader::_get_download_error(int p_result, int p_response_code) const {
+	switch (p_result) {
+		case HTTPRequest::RESULT_CANT_RESOLVE:
+			return TTR(&quot;Can&#x27;t resolve the requested address&quot;);
+		case HTTPRequest::RESULT_BODY_SIZE_LIMIT_EXCEEDED:
+		case HTTPRequest::RESULT_CONNECTION_ERROR:
+		case HTTPRequest::RESULT_CHUNKED_BODY_SIZE_MISMATCH:
+		case HTTPRequest::RESULT_TLS_HANDSHAKE_ERROR:
+		case HTTPRequest::RESULT_CANT_CONNECT:
+			return TTR(&quot;Can&#x27;t connect to the mirror&quot;);
+		case HTTPRequest::RESULT_NO_RESPONSE:
+			return TTR(&quot;No response from the mirror&quot;);
+		case HTTPRequest::RESULT_REQUEST_FAILED:
+			return TTR(&quot;Request failed&quot;);
+		case HTTPRequest::RESULT_REDIRECT_LIMIT_REACHED:
+			return TTR(&quot;Request ended up in a redirect loop&quot;);
+	}
+
+	switch (p_response_code) {
+		case HTTPClient::RESPONSE_FORBIDDEN:
+			return TTR(&quot;Forbidden&quot;);
+		case HTTPClient::RESPONSE_NOT_FOUND:
+			return TTR(&quot;Not found&quot;);
+		default: // Handle only common errors.
+			return vformat(TTR(&quot;Response code: %d&quot;), p_response_code);
+	}
+}</pre></details></section><section><h2 id="f59"><code>void TemplateDownloader::_request_completed(int p_result,int p_response_code,const PackedStringArray &amp; p_headers,const PackedByteArray &amp; p_body)</code></h2><p>Сигналы в теле · <code>download_completed</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1754-L1971">Строки 1754–1971</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_MSG(&quot;Request completed on wrong step.&quot;);</code></p><p>Вызовы в исходнике · <code>TemplateDownloader::_request_completed</code>, <code>header.to_lower</code>, <code>header.split</code>, <code>p_body.ptr</code>, <code>p_body.size</code>, <code>p_body.slice</code>, <code>String::utf8</code>, <code>name.is_empty</code></p><details><summary>Текст исходника</summary><pre>void TemplateDownloader::_request_completed(int p_result, int p_response_code, const PackedStringArray &amp;p_headers, const PackedByteArray &amp;p_body) {
+	switch (current_step) {
+		case Step::WAITING: {
+			_download_failed(String()); // Not really possible to happen, so just fail with empty message.
+			ERR_FAIL_MSG(&quot;Request completed on wrong step.&quot;);
+		} break;
+
+		case Step::QUERYING: {
+			if (p_result != HTTPRequest::RESULT_SUCCESS || p_response_code != HTTPClient::RESPONSE_OK) {
+				_download_failed(_get_download_error(p_result, p_response_code));
+				return;
+			}
+			for (const String &amp;header : p_headers) {
+				if (header.to_lower().begins_with(&quot;content-length:&quot;)) {
+					file_size = header.split(&quot;:&quot;)[1].to_int();
+				}
+			}
+
+			current_step = Step::SCANNING;
+			// Request the last 64 KB of the file to read the Central Directory.
+			const String tail_range = vformat(&quot;Range: bytes=%d-%d&quot;, MAX(0, file_size - 0x10000), file_size - 1);
+
+			Error err = request(url, PackedStringArray{ tail_range }, HTTPClient::METHOD_GET);
+			if (err != OK) {
+				_download_failed(vformat(TTR(&quot;Download request failed: %s.&quot;), TTR(error_names[err])));
+			}
+		} break;
+
+		case Step::SCANNING: {
+			if (p_result != HTTPRequest::RESULT_SUCCESS || p_response_code != HTTPClient::RESPONSE_PARTIAL_CONTENT) {
+				_download_failed(_get_download_error(p_result, p_response_code));
+				return;
+			}
+			PackedByteArray eocd_sig = { 0x50, 0x4b, 0x05, 0x06 };
+			int eocd_pos = _find_sequence_backwards(p_body, eocd_sig);
+			if (eocd_pos == -1) {
+				_download_failed(TTR(&quot;Invalid template archive header.&quot;));
+				return;
+			}
+			const uint8_t *tail_data = p_body.ptr();
+
+			int total_entries = decode_uint16(tail_data + eocd_pos + 10);
+			int cd_start_offset = decode_uint32(tail_data + eocd_pos + 16);
+			int buffer_start_abs = file_size - p_body.size();
+			int current_pos = cd_start_offset - buffer_start_abs;
+			const String target_path = &quot;templates/&quot; + filename;
+
+			for (int i = 0; i &lt; total_entries; i++) {
+				if (decode_uint32(tail_data + current_pos) != 0x02014b50) {
+					break;
+				}
+
+				int comp_method = decode_uint16(tail_data + current_pos + 10); // 0 = Stored, 8 = Deflated
+				int comp_size = decode_uint32(tail_data + current_pos + 20);
+				int uncomp_size = decode_uint32(tail_data + current_pos + 24);
+				int name_len = decode_uint16(tail_data + current_pos + 28);
+				int extra_len = decode_uint16(tail_data + current_pos + 30);
+				int comm_len = decode_uint16(tail_data + current_pos + 32);
+				int local_offset = decode_uint32(tail_data + current_pos + 42);
+
+				int full_record_len = 46 + name_len + extra_len + comm_len;
+				const PackedByteArray raw_record = p_body.slice(current_pos, current_pos + full_record_len);
+				const String file_name = String::utf8((const char *)p_body.slice(current_pos + 46, current_pos + 46 + name_len).ptr(), name_len);
+
+				if (file_name == target_path) {
+					file_info.offset = local_offset;
+					file_info.compressed_size = comp_size;
+					file_info.uncompressed_size = uncomp_size;
+					file_info.raw_record = raw_record;
+					file_info.method = comp_method;
+					file_info.name = file_name;
+					break;
+				}
+				current_pos += full_record_len;
+			}
+
+			if (file_info.name.is_empty()) {
+				_download_failed(TTR(&quot;Requested template not found in the archive.&quot;));
+				return;
+			}
+
+			int start_byte = file_info.offset;
+			int end_byte = file_info.offset + file_info.compressed_size + file_info.raw_record.size();
+
+			current_step = Step::DOWNLOADING;
+			const String data_range = vformat(&quot;Range: bytes=%d-%d&quot;, start_byte, end_byte);
+
+			Error err = request(url, PackedStringArray{ data_range }, HTTPClient::METHOD_GET);
+			if (err != OK) {
+				_download_failed(vformat(TTR(&quot;Download request failed: %s.&quot;), TTR(error_names[err])));
+			}
+		} break;
+
+		case Step::DOWNLOADING: {
+			if (p_result != HTTPRequest::RESULT_SUCCESS || p_response_code != HTTPClient::RESPONSE_PARTIAL_CONTENT) {
+				_download_failed(_get_download_error(p_result, p_response_code));
+				return;
+			}
+			const String mini_zip_path = EditorPaths::get_singleton()-&gt;get_temp_dir().path_join(filename + &quot;.zip&quot;);
+			const uint8_t *fragment = p_body.ptr();
+
+			int local_name_len = decode_uint16(fragment + 26);
+			int local_extra_len = decode_uint16(fragment + 28);
+			int full_file_chunk_size = 30 + local_name_len + local_extra_len + file_info.compressed_size;
+
+			if (p_body.size() &lt; full_file_chunk_size) {
+				_download_failed(vformat(TTR(&quot;Archive fragment too small. Loaded: %d, required: %d.&quot;), p_body.size(), full_file_chunk_size));
+				return;
+			}
+
+			const PackedByteArray clean_fragment = p_body.slice(0, full_file_chunk_size);
+
+			PackedByteArray cd_record = file_info.raw_record.duplicate();
+			uint8_t *record_write = cd_record.ptrw();
+			encode_uint32(0, record_write + 42); // IMPORTANT: Set the offset to 0, as the file is at the very beginning of the mini-ZIP.
+
+			// EOCD (End of Central Directory)
+			PackedByteArray eocd;
+			eocd.resize_initialized(22);
+
+			uint8_t *eocd_write = eocd.ptrw();
+			encode_uint32(0x06054b50, eocd_write); // Signature (4 bytes).
+			// Offsets 4-7 remain 0 (disk numbers).
+			encode_uint16(1, eocd_write + 8); // Number of entries on this disk (2 bytes).
+			encode_uint16(1, eocd_write + 10); // Total number of entries (2 bytes).
+			encode_uint32(cd_record.size(), eocd_write + 12); // Central Directory size (4 bytes).
+			encode_uint32(clean_fragment.size(), eocd_write + 16); // CD start offset (after file data) (4 bytes).
+
+			// Write Mini-Zip to a file.
+			Ref&lt;FileAccess&gt; f = FileAccess::open(mini_zip_path, FileAccess::WRITE);
+			if (f.is_null()) {
+				_download_failed(TTR(&quot;Failed to open mini-ZIP for writing.&quot;));
+				return;
+			}
+			f-&gt;store_buffer(clean_fragment);
+			f-&gt;store_buffer(cd_record);
+			f-&gt;store_buffer(eocd);
+			f.unref();
+
+			PackedByteArray extracted_data;
+			{
+				// Read back the mini-ZIP.
+				Ref&lt;FileAccess&gt; zip_access;
+				zlib_filefunc_def io = zipio_create_io(&amp;zip_access);
+				unzFile uzf = unzOpen2(mini_zip_path.utf8().get_data(), &amp;io);
+				if (!uzf) {
+					_download_failed(TTR(&quot;ZIP reader could not open mini-ZIP.&quot;));
+					return;
+				}
+
+				// IMPORTANT: The path in the ZIP reader must exactly match the one in the CD.
+
+				int err = UNZ_OK;
+
+				// Locate and open the file.
+				err = godot_unzip_locate_file(uzf, file_info.name, true);
+				if (err != UNZ_OK) {
+					_download_failed(TTR(&quot;File does not exist in ZIP archive.&quot;));
+					return;
+				}
+
+				err = unzOpenCurrentFile(uzf);
+				if (err != UNZ_OK) {
+					_download_failed(TTR(&quot;Could not open file within ZIP archive.&quot;));
+					return;
+				}
+
+				// Read the file info.
+				unz_file_info info;
+				err = unzGetCurrentFileInfo(uzf, &amp;info, nullptr, 0, nullptr, 0, nullptr, 0);
+				if (err != UNZ_OK) {
+					_download_failed(TTR(&quot;Unable to read file information from ZIP archive.&quot;));
+					return;
+				}
+
+				// Read the file data.
+				extracted_data.resize(info.uncompressed_size);
+				uint8_t *buffer = extracted_data.ptrw();
+				int to_read = extracted_data.size();
+				while (to_read &gt; 0) {
+					int bytes_read = unzReadCurrentFile(uzf, buffer, to_read);
+					if (bytes_read &lt; 0 || (bytes_read == UNZ_EOF &amp;&amp; to_read != 0)) {
+						_download_failed(TTR(&quot;IO/zlib error reading file from ZIP archive.&quot;));
+						return;
+					}
+					buffer += bytes_read;
+					to_read -= bytes_read;
+				}
+
+				// Verify the data and return.
+				err = unzCloseCurrentFile(uzf);
+				if (err != UNZ_OK) {
+					_download_failed(TTR(&quot;CRC error reading file from ZIP archive.&quot;));
+					return;
+				}
+			}
+
+			if (extracted_data.is_empty()) {
+				_download_failed(TTR(&quot;Mini-ZIP data was empty.&quot;));
+				// The mini-ZIP is not deleted for inspection.
+				return;
+			} else {
+				DirAccess::remove_absolute(mini_zip_path);
+
+				f = FileAccess::open(target_directory.path_join(filename), FileAccess::WRITE);
+				if (f.is_null()) {
+					_download_failed(TTR(&quot;Failed to open template file for writing.&quot;));
+					return;
+				}
+				f-&gt;store_buffer(extracted_data);
+				f.unref();
+
+				current_step = Step::WAITING;
+				emit_signal(SNAME(&quot;download_completed&quot;), filename);
+			}
+		} break;
+	}
+}</pre></details></section><section><h2 id="f60"><code>void TemplateDownloader::_download_failed(const String &amp; p_reason)</code></h2><p>Сигналы в теле · <code>download_failed</code></p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1973-L1977">Строки 1973–1977</a> · Объявление или определение<p>Вызовы в исходнике · <code>TemplateDownloader::_download_failed</code></p><details><summary>Текст исходника</summary><pre>void TemplateDownloader::_download_failed(const String &amp;p_reason) {
+	const String failed_file = filename;
+	cancel_download();
+	emit_signal(SNAME(&quot;download_failed&quot;), failed_file, p_reason);
+}</pre></details></section><section><h2 id="f61"><code>void TemplateDownloader::_notification(int p_what)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1979-L1985">Строки 1979–1985</a> · Объявление или определение<p>Вызовы в исходнике · <code>TemplateDownloader::_notification</code></p><details><summary>Текст исходника</summary><pre>void TemplateDownloader::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_POSTINITIALIZE: {
+			connect(SNAME(&quot;request_completed&quot;), callable_mp(this, &amp;TemplateDownloader::_request_completed), CONNECT_DEFERRED);
+		} break;
+	}
+}</pre></details></section><section><h2 id="f62"><code>void TemplateDownloader::_bind_methods()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1987-L1990">Строки 1987–1990</a> · Объявление или определение<p>Вызовы в исходнике · <code>TemplateDownloader::_bind_methods</code></p><details><summary>Текст исходника</summary><pre>void TemplateDownloader::_bind_methods() {
+	ADD_SIGNAL(MethodInfo(&quot;download_completed&quot;));
+	ADD_SIGNAL(MethodInfo(&quot;download_failed&quot;));
+}</pre></details></section><section><h2 id="f63"><code>Error TemplateDownloader::download_template(const String &amp; p_file_name,const String &amp; p_source)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L1992-L1998">Строки 1992–1998</a> · Объявление или определение<p>Выражения возврата · <code>request(p_source, PackedStringArray(), HTTPClient::METHOD_HEAD)</code></p><p>Вызовы в исходнике · <code>TemplateDownloader::download_template</code></p><details><summary>Текст исходника</summary><pre>Error TemplateDownloader::download_template(const String &amp;p_file_name, const String &amp;p_source) {
+	url = p_source;
+	filename = p_file_name;
+
+	current_step = Step::QUERYING;
+	return request(p_source, PackedStringArray(), HTTPClient::METHOD_HEAD);
+}</pre></details></section><section><h2 id="f64"><code>void TemplateDownloader::cancel_download()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L2000-L2008">Строки 2000–2008</a> · Объявление или определение<p>Вызовы в исходнике · <code>TemplateDownloader::cancel_download</code></p><details><summary>Текст исходника</summary><pre>void TemplateDownloader::cancel_download() {
+	cancel_request();
+
+	current_step = Step::WAITING;
+	filename = String();
+	url = String();
+	file_size = 0;
+	file_info = FileInfo();
+}</pre></details></section><section><h2 id="f65"><code>float TemplateDownloader::get_download_progress() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/editor/export/export_template_manager.cpp#L2010-L2015">Строки 2010–2015</a> · Объявление или определение<p>Выражения возврата · <code>(float)get_downloaded_bytes() / get_body_size()</code>, <code>0.0f</code></p><p>Вызовы в исходнике · <code>TemplateDownloader::get_download_progress</code></p><details><summary>Текст исходника</summary><pre>float TemplateDownloader::get_download_progress() const {
+	if (current_step == Step::DOWNLOADING) {
+		return (float)get_downloaded_bytes() / get_body_size();
+	}
+	return 0.0f;
+}</pre></details></section></main></html>

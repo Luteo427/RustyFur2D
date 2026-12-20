@@ -1,0 +1,559 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>platform/linuxbsd/export/export_plugin.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>platform/linuxbsd/export/export_plugin.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp">Файл в релизе</a><section><h2 id="f0"><code>Error EditorExportPlatformLinuxBSD::_export_debug_script(const Ref&lt;EditorExportPreset&gt; &amp; p_preset,const String &amp; p_app_name,const String &amp; p_pkg_name,const String &amp; p_path)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L49-L62">Строки 49–62</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>ERR_CANT_CREATE</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::_export_debug_script</code>, <code>FileAccess::open</code>, <code>f.is_null</code>, <code>f-&gt;store_line</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformLinuxBSD::_export_debug_script(const Ref&lt;EditorExportPreset&gt; &amp;p_preset, const String &amp;p_app_name, const String &amp;p_pkg_name, const String &amp;p_path) {
+	Ref&lt;FileAccess&gt; f = FileAccess::open(p_path, FileAccess::WRITE);
+	if (f.is_null()) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Debug Script Export&quot;), vformat(TTR(&quot;Could not open file \&quot;%s\&quot;.&quot;), p_path));
+		return ERR_CANT_CREATE;
+	}
+
+	f-&gt;store_line(&quot;#!/bin/sh&quot;);
+	f-&gt;store_line(&quot;printf &#x27;\\033c\\033]0;%s\\a&#x27; &quot; + p_app_name);
+	f-&gt;store_line(&quot;base_path=\&quot;$(dirname \&quot;$(realpath \&quot;$0\&quot;)\&quot;)\&quot;&quot;);
+	f-&gt;store_line(&quot;\&quot;$base_path/&quot; + p_pkg_name + &quot;\&quot; \&quot;$@\&quot;&quot;);
+
+	return OK;
+}</pre></details></section><section><h2 id="f1"><code>Error EditorExportPlatformLinuxBSD::export_project(const Ref&lt;EditorExportPreset&gt; &amp; p_preset,bool p_debug,const String &amp; p_path,BitField&lt;EditorExportPlatform::DebugFlags&gt; p_flags,bool p_notify)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L64-L155">Строки 64–155</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>ERR_CANT_CREATE</code>, <code>err</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::export_project</code>, <code>p_preset-&gt;get</code>, <code>template_path.strip_edges</code>, <code>template_path.is_empty</code>, <code>DirAccess::create</code>, <code>da-&gt;file_exists</code>, <code>template_path.get_base_dir</code>, <code>da-&gt;copy</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformLinuxBSD::export_project(const Ref&lt;EditorExportPreset&gt; &amp;p_preset, bool p_debug, const String &amp;p_path, BitField&lt;EditorExportPlatform::DebugFlags&gt; p_flags, bool p_notify) {
+	String custom_debug = p_preset-&gt;get(&quot;custom_template/debug&quot;);
+	String custom_release = p_preset-&gt;get(&quot;custom_template/release&quot;);
+	String arch = p_preset-&gt;get(&quot;binary_format/architecture&quot;);
+
+	String template_path = p_debug ? custom_debug : custom_release;
+	template_path = template_path.strip_edges();
+	if (!template_path.is_empty()) {
+		String exe_arch = _get_exe_arch(template_path);
+		if (arch != exe_arch) {
+			add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Prepare Templates&quot;), vformat(TTR(&quot;Mismatching custom export template executable architecture: found \&quot;%s\&quot;, expected \&quot;%s\&quot;.&quot;), exe_arch, arch));
+			return ERR_CANT_CREATE;
+		}
+	}
+
+	Ref&lt;DirAccess&gt; da = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
+	if (da-&gt;file_exists(template_path.get_base_dir().path_join(&quot;libaccesskit.&quot; + arch + &quot;.so&quot;))) {
+		da-&gt;copy(template_path.get_base_dir().path_join(&quot;libaccesskit.&quot; + arch + &quot;.so&quot;), p_path.get_base_dir().path_join(&quot;libaccesskit.&quot; + arch + &quot;.so&quot;), get_chmod_flags());
+	}
+
+	bool export_as_zip = p_path.ends_with(&quot;zip&quot;);
+
+	String pkg_name;
+	if (String(get_project_setting(p_preset, &quot;application/config/name&quot;)) != &quot;&quot;) {
+		pkg_name = String(get_project_setting(p_preset, &quot;application/config/name&quot;));
+	} else {
+		pkg_name = &quot;Unnamed&quot;;
+	}
+
+	pkg_name = OS::get_singleton()-&gt;get_safe_dir_name(pkg_name);
+
+	// Setup temp folder.
+	String path = p_path;
+	String tmp_dir_path = EditorPaths::get_singleton()-&gt;get_temp_dir().path_join(pkg_name);
+
+	Ref&lt;DirAccess&gt; tmp_app_dir = DirAccess::create_for_path(tmp_dir_path);
+	if (export_as_zip) {
+		if (tmp_app_dir.is_null()) {
+			add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Prepare Templates&quot;), vformat(TTR(&quot;Could not create and open the directory: \&quot;%s\&quot;&quot;), tmp_dir_path));
+			return ERR_CANT_CREATE;
+		}
+		if (DirAccess::exists(tmp_dir_path)) {
+			if (tmp_app_dir-&gt;change_dir(tmp_dir_path) == OK) {
+				tmp_app_dir-&gt;erase_contents_recursive();
+			}
+		}
+		tmp_app_dir-&gt;make_dir_recursive(tmp_dir_path);
+		path = tmp_dir_path.path_join(p_path.get_file().get_basename());
+	}
+
+	ExportNotifier notifier(*this, p_preset, p_debug, p_path, p_flags, export_as_zip);
+	// Export project.
+	Error err = EditorExportPlatformPC::export_project(p_preset, p_debug, path, p_flags, !export_as_zip);
+	if (err != OK) {
+		// Message is supplied by the subroutine method.
+		return err;
+	}
+
+	// Save console wrapper.
+	int con_scr = p_preset-&gt;get(&quot;debug/export_console_wrapper&quot;);
+	if ((con_scr == 1 &amp;&amp; p_debug) || (con_scr == 2)) {
+		String scr_path = path.get_basename() + &quot;.sh&quot;;
+		err = _export_debug_script(p_preset, pkg_name, path.get_file(), scr_path);
+		FileAccess::set_unix_permissions(scr_path, 0755);
+		if (err != OK) {
+			add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;Debug Console Export&quot;), TTR(&quot;Could not create console wrapper.&quot;));
+		}
+	}
+
+	// ZIP project.
+	if (export_as_zip) {
+		if (FileAccess::exists(p_path)) {
+			OS::get_singleton()-&gt;move_to_trash(p_path);
+		}
+
+		Ref&lt;FileAccess&gt; io_fa_dst;
+		zlib_filefunc_def io_dst = zipio_create_io(&amp;io_fa_dst);
+		zipFile zip = zipOpen2(p_path.utf8().get_data(), APPEND_STATUS_CREATE, nullptr, &amp;io_dst);
+
+		zip_folder_recursive(zip, tmp_dir_path, &quot;&quot;, pkg_name);
+
+		zipClose(zip, nullptr);
+
+		if (tmp_app_dir-&gt;change_dir(tmp_dir_path) == OK) {
+			tmp_app_dir-&gt;erase_contents_recursive();
+			tmp_app_dir-&gt;change_dir(&quot;..&quot;);
+			tmp_app_dir-&gt;remove(pkg_name);
+		}
+	}
+
+	return err;
+}</pre></details></section><section><h2 id="f2"><code>String EditorExportPlatformLinuxBSD::get_template_file_name(const String &amp; p_target,const String &amp; p_arch) const</code></h2><p>Возвращает <code>&quot;linux_&quot; + p_target + &quot;.&quot; + p_arch</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L157-L159">Строки 157–159</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>&quot;linux_&quot; + p_target + &quot;.&quot; + p_arch</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::get_template_file_name</code></p><details><summary>Текст исходника</summary><pre>String EditorExportPlatformLinuxBSD::get_template_file_name(const String &amp;p_target, const String &amp;p_arch) const {
+	return &quot;linux_&quot; + p_target + &quot;.&quot; + p_arch;
+}</pre></details></section><section><h2 id="f3"><code>List&lt;String&gt; EditorExportPlatformLinuxBSD::get_binary_extensions(const Ref&lt;EditorExportPreset&gt; &amp; p_preset) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L161-L167">Строки 161–167</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>list</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::get_binary_extensions</code>, <code>list.push_back</code>, <code>p_preset-&gt;get</code></p><details><summary>Текст исходника</summary><pre>List&lt;String&gt; EditorExportPlatformLinuxBSD::get_binary_extensions(const Ref&lt;EditorExportPreset&gt; &amp;p_preset) const {
+	List&lt;String&gt; list;
+	list.push_back(p_preset-&gt;get(&quot;binary_format/architecture&quot;));
+	list.push_back(&quot;zip&quot;);
+
+	return list;
+}</pre></details></section><section><h2 id="f4"><code>bool EditorExportPlatformLinuxBSD::get_export_option_visibility(const EditorExportPreset * p_preset,const String &amp; p_option) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L169-L187">Строки 169–187</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>true</code>, <code>false</code>, <code>advanced_options_enabled</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::get_export_option_visibility</code>, <code>p_preset-&gt;are_advanced_options_enabled</code>, <code>p_preset-&gt;get</code>, <code>p_option.begins_with</code></p><details><summary>Текст исходника</summary><pre>bool EditorExportPlatformLinuxBSD::get_export_option_visibility(const EditorExportPreset *p_preset, const String &amp;p_option) const {
+	if (p_preset == nullptr) {
+		return true;
+	}
+
+	bool advanced_options_enabled = p_preset-&gt;are_advanced_options_enabled();
+
+	// Hide SSH options.
+	bool ssh = p_preset-&gt;get(&quot;ssh_remote_deploy/enabled&quot;);
+	if (!ssh &amp;&amp; p_option != &quot;ssh_remote_deploy/enabled&quot; &amp;&amp; p_option.begins_with(&quot;ssh_remote_deploy/&quot;)) {
+		return false;
+	}
+	if (p_option == &quot;dotnet/embed_build_outputs&quot; ||
+			p_option == &quot;custom_template/debug&quot; ||
+			p_option == &quot;custom_template/release&quot;) {
+		return advanced_options_enabled;
+	}
+	return true;
+}</pre></details></section><section><h2 id="f5"><code>void EditorExportPlatformLinuxBSD::get_export_options(List&lt;ExportOption&gt; * r_options) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L189-L211">Строки 189–211</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::get_export_options</code>, <code>EditorExportPlatformPC::get_export_options</code>, <code>r_options-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorExportPlatformLinuxBSD::get_export_options(List&lt;ExportOption&gt; *r_options) const {
+	EditorExportPlatformPC::get_export_options(r_options);
+
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;binary_format/architecture&quot;, PROPERTY_HINT_ENUM, &quot;x86_64,x86_32,arm64,arm32,rv64,ppc64,loongarch64&quot;), &quot;x86_64&quot;));
+
+	String run_script = &quot;#!/usr/bin/env bash\n&quot;
+						&quot;export DISPLAY=:0\n&quot;
+						&quot;unzip -o -q \&quot;{temp_dir}/{archive_name}\&quot; -d \&quot;{temp_dir}\&quot;\n&quot;
+						&quot;\&quot;{temp_dir}/{exe_name}\&quot; {cmd_args}&quot;;
+
+	String cleanup_script = &quot;#!/usr/bin/env bash\n&quot;
+							&quot;pkill -x -f \&quot;{temp_dir}/{exe_name} {cmd_args}\&quot;\n&quot;
+							&quot;rm -rf \&quot;{temp_dir}\&quot;&quot;;
+
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::BOOL, &quot;ssh_remote_deploy/enabled&quot;), false, true));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;ssh_remote_deploy/host&quot;), &quot;user@host_ip&quot;));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;ssh_remote_deploy/port&quot;), &quot;22&quot;));
+
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;ssh_remote_deploy/extra_args_ssh&quot;, PROPERTY_HINT_MULTILINE_TEXT, &quot;monospace,no_wrap&quot;), &quot;&quot;));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;ssh_remote_deploy/extra_args_scp&quot;, PROPERTY_HINT_MULTILINE_TEXT, &quot;monospace,no_wrap&quot;), &quot;&quot;));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;ssh_remote_deploy/run_script&quot;, PROPERTY_HINT_MULTILINE_TEXT, &quot;monospace,no_wrap&quot;), run_script));
+	r_options-&gt;push_back(ExportOption(PropertyInfo(Variant::STRING, &quot;ssh_remote_deploy/cleanup_script&quot;, PROPERTY_HINT_MULTILINE_TEXT, &quot;monospace,no_wrap&quot;), cleanup_script));
+}</pre></details></section><section><h2 id="f6"><code>bool EditorExportPlatformLinuxBSD::is_elf(const String &amp; p_path) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L213-L218">Строки 213–218</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fb.is_null(), false, vformat(&quot;Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));</code></p><p>Выражения возврата · <code>(magic == 0x464c457f)</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::is_elf</code>, <code>FileAccess::open</code>, <code>fb.is_null</code>, <code>fb-&gt;get_32</code></p><details><summary>Текст исходника</summary><pre>bool EditorExportPlatformLinuxBSD::is_elf(const String &amp;p_path) const {
+	Ref&lt;FileAccess&gt; fb = FileAccess::open(p_path, FileAccess::READ);
+	ERR_FAIL_COND_V_MSG(fb.is_null(), false, vformat(&quot;Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));
+	uint32_t magic = fb-&gt;get_32();
+	return (magic == 0x464c457f);
+}</pre></details></section><section><h2 id="f7"><code>bool EditorExportPlatformLinuxBSD::is_shebang(const String &amp; p_path) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L220-L225">Строки 220–225</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Проверки в теле · <code>ERR_FAIL_COND_V_MSG(fb.is_null(), false, vformat(&quot;Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));</code></p><p>Выражения возврата · <code>(magic == 0x2123)</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::is_shebang</code>, <code>FileAccess::open</code>, <code>fb.is_null</code>, <code>fb-&gt;get_16</code></p><details><summary>Текст исходника</summary><pre>bool EditorExportPlatformLinuxBSD::is_shebang(const String &amp;p_path) const {
+	Ref&lt;FileAccess&gt; fb = FileAccess::open(p_path, FileAccess::READ);
+	ERR_FAIL_COND_V_MSG(fb.is_null(), false, vformat(&quot;Can&#x27;t open file: \&quot;%s\&quot;.&quot;, p_path));
+	uint16_t magic = fb-&gt;get_16();
+	return (magic == 0x2123);
+}</pre></details></section><section><h2 id="f8"><code>bool EditorExportPlatformLinuxBSD::is_executable(const String &amp; p_path) const</code></h2><p>Возвращает <code>is_elf(p_path) || is_shebang(p_path)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L227-L229">Строки 227–229</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>is_elf(p_path) || is_shebang(p_path)</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::is_executable</code></p><details><summary>Текст исходника</summary><pre>bool EditorExportPlatformLinuxBSD::is_executable(const String &amp;p_path) const {
+	return is_elf(p_path) || is_shebang(p_path);
+}</pre></details></section><section><h2 id="f9"><code>void EditorExportPlatformLinuxBSD::get_platform_features(List&lt;String&gt; * r_features) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L231-L235">Строки 231–235</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::get_platform_features</code>, <code>EditorExportPlatformPC::get_platform_features</code>, <code>r_features-&gt;push_back</code></p><details><summary>Текст исходника</summary><pre>void EditorExportPlatformLinuxBSD::get_platform_features(List&lt;String&gt; *r_features) const {
+	EditorExportPlatformPC::get_platform_features(r_features);
+	r_features-&gt;push_back(&quot;linux&quot;);
+	r_features-&gt;push_back(&quot;linuxbsd&quot;);
+}</pre></details></section><section><h2 id="f10"><code>bool EditorExportPlatformLinuxBSD::has_valid_export_configuration(const Ref&lt;EditorExportPreset&gt; &amp; p_preset,String &amp; r_error,bool &amp; r_missing_templates,bool p_debug) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L237-L263">Строки 237–263</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>valid</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::has_valid_export_configuration</code>, <code>EditorExportPlatformPC::has_valid_export_configuration</code>, <code>p_preset-&gt;get</code>, <code>custom_debug.is_empty</code>, <code>FileAccess::exists</code>, <code>custom_release.is_empty</code>, <code>err.is_empty</code></p><details><summary>Текст исходника</summary><pre>bool EditorExportPlatformLinuxBSD::has_valid_export_configuration(const Ref&lt;EditorExportPreset&gt; &amp;p_preset, String &amp;r_error, bool &amp;r_missing_templates, bool p_debug) const {
+	String err;
+	bool valid = EditorExportPlatformPC::has_valid_export_configuration(p_preset, err, r_missing_templates, p_debug);
+
+	String custom_debug = p_preset-&gt;get(&quot;custom_template/debug&quot;).operator String().strip_edges();
+	String custom_release = p_preset-&gt;get(&quot;custom_template/release&quot;).operator String().strip_edges();
+	String arch = p_preset-&gt;get(&quot;binary_format/architecture&quot;);
+
+	if (!custom_debug.is_empty() &amp;&amp; FileAccess::exists(custom_debug)) {
+		String exe_arch = _get_exe_arch(custom_debug);
+		if (arch != exe_arch) {
+			err += vformat(TTR(&quot;Mismatching custom debug export template executable architecture: found \&quot;%s\&quot;, expected \&quot;%s\&quot;.&quot;), exe_arch, arch) + &quot;\n&quot;;
+		}
+	}
+	if (!custom_release.is_empty() &amp;&amp; FileAccess::exists(custom_release)) {
+		String exe_arch = _get_exe_arch(custom_release);
+		if (arch != exe_arch) {
+			err += vformat(TTR(&quot;Mismatching custom release export template executable architecture: found \&quot;%s\&quot;, expected \&quot;%s\&quot;.&quot;), exe_arch, arch) + &quot;\n&quot;;
+		}
+	}
+
+	if (!err.is_empty()) {
+		r_error = err;
+	}
+
+	return valid;
+}</pre></details></section><section><h2 id="f11"><code>String EditorExportPlatformLinuxBSD::_get_exe_arch(const String &amp; p_path) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L265-L303">Строки 265–303</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>&quot;invalid&quot;</code>, <code>&quot;x86_32&quot;</code>, <code>&quot;x86_64&quot;</code>, <code>&quot;ppc64&quot;</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::_get_exe_arch</code>, <code>FileAccess::open</code>, <code>f.is_null</code>, <code>f-&gt;get_32</code>, <code>f-&gt;get_position</code>, <code>f-&gt;seek</code>, <code>f-&gt;get_16</code>, <code>f-&gt;close</code></p><details><summary>Текст исходника</summary><pre>String EditorExportPlatformLinuxBSD::_get_exe_arch(const String &amp;p_path) const {
+	Ref&lt;FileAccess&gt; f = FileAccess::open(p_path, FileAccess::READ);
+	if (f.is_null()) {
+		return &quot;invalid&quot;;
+	}
+
+	// Read and check ELF magic number.
+	{
+		uint32_t magic = f-&gt;get_32();
+		if (magic != 0x464c457f) { // 0x7F + &quot;ELF&quot;
+			return &quot;invalid&quot;;
+		}
+	}
+
+	// Process header.
+	int64_t header_pos = f-&gt;get_position();
+	f-&gt;seek(header_pos + 14);
+	uint16_t machine = f-&gt;get_16();
+	f-&gt;close();
+
+	switch (machine) {
+		case 0x0003:
+			return &quot;x86_32&quot;;
+		case 0x003e:
+			return &quot;x86_64&quot;;
+		case 0x0015:
+			return &quot;ppc64&quot;;
+		case 0x0028:
+			return &quot;arm32&quot;;
+		case 0x00b7:
+			return &quot;arm64&quot;;
+		case 0x00f3:
+			return &quot;rv64&quot;;
+		case 0x0102:
+			return &quot;loongarch64&quot;;
+		default:
+			return &quot;unknown&quot;;
+	}
+}</pre></details></section><section><h2 id="f12"><code>Error EditorExportPlatformLinuxBSD::fixup_embedded_pck(const String &amp; p_path,int64_t p_embedded_start,int64_t p_embedded_size)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L305-L410">Строки 305–410</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>ERR_CANT_OPEN</code>, <code>ERR_FILE_CORRUPT</code>, <code>ERR_OUT_OF_MEMORY</code>, <code>OK</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::fixup_embedded_pck</code>, <code>FileAccess::open</code>, <code>f.is_null</code>, <code>f-&gt;get_32</code>, <code>f-&gt;get_8</code>, <code>f-&gt;seek</code>, <code>f-&gt;get_64</code>, <code>f-&gt;get_16</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformLinuxBSD::fixup_embedded_pck(const String &amp;p_path, int64_t p_embedded_start, int64_t p_embedded_size) {
+	// Patch the header of the &quot;pck&quot; section in the ELF file so that it corresponds to the embedded data.
+
+	Ref&lt;FileAccess&gt; f = FileAccess::open(p_path, FileAccess::READ_WRITE);
+	if (f.is_null()) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;PCK Embedding&quot;), vformat(TTR(&quot;Failed to open executable file \&quot;%s\&quot;.&quot;), p_path));
+		return ERR_CANT_OPEN;
+	}
+
+	// Read and check ELF magic number.
+	{
+		uint32_t magic = f-&gt;get_32();
+		if (magic != 0x464c457f) { // 0x7F + &quot;ELF&quot;
+			add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;PCK Embedding&quot;), TTR(&quot;Executable file header corrupted.&quot;));
+			return ERR_FILE_CORRUPT;
+		}
+	}
+
+	// Read program architecture bits from class field.
+
+	int bits = f-&gt;get_8() * 32;
+
+	if (bits == 32 &amp;&amp; p_embedded_size &gt;= 0x100000000) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;PCK Embedding&quot;), TTR(&quot;32-bit executables cannot have embedded data &gt;= 4 GiB.&quot;));
+	}
+
+	// Get info about the section header table.
+
+	int64_t section_table_pos;
+	int64_t section_header_size;
+	if (bits == 32) {
+		section_header_size = 40;
+		f-&gt;seek(0x20);
+		section_table_pos = f-&gt;get_32();
+		f-&gt;seek(0x30);
+	} else { // 64
+		section_header_size = 64;
+		f-&gt;seek(0x28);
+		section_table_pos = f-&gt;get_64();
+		f-&gt;seek(0x3c);
+	}
+	int num_sections = f-&gt;get_16();
+	int string_section_idx = f-&gt;get_16();
+
+	// Load the strings table.
+	uint8_t *strings;
+	{
+		// Jump to the strings section header.
+		f-&gt;seek(section_table_pos + string_section_idx * section_header_size);
+
+		// Read strings data size and offset.
+		int64_t string_data_pos;
+		int64_t string_data_size;
+		if (bits == 32) {
+			f-&gt;seek(f-&gt;get_position() + 0x10);
+			string_data_pos = f-&gt;get_32();
+			string_data_size = f-&gt;get_32();
+		} else { // 64
+			f-&gt;seek(f-&gt;get_position() + 0x18);
+			string_data_pos = f-&gt;get_64();
+			string_data_size = f-&gt;get_64();
+		}
+
+		// Read strings data.
+		f-&gt;seek(string_data_pos);
+		strings = (uint8_t *)memalloc(string_data_size);
+		if (!strings) {
+			return ERR_OUT_OF_MEMORY;
+		}
+		f-&gt;get_buffer(strings, string_data_size);
+	}
+
+	// Search for the &quot;pck&quot; section.
+
+	bool found = false;
+	for (int i = 0; i &lt; num_sections; ++i) {
+		int64_t section_header_pos = section_table_pos + i * section_header_size;
+		f-&gt;seek(section_header_pos);
+
+		uint32_t name_offset = f-&gt;get_32();
+		if (strcmp((char *)strings + name_offset, &quot;pck&quot;) == 0) {
+			// &quot;pck&quot; section found, let&#x27;s patch!
+
+			if (bits == 32) {
+				f-&gt;seek(section_header_pos + 0x10);
+				f-&gt;store_32(p_embedded_start);
+				f-&gt;store_32(p_embedded_size);
+			} else { // 64
+				f-&gt;seek(section_header_pos + 0x18);
+				f-&gt;store_64(p_embedded_start);
+				f-&gt;store_64(p_embedded_size);
+			}
+
+			found = true;
+			break;
+		}
+	}
+
+	memfree(strings);
+
+	if (!found) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR(&quot;PCK Embedding&quot;), TTR(&quot;Executable \&quot;pck\&quot; section not found.&quot;));
+		return ERR_FILE_CORRUPT;
+	}
+	return OK;
+}</pre></details></section><section><h2 id="f13"><code>Ref&lt;Texture2D&gt; EditorExportPlatformLinuxBSD::get_run_icon() const</code></h2><p>Возвращает <code>run_icon</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L412-L414">Строки 412–414</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>run_icon</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::get_run_icon</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Texture2D&gt; EditorExportPlatformLinuxBSD::get_run_icon() const {
+	return run_icon;
+}</pre></details></section><section><h2 id="f14"><code>bool EditorExportPlatformLinuxBSD::poll_export()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L416-L429">Строки 416–429</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>menu_options != prev</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::poll_export</code>, <code>EditorExport::get_singleton</code>, <code>preset.is_valid</code>, <code>preset-&gt;get</code>, <code>cleanup_commands.is_empty</code></p><details><summary>Текст исходника</summary><pre>bool EditorExportPlatformLinuxBSD::poll_export() {
+	Ref&lt;EditorExportPreset&gt; preset = EditorExport::get_singleton()-&gt;get_runnable_preset_for_platform(this);
+
+	int prev = menu_options;
+	menu_options = (preset.is_valid() &amp;&amp; preset-&gt;get(&quot;ssh_remote_deploy/enabled&quot;).operator bool());
+	if (ssh_pid != 0 || !cleanup_commands.is_empty()) {
+		if (menu_options == 0) {
+			cleanup();
+		} else {
+			menu_options += 1;
+		}
+	}
+	return menu_options != prev;
+}</pre></details></section><section><h2 id="f15"><code>Ref&lt;Texture2D&gt; EditorExportPlatformLinuxBSD::get_option_icon(int p_index) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L431-L437">Строки 431–437</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>stop_icon</code>, <code>EditorExportPlatform::get_option_icon(p_index)</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::get_option_icon</code>, <code>EditorExportPlatform::get_option_icon</code></p><details><summary>Текст исходника</summary><pre>Ref&lt;Texture2D&gt; EditorExportPlatformLinuxBSD::get_option_icon(int p_index) const {
+	if (p_index == 1) {
+		return stop_icon;
+	} else {
+		return EditorExportPlatform::get_option_icon(p_index);
+	}
+}</pre></details></section><section><h2 id="f16"><code>int EditorExportPlatformLinuxBSD::get_options_count() const</code></h2><p>Возвращает <code>menu_options</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L439-L441">Строки 439–441</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>menu_options</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::get_options_count</code></p><details><summary>Текст исходника</summary><pre>int EditorExportPlatformLinuxBSD::get_options_count() const {
+	return menu_options;
+}</pre></details></section><section><h2 id="f17"><code>String EditorExportPlatformLinuxBSD::get_option_label(int p_index) const</code></h2><p>Возвращает <code>(p_index) ? TTR(&quot;Stop and uninstall&quot;) : TTR(&quot;Run on remote Linux/BSD system&quot;)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L443-L445">Строки 443–445</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>(p_index) ? TTR(&quot;Stop and uninstall&quot;) : TTR(&quot;Run on remote Linux/BSD system&quot;)</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::get_option_label</code></p><details><summary>Текст исходника</summary><pre>String EditorExportPlatformLinuxBSD::get_option_label(int p_index) const {
+	return (p_index) ? TTR(&quot;Stop and uninstall&quot;) : TTR(&quot;Run on remote Linux/BSD system&quot;);
+}</pre></details></section><section><h2 id="f18"><code>String EditorExportPlatformLinuxBSD::get_option_tooltip(int p_index) const</code></h2><p>Возвращает <code>(p_index) ? TTR(&quot;Stop and uninstall running project from the remote system&quot;) : TTR(&quot;Run exported project on remote Linux/BSD system&quot;)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L447-L449">Строки 447–449</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>(p_index) ? TTR(&quot;Stop and uninstall running project from the remote system&quot;) : TTR(&quot;Run exported project on remote Linux/BSD system&quot;)</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::get_option_tooltip</code></p><details><summary>Текст исходника</summary><pre>String EditorExportPlatformLinuxBSD::get_option_tooltip(int p_index) const {
+	return (p_index) ? TTR(&quot;Stop and uninstall running project from the remote system&quot;) : TTR(&quot;Run exported project on remote Linux/BSD system&quot;);
+}</pre></details></section><section><h2 id="f19"><code>void EditorExportPlatformLinuxBSD::cleanup()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L451-L470">Строки 451–470</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::cleanup</code>, <code>OS::get_singleton</code>, <code>cleanup_commands.is_empty</code>, <code>cleanup_commands.clear</code></p><details><summary>Текст исходника</summary><pre>void EditorExportPlatformLinuxBSD::cleanup() {
+	if (ssh_pid != 0 &amp;&amp; OS::get_singleton()-&gt;is_process_running(ssh_pid)) {
+		print_line(&quot;Terminating connection...&quot;);
+		OS::get_singleton()-&gt;kill(ssh_pid);
+		OS::get_singleton()-&gt;delay_usec(1000);
+	}
+
+	if (!cleanup_commands.is_empty()) {
+		print_line(&quot;Stopping and deleting previous version...&quot;);
+		for (const SSHCleanupCommand &amp;cmd : cleanup_commands) {
+			if (cmd.wait) {
+				ssh_run_on_remote(cmd.host, cmd.port, cmd.ssh_args, cmd.cmd_args);
+			} else {
+				ssh_run_on_remote_no_wait(cmd.host, cmd.port, cmd.ssh_args, cmd.cmd_args);
+			}
+		}
+	}
+	ssh_pid = 0;
+	cleanup_commands.clear();
+}</pre></details></section><section><h2 id="f20"><code>Error EditorExportPlatformLinuxBSD::run(const Ref&lt;EditorExportPreset&gt; &amp; p_preset,int p_device,BitField&lt;EditorExportPlatform::DebugFlags&gt; p_debug_flags)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L472-L616">Строки 472–616</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Выражения возврата · <code>OK</code>, <code>err</code>, <code>m_err</code>, <code>ERR_SKIP</code></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::run</code>, <code>EditorPaths::get_singleton</code>, <code>DirAccess::create</code>, <code>da-&gt;dir_exists</code>, <code>da-&gt;make_dir_recursive</code>, <code>EditorNode::get_singleton</code>, <code>p_preset-&gt;get</code>, <code>port.is_empty</code></p><details><summary>Текст исходника</summary><pre>Error EditorExportPlatformLinuxBSD::run(const Ref&lt;EditorExportPreset&gt; &amp;p_preset, int p_device, BitField&lt;EditorExportPlatform::DebugFlags&gt; p_debug_flags) {
+	cleanup();
+	if (p_device) { // Stop command, cleanup only.
+		return OK;
+	}
+
+	EditorProgress ep(&quot;run&quot;, TTR(&quot;Running...&quot;), 5);
+
+	const String dest = EditorPaths::get_singleton()-&gt;get_temp_dir().path_join(&quot;linuxbsd&quot;);
+	Ref&lt;DirAccess&gt; da = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
+	if (!da-&gt;dir_exists(dest)) {
+		Error err = da-&gt;make_dir_recursive(dest);
+		if (err != OK) {
+			EditorNode::get_singleton()-&gt;show_warning(TTR(&quot;Could not create temp directory:&quot;) + &quot;\n&quot; + dest);
+			return err;
+		}
+	}
+
+	String host = p_preset-&gt;get(&quot;ssh_remote_deploy/host&quot;).operator String();
+	String port = p_preset-&gt;get(&quot;ssh_remote_deploy/port&quot;).operator String();
+	if (port.is_empty()) {
+		port = &quot;22&quot;;
+	}
+	Vector&lt;String&gt; extra_args_ssh = p_preset-&gt;get(&quot;ssh_remote_deploy/extra_args_ssh&quot;).operator String().split(&quot; &quot;, false);
+	Vector&lt;String&gt; extra_args_scp = p_preset-&gt;get(&quot;ssh_remote_deploy/extra_args_scp&quot;).operator String().split(&quot; &quot;, false);
+
+	const String basepath = dest.path_join(&quot;tmp_linuxbsd_export&quot;);
+
+#define CLEANUP_AND_RETURN(m_err) \
+	{ \
+		if (da-&gt;file_exists(basepath + &quot;.zip&quot;)) { \
+			da-&gt;remove(basepath + &quot;.zip&quot;); \
+		} \
+		if (da-&gt;file_exists(basepath + &quot;_start.sh&quot;)) { \
+			da-&gt;remove(basepath + &quot;_start.sh&quot;); \
+		} \
+		if (da-&gt;file_exists(basepath + &quot;_clean.sh&quot;)) { \
+			da-&gt;remove(basepath + &quot;_clean.sh&quot;); \
+		} \
+		return m_err; \
+	} \
+	((void)0)
+
+	if (ep.step(TTR(&quot;Exporting project...&quot;), 1)) {
+		return ERR_SKIP;
+	}
+	Error err = export_project(p_preset, true, basepath + &quot;.zip&quot;, p_debug_flags);
+	if (err != OK) {
+		DirAccess::remove_file_or_error(basepath + &quot;.zip&quot;);
+		return err;
+	}
+
+	String cmd_args;
+	{
+		Vector&lt;String&gt; cmd_args_list = gen_export_flags(p_debug_flags);
+		for (int i = 0; i &lt; cmd_args_list.size(); i++) {
+			if (i != 0) {
+				cmd_args += &quot; &quot;;
+			}
+			cmd_args += cmd_args_list[i];
+		}
+	}
+
+	const bool use_remote = p_debug_flags.has_flag(DEBUG_FLAG_REMOTE_DEBUG) || p_debug_flags.has_flag(DEBUG_FLAG_DUMB_CLIENT);
+	int dbg_port = EDITOR_GET(&quot;network/debug/remote_port&quot;);
+
+	print_line(&quot;Creating temporary directory...&quot;);
+	ep.step(TTR(&quot;Creating temporary directory...&quot;), 2);
+	String temp_dir;
+	err = ssh_run_on_remote(host, port, extra_args_ssh, &quot;mktemp -d&quot;, &amp;temp_dir);
+	if (err != OK || temp_dir.is_empty()) {
+		CLEANUP_AND_RETURN(err);
+	}
+
+	print_line(&quot;Uploading archive...&quot;);
+	ep.step(TTR(&quot;Uploading archive...&quot;), 3);
+	err = ssh_push_to_remote(host, port, extra_args_scp, basepath + &quot;.zip&quot;, temp_dir);
+	if (err != OK) {
+		CLEANUP_AND_RETURN(err);
+	}
+
+	{
+		String run_script = p_preset-&gt;get(&quot;ssh_remote_deploy/run_script&quot;);
+		run_script = run_script.replace(&quot;{temp_dir}&quot;, temp_dir);
+		run_script = run_script.replace(&quot;{archive_name}&quot;, basepath.get_file() + &quot;.zip&quot;);
+		run_script = run_script.replace(&quot;{exe_name}&quot;, basepath.get_file());
+		run_script = run_script.replace(&quot;{cmd_args}&quot;, cmd_args);
+
+		Ref&lt;FileAccess&gt; f = FileAccess::open(basepath + &quot;_start.sh&quot;, FileAccess::WRITE);
+		if (f.is_null()) {
+			CLEANUP_AND_RETURN(err);
+		}
+
+		f-&gt;store_string(run_script);
+	}
+
+	{
+		String clean_script = p_preset-&gt;get(&quot;ssh_remote_deploy/cleanup_script&quot;);
+		clean_script = clean_script.replace(&quot;{temp_dir}&quot;, temp_dir);
+		clean_script = clean_script.replace(&quot;{archive_name}&quot;, basepath.get_file() + &quot;.zip&quot;);
+		clean_script = clean_script.replace(&quot;{exe_name}&quot;, basepath.get_file());
+		clean_script = clean_script.replace(&quot;{cmd_args}&quot;, cmd_args);
+
+		Ref&lt;FileAccess&gt; f = FileAccess::open(basepath + &quot;_clean.sh&quot;, FileAccess::WRITE);
+		if (f.is_null()) {
+			CLEANUP_AND_RETURN(err);
+		}
+
+		f-&gt;store_string(clean_script);
+	}
+
+	print_line(&quot;Uploading scripts...&quot;);
+	ep.step(TTR(&quot;Uploading scripts...&quot;), 4);
+	err = ssh_push_to_remote(host, port, extra_args_scp, basepath + &quot;_start.sh&quot;, temp_dir);
+	if (err != OK) {
+		CLEANUP_AND_RETURN(err);
+	}
+	err = ssh_run_on_remote(host, port, extra_args_ssh, vformat(&quot;chmod +x \&quot;%s/%s\&quot;&quot;, temp_dir, basepath.get_file() + &quot;_start.sh&quot;));
+	if (err != OK || temp_dir.is_empty()) {
+		CLEANUP_AND_RETURN(err);
+	}
+	err = ssh_push_to_remote(host, port, extra_args_scp, basepath + &quot;_clean.sh&quot;, temp_dir);
+	if (err != OK) {
+		CLEANUP_AND_RETURN(err);
+	}
+	err = ssh_run_on_remote(host, port, extra_args_ssh, vformat(&quot;chmod +x \&quot;%s/%s\&quot;&quot;, temp_dir, basepath.get_file() + &quot;_clean.sh&quot;));
+	if (err != OK || temp_dir.is_empty()) {
+		CLEANUP_AND_RETURN(err);
+	}
+
+	print_line(&quot;Starting project...&quot;);
+	ep.step(TTR(&quot;Starting project...&quot;), 5);
+	err = ssh_run_on_remote_no_wait(host, port, extra_args_ssh, vformat(&quot;\&quot;%s/%s\&quot;&quot;, temp_dir, basepath.get_file() + &quot;_start.sh&quot;), &amp;ssh_pid, (use_remote) ? dbg_port : -1);
+	if (err != OK) {
+		CLEANUP_AND_RETURN(err);
+	}
+
+	cleanup_commands.clear();
+	cleanup_commands.push_back(SSHCleanupCommand(host, port, extra_args_ssh, vformat(&quot;\&quot;%s/%s\&quot;&quot;, temp_dir, basepath.get_file() + &quot;_clean.sh&quot;)));
+
+	print_line(&quot;Project started.&quot;);
+
+	CLEANUP_AND_RETURN(OK);
+#undef CLEANUP_AND_RETURN
+}</pre></details></section><section><h2 id="f21"><code>CLEANUP_AND_RETURN(m_err)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L500-L513">Строки 500–513</a> · Функциональный макрос<p>Выражения возврата · <code>m_err</code></p><p>Вызовы в исходнике · <code>da-&gt;file_exists</code>, <code>da-&gt;remove</code></p><details><summary>Текст исходника</summary><pre>#define CLEANUP_AND_RETURN(m_err) \
+	{ \
+		if (da-&gt;file_exists(basepath + &quot;.zip&quot;)) { \
+			da-&gt;remove(basepath + &quot;.zip&quot;); \
+		} \
+		if (da-&gt;file_exists(basepath + &quot;_start.sh&quot;)) { \
+			da-&gt;remove(basepath + &quot;_start.sh&quot;); \
+		} \
+		if (da-&gt;file_exists(basepath + &quot;_clean.sh&quot;)) { \
+			da-&gt;remove(basepath + &quot;_clean.sh&quot;); \
+		} \
+		return m_err; \
+	} \
+	((void)0)</pre></details></section><section><h2 id="f22"><code>void EditorExportPlatformLinuxBSD::initialize()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/platform/linuxbsd/export/export_plugin.cpp#L618-L636">Строки 618–636</a> · Объявление или определение<p><a href="../../api/type-EditorExportPlatformLinuxBSD.html">Справка EditorExportPlatformLinuxBSD</a></p><p>Вызовы в исходнике · <code>EditorExportPlatformLinuxBSD::initialize</code>, <code>EditorNode::get_singleton</code>, <code>Math::is_equal_approx</code>, <code>Math::round</code>, <code>ImageLoaderSVG::create_image_from_string</code>, <code>ImageTexture::create_from_image</code>, <code>theme.is_valid</code>, <code>theme-&gt;get_icon</code></p><details><summary>Текст исходника</summary><pre>void EditorExportPlatformLinuxBSD::initialize() {
+	if (EditorNode::get_singleton()) {
+		Ref&lt;Image&gt; img = memnew(Image);
+		const bool upsample = !Math::is_equal_approx(Math::round(EDSCALE), EDSCALE);
+
+		ImageLoaderSVG::create_image_from_string(img, _linuxbsd_logo_svg, EDSCALE, upsample, false);
+		set_logo(ImageTexture::create_from_image(img));
+
+		ImageLoaderSVG::create_image_from_string(img, _linuxbsd_run_icon_svg, EDSCALE, upsample, false);
+		run_icon = ImageTexture::create_from_image(img);
+
+		Ref&lt;Theme&gt; theme = EditorNode::get_singleton()-&gt;get_editor_theme();
+		if (theme.is_valid()) {
+			stop_icon = theme-&gt;get_icon(SNAME(&quot;Stop&quot;), EditorStringName(EditorIcons));
+		} else {
+			stop_icon.instantiate();
+		}
+	}
+}</pre></details></section></main></html>

@@ -1,0 +1,205 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>modules/glslang/register_types.cpp</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>modules/glslang/register_types.cpp</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/glslang/register_types.cpp">Файл в релизе</a><section><h2 id="f0"><code>Vector&lt;uint8_t&gt; compile_glslang_shader(RenderingDeviceCommons::ShaderStage p_stage, const String &amp;p_source_code, RenderingDeviceCommons::ShaderLanguageVersion p_language_version, RenderingDeviceCommons::ShaderSpirvVersion p_spirv_version, String *r_error)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/glslang/register_types.cpp#L47-L143">Строки 47–143</a> · Объявление или определение<p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>p_source_code.utf8</code>, <code>cs.get_data</code>, <code>shader.setStrings</code>, <code>shader.setEnvInput</code>, <code>shader.setEnvClient</code>, <code>shader.setEnvTarget</code>, <code>preamble.empty</code>, <code>shader.setPreamble</code></p><details><summary>Текст исходника</summary><pre>GODOT_GCC_WARNING_POP
+
+Vector&lt;uint8_t&gt; compile_glslang_shader(RenderingDeviceCommons::ShaderStage p_stage, const String &amp;p_source_code, RenderingDeviceCommons::ShaderLanguageVersion p_language_version, RenderingDeviceCommons::ShaderSpirvVersion p_spirv_version, String *r_error) {
+	Vector&lt;uint8_t&gt; ret;
+	EShLanguage stages[RenderingDeviceCommons::SHADER_STAGE_MAX] = {
+		EShLangVertex,
+		EShLangFragment,
+		EShLangTessControl,
+		EShLangTessEvaluation,
+		EShLangCompute,
+		EShLangRayGen,
+		EShLangAnyHit,
+		EShLangClosestHit,
+		EShLangMiss,
+		EShLangIntersect,
+	};
+
+	int ClientInputSemanticsVersion = 100; // maps to, say, #define VULKAN 100
+
+	// The enum values can be converted directly.
+	glslang::EShTargetClientVersion ClientVersion = (glslang::EShTargetClientVersion)p_language_version;
+	glslang::EShTargetLanguageVersion TargetVersion = (glslang::EShTargetLanguageVersion)p_spirv_version;
+
+	glslang::TShader shader(stages[p_stage]);
+	CharString cs = p_source_code.utf8();
+	const char *cs_strings = cs.get_data();
+	std::string preamble = &quot;&quot;;
+
+	shader.setStrings(&amp;cs_strings, 1);
+	shader.setEnvInput(glslang::EShSourceGlsl, stages[p_stage], glslang::EShClientVulkan, ClientInputSemanticsVersion);
+	shader.setEnvClient(glslang::EShClientVulkan, ClientVersion);
+	shader.setEnvTarget(glslang::EShTargetSpv, TargetVersion);
+
+	if (!preamble.empty()) {
+		shader.setPreamble(preamble.c_str());
+	}
+
+	bool generate_spirv_debug_info = Engine::get_singleton()-&gt;is_generate_spirv_debug_info_enabled();
+#ifdef D3D12_ENABLED
+	if (OS::get_singleton()-&gt;get_current_rendering_driver_name() == &quot;d3d12&quot;) {
+		// SPIRV to DXIL conversion does not support debug info.
+		generate_spirv_debug_info = false;
+	}
+#endif
+
+	EShMessages messages = (EShMessages)(EShMsgSpvRules | EShMsgVulkanRules);
+	if (generate_spirv_debug_info) {
+		messages = (EShMessages)(messages | EShMsgDebugInfo);
+	}
+	const int DefaultVersion = 100;
+
+	//parse
+	if (!shader.parse(GetDefaultResources(), DefaultVersion, false, messages)) {
+		if (r_error) {
+			(*r_error) = &quot;Failed parse:\n&quot;;
+			(*r_error) += shader.getInfoLog();
+			(*r_error) += &quot;\n&quot;;
+			(*r_error) += shader.getInfoDebugLog();
+		}
+		return ret;
+	}
+
+	//link
+	glslang::TProgram program;
+	program.addShader(&amp;shader);
+
+	if (!program.link(messages)) {
+		if (r_error) {
+			(*r_error) = &quot;Failed link:\n&quot;;
+			(*r_error) += program.getInfoLog();
+			(*r_error) += &quot;\n&quot;;
+			(*r_error) += program.getInfoDebugLog();
+		}
+
+		return ret;
+	}
+
+	std::vector&lt;uint32_t&gt; SpirV;
+	spv::SpvBuildLogger logger;
+	glslang::SpvOptions spvOptions;
+
+	if (generate_spirv_debug_info) {
+		spvOptions.generateDebugInfo = true;
+		spvOptions.emitNonSemanticShaderDebugInfo = true;
+		spvOptions.emitNonSemanticShaderDebugSource = true;
+	}
+
+	glslang::GlslangToSpv(*program.getIntermediate(stages[p_stage]), SpirV, &amp;logger, &amp;spvOptions);
+
+	ret.resize(SpirV.size() * sizeof(uint32_t));
+	{
+		uint8_t *w = ret.ptrw();
+		memcpy(w, &amp;SpirV[0], SpirV.size() * sizeof(uint32_t));
+	}
+
+	return ret;
+}</pre></details></section><section><h2 id="f1"><code>compile_glslang_shader(RenderingDeviceCommons::ShaderStage p_stage,const String &amp; p_source_code,RenderingDeviceCommons::ShaderLanguageVersion p_language_version,RenderingDeviceCommons::ShaderSpirvVersion p_spirv_version,String * r_error)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/glslang/register_types.cpp#L49-L143">Строки 49–143</a> · Объявление или определение<p>Выражения возврата · <code>ret</code></p><p>Вызовы в исходнике · <code>p_source_code.utf8</code>, <code>cs.get_data</code>, <code>shader.setStrings</code>, <code>shader.setEnvInput</code>, <code>shader.setEnvClient</code>, <code>shader.setEnvTarget</code>, <code>preamble.empty</code>, <code>shader.setPreamble</code></p><details><summary>Текст исходника</summary><pre>Vector&lt;uint8_t&gt; compile_glslang_shader(RenderingDeviceCommons::ShaderStage p_stage, const String &amp;p_source_code, RenderingDeviceCommons::ShaderLanguageVersion p_language_version, RenderingDeviceCommons::ShaderSpirvVersion p_spirv_version, String *r_error) {
+	Vector&lt;uint8_t&gt; ret;
+	EShLanguage stages[RenderingDeviceCommons::SHADER_STAGE_MAX] = {
+		EShLangVertex,
+		EShLangFragment,
+		EShLangTessControl,
+		EShLangTessEvaluation,
+		EShLangCompute,
+		EShLangRayGen,
+		EShLangAnyHit,
+		EShLangClosestHit,
+		EShLangMiss,
+		EShLangIntersect,
+	};
+
+	int ClientInputSemanticsVersion = 100; // maps to, say, #define VULKAN 100
+
+	// The enum values can be converted directly.
+	glslang::EShTargetClientVersion ClientVersion = (glslang::EShTargetClientVersion)p_language_version;
+	glslang::EShTargetLanguageVersion TargetVersion = (glslang::EShTargetLanguageVersion)p_spirv_version;
+
+	glslang::TShader shader(stages[p_stage]);
+	CharString cs = p_source_code.utf8();
+	const char *cs_strings = cs.get_data();
+	std::string preamble = &quot;&quot;;
+
+	shader.setStrings(&amp;cs_strings, 1);
+	shader.setEnvInput(glslang::EShSourceGlsl, stages[p_stage], glslang::EShClientVulkan, ClientInputSemanticsVersion);
+	shader.setEnvClient(glslang::EShClientVulkan, ClientVersion);
+	shader.setEnvTarget(glslang::EShTargetSpv, TargetVersion);
+
+	if (!preamble.empty()) {
+		shader.setPreamble(preamble.c_str());
+	}
+
+	bool generate_spirv_debug_info = Engine::get_singleton()-&gt;is_generate_spirv_debug_info_enabled();
+#ifdef D3D12_ENABLED
+	if (OS::get_singleton()-&gt;get_current_rendering_driver_name() == &quot;d3d12&quot;) {
+		// SPIRV to DXIL conversion does not support debug info.
+		generate_spirv_debug_info = false;
+	}
+#endif
+
+	EShMessages messages = (EShMessages)(EShMsgSpvRules | EShMsgVulkanRules);
+	if (generate_spirv_debug_info) {
+		messages = (EShMessages)(messages | EShMsgDebugInfo);
+	}
+	const int DefaultVersion = 100;
+
+	//parse
+	if (!shader.parse(GetDefaultResources(), DefaultVersion, false, messages)) {
+		if (r_error) {
+			(*r_error) = &quot;Failed parse:\n&quot;;
+			(*r_error) += shader.getInfoLog();
+			(*r_error) += &quot;\n&quot;;
+			(*r_error) += shader.getInfoDebugLog();
+		}
+		return ret;
+	}
+
+	//link
+	glslang::TProgram program;
+	program.addShader(&amp;shader);
+
+	if (!program.link(messages)) {
+		if (r_error) {
+			(*r_error) = &quot;Failed link:\n&quot;;
+			(*r_error) += program.getInfoLog();
+			(*r_error) += &quot;\n&quot;;
+			(*r_error) += program.getInfoDebugLog();
+		}
+
+		return ret;
+	}
+
+	std::vector&lt;uint32_t&gt; SpirV;
+	spv::SpvBuildLogger logger;
+	glslang::SpvOptions spvOptions;
+
+	if (generate_spirv_debug_info) {
+		spvOptions.generateDebugInfo = true;
+		spvOptions.emitNonSemanticShaderDebugInfo = true;
+		spvOptions.emitNonSemanticShaderDebugSource = true;
+	}
+
+	glslang::GlslangToSpv(*program.getIntermediate(stages[p_stage]), SpirV, &amp;logger, &amp;spvOptions);
+
+	ret.resize(SpirV.size() * sizeof(uint32_t));
+	{
+		uint8_t *w = ret.ptrw();
+		memcpy(w, &amp;SpirV[0], SpirV.size() * sizeof(uint32_t));
+	}
+
+	return ret;
+}</pre></details></section><section><h2 id="f2"><code>void initialize_glslang_module(ModuleInitializationLevel p_level)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/glslang/register_types.cpp#L145-L153">Строки 145–153</a> · Объявление или определение<p>Вызовы в исходнике · <code>glslang::InitializeProcess</code></p><details><summary>Текст исходника</summary><pre>void initialize_glslang_module(ModuleInitializationLevel p_level) {
+	if (p_level != MODULE_INITIALIZATION_LEVEL_CORE) {
+		return;
+	}
+
+	// Initialize in case it&#x27;s not initialized. This is done once per thread
+	// and it&#x27;s safe to call multiple times.
+	glslang::InitializeProcess();
+}</pre></details></section><section><h2 id="f3"><code>void uninitialize_glslang_module(ModuleInitializationLevel p_level)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/modules/glslang/register_types.cpp#L155-L161">Строки 155–161</a> · Объявление или определение<p>Вызовы в исходнике · <code>glslang::FinalizeProcess</code></p><details><summary>Текст исходника</summary><pre>void uninitialize_glslang_module(ModuleInitializationLevel p_level) {
+	if (p_level != MODULE_INITIALIZATION_LEVEL_CORE) {
+		return;
+	}
+
+	glslang::FinalizeProcess();
+}</pre></details></section></main></html>

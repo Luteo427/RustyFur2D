@@ -1,0 +1,1141 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>servers/rendering/renderer_rd/storage_rd/light_storage.h</title><style>body{font:16px/1.55 system-ui;max-width:76rem;margin:auto;padding:2rem;color:#202936}a{color:#175b94}pre,code{font:0.93em/1.5 Consolas,monospace;overflow-wrap:anywhere}pre{overflow:auto;background:#f3f5f8;padding:.8rem}section{border-top:1px solid #ccd4dc;padding:1rem 0}h2{font-size:1.04rem}summary{cursor:pointer}small{color:#525e70}</style><main><h1>servers/rendering/renderer_rd/storage_rd/light_storage.h</h1><a href="index.html">Функции раздела</a> · <a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h">Файл в релизе</a><section><h2 id="f0"><code>light_instance_set_directional_rect(RID p_light_instance, const Rect2 &amp;p_directional_rect)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L47-L821">Строки 47–821</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);</code>, <code>ERR_FAIL_NULL_V(light, 0);</code>, <code>ERR_FAIL_NULL_V(light, RID());</code>, <code>ERR_FAIL_NULL_V(light, Color());</code></p><p>Выражения возврата · <code>depth &lt; p_sort.depth</code>, <code>size &lt; p_sort.size</code>, <code>light-&gt;type</code>, <code>light-&gt;param[p_param]</code></p><p>Вызовы в исходнике · <code>light_owner.owns</code>, <code>light_owner.get_or_null</code>, <code>TextureStorage::get_singleton</code>, <code>light_instance_owner.owns</code>, <code>light_instance_owner.get_or_null</code>, <code>p_position.distance_to</code>, <code>shadow_atlas_owner.get_or_null</code>, <code>shadows.size</code></p><details><summary>Текст исходника</summary><pre>class LightStorage : public RendererLightStorage {
+public:
+	enum ShadowAtlastQuadrant : uint32_t {
+		QUADRANT_SHIFT = 27,
+		OMNI_LIGHT_FLAG = 1 &lt;&lt; 26,
+		SHADOW_INDEX_MASK = OMNI_LIGHT_FLAG - 1,
+		SHADOW_INVALID = 0xFFFFFFFF
+	};
+
+private:
+	static LightStorage *singleton;
+	uint32_t max_cluster_elements = 512;
+
+	/* LIGHT */
+	struct Light {
+		RSE::LightType type;
+		float param[RSE::LIGHT_PARAM_MAX];
+		Color color = Color(1, 1, 1, 1);
+		RID projector;
+		bool shadow = false;
+		bool negative = false;
+		bool reverse_cull = false;
+		RSE::LightBakeMode bake_mode = RSE::LIGHT_BAKE_DYNAMIC;
+		uint32_t max_sdfgi_cascade = 2;
+		uint32_t cull_mask = 0xFFFFFFFF;
+		uint32_t shadow_caster_mask = 0xFFFFFFFF;
+		bool distance_fade = false;
+		real_t distance_fade_begin = 40.0;
+		real_t distance_fade_shadow = 50.0;
+		real_t distance_fade_length = 10.0;
+		RSE::LightOmniShadowMode omni_shadow_mode = RSE::LIGHT_OMNI_SHADOW_DUAL_PARABOLOID;
+		RSE::LightDirectionalShadowMode directional_shadow_mode = RSE::LIGHT_DIRECTIONAL_SHADOW_ORTHOGONAL;
+		bool directional_blend_splits = false;
+		RSE::LightDirectionalSkyMode directional_sky_mode = RSE::LIGHT_DIRECTIONAL_SKY_MODE_LIGHT_AND_SKY;
+		Vector2 area_size = Vector2(1, 1);
+		bool area_normalize_energy = true;
+		RID area_texture;
+		uint64_t version = 0;
+
+		Dependency dependency;
+	};
+
+	mutable RID_Owner&lt;Light, true&gt; light_owner;
+
+	/* LIGHT INSTANCE */
+
+	struct LightInstance {
+		struct ShadowTransform {
+			Projection camera;
+			Transform3D transform;
+			float farplane = 0.0;
+			float split = 0.0;
+			float bias_scale = 0.0;
+			float shadow_texel_size = 0.0;
+			float range_begin = 0.0;
+			Rect2 atlas_rect;
+			Vector2 uv_scale;
+		};
+
+		RSE::LightType light_type = RSE::LIGHT_DIRECTIONAL;
+
+		ShadowTransform shadow_transform[6];
+
+		AABB aabb;
+		RID self;
+		RID light;
+		Transform3D transform;
+
+		Vector3 light_vector;
+		Vector3 spot_vector;
+		float linear_att = 0.0;
+
+		uint64_t shadow_pass = 0;
+		uint64_t last_scene_pass = 0;
+		uint64_t last_scene_shadow_pass = 0;
+		uint64_t last_pass = 0;
+		uint32_t cull_mask = 0;
+		uint32_t light_directional_index = 0;
+
+		Rect2 directional_rect;
+
+		HashSet&lt;RID&gt; shadow_atlases; //shadow atlases where this light is registered
+
+		ForwardID forward_id = -1;
+
+		LightInstance() {}
+	};
+
+	mutable RID_Owner&lt;LightInstance&gt; light_instance_owner;
+
+	/* OMNI/SPOT LIGHT DATA */
+
+	struct LightData {
+		float position[3];
+		float inv_radius;
+		float direction[3]; // in omni, x and y are used for dual paraboloid offset
+		float size;
+
+		float color[3];
+		float attenuation;
+
+		float area_width[3];
+		float inv_spot_attenuation; // area lights: 1 / (range + diagonal/2)
+
+		float area_height[3];
+		float cos_spot_angle; // area lights: max mipmaps
+
+		float specular_amount;
+		float shadow_opacity;
+
+		float pad[2];
+		float atlas_rect[4]; // in omni, used for atlas uv, in spot, used for projector uv
+		float shadow_matrix[16];
+		float shadow_bias;
+		float shadow_normal_bias;
+		float transmittance_bias;
+		float soft_shadow_size;
+		float soft_shadow_scale;
+		uint32_t mask;
+		float volumetric_fog_energy;
+		uint32_t bake_mode;
+		float projector_rect[4];
+	};
+
+	struct LightInstanceDepthSort {
+		float depth;
+		LightInstance *light_instance;
+		Light *light;
+		bool operator&lt;(const LightInstanceDepthSort &amp;p_sort) const {
+			return depth &lt; p_sort.depth;
+		}
+	};
+
+	uint32_t max_lights;
+	uint32_t omni_light_count = 0;
+	uint32_t spot_light_count = 0;
+	uint32_t area_light_count = 0;
+	LightData *omni_lights = nullptr;
+	LightData *spot_lights = nullptr;
+	LightData *area_lights = nullptr;
+	LightInstanceDepthSort *omni_light_sort = nullptr;
+	LightInstanceDepthSort *spot_light_sort = nullptr;
+	LightInstanceDepthSort *area_light_sort = nullptr;
+	RID omni_light_buffer;
+	RID spot_light_buffer;
+	RID area_light_buffer;
+
+	ForwardIDType _light_type_to_forward_id_type(RSE::LightType p_type);
+
+	/* DIRECTIONAL LIGHT DATA */
+
+	struct DirectionalLightData {
+		float direction[3];
+		float energy;
+		float color[3];
+		float size;
+		float specular;
+		uint32_t mask;
+		float softshadow_angle;
+		float soft_shadow_scale;
+		uint32_t blend_splits;
+		float shadow_opacity;
+		float fade_from;
+		float fade_to;
+		uint32_t pad[2];
+		uint32_t bake_mode;
+		float volumetric_fog_energy;
+		float shadow_bias[4];
+		float shadow_normal_bias[4];
+		float shadow_transmittance_bias[4];
+		float shadow_z_range[4];
+		float shadow_range_begin[4];
+		float shadow_split_offsets[4];
+		float shadow_matrices[4][16];
+		float uv_scale1[2];
+		float uv_scale2[2];
+		float uv_scale3[2];
+		float uv_scale4[2];
+	};
+
+	uint32_t max_directional_lights;
+	DirectionalLightData *directional_lights = nullptr;
+	RID directional_light_buffer;
+
+	/* REFLECTION PROBE */
+
+	struct ReflectionProbe {
+		RSE::ReflectionProbeUpdateMode update_mode = RSE::REFLECTION_PROBE_UPDATE_ONCE;
+		float intensity = 1.0;
+		float blend_distance = 1.0;
+		RSE::ReflectionProbeAmbientMode ambient_mode = RSE::REFLECTION_PROBE_AMBIENT_ENVIRONMENT;
+		Color ambient_color;
+		float ambient_color_energy = 1.0;
+		float max_distance = 0;
+		Vector3 size = Vector3(20, 20, 20);
+		Vector3 origin_offset;
+		bool interior = false;
+		bool box_projection = false;
+		bool enable_shadows = false;
+		uint32_t cull_mask = (1 &lt;&lt; 20) - 1;
+		uint32_t reflection_mask = (1 &lt;&lt; 20) - 1;
+		float mesh_lod_threshold = 0.01;
+		float baked_exposure = 1.0;
+
+		Dependency dependency;
+	};
+	mutable RID_Owner&lt;ReflectionProbe, true&gt; reflection_probe_owner;
+
+	/* REFLECTION ATLAS */
+
+	struct ReflectionAtlas {
+		int count = 0;
+		int size = 0;
+		int reflection_texture_size = 0;
+		float uv_border_size = 0.0;
+		bool update_always = false;
+
+		RID reflection;
+		RID color_buffer;
+		RID color_views[6];
+		RID color_fbs[6];
+		RID depth_buffer;
+		RID depth_fb;
+
+		struct Reflection {
+			RID owner;
+			RendererRD::SkyRD::ReflectionData data;
+		};
+
+		Vector&lt;Reflection&gt; reflections;
+
+		Ref&lt;RenderSceneBuffersRD&gt; render_buffers; // Further render buffers used.
+
+		ClusterBuilderRD *cluster_builder = nullptr; // only used if cluster builder is supported by the renderer.
+	};
+
+	mutable RID_Owner&lt;ReflectionAtlas&gt; reflection_atlas_owner;
+
+	void _reflection_atlas_clear(ReflectionAtlas *p_reflection_atlas);
+
+	/* REFLECTION PROBE INSTANCE */
+
+	struct ReflectionProbeInstance {
+		RID probe;
+		int atlas_index = -1;
+		RID atlas;
+
+		bool dirty = true;
+		bool rendering = false;
+		int processing_layer = 1;
+
+		uint64_t last_pass = 0;
+		uint32_t cull_mask = 0;
+
+		RendererRD::ForwardID forward_id = -1;
+
+		Transform3D transform;
+	};
+
+	mutable RID_Owner&lt;ReflectionProbeInstance&gt; reflection_probe_instance_owner;
+
+	/* REFLECTION DATA */
+
+	enum {
+		REFLECTION_AMBIENT_DISABLED = 0,
+		REFLECTION_AMBIENT_ENVIRONMENT = 1,
+		REFLECTION_AMBIENT_COLOR = 2,
+	};
+
+	struct ReflectionData {
+		float box_extents[3];
+		float index;
+		float box_offset[3];
+		uint32_t mask;
+		float ambient[3]; // ambient color,
+		float intensity;
+		float blend_distance;
+		uint32_t exterior;
+		uint32_t box_project;
+		uint32_t ambient_mode;
+		float exposure_normalization;
+		uint32_t pad0;
+		uint32_t pad1;
+		uint32_t pad2;
+		float local_matrix[16]; // up to here for spot and omni, rest is for directional
+	};
+
+	struct ReflectionProbeInstanceSort {
+		float size;
+		ReflectionProbeInstance *probe_instance;
+		bool operator&lt;(const ReflectionProbeInstanceSort &amp;p_sort) const {
+			return size &lt; p_sort.size;
+		}
+	};
+
+	uint32_t max_reflections;
+	uint32_t reflection_count = 0;
+	// uint32_t max_reflection_probes_per_instance = 0; // seems unused
+	ReflectionData *reflections = nullptr;
+	ReflectionProbeInstanceSort *reflection_sort = nullptr;
+	RID reflection_buffer;
+
+	/* LIGHTMAP */
+
+	struct Lightmap {
+		RID light_texture;
+		RID shadow_texture;
+		RSE::ShadowmaskMode shadowmask_mode = RSE::SHADOWMASK_MODE_NONE;
+		bool uses_spherical_harmonics = false;
+		bool interior = false;
+		AABB bounds = AABB(Vector3(), Vector3(1, 1, 1));
+		float baked_exposure = 1.0;
+		Vector2i light_texture_size;
+		int32_t array_index = -1; //unassigned
+		PackedVector3Array points;
+		PackedColorArray point_sh;
+		PackedInt32Array tetrahedra;
+		PackedInt32Array bsp_tree;
+
+		struct BSP {
+			static const int32_t EMPTY_LEAF = INT32_MIN;
+			float plane[4];
+			int32_t over = EMPTY_LEAF, under = EMPTY_LEAF;
+		};
+
+		Dependency dependency;
+	};
+
+	bool using_lightmap_array;
+	Vector&lt;RID&gt; lightmap_textures;
+	uint64_t lightmap_array_version = 0;
+	float lightmap_probe_capture_update_speed = 4;
+
+	mutable RID_Owner&lt;Lightmap, true&gt; lightmap_owner;
+
+	Vector&lt;RID&gt; shadowmask_textures;
+
+	/* LIGHTMAP INSTANCE */
+
+	struct LightmapInstance {
+		RID lightmap;
+		Transform3D transform;
+	};
+
+	mutable RID_Owner&lt;LightmapInstance&gt; lightmap_instance_owner;
+
+	/* SHADOW ATLAS */
+
+	uint64_t shadow_atlas_realloc_tolerance_msec = 500;
+
+	struct ShadowShrinkStage {
+		RID texture;
+		RID filter_texture;
+		uint32_t size = 0;
+	};
+
+	struct ShadowAtlas {
+		struct Quadrant {
+			uint32_t subdivision = 0;
+
+			struct Shadow {
+				RID owner;
+				uint64_t version = 0;
+				uint64_t fog_version = 0; // used for fog
+				uint64_t alloc_tick = 0;
+
+				Shadow() {}
+			};
+
+			Vector&lt;Shadow&gt; shadows;
+
+			Quadrant() {}
+		} quadrants[4];
+
+		int size_order[4] = { 0, 1, 2, 3 };
+		uint32_t smallest_subdiv = 0;
+
+		int size = 0;
+		bool use_16_bits = true;
+
+		RID depth;
+		RID fb; //for copying
+
+		HashMap&lt;RID, uint32_t&gt; shadow_owners;
+	};
+
+	RID_Owner&lt;ShadowAtlas&gt; shadow_atlas_owner;
+
+	void _update_shadow_atlas(ShadowAtlas *shadow_atlas);
+
+	void _shadow_atlas_invalidate_shadow(ShadowAtlas::Quadrant::Shadow *p_shadow, RID p_atlas, ShadowAtlas *p_shadow_atlas, uint32_t p_quadrant, uint32_t p_shadow_idx);
+	bool _shadow_atlas_find_shadow(ShadowAtlas *shadow_atlas, int *p_in_quadrants, int p_quadrant_count, int p_current_subdiv, uint64_t p_tick, int &amp;r_quadrant, int &amp;r_shadow);
+	bool _shadow_atlas_find_omni_shadows(ShadowAtlas *shadow_atlas, int *p_in_quadrants, int p_quadrant_count, int p_current_subdiv, uint64_t p_tick, int &amp;r_quadrant, int &amp;r_shadow);
+
+	/* DIRECTIONAL SHADOW */
+
+	struct DirectionalShadow {
+		RID depth;
+		RID fb; //when renderign direct
+
+		int light_count = 0;
+		int size = 0;
+		bool use_16_bits = true;
+		int current_light = 0;
+	} directional_shadow;
+
+	/* SHADOW CUBEMAPS */
+
+	struct ShadowCubemap {
+		RID cubemap;
+		RID side_fb[6];
+	};
+
+	HashMap&lt;int, ShadowCubemap&gt; shadow_cubemaps;
+	ShadowCubemap *_get_shadow_cubemap(int p_size);
+
+	/* PIPELINE HINTS */
+
+	bool shadow_cubemaps_used = false;
+	bool shadow_dual_paraboloid_used = false;
+
+public:
+	static LightStorage *get_singleton();
+
+	LightStorage();
+	virtual ~LightStorage();
+
+	bool free(RID p_rid);
+
+	/* Settings */
+	void set_max_cluster_elements(const uint32_t p_max_cluster_elements) {
+		max_cluster_elements = p_max_cluster_elements;
+		set_max_reflection_probes(p_max_cluster_elements);
+		set_max_lights(p_max_cluster_elements);
+	}
+	uint32_t get_max_cluster_elements() const { return max_cluster_elements; }
+
+	/* LIGHT */
+
+	bool owns_light(RID p_rid) { return light_owner.owns(p_rid); }
+
+	void _light_initialize(RID p_rid, RSE::LightType p_type);
+
+	virtual RID directional_light_allocate() override;
+	virtual void directional_light_initialize(RID p_light) override;
+
+	virtual RID omni_light_allocate() override;
+	virtual void omni_light_initialize(RID p_light) override;
+
+	virtual RID spot_light_allocate() override;
+	virtual void spot_light_initialize(RID p_light) override;
+
+	virtual RID area_light_allocate() override;
+	virtual void area_light_initialize(RID p_light) override;
+
+	virtual void light_free(RID p_rid) override;
+
+	virtual void light_set_color(RID p_light, const Color &amp;p_color) override;
+	virtual void light_set_param(RID p_light, RSE::LightParam p_param, float p_value) override;
+	virtual void light_set_shadow(RID p_light, bool p_enabled) override;
+	virtual void light_set_projector(RID p_light, RID p_texture) override;
+	virtual void light_set_negative(RID p_light, bool p_enable) override;
+	virtual void light_set_cull_mask(RID p_light, uint32_t p_mask) override;
+	virtual void light_set_distance_fade(RID p_light, bool p_enabled, float p_begin, float p_shadow, float p_length) override;
+	virtual void light_set_reverse_cull_face_mode(RID p_light, bool p_enabled) override;
+	virtual void light_set_shadow_caster_mask(RID p_light, uint32_t p_caster_mask) override;
+	virtual uint32_t light_get_shadow_caster_mask(RID p_light) const override;
+	virtual void light_set_bake_mode(RID p_light, RSE::LightBakeMode p_bake_mode) override;
+	virtual void light_set_max_sdfgi_cascade(RID p_light, uint32_t p_cascade) override;
+
+	virtual void light_omni_set_shadow_mode(RID p_light, RSE::LightOmniShadowMode p_mode) override;
+
+	virtual void light_directional_set_shadow_mode(RID p_light, RSE::LightDirectionalShadowMode p_mode) override;
+	virtual void light_directional_set_blend_splits(RID p_light, bool p_enable) override;
+	virtual bool light_directional_get_blend_splits(RID p_light) const override;
+	virtual void light_directional_set_sky_mode(RID p_light, RSE::LightDirectionalSkyMode p_mode) override;
+	virtual RSE::LightDirectionalSkyMode light_directional_get_sky_mode(RID p_light) const override;
+
+	virtual RSE::LightDirectionalShadowMode light_directional_get_shadow_mode(RID p_light) override;
+	virtual RSE::LightOmniShadowMode light_omni_get_shadow_mode(RID p_light) override;
+	virtual void light_area_set_size(RID p_light, const Vector2 &amp;p_size) override;
+	virtual Vector2 light_area_get_size(RID p_light) const override;
+	virtual void light_area_set_normalize_energy(RID p_light, bool p_enabled) override;
+	virtual bool light_area_get_normalize_energy(RID p_light) const override;
+	virtual void light_area_set_texture(RID p_light, RID p_texture) override;
+	virtual RID light_area_get_texture(RID p_light) const override;
+
+	virtual RSE::LightType light_get_type(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return light-&gt;type;
+	}
+	virtual AABB light_get_aabb(RID p_light) const override;
+
+	virtual float light_get_param(RID p_light, RSE::LightParam p_param) override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, 0);
+
+		return light-&gt;param[p_param];
+	}
+
+	_FORCE_INLINE_ RID light_get_projector(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RID());
+
+		return light-&gt;projector;
+	}
+
+	virtual Color light_get_color(RID p_light) override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, Color());
+
+		return light-&gt;color;
+	}
+
+	_FORCE_INLINE_ bool light_is_distance_fade_enabled(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade;
+	}
+
+	_FORCE_INLINE_ float light_get_distance_fade_begin(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade_begin;
+	}
+
+	_FORCE_INLINE_ float light_get_distance_fade_shadow(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade_shadow;
+	}
+
+	_FORCE_INLINE_ float light_get_distance_fade_length(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade_length;
+	}
+
+	virtual bool light_has_shadow(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return light-&gt;shadow;
+	}
+
+	virtual bool light_has_projector(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return TextureStorage::get_singleton()-&gt;owns_texture(light-&gt;projector);
+	}
+
+	_FORCE_INLINE_ bool light_is_negative(RID p_light) const {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return light-&gt;negative;
+	}
+
+	_FORCE_INLINE_ float light_get_transmittance_bias(RID p_light) const {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, 0.0);
+
+		return light-&gt;param[RSE::LIGHT_PARAM_TRANSMITTANCE_BIAS];
+	}
+
+	virtual bool light_get_reverse_cull_face_mode(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, false);
+
+		return light-&gt;reverse_cull;
+	}
+
+	virtual RSE::LightBakeMode light_get_bake_mode(RID p_light) override;
+	virtual uint32_t light_get_max_sdfgi_cascade(RID p_light) override;
+	virtual uint64_t light_get_version(RID p_light) const override;
+	virtual uint32_t light_get_cull_mask(RID p_light) const override;
+
+	Dependency *light_get_dependency(RID p_light) const;
+
+	/* LIGHT INSTANCE API */
+
+	bool owns_light_instance(RID p_rid) { return light_instance_owner.owns(p_rid); }
+
+	virtual RID light_instance_create(RID p_light) override;
+	virtual void light_instance_free(RID p_light) override;
+	virtual void light_instance_set_transform(RID p_light_instance, const Transform3D &amp;p_transform) override;
+	virtual void light_instance_set_aabb(RID p_light_instance, const AABB &amp;p_aabb) override;
+	virtual void light_instance_set_shadow_transform(RID p_light_instance, const Projection &amp;p_projection, const Transform3D &amp;p_transform, float p_far, float p_split, int p_pass, float p_shadow_texel_size, float p_bias_scale = 1.0, float p_range_begin = 0, const Vector2 &amp;p_uv_scale = Vector2()) override;
+	virtual void light_instance_mark_visible(RID p_light_instance) override;
+
+	virtual bool light_instance_is_shadow_visible_at_position(RID p_light_instance, const Vector3 &amp;p_position) const override {
+		const LightInstance *light_instance = light_instance_owner.get_or_null(p_light_instance);
+		ERR_FAIL_NULL_V(light_instance, false);
+		const Light *light = light_owner.get_or_null(light_instance-&gt;light);
+		ERR_FAIL_NULL_V(light, false);
+
+		if (!light-&gt;shadow) {
+			return false;
+		}
+
+		if (!light-&gt;distance_fade) {
+			return true;
+		}
+
+		real_t distance = p_position.distance_to(light_instance-&gt;transform.origin);
+
+		if (distance &gt; light-&gt;distance_fade_shadow + light-&gt;distance_fade_length) {
+			return false;
+		}
+
+		return true;
+	}
+
+	_FORCE_INLINE_ RID light_instance_get_base_light(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;light;
+	}
+
+	_FORCE_INLINE_ Transform3D light_instance_get_base_transform(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;transform;
+	}
+
+	_FORCE_INLINE_ AABB light_instance_get_base_aabb(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;aabb;
+	}
+
+	_FORCE_INLINE_ void light_instance_set_cull_mask(RID p_light_instance, uint32_t p_cull_mask) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;cull_mask = p_cull_mask;
+	}
+
+	_FORCE_INLINE_ uint32_t light_instance_get_cull_mask(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;cull_mask;
+	}
+
+	_FORCE_INLINE_ Rect2 light_instance_get_shadow_atlas_rect(RID p_light_instance, RID p_shadow_atlas, Vector2i &amp;r_omni_offset) {
+		ShadowAtlas *shadow_atlas = shadow_atlas_owner.get_or_null(p_shadow_atlas);
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		uint32_t key = shadow_atlas-&gt;shadow_owners[li-&gt;self];
+
+		uint32_t quadrant = (key &gt;&gt; QUADRANT_SHIFT) &amp; 0x3;
+		uint32_t shadow = key &amp; SHADOW_INDEX_MASK;
+
+		ERR_FAIL_COND_V(shadow &gt;= (uint32_t)shadow_atlas-&gt;quadrants[quadrant].shadows.size(), Rect2());
+
+		uint32_t atlas_size = shadow_atlas-&gt;size;
+		uint32_t quadrant_size = atlas_size &gt;&gt; 1;
+
+		uint32_t x = (quadrant &amp; 1) * quadrant_size;
+		uint32_t y = (quadrant &gt;&gt; 1) * quadrant_size;
+
+		uint32_t shadow_size = (quadrant_size / shadow_atlas-&gt;quadrants[quadrant].subdivision);
+		x += (shadow % shadow_atlas-&gt;quadrants[quadrant].subdivision) * shadow_size;
+		y += (shadow / shadow_atlas-&gt;quadrants[quadrant].subdivision) * shadow_size;
+
+		if (key &amp; OMNI_LIGHT_FLAG) {
+			if (((shadow + 1) % shadow_atlas-&gt;quadrants[quadrant].subdivision) == 0) {
+				r_omni_offset.x = 1 - int(shadow_atlas-&gt;quadrants[quadrant].subdivision);
+				r_omni_offset.y = 1;
+			} else {
+				r_omni_offset.x = 1;
+				r_omni_offset.y = 0;
+			}
+		}
+
+		uint32_t width = shadow_size;
+		uint32_t height = shadow_size;
+
+		return Rect2(x / float(shadow_atlas-&gt;size), y / float(shadow_atlas-&gt;size), width / float(shadow_atlas-&gt;size), height / float(shadow_atlas-&gt;size));
+	}
+
+	_FORCE_INLINE_ float light_instance_get_shadow_texel_size(RID p_light_instance, RID p_shadow_atlas) {
+#ifdef DEBUG_ENABLED
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		ERR_FAIL_COND_V(!li-&gt;shadow_atlases.has(p_shadow_atlas), 0);
+#endif
+		ShadowAtlas *shadow_atlas = shadow_atlas_owner.get_or_null(p_shadow_atlas);
+		ERR_FAIL_NULL_V(shadow_atlas, 0);
+#ifdef DEBUG_ENABLED
+		ERR_FAIL_COND_V(!shadow_atlas-&gt;shadow_owners.has(p_light_instance), 0);
+#endif
+		uint32_t key = shadow_atlas-&gt;shadow_owners[p_light_instance];
+
+		uint32_t quadrant = (key &gt;&gt; QUADRANT_SHIFT) &amp; 0x3;
+
+		uint32_t quadrant_size = shadow_atlas-&gt;size &gt;&gt; 1;
+
+		uint32_t shadow_size = (quadrant_size / shadow_atlas-&gt;quadrants[quadrant].subdivision);
+
+		return float(1.0) / shadow_size;
+	}
+
+	_FORCE_INLINE_ Projection light_instance_get_shadow_camera(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].camera;
+	}
+
+	_FORCE_INLINE_ Transform3D light_instance_get_shadow_transform(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].transform;
+	}
+	_FORCE_INLINE_ float light_instance_get_shadow_bias_scale(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].bias_scale;
+	}
+	_FORCE_INLINE_ float light_instance_get_shadow_range(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].farplane;
+	}
+	_FORCE_INLINE_ float light_instance_get_shadow_range_begin(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].range_begin;
+	}
+
+	_FORCE_INLINE_ Vector2 light_instance_get_shadow_uv_scale(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].uv_scale;
+	}
+
+	_FORCE_INLINE_ void light_instance_set_directional_shadow_atlas_rect(RID p_light_instance, int p_index, const Rect2 p_atlas_rect) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;shadow_transform[p_index].atlas_rect = p_atlas_rect;
+	}
+
+	_FORCE_INLINE_ Rect2 light_instance_get_directional_shadow_atlas_rect(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].atlas_rect;
+	}
+
+	_FORCE_INLINE_ float light_instance_get_directional_shadow_split(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].split;
+	}
+
+	_FORCE_INLINE_ float light_instance_get_directional_shadow_texel_size(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].shadow_texel_size;
+	}
+
+	_FORCE_INLINE_ void light_instance_set_render_pass(RID p_light_instance, uint64_t p_pass) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;last_pass = p_pass;
+	}
+
+	_FORCE_INLINE_ uint64_t light_instance_get_render_pass(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;last_pass;
+	}
+
+	_FORCE_INLINE_ void light_instance_set_shadow_pass(RID p_light_instance, uint64_t p_pass) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;last_scene_shadow_pass = p_pass;
+	}
+
+	_FORCE_INLINE_ uint64_t light_instance_get_shadow_pass(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;last_scene_shadow_pass;
+	}
+
+	_FORCE_INLINE_ ForwardID light_instance_get_forward_id(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;forward_id;
+	}
+
+	_FORCE_INLINE_ RSE::LightType light_instance_get_type(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;light_type;
+	}
+
+	_FORCE_INLINE_ void light_instance_set_directional_rect(RID p_light_instance, const Rect2 &amp;p_directional_rect) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;directional_rect = p_directional_rect;
+	}</pre></details></section><section><h2 id="f1"><code>RendererRD::LightStorage::LightInstance::LightInstance()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L132">Строки 132–132</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>		LightInstance() {}</pre></details></section><section><h2 id="f2"><code>bool RendererRD::LightStorage::LightInstanceDepthSort::operator &lt;(const LightInstanceDepthSort &amp; p_sort) const</code></h2><p>Возвращает <code>depth &lt; p_sort.depth</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L175-L177">Строки 175–177</a> · Объявление или определение<p>Выражения возврата · <code>depth &lt; p_sort.depth</code></p><details><summary>Текст исходника</summary><pre>		bool operator&lt;(const LightInstanceDepthSort &amp;p_sort) const {
+			return depth &lt; p_sort.depth;
+		}</pre></details></section><section><h2 id="f3"><code>operator&lt;(const LightInstanceDepthSort &amp;p_sort)</code></h2><p>Возвращает <code>depth &lt; p_sort.depth</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L175-L177">Строки 175–177</a> · Объявление или определение<p>Выражения возврата · <code>depth &lt; p_sort.depth</code></p><details><summary>Текст исходника</summary><pre>		bool operator&lt;(const LightInstanceDepthSort &amp;p_sort) const {
+			return depth &lt; p_sort.depth;
+		}</pre></details></section><section><h2 id="f4"><code>bool RendererRD::LightStorage::ReflectionProbeInstanceSort::operator &lt;(const ReflectionProbeInstanceSort &amp; p_sort) const</code></h2><p>Возвращает <code>size &lt; p_sort.size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L337-L339">Строки 337–339</a> · Объявление или определение<p>Выражения возврата · <code>size &lt; p_sort.size</code></p><details><summary>Текст исходника</summary><pre>		bool operator&lt;(const ReflectionProbeInstanceSort &amp;p_sort) const {
+			return size &lt; p_sort.size;
+		}</pre></details></section><section><h2 id="f5"><code>operator&lt;(const ReflectionProbeInstanceSort &amp;p_sort)</code></h2><p>Возвращает <code>size &lt; p_sort.size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L337-L339">Строки 337–339</a> · Объявление или определение<p>Выражения возврата · <code>size &lt; p_sort.size</code></p><details><summary>Текст исходника</summary><pre>		bool operator&lt;(const ReflectionProbeInstanceSort &amp;p_sort) const {
+			return size &lt; p_sort.size;
+		}</pre></details></section><section><h2 id="f6"><code>RendererRD::LightStorage::ShadowAtlas::Quadrant::Shadow::Shadow()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L413">Строки 413–413</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>				Shadow() {}</pre></details></section><section><h2 id="f7"><code>RendererRD::LightStorage::ShadowAtlas::Quadrant::Quadrant()</code></h2><p>Тело функции пусто.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L418">Строки 418–418</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>			Quadrant() {}</pre></details></section><section><h2 id="f8"><code>void RendererRD::LightStorage::set_max_cluster_elements(const uint32_t p_max_cluster_elements)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L477-L481">Строки 477–481</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	void set_max_cluster_elements(const uint32_t p_max_cluster_elements) {
+		max_cluster_elements = p_max_cluster_elements;
+		set_max_reflection_probes(p_max_cluster_elements);
+		set_max_lights(p_max_cluster_elements);
+	}</pre></details></section><section><h2 id="f9"><code>uint32_t RendererRD::LightStorage::get_max_cluster_elements() const</code></h2><p>Возвращает <code>max_cluster_elements</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L482">Строки 482–482</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	uint32_t get_max_cluster_elements() const { return max_cluster_elements; }</pre></details></section><section><h2 id="f10"><code>bool RendererRD::LightStorage::owns_light(RID p_rid)</code></h2><p>Возвращает <code>light_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L486">Строки 486–486</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_light(RID p_rid) { return light_owner.owns(p_rid); }</pre></details></section><section><h2 id="f11"><code>RSE::LightType RendererRD::LightStorage::light_get_type(RID p_light) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L534-L539">Строки 534–539</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);</code></p><p>Выражения возврата · <code>light-&gt;type</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	virtual RSE::LightType light_get_type(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return light-&gt;type;
+	}</pre></details></section><section><h2 id="f12"><code>float RendererRD::LightStorage::light_get_param(RID p_light,RSE::LightParam p_param)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L542-L547">Строки 542–547</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, 0);</code></p><p>Выражения возврата · <code>light-&gt;param[p_param]</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	virtual float light_get_param(RID p_light, RSE::LightParam p_param) override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, 0);
+
+		return light-&gt;param[p_param];
+	}</pre></details></section><section><h2 id="f13"><code>_FORCE_INLINE_ RID RendererRD::LightStorage::light_get_projector(RID p_light)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L549-L554">Строки 549–554</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, RID());</code></p><p>Выражения возврата · <code>light-&gt;projector</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID light_get_projector(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RID());
+
+		return light-&gt;projector;
+	}</pre></details></section><section><h2 id="f14"><code>Color RendererRD::LightStorage::light_get_color(RID p_light)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L556-L561">Строки 556–561</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, Color());</code></p><p>Выражения возврата · <code>light-&gt;color</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	virtual Color light_get_color(RID p_light) override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, Color());
+
+		return light-&gt;color;
+	}</pre></details></section><section><h2 id="f15"><code>_FORCE_INLINE_ bool RendererRD::LightStorage::light_is_distance_fade_enabled(RID p_light)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L563-L566">Строки 563–566</a> · Объявление или определение<p>Выражения возврата · <code>light-&gt;distance_fade</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool light_is_distance_fade_enabled(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade;
+	}</pre></details></section><section><h2 id="f16"><code>_FORCE_INLINE_ float RendererRD::LightStorage::light_get_distance_fade_begin(RID p_light)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L568-L571">Строки 568–571</a> · Объявление или определение<p>Выражения возврата · <code>light-&gt;distance_fade_begin</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_get_distance_fade_begin(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade_begin;
+	}</pre></details></section><section><h2 id="f17"><code>_FORCE_INLINE_ float RendererRD::LightStorage::light_get_distance_fade_shadow(RID p_light)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L573-L576">Строки 573–576</a> · Объявление или определение<p>Выражения возврата · <code>light-&gt;distance_fade_shadow</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_get_distance_fade_shadow(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade_shadow;
+	}</pre></details></section><section><h2 id="f18"><code>_FORCE_INLINE_ float RendererRD::LightStorage::light_get_distance_fade_length(RID p_light)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L578-L581">Строки 578–581</a> · Объявление или определение<p>Выражения возврата · <code>light-&gt;distance_fade_length</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_get_distance_fade_length(RID p_light) {
+		const Light *light = light_owner.get_or_null(p_light);
+		return light-&gt;distance_fade_length;
+	}</pre></details></section><section><h2 id="f19"><code>bool RendererRD::LightStorage::light_has_shadow(RID p_light) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L583-L588">Строки 583–588</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);</code></p><p>Выражения возврата · <code>light-&gt;shadow</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	virtual bool light_has_shadow(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return light-&gt;shadow;
+	}</pre></details></section><section><h2 id="f20"><code>bool RendererRD::LightStorage::light_has_projector(RID p_light) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L590-L595">Строки 590–595</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);</code></p><p>Выражения возврата · <code>TextureStorage::get_singleton()-&gt;owns_texture(light-&gt;projector)</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code>, <code>TextureStorage::get_singleton</code></p><details><summary>Текст исходника</summary><pre>	virtual bool light_has_projector(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return TextureStorage::get_singleton()-&gt;owns_texture(light-&gt;projector);
+	}</pre></details></section><section><h2 id="f21"><code>_FORCE_INLINE_ bool RendererRD::LightStorage::light_is_negative(RID p_light) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L597-L602">Строки 597–602</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);</code></p><p>Выражения возврата · <code>light-&gt;negative</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool light_is_negative(RID p_light) const {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, RSE::LIGHT_DIRECTIONAL);
+
+		return light-&gt;negative;
+	}</pre></details></section><section><h2 id="f22"><code>_FORCE_INLINE_ float RendererRD::LightStorage::light_get_transmittance_bias(RID p_light) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L604-L609">Строки 604–609</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, 0.0);</code></p><p>Выражения возврата · <code>light-&gt;param[RSE::LIGHT_PARAM_TRANSMITTANCE_BIAS]</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_get_transmittance_bias(RID p_light) const {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, 0.0);
+
+		return light-&gt;param[RSE::LIGHT_PARAM_TRANSMITTANCE_BIAS];
+	}</pre></details></section><section><h2 id="f23"><code>bool RendererRD::LightStorage::light_get_reverse_cull_face_mode(RID p_light) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L611-L616">Строки 611–616</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light, false);</code></p><p>Выражения возврата · <code>light-&gt;reverse_cull</code></p><p>Вызовы в исходнике · <code>light_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	virtual bool light_get_reverse_cull_face_mode(RID p_light) const override {
+		const Light *light = light_owner.get_or_null(p_light);
+		ERR_FAIL_NULL_V(light, false);
+
+		return light-&gt;reverse_cull;
+	}</pre></details></section><section><h2 id="f24"><code>bool RendererRD::LightStorage::owns_light_instance(RID p_rid)</code></h2><p>Возвращает <code>light_instance_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L627">Строки 627–627</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_instance_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_light_instance(RID p_rid) { return light_instance_owner.owns(p_rid); }</pre></details></section><section><h2 id="f25"><code>bool RendererRD::LightStorage::light_instance_is_shadow_visible_at_position(RID p_light_instance,const Vector3 &amp; p_position) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L636-L657">Строки 636–657</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(light_instance, false);</code>, <code>ERR_FAIL_NULL_V(light, false);</code></p><p>Выражения возврата · <code>false</code>, <code>true</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code>, <code>light_owner.get_or_null</code>, <code>p_position.distance_to</code></p><details><summary>Текст исходника</summary><pre>	virtual bool light_instance_is_shadow_visible_at_position(RID p_light_instance, const Vector3 &amp;p_position) const override {
+		const LightInstance *light_instance = light_instance_owner.get_or_null(p_light_instance);
+		ERR_FAIL_NULL_V(light_instance, false);
+		const Light *light = light_owner.get_or_null(light_instance-&gt;light);
+		ERR_FAIL_NULL_V(light, false);
+
+		if (!light-&gt;shadow) {
+			return false;
+		}
+
+		if (!light-&gt;distance_fade) {
+			return true;
+		}
+
+		real_t distance = p_position.distance_to(light_instance-&gt;transform.origin);
+
+		if (distance &gt; light-&gt;distance_fade_shadow + light-&gt;distance_fade_length) {
+			return false;
+		}
+
+		return true;
+	}</pre></details></section><section><h2 id="f26"><code>_FORCE_INLINE_ RID RendererRD::LightStorage::light_instance_get_base_light(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L659-L662">Строки 659–662</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;light</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID light_instance_get_base_light(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;light;
+	}</pre></details></section><section><h2 id="f27"><code>_FORCE_INLINE_ Transform3D RendererRD::LightStorage::light_instance_get_base_transform(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L664-L667">Строки 664–667</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;transform</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Transform3D light_instance_get_base_transform(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;transform;
+	}</pre></details></section><section><h2 id="f28"><code>_FORCE_INLINE_ AABB RendererRD::LightStorage::light_instance_get_base_aabb(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L669-L672">Строки 669–672</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;aabb</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ AABB light_instance_get_base_aabb(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;aabb;
+	}</pre></details></section><section><h2 id="f29"><code>_FORCE_INLINE_ void RendererRD::LightStorage::light_instance_set_cull_mask(RID p_light_instance,uint32_t p_cull_mask)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L674-L677">Строки 674–677</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void light_instance_set_cull_mask(RID p_light_instance, uint32_t p_cull_mask) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;cull_mask = p_cull_mask;
+	}</pre></details></section><section><h2 id="f30"><code>_FORCE_INLINE_ uint32_t RendererRD::LightStorage::light_instance_get_cull_mask(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L679-L682">Строки 679–682</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;cull_mask</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t light_instance_get_cull_mask(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;cull_mask;
+	}</pre></details></section><section><h2 id="f31"><code>_FORCE_INLINE_ Rect2 RendererRD::LightStorage::light_instance_get_shadow_atlas_rect(RID p_light_instance,RID p_shadow_atlas,Vector2i &amp; r_omni_offset)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L684-L718">Строки 684–718</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(shadow &gt;= (uint32_t)shadow_atlas-&gt;quadrants[quadrant].shadows.size(), Rect2());</code></p><p>Выражения возврата · <code>Rect2(x / float(shadow_atlas-&gt;size), y / float(shadow_atlas-&gt;size), width / float(shadow_atlas-&gt;size), height / float(shadow_atlas-&gt;size))</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code>, <code>light_instance_owner.get_or_null</code>, <code>shadows.size</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Rect2 light_instance_get_shadow_atlas_rect(RID p_light_instance, RID p_shadow_atlas, Vector2i &amp;r_omni_offset) {
+		ShadowAtlas *shadow_atlas = shadow_atlas_owner.get_or_null(p_shadow_atlas);
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		uint32_t key = shadow_atlas-&gt;shadow_owners[li-&gt;self];
+
+		uint32_t quadrant = (key &gt;&gt; QUADRANT_SHIFT) &amp; 0x3;
+		uint32_t shadow = key &amp; SHADOW_INDEX_MASK;
+
+		ERR_FAIL_COND_V(shadow &gt;= (uint32_t)shadow_atlas-&gt;quadrants[quadrant].shadows.size(), Rect2());
+
+		uint32_t atlas_size = shadow_atlas-&gt;size;
+		uint32_t quadrant_size = atlas_size &gt;&gt; 1;
+
+		uint32_t x = (quadrant &amp; 1) * quadrant_size;
+		uint32_t y = (quadrant &gt;&gt; 1) * quadrant_size;
+
+		uint32_t shadow_size = (quadrant_size / shadow_atlas-&gt;quadrants[quadrant].subdivision);
+		x += (shadow % shadow_atlas-&gt;quadrants[quadrant].subdivision) * shadow_size;
+		y += (shadow / shadow_atlas-&gt;quadrants[quadrant].subdivision) * shadow_size;
+
+		if (key &amp; OMNI_LIGHT_FLAG) {
+			if (((shadow + 1) % shadow_atlas-&gt;quadrants[quadrant].subdivision) == 0) {
+				r_omni_offset.x = 1 - int(shadow_atlas-&gt;quadrants[quadrant].subdivision);
+				r_omni_offset.y = 1;
+			} else {
+				r_omni_offset.x = 1;
+				r_omni_offset.y = 0;
+			}
+		}
+
+		uint32_t width = shadow_size;
+		uint32_t height = shadow_size;
+
+		return Rect2(x / float(shadow_atlas-&gt;size), y / float(shadow_atlas-&gt;size), width / float(shadow_atlas-&gt;size), height / float(shadow_atlas-&gt;size));
+	}</pre></details></section><section><h2 id="f32"><code>_FORCE_INLINE_ float RendererRD::LightStorage::light_instance_get_shadow_texel_size(RID p_light_instance,RID p_shadow_atlas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L720-L739">Строки 720–739</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!li-&gt;shadow_atlases.has(p_shadow_atlas), 0);</code>, <code>ERR_FAIL_NULL_V(shadow_atlas, 0);</code>, <code>ERR_FAIL_COND_V(!shadow_atlas-&gt;shadow_owners.has(p_light_instance), 0);</code></p><p>Выражения возврата · <code>float(1.0) / shadow_size</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code>, <code>shadow_atlases.has</code>, <code>shadow_atlas_owner.get_or_null</code>, <code>shadow_owners.has</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_instance_get_shadow_texel_size(RID p_light_instance, RID p_shadow_atlas) {
+#ifdef DEBUG_ENABLED
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		ERR_FAIL_COND_V(!li-&gt;shadow_atlases.has(p_shadow_atlas), 0);
+#endif
+		ShadowAtlas *shadow_atlas = shadow_atlas_owner.get_or_null(p_shadow_atlas);
+		ERR_FAIL_NULL_V(shadow_atlas, 0);
+#ifdef DEBUG_ENABLED
+		ERR_FAIL_COND_V(!shadow_atlas-&gt;shadow_owners.has(p_light_instance), 0);
+#endif
+		uint32_t key = shadow_atlas-&gt;shadow_owners[p_light_instance];
+
+		uint32_t quadrant = (key &gt;&gt; QUADRANT_SHIFT) &amp; 0x3;
+
+		uint32_t quadrant_size = shadow_atlas-&gt;size &gt;&gt; 1;
+
+		uint32_t shadow_size = (quadrant_size / shadow_atlas-&gt;quadrants[quadrant].subdivision);
+
+		return float(1.0) / shadow_size;
+	}</pre></details></section><section><h2 id="f33"><code>_FORCE_INLINE_ Projection RendererRD::LightStorage::light_instance_get_shadow_camera(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L741-L744">Строки 741–744</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].camera</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Projection light_instance_get_shadow_camera(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].camera;
+	}</pre></details></section><section><h2 id="f34"><code>_FORCE_INLINE_ Transform3D RendererRD::LightStorage::light_instance_get_shadow_transform(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L746-L749">Строки 746–749</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].transform</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Transform3D light_instance_get_shadow_transform(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].transform;
+	}</pre></details></section><section><h2 id="f35"><code>_FORCE_INLINE_ float RendererRD::LightStorage::light_instance_get_shadow_bias_scale(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L750-L753">Строки 750–753</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].bias_scale</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_instance_get_shadow_bias_scale(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].bias_scale;
+	}</pre></details></section><section><h2 id="f36"><code>_FORCE_INLINE_ float RendererRD::LightStorage::light_instance_get_shadow_range(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L754-L757">Строки 754–757</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].farplane</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_instance_get_shadow_range(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].farplane;
+	}</pre></details></section><section><h2 id="f37"><code>_FORCE_INLINE_ float RendererRD::LightStorage::light_instance_get_shadow_range_begin(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L758-L761">Строки 758–761</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].range_begin</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_instance_get_shadow_range_begin(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].range_begin;
+	}</pre></details></section><section><h2 id="f38"><code>_FORCE_INLINE_ Vector2 RendererRD::LightStorage::light_instance_get_shadow_uv_scale(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L763-L766">Строки 763–766</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].uv_scale</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Vector2 light_instance_get_shadow_uv_scale(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].uv_scale;
+	}</pre></details></section><section><h2 id="f39"><code>_FORCE_INLINE_ void RendererRD::LightStorage::light_instance_set_directional_shadow_atlas_rect(RID p_light_instance,int p_index,const Rect2 p_atlas_rect)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L768-L771">Строки 768–771</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void light_instance_set_directional_shadow_atlas_rect(RID p_light_instance, int p_index, const Rect2 p_atlas_rect) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;shadow_transform[p_index].atlas_rect = p_atlas_rect;
+	}</pre></details></section><section><h2 id="f40"><code>_FORCE_INLINE_ Rect2 RendererRD::LightStorage::light_instance_get_directional_shadow_atlas_rect(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L773-L776">Строки 773–776</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].atlas_rect</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Rect2 light_instance_get_directional_shadow_atlas_rect(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].atlas_rect;
+	}</pre></details></section><section><h2 id="f41"><code>_FORCE_INLINE_ float RendererRD::LightStorage::light_instance_get_directional_shadow_split(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L778-L781">Строки 778–781</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].split</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_instance_get_directional_shadow_split(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].split;
+	}</pre></details></section><section><h2 id="f42"><code>_FORCE_INLINE_ float RendererRD::LightStorage::light_instance_get_directional_shadow_texel_size(RID p_light_instance,int p_index)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L783-L786">Строки 783–786</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;shadow_transform[p_index].shadow_texel_size</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float light_instance_get_directional_shadow_texel_size(RID p_light_instance, int p_index) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;shadow_transform[p_index].shadow_texel_size;
+	}</pre></details></section><section><h2 id="f43"><code>_FORCE_INLINE_ void RendererRD::LightStorage::light_instance_set_render_pass(RID p_light_instance,uint64_t p_pass)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L788-L791">Строки 788–791</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void light_instance_set_render_pass(RID p_light_instance, uint64_t p_pass) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;last_pass = p_pass;
+	}</pre></details></section><section><h2 id="f44"><code>_FORCE_INLINE_ uint64_t RendererRD::LightStorage::light_instance_get_render_pass(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L793-L796">Строки 793–796</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;last_pass</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint64_t light_instance_get_render_pass(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;last_pass;
+	}</pre></details></section><section><h2 id="f45"><code>_FORCE_INLINE_ void RendererRD::LightStorage::light_instance_set_shadow_pass(RID p_light_instance,uint64_t p_pass)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L798-L801">Строки 798–801</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void light_instance_set_shadow_pass(RID p_light_instance, uint64_t p_pass) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;last_scene_shadow_pass = p_pass;
+	}</pre></details></section><section><h2 id="f46"><code>_FORCE_INLINE_ uint64_t RendererRD::LightStorage::light_instance_get_shadow_pass(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L803-L806">Строки 803–806</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;last_scene_shadow_pass</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint64_t light_instance_get_shadow_pass(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;last_scene_shadow_pass;
+	}</pre></details></section><section><h2 id="f47"><code>_FORCE_INLINE_ ForwardID RendererRD::LightStorage::light_instance_get_forward_id(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L808-L811">Строки 808–811</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;forward_id</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ ForwardID light_instance_get_forward_id(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;forward_id;
+	}</pre></details></section><section><h2 id="f48"><code>_FORCE_INLINE_ RSE::LightType RendererRD::LightStorage::light_instance_get_type(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L813-L816">Строки 813–816</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;light_type</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RSE::LightType light_instance_get_type(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;light_type;
+	}</pre></details></section><section><h2 id="f49"><code>_FORCE_INLINE_ void RendererRD::LightStorage::light_instance_set_directional_rect(RID p_light_instance,const Rect2 &amp; p_directional_rect)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L818-L821">Строки 818–821</a> · Объявление или определение<p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void light_instance_set_directional_rect(RID p_light_instance, const Rect2 &amp;p_directional_rect) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		li-&gt;directional_rect = p_directional_rect;
+	}</pre></details></section><section><h2 id="f50"><code>_FORCE_INLINE_ Rect2 RendererRD::LightStorage::light_instance_get_directional_rect(RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L823-L826">Строки 823–826</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;directional_rect</code></p><p>Вызовы в исходнике · <code>light_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Rect2 light_instance_get_directional_rect(RID p_light_instance) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		return li-&gt;directional_rect;
+	}</pre></details></section><section><h2 id="f51"><code>RID RendererRD::LightStorage::get_omni_light_buffer()</code></h2><p>Возвращает <code>omni_light_buffer</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L832">Строки 832–832</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	RID get_omni_light_buffer() { return omni_light_buffer; }</pre></details></section><section><h2 id="f52"><code>RID RendererRD::LightStorage::get_spot_light_buffer()</code></h2><p>Возвращает <code>spot_light_buffer</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L833">Строки 833–833</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	RID get_spot_light_buffer() { return spot_light_buffer; }</pre></details></section><section><h2 id="f53"><code>RID RendererRD::LightStorage::get_area_light_buffer()</code></h2><p>Возвращает <code>area_light_buffer</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L834">Строки 834–834</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	RID get_area_light_buffer() { return area_light_buffer; }</pre></details></section><section><h2 id="f54"><code>RID RendererRD::LightStorage::get_directional_light_buffer()</code></h2><p>Возвращает <code>directional_light_buffer</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L835">Строки 835–835</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	RID get_directional_light_buffer() { return directional_light_buffer; }</pre></details></section><section><h2 id="f55"><code>uint32_t RendererRD::LightStorage::get_max_directional_lights()</code></h2><p>Возвращает <code>max_directional_lights</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L836">Строки 836–836</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	uint32_t get_max_directional_lights() { return max_directional_lights; }</pre></details></section><section><h2 id="f56"><code>uint32_t RendererRD::LightStorage::get_directional_light_blend_splits(uint32_t p_directional_light_count) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L837-L846">Строки 837–846</a> · Объявление или определение<p>Выражения возврата · <code>blend_splits</code></p><details><summary>Текст исходника</summary><pre>	uint32_t get_directional_light_blend_splits(uint32_t p_directional_light_count) const {
+		uint32_t blend_splits = 0;
+		for (uint32_t i = 0; i &lt; p_directional_light_count; i++) {
+			if (directional_lights[i].blend_splits) {
+				blend_splits |= 1U &lt;&lt; i;
+			}
+		}
+
+		return blend_splits;
+	}</pre></details></section><section><h2 id="f57"><code>bool RendererRD::LightStorage::has_directional_shadows(const uint32_t p_directional_light_count)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L847-L854">Строки 847–854</a> · Объявление или определение<p>Выражения возврата · <code>true</code>, <code>false</code></p><details><summary>Текст исходника</summary><pre>	bool has_directional_shadows(const uint32_t p_directional_light_count) {
+		for (uint32_t i = 0; i &lt; p_directional_light_count; i++) {
+			if (directional_lights[i].shadow_opacity &gt; 0.001) {
+				return true;
+			}
+		}
+		return false;
+	}</pre></details></section><section><h2 id="f58"><code>bool RendererRD::LightStorage::owns_reflection_probe(RID p_rid)</code></h2><p>Возвращает <code>reflection_probe_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L859">Строки 859–859</a> · Объявление или определение<p>Вызовы в исходнике · <code>reflection_probe_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_reflection_probe(RID p_rid) { return reflection_probe_owner.owns(p_rid); }</pre></details></section><section><h2 id="f59"><code>bool RendererRD::LightStorage::owns_reflection_atlas(RID p_rid)</code></h2><p>Возвращает <code>reflection_atlas_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L908">Строки 908–908</a> · Объявление или определение<p>Вызовы в исходнике · <code>reflection_atlas_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_reflection_atlas(RID p_rid) { return reflection_atlas_owner.owns(p_rid); }</pre></details></section><section><h2 id="f60"><code>_FORCE_INLINE_ RID RendererRD::LightStorage::reflection_atlas_get_texture(RID p_ref_atlas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L915-L919">Строки 915–919</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, RID());</code></p><p>Выражения возврата · <code>atlas-&gt;reflection</code></p><p>Вызовы в исходнике · <code>reflection_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID reflection_atlas_get_texture(RID p_ref_atlas) {
+		ReflectionAtlas *atlas = reflection_atlas_owner.get_or_null(p_ref_atlas);
+		ERR_FAIL_NULL_V(atlas, RID());
+		return atlas-&gt;reflection;
+	}</pre></details></section><section><h2 id="f61"><code>_FORCE_INLINE_ int RendererRD::LightStorage::reflection_atlas_get_texture_size(RID p_ref_atlas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L921-L925">Строки 921–925</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0);</code></p><p>Выражения возврата · <code>atlas-&gt;reflection_texture_size</code></p><p>Вызовы в исходнике · <code>reflection_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int reflection_atlas_get_texture_size(RID p_ref_atlas) {
+		ReflectionAtlas *atlas = reflection_atlas_owner.get_or_null(p_ref_atlas);
+		ERR_FAIL_NULL_V(atlas, 0);
+		return atlas-&gt;reflection_texture_size;
+	}</pre></details></section><section><h2 id="f62"><code>_FORCE_INLINE_ float RendererRD::LightStorage::reflection_atlas_get_border_size(RID p_ref_atlas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L927-L931">Строки 927–931</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0.0);</code></p><p>Выражения возврата · <code>atlas-&gt;uv_border_size</code></p><p>Вызовы в исходнике · <code>reflection_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float reflection_atlas_get_border_size(RID p_ref_atlas) {
+		ReflectionAtlas *atlas = reflection_atlas_owner.get_or_null(p_ref_atlas);
+		ERR_FAIL_NULL_V(atlas, 0.0);
+		return atlas-&gt;uv_border_size;
+	}</pre></details></section><section><h2 id="f63"><code>bool RendererRD::LightStorage::owns_reflection_probe_instance(RID p_rid)</code></h2><p>Возвращает <code>reflection_probe_instance_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L935">Строки 935–935</a> · Объявление или определение<p>Вызовы в исходнике · <code>reflection_probe_instance_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_reflection_probe_instance(RID p_rid) { return reflection_probe_instance_owner.owns(p_rid); }</pre></details></section><section><h2 id="f64"><code>_FORCE_INLINE_ RID RendererRD::LightStorage::reflection_probe_instance_get_probe(RID p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L953-L958">Строки 953–958</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(rpi, RID());</code></p><p>Выражения возврата · <code>rpi-&gt;probe</code></p><p>Вызовы в исходнике · <code>reflection_probe_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID reflection_probe_instance_get_probe(RID p_instance) {
+		ReflectionProbeInstance *rpi = reflection_probe_instance_owner.get_or_null(p_instance);
+		ERR_FAIL_NULL_V(rpi, RID());
+
+		return rpi-&gt;probe;
+	}</pre></details></section><section><h2 id="f65"><code>RendererRD::ForwardID reflection_probe_instance_get_forward_id(RID p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L960-L965">Строки 960–965</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(rpi, 0);</code></p><p>Выражения возврата · <code>rpi-&gt;forward_id</code></p><p>Вызовы в исходнике · <code>reflection_probe_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RendererRD::ForwardID reflection_probe_instance_get_forward_id(RID p_instance) {
+		ReflectionProbeInstance *rpi = reflection_probe_instance_owner.get_or_null(p_instance);
+		ERR_FAIL_NULL_V(rpi, 0);
+
+		return rpi-&gt;forward_id;
+	}</pre></details></section><section><h2 id="f66"><code>_FORCE_INLINE_ RendererRD::ForwardID RendererRD::LightStorage::reflection_probe_instance_get_forward_id(RID p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L960-L965">Строки 960–965</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(rpi, 0);</code></p><p>Выражения возврата · <code>rpi-&gt;forward_id</code></p><p>Вызовы в исходнике · <code>reflection_probe_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RendererRD::ForwardID reflection_probe_instance_get_forward_id(RID p_instance) {
+		ReflectionProbeInstance *rpi = reflection_probe_instance_owner.get_or_null(p_instance);
+		ERR_FAIL_NULL_V(rpi, 0);
+
+		return rpi-&gt;forward_id;
+	}</pre></details></section><section><h2 id="f67"><code>_FORCE_INLINE_ void RendererRD::LightStorage::reflection_probe_instance_set_cull_mask(RID p_instance,uint32_t p_render_pass)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L967-L971">Строки 967–971</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(rpi);</code></p><p>Вызовы в исходнике · <code>reflection_probe_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void reflection_probe_instance_set_cull_mask(RID p_instance, uint32_t p_render_pass) {
+		ReflectionProbeInstance *rpi = reflection_probe_instance_owner.get_or_null(p_instance);
+		ERR_FAIL_NULL(rpi);
+		rpi-&gt;cull_mask = p_render_pass;
+	}</pre></details></section><section><h2 id="f68"><code>_FORCE_INLINE_ void RendererRD::LightStorage::reflection_probe_instance_set_render_pass(RID p_instance,uint32_t p_render_pass)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L973-L977">Строки 973–977</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL(rpi);</code></p><p>Вызовы в исходнике · <code>reflection_probe_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void reflection_probe_instance_set_render_pass(RID p_instance, uint32_t p_render_pass) {
+		ReflectionProbeInstance *rpi = reflection_probe_instance_owner.get_or_null(p_instance);
+		ERR_FAIL_NULL(rpi);
+		rpi-&gt;last_pass = p_render_pass;
+	}</pre></details></section><section><h2 id="f69"><code>_FORCE_INLINE_ uint32_t RendererRD::LightStorage::reflection_probe_instance_get_render_pass(RID p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L979-L984">Строки 979–984</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(rpi, 0);</code></p><p>Выражения возврата · <code>rpi-&gt;last_pass</code></p><p>Вызовы в исходнике · <code>reflection_probe_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t reflection_probe_instance_get_render_pass(RID p_instance) {
+		ReflectionProbeInstance *rpi = reflection_probe_instance_owner.get_or_null(p_instance);
+		ERR_FAIL_NULL_V(rpi, 0);
+
+		return rpi-&gt;last_pass;
+	}</pre></details></section><section><h2 id="f70"><code>Transform3D reflection_probe_instance_get_transform(RID p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L986-L991">Строки 986–991</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(rpi, Transform3D());</code></p><p>Выражения возврата · <code>rpi-&gt;transform</code></p><p>Вызовы в исходнике · <code>reflection_probe_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Transform3D reflection_probe_instance_get_transform(RID p_instance) {
+		ReflectionProbeInstance *rpi = reflection_probe_instance_owner.get_or_null(p_instance);
+		ERR_FAIL_NULL_V(rpi, Transform3D());
+
+		return rpi-&gt;transform;
+	}</pre></details></section><section><h2 id="f71"><code>_FORCE_INLINE_ Transform3D RendererRD::LightStorage::reflection_probe_instance_get_transform(RID p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L986-L991">Строки 986–991</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(rpi, Transform3D());</code></p><p>Выражения возврата · <code>rpi-&gt;transform</code></p><p>Вызовы в исходнике · <code>reflection_probe_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Transform3D reflection_probe_instance_get_transform(RID p_instance) {
+		ReflectionProbeInstance *rpi = reflection_probe_instance_owner.get_or_null(p_instance);
+		ERR_FAIL_NULL_V(rpi, Transform3D());
+
+		return rpi-&gt;transform;
+	}</pre></details></section><section><h2 id="f72"><code>_FORCE_INLINE_ int RendererRD::LightStorage::reflection_probe_instance_get_atlas_index(RID p_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L993-L998">Строки 993–998</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(rpi, -1);</code></p><p>Выражения возврата · <code>rpi-&gt;atlas_index</code></p><p>Вызовы в исходнике · <code>reflection_probe_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int reflection_probe_instance_get_atlas_index(RID p_instance) {
+		ReflectionProbeInstance *rpi = reflection_probe_instance_owner.get_or_null(p_instance);
+		ERR_FAIL_NULL_V(rpi, -1);
+
+		return rpi-&gt;atlas_index;
+	}</pre></details></section><section><h2 id="f73"><code>RID RendererRD::LightStorage::get_reflection_probe_buffer()</code></h2><p>Возвращает <code>reflection_buffer</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1006">Строки 1006–1006</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	RID get_reflection_probe_buffer() { return reflection_buffer; }</pre></details></section><section><h2 id="f74"><code>bool RendererRD::LightStorage::owns_lightmap(RID p_rid)</code></h2><p>Возвращает <code>lightmap_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1015">Строки 1015–1015</a> · Объявление или определение<p>Вызовы в исходнике · <code>lightmap_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_lightmap(RID p_rid) { return lightmap_owner.owns(p_rid); }</pre></details></section><section><h2 id="f75"><code>float RendererRD::LightStorage::lightmap_get_probe_capture_update_speed() const</code></h2><p>Возвращает <code>lightmap_probe_capture_update_speed</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1041-L1043">Строки 1041–1043</a> · Объявление или определение<p>Выражения возврата · <code>lightmap_probe_capture_update_speed</code></p><details><summary>Текст исходника</summary><pre>	virtual float lightmap_get_probe_capture_update_speed() const override {
+		return lightmap_probe_capture_update_speed;
+	}</pre></details></section><section><h2 id="f76"><code>_FORCE_INLINE_ RID RendererRD::LightStorage::lightmap_get_texture(RID p_lightmap) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1044-L1048">Строки 1044–1048</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(lm, RID());</code></p><p>Выражения возврата · <code>lm-&gt;light_texture</code></p><p>Вызовы в исходнике · <code>lightmap_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID lightmap_get_texture(RID p_lightmap) const {
+		const Lightmap *lm = lightmap_owner.get_or_null(p_lightmap);
+		ERR_FAIL_NULL_V(lm, RID());
+		return lm-&gt;light_texture;
+	}</pre></details></section><section><h2 id="f77"><code>_FORCE_INLINE_ float RendererRD::LightStorage::lightmap_get_baked_exposure_normalization(RID p_lightmap) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1049-L1053">Строки 1049–1053</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(lm, 1.0);</code></p><p>Выражения возврата · <code>lm-&gt;baked_exposure</code></p><p>Вызовы в исходнике · <code>lightmap_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ float lightmap_get_baked_exposure_normalization(RID p_lightmap) const {
+		const Lightmap *lm = lightmap_owner.get_or_null(p_lightmap);
+		ERR_FAIL_NULL_V(lm, 1.0);
+		return lm-&gt;baked_exposure;
+	}</pre></details></section><section><h2 id="f78"><code>_FORCE_INLINE_ int32_t RendererRD::LightStorage::lightmap_get_array_index(RID p_lightmap) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1054-L1058">Строки 1054–1058</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!using_lightmap_array, -1);</code></p><p>Выражения возврата · <code>lm-&gt;array_index</code></p><p>Вызовы в исходнике · <code>lightmap_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int32_t lightmap_get_array_index(RID p_lightmap) const {
+		ERR_FAIL_COND_V(!using_lightmap_array, -1); //only for arrays
+		const Lightmap *lm = lightmap_owner.get_or_null(p_lightmap);
+		return lm-&gt;array_index;
+	}</pre></details></section><section><h2 id="f79"><code>_FORCE_INLINE_ bool RendererRD::LightStorage::lightmap_uses_spherical_harmonics(RID p_lightmap) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1059-L1063">Строки 1059–1063</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!using_lightmap_array, false);</code></p><p>Выражения возврата · <code>lm-&gt;uses_spherical_harmonics</code></p><p>Вызовы в исходнике · <code>lightmap_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool lightmap_uses_spherical_harmonics(RID p_lightmap) const {
+		ERR_FAIL_COND_V(!using_lightmap_array, false); //only for arrays
+		const Lightmap *lm = lightmap_owner.get_or_null(p_lightmap);
+		return lm-&gt;uses_spherical_harmonics;
+	}</pre></details></section><section><h2 id="f80"><code>_FORCE_INLINE_ Vector2i RendererRD::LightStorage::lightmap_get_light_texture_size(RID p_lightmap) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1064-L1067">Строки 1064–1067</a> · Объявление или определение<p>Выражения возврата · <code>lm-&gt;light_texture_size</code></p><p>Вызовы в исходнике · <code>lightmap_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Vector2i lightmap_get_light_texture_size(RID p_lightmap) const {
+		const Lightmap *lm = lightmap_owner.get_or_null(p_lightmap);
+		return lm-&gt;light_texture_size;
+	}</pre></details></section><section><h2 id="f81"><code>_FORCE_INLINE_ uint64_t RendererRD::LightStorage::lightmap_array_get_version() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1068-L1071">Строки 1068–1071</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!using_lightmap_array, 0);</code></p><p>Выражения возврата · <code>lightmap_array_version</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint64_t lightmap_array_get_version() const {
+		ERR_FAIL_COND_V(!using_lightmap_array, 0); //only for arrays
+		return lightmap_array_version;
+	}</pre></details></section><section><h2 id="f82"><code>_FORCE_INLINE_ int RendererRD::LightStorage::lightmap_array_get_size() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1073-L1076">Строки 1073–1076</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!using_lightmap_array, 0);</code></p><p>Выражения возврата · <code>lightmap_textures.size()</code></p><p>Вызовы в исходнике · <code>lightmap_textures.size</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int lightmap_array_get_size() const {
+		ERR_FAIL_COND_V(!using_lightmap_array, 0); //only for arrays
+		return lightmap_textures.size();
+	}</pre></details></section><section><h2 id="f83"><code>_FORCE_INLINE_ const Vector&lt;RID&gt; &amp; RendererRD::LightStorage::lightmap_array_get_textures() const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1078-L1081">Строки 1078–1081</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_COND_V(!using_lightmap_array, lightmap_textures);</code></p><p>Выражения возврата · <code>lightmap_textures</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ const Vector&lt;RID&gt; &amp;lightmap_array_get_textures() const {
+		ERR_FAIL_COND_V(!using_lightmap_array, lightmap_textures); //only for arrays
+		return lightmap_textures;
+	}</pre></details></section><section><h2 id="f84"><code>_FORCE_INLINE_ RID RendererRD::LightStorage::shadowmask_get_texture(RID p_lightmap) const</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1083-L1087">Строки 1083–1087</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(lm, RID());</code></p><p>Выражения возврата · <code>lm-&gt;shadow_texture</code></p><p>Вызовы в исходнике · <code>lightmap_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID shadowmask_get_texture(RID p_lightmap) const {
+		const Lightmap *lm = lightmap_owner.get_or_null(p_lightmap);
+		ERR_FAIL_NULL_V(lm, RID());
+		return lm-&gt;shadow_texture;
+	}</pre></details></section><section><h2 id="f85"><code>bool RendererRD::LightStorage::owns_lightmap_instance(RID p_rid)</code></h2><p>Возвращает <code>lightmap_instance_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1091">Строки 1091–1091</a> · Объявление или определение<p>Вызовы в исходнике · <code>lightmap_instance_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_lightmap_instance(RID p_rid) { return lightmap_instance_owner.owns(p_rid); }</pre></details></section><section><h2 id="f86"><code>_FORCE_INLINE_ bool RendererRD::LightStorage::lightmap_instance_is_valid(RID p_lightmap_instance)</code></h2><p>Возвращает <code>lightmap_instance_owner.get_or_null(p_lightmap_instance) != nullptr</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1096-L1098">Строки 1096–1098</a> · Объявление или определение<p>Выражения возврата · <code>lightmap_instance_owner.get_or_null(p_lightmap_instance) != nullptr</code></p><p>Вызовы в исходнике · <code>lightmap_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool lightmap_instance_is_valid(RID p_lightmap_instance) {
+		return lightmap_instance_owner.get_or_null(p_lightmap_instance) != nullptr;
+	}</pre></details></section><section><h2 id="f87"><code>_FORCE_INLINE_ RID RendererRD::LightStorage::lightmap_instance_get_lightmap(RID p_lightmap_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1100-L1103">Строки 1100–1103</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;lightmap</code></p><p>Вызовы в исходнике · <code>lightmap_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID lightmap_instance_get_lightmap(RID p_lightmap_instance) {
+		LightmapInstance *li = lightmap_instance_owner.get_or_null(p_lightmap_instance);
+		return li-&gt;lightmap;
+	}</pre></details></section><section><h2 id="f88"><code>Transform3D lightmap_instance_get_transform(RID p_lightmap_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1104-L1107">Строки 1104–1107</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;transform</code></p><p>Вызовы в исходнике · <code>lightmap_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Transform3D lightmap_instance_get_transform(RID p_lightmap_instance) {
+		LightmapInstance *li = lightmap_instance_owner.get_or_null(p_lightmap_instance);
+		return li-&gt;transform;
+	}</pre></details></section><section><h2 id="f89"><code>_FORCE_INLINE_ Transform3D RendererRD::LightStorage::lightmap_instance_get_transform(RID p_lightmap_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1104-L1107">Строки 1104–1107</a> · Объявление или определение<p>Выражения возврата · <code>li-&gt;transform</code></p><p>Вызовы в исходнике · <code>lightmap_instance_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ Transform3D lightmap_instance_get_transform(RID p_lightmap_instance) {
+		LightmapInstance *li = lightmap_instance_owner.get_or_null(p_lightmap_instance);
+		return li-&gt;transform;
+	}</pre></details></section><section><h2 id="f90"><code>bool RendererRD::LightStorage::owns_shadow_atlas(RID p_rid)</code></h2><p>Возвращает <code>shadow_atlas_owner.owns(p_rid)</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1111">Строки 1111–1111</a> · Объявление или определение<p>Вызовы в исходнике · <code>shadow_atlas_owner.owns</code></p><details><summary>Текст исходника</summary><pre>	bool owns_shadow_atlas(RID p_rid) { return shadow_atlas_owner.owns(p_rid); }</pre></details></section><section><h2 id="f91"><code>_FORCE_INLINE_ bool RendererRD::LightStorage::shadow_atlas_owns_light_instance(RID p_atlas,RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1119-L1123">Строки 1119–1123</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, false);</code></p><p>Выражения возврата · <code>atlas-&gt;shadow_owners.has(p_light_instance)</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code>, <code>shadow_owners.has</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ bool shadow_atlas_owns_light_instance(RID p_atlas, RID p_light_instance) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, false);
+		return atlas-&gt;shadow_owners.has(p_light_instance);
+	}</pre></details></section><section><h2 id="f92"><code>_FORCE_INLINE_ uint32_t RendererRD::LightStorage::shadow_atlas_get_light_instance_key(RID p_atlas,RID p_light_instance)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1124-L1128">Строки 1124–1128</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, -1);</code></p><p>Выражения возврата · <code>atlas-&gt;shadow_owners[p_light_instance]</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t shadow_atlas_get_light_instance_key(RID p_atlas, RID p_light_instance) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, -1);
+		return atlas-&gt;shadow_owners[p_light_instance];
+	}</pre></details></section><section><h2 id="f93"><code>_FORCE_INLINE_ RID RendererRD::LightStorage::shadow_atlas_get_texture(RID p_atlas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1130-L1134">Строки 1130–1134</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, RID());</code></p><p>Выражения возврата · <code>atlas-&gt;depth</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID shadow_atlas_get_texture(RID p_atlas) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, RID());
+		return atlas-&gt;depth;
+	}</pre></details></section><section><h2 id="f94"><code>_FORCE_INLINE_ int RendererRD::LightStorage::shadow_atlas_get_size(RID p_atlas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1136-L1140">Строки 1136–1140</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0);</code></p><p>Выражения возврата · <code>atlas-&gt;size</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int shadow_atlas_get_size(RID p_atlas) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, 0);
+		return atlas-&gt;size;
+	}</pre></details></section><section><h2 id="f95"><code>_FORCE_INLINE_ int RendererRD::LightStorage::shadow_atlas_get_quadrant_shadow_size(RID p_atlas,uint32_t p_quadrant)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1142-L1147">Строки 1142–1147</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0);</code>, <code>ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);</code></p><p>Выражения возврата · <code>atlas-&gt;quadrants[p_quadrant].shadows.size()</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code>, <code>shadows.size</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int shadow_atlas_get_quadrant_shadow_size(RID p_atlas, uint32_t p_quadrant) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, 0);
+		ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);
+		return atlas-&gt;quadrants[p_quadrant].shadows.size();
+	}</pre></details></section><section><h2 id="f96"><code>_FORCE_INLINE_ uint32_t RendererRD::LightStorage::shadow_atlas_get_quadrant_subdivision(RID p_atlas,uint32_t p_quadrant)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1149-L1154">Строки 1149–1154</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, 0);</code>, <code>ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);</code></p><p>Выражения возврата · <code>atlas-&gt;quadrants[p_quadrant].subdivision</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ uint32_t shadow_atlas_get_quadrant_subdivision(RID p_atlas, uint32_t p_quadrant) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, 0);
+		ERR_FAIL_UNSIGNED_INDEX_V(p_quadrant, 4, 0);
+		return atlas-&gt;quadrants[p_quadrant].subdivision;
+	}</pre></details></section><section><h2 id="f97"><code>_FORCE_INLINE_ RID RendererRD::LightStorage::shadow_atlas_get_fb(RID p_atlas)</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1156-L1160">Строки 1156–1160</a> · Объявление или определение<p>Проверки в теле · <code>ERR_FAIL_NULL_V(atlas, RID());</code></p><p>Выражения возврата · <code>atlas-&gt;fb</code></p><p>Вызовы в исходнике · <code>shadow_atlas_owner.get_or_null</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID shadow_atlas_get_fb(RID p_atlas) {
+		ShadowAtlas *atlas = shadow_atlas_owner.get_or_null(p_atlas);
+		ERR_FAIL_NULL_V(atlas, RID());
+		return atlas-&gt;fb;
+	}</pre></details></section><section><h2 id="f98"><code>_FORCE_INLINE_ RID RendererRD::LightStorage::directional_shadow_get_texture()</code></h2><p>Возвращает <code>directional_shadow.depth</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1175-L1177">Строки 1175–1177</a> · Объявление или определение<p>Выражения возврата · <code>directional_shadow.depth</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID directional_shadow_get_texture() {
+		return directional_shadow.depth;
+	}</pre></details></section><section><h2 id="f99"><code>_FORCE_INLINE_ int RendererRD::LightStorage::directional_shadow_get_size()</code></h2><p>Возвращает <code>directional_shadow.size</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1179-L1181">Строки 1179–1181</a> · Объявление или определение<p>Выражения возврата · <code>directional_shadow.size</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ int directional_shadow_get_size() {
+		return directional_shadow.size;
+	}</pre></details></section><section><h2 id="f100"><code>_FORCE_INLINE_ RID RendererRD::LightStorage::direction_shadow_get_fb()</code></h2><p>Возвращает <code>directional_shadow.fb</code>.</p><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1183-L1185">Строки 1183–1185</a> · Объявление или определение<p>Выражения возврата · <code>directional_shadow.fb</code></p><details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ RID direction_shadow_get_fb() {
+		return directional_shadow.fb;
+	}</pre></details></section><section><h2 id="f101"><code>_FORCE_INLINE_ void RendererRD::LightStorage::directional_shadow_increase_current_light()</code></h2><a href="https://github.com/godotengine/godot/blob/ed1daf0bf001b61586d9930840f2f1394092c079/servers/rendering/renderer_rd/storage_rd/light_storage.h#L1187-L1189">Строки 1187–1189</a> · Объявление или определение<details><summary>Текст исходника</summary><pre>	_FORCE_INLINE_ void directional_shadow_increase_current_light() {
+		directional_shadow.current_light++;
+	}</pre></details></section></main></html>
